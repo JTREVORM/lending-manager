@@ -361,6 +361,45 @@ describeDb('SECURITY DEFINER functions given a real third-party identifier', () 
       expect(borrowerSaw.rowCount).toBe(0);
     });
 
+    // 20261129000100. The two answers an unauthorized caller could get used to
+    // differ by whether the id named a real row, which sorted claim ids into
+    // real and not-real for somebody allowed to read none of them. The
+    // property under test is equality of the two responses, not either one's
+    // wording — asserting the sentence would pass again the moment a future
+    // edit made the responses differ in some other way.
+    it('benefit_payment_blocked_reason tells an unrelated borrower nothing about which ids exist', async () => {
+      const real = await asUser(
+        borrower,
+        'select public.benefit_payment_blocked_reason($1) as v',
+        [claimId],
+      );
+      const absent = await asUser(
+        borrower,
+        'select public.benefit_payment_blocked_reason(gen_random_uuid()) as v',
+      );
+
+      expect(real.ok, `refused a real claim id: ${real.message}`).toBe(true);
+      expect(absent.ok, `refused an absent claim id: ${absent.message}`).toBe(true);
+      expect(
+        absent.rows[0]?.v,
+        'an absent id and an unreadable one must answer identically',
+      ).toBe(real.rows[0]?.v);
+      // And neither may be the real blocking reason.
+      expect(real.rows[0]?.v).toBe('That claim cannot be read.');
+    });
+
+    it('benefit_payment_blocked_reason still tells an authorized caller an id is absent', async () => {
+      const absent = await asUser(
+        manager,
+        'select public.benefit_payment_blocked_reason(gen_random_uuid()) as v',
+      );
+
+      expect(absent.ok, absent.message).toBe(true);
+      // A caller holding benefits:view is allowed to know the difference, and
+      // the diagnostic is worth keeping for them.
+      expect(absent.rows[0]?.v).toBe('No such benefit claim.');
+    });
+
     it('benefit_claim_eligibility refuses an unrelated borrower outright', async () => {
       const denied = await asUser(
         borrower,
