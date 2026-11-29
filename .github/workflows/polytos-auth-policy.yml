@@ -1,0 +1,99 @@
+name: Polytos production auth policy
+
+# ===========================================================================
+# Sets the password policy on the production project to the strongest setting
+# the free plan offers, and proves what it set by reading it back.
+#
+# ---------------------------------------------------------------------------
+# Why this does NOT turn on character-class requirements
+# ---------------------------------------------------------------------------
+# It would be easy to read "strongest available" as "every switch on". That
+# would be weaker, not stronger, and it would contradict a decision this
+# project already made and documented in lib/validation/auth.ts: mandated
+# mixes of character classes push people towards `Password1!` and towards
+# writing passwords down, which for staff sharing a counter is the realistic
+# failure mode. NIST SP 800-63B deprecates composition rules for the same
+# reason. tests/unit/auth-validation.test.ts asserts the decision.
+#
+# So the lever that is actually pulled here is LENGTH, which is what resists
+# guessing, set to the same 12 the application's own validator enforces so the
+# two cannot disagree.
+#
+# Leaked-password protection (HaveIBeenPwned) is the control that would
+# genuinely add to this. It is Pro-plan only. This workflow tries it anyway,
+# once, and records the platform's refusal as evidence rather than asserting
+# the limitation from documentation.
+# ===========================================================================
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: polytos-auth-policy
+  cancel-in-progress: false
+
+env:
+  POLYTOS_PROJECT_REF: 'lbmgfummtfqivjrjdcbx'
+  MIN_PASSWORD_LENGTH: '12'
+
+jobs:
+  policy:
+    name: harden the password policy on lbmgfummtfqivjrjdcbx
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Read, set, and read back
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.POLYTOS_SUPABASE_ACCESS_TOKEN }}
+        run: |
+          set -euo pipefail
+          [ -n "${SUPABASE_ACCESS_TOKEN:-}" ] || { echo "::error::POLYTOS_SUPABASE_ACCESS_TOKEN is not set."; exit 1; }
+          api="https://api.supabase.com/v1/projects/$POLYTOS_PROJECT_REF/config/auth"
+          auth=(-H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN")
+
+          echo "--- password settings BEFORE ---"
+          before="$(curl -fsS --retry 4 --retry-delay 3 --retry-all-errors "${auth[@]}" "$api")"
+          printf '%s' "$before" | jq '{password_min_length, password_required_characters, password_hibp_enabled}'
+
+          echo "--- setting minimum length to $MIN_PASSWORD_LENGTH, and NOT setting character classes ---"
+          curl -fsS --retry 4 --retry-delay 3 --retry-all-errors -X PATCH "${auth[@]}" \
+            -H 'Content-Type: application/json' \
+            --data "{\"password_min_length\": $MIN_PASSWORD_LENGTH, \"password_required_characters\": \"\"}" \
+            -o /dev/null
+          echo "applied"
+
+          echo "--- leaked-password protection: attempting, to record the platform's answer ---"
+          code="$(curl -sS -o /tmp/hibp.json -w '%{http_code}' -X PATCH "${auth[@]}" \
+                   -H 'Content-Type: application/json' \
+                   --data '{"password_hibp_enabled": true}' || true)"
+          echo "HTTP $code"
+          head -c 400 /tmp/hibp.json || true; echo
+
+          echo "--- password settings AFTER ---"
+          after="$(curl -fsS --retry 4 --retry-delay 3 --retry-all-errors "${auth[@]}" "$api")"
+          printf '%s' "$after" | jq '{password_min_length, password_required_characters, password_hibp_enabled}'
+
+          got_len="$(printf '%s' "$after" | jq -r '.password_min_length')"
+          got_hibp="$(printf '%s' "$after" | jq -r '.password_hibp_enabled')"
+          [ "$got_len" = "$MIN_PASSWORD_LENGTH" ] || {
+            echo "::error::minimum length is $got_len, expected $MIN_PASSWORD_LENGTH"; exit 1; }
+
+          {
+            echo "# Polytos production auth policy"
+            echo
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Project | \`$POLYTOS_PROJECT_REF\` |"
+            echo "| Minimum password length | **$got_len** |"
+            echo "| Character-class rules | none, deliberately (see the workflow header) |"
+            echo "| Leaked-password protection | \`$got_hibp\` — attempt returned HTTP $code |"
+            echo
+            if [ "$got_hibp" = "true" ]; then
+              echo "Leaked-password protection is ON."
+            else
+              echo "Leaked-password protection is OFF and could not be enabled on this plan. It is a Pro-plan feature; enabling it is a billing decision, not a configuration one."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
