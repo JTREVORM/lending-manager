@@ -1,0 +1,150 @@
+name: Polytos bootstrap first Owner
+
+# ===========================================================================
+# Creates the FIRST Owner/Administrator on the production project, once.
+#
+# This is the only path in the system that creates authority from nothing:
+# making a staff account needs `users:create`, which comes from a role, which
+# someone holding `users:assign_role` must grant — and on an empty database
+# nobody holds anything. scripts/bootstrap-owner.ts is that one exception, and
+# this workflow is how it is run by someone with no terminal.
+#
+# ---------------------------------------------------------------------------
+# Why BOOTSTRAP_OWNER_PASSWORD is REQUIRED here, though the script treats it
+# as optional
+# ---------------------------------------------------------------------------
+# Left unset, the script generates a password and prints it, which is correct
+# on an operator's terminal and unacceptable here: THIS REPOSITORY IS PUBLIC,
+# so the run log is world-readable and the password would be published with
+# it. A value supplied as a secret is masked by Actions wherever it appears,
+# so the printed line comes out as `***`.
+#
+# The person setting the secret therefore already knows the password and never
+# needs to read it back from the log. That is the only arrangement in which
+# this can be done safely from a phone.
+#
+# ---------------------------------------------------------------------------
+# What it will NOT do
+# ---------------------------------------------------------------------------
+# The script refuses outright if any active `owner_admin` already exists, so
+# re-running it cannot mint a second Owner. It creates one account and grants
+# one role. It creates no client, no loan, no capital and no transaction.
+# ===========================================================================
+
+on:
+  workflow_dispatch:
+    inputs:
+      owner_name:
+        description: "The Owner's full name, as it should appear in the system"
+        type: string
+        required: true
+      owner_phone:
+        description: "The Owner's Ugandan phone number, e.g. 0772123456"
+        type: string
+        required: true
+      confirm_project_ref:
+        description: 'Type the project ref to confirm: lbmgfummtfqivjrjdcbx'
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: polytos-bootstrap-owner
+  cancel-in-progress: false
+
+env:
+  POLYTOS_PROJECT_REF: 'lbmgfummtfqivjrjdcbx'
+  FORBIDDEN_PROJECT_REF: 'fszgwemtgyrbhngajpzm'
+  NODE_VERSION: '22'
+
+jobs:
+  bootstrap:
+    name: create the first Owner on lbmgfummtfqivjrjdcbx
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Refuse unless this is deliberate and safe
+        env:
+          CONFIRM: ${{ inputs.confirm_project_ref }}
+          HAVE_PASSWORD: ${{ secrets.BOOTSTRAP_OWNER_PASSWORD != '' }}
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" != "workflow_dispatch" ]; then
+            echo "::error::Manual dispatch only."; exit 1
+          fi
+          if [ "$CONFIRM" != "$POLYTOS_PROJECT_REF" ]; then
+            echo "::error::confirm_project_ref must be $POLYTOS_PROJECT_REF. Nothing was done."; exit 1
+          fi
+          if [ "$HAVE_PASSWORD" != "true" ]; then
+            echo "::error::BOOTSTRAP_OWNER_PASSWORD is not set. Without it the script GENERATES a password and PRINTS it, and this repository is public, so that password would be published in this log. Set the secret to a password you have already chosen and stored, then run this again."
+            exit 1
+          fi
+          echo "Confirmed for $POLYTOS_PROJECT_REF."
+
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - run: npm ci
+
+      - name: Create the Owner
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.POLYTOS_SUPABASE_ACCESS_TOKEN }}
+          BOOTSTRAP_OWNER_PASSWORD: ${{ secrets.BOOTSTRAP_OWNER_PASSWORD }}
+          OWNER_NAME: ${{ inputs.owner_name }}
+          OWNER_PHONE: ${{ inputs.owner_phone }}
+        run: |
+          set -euo pipefail
+          # The script trims the password. If the secret carried stray
+          # whitespace the trimmed value would differ from the value Actions
+          # masks, so mask the trimmed form too before anything can print it.
+          trimmed="$(printf '%s' "$BOOTSTRAP_OWNER_PASSWORD" | awk '{$1=$1};1')"
+          echo "::add-mask::$trimmed"
+
+          # The secret key is fetched for this run rather than stored as
+          # another long-lived secret in a public repository's secret store.
+          keys="$(curl -fsS --retry 4 --retry-delay 3 --retry-all-errors \
+                   -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+                   "https://api.supabase.com/v1/projects/$POLYTOS_PROJECT_REF/api-keys?reveal=true")"
+          secret="$(printf '%s' "$keys" | jq -r '[.[] | select(.type=="secret" or .name=="service_role") | .api_key] | map(select(. != null)) | first // empty')"
+          [ -n "$secret" ] || { echo "::error::Could not obtain the project's secret key from the Management API."; exit 1; }
+          echo "::add-mask::$secret"
+
+          export NEXT_PUBLIC_SUPABASE_URL="https://$POLYTOS_PROJECT_REF.supabase.co"
+          export SUPABASE_SECRET_KEY="$secret"
+
+          case "$NEXT_PUBLIC_SUPABASE_URL" in
+            *"$FORBIDDEN_PROJECT_REF"*)
+              echo "::error::The target names the superseded testing project. Refusing."; exit 1 ;;
+          esac
+          echo "Target: $NEXT_PUBLIC_SUPABASE_URL"
+
+          npm run bootstrap:owner -- --name "$OWNER_NAME" --phone "$OWNER_PHONE"
+
+      - name: Report
+        if: always()
+        env:
+          OWNER_NAME: ${{ inputs.owner_name }}
+          OWNER_PHONE: ${{ inputs.owner_phone }}
+        run: |
+          {
+            echo "# Polytos first Owner"
+            echo
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Project | \`$POLYTOS_PROJECT_REF\` |"
+            echo "| Name | $OWNER_NAME |"
+            echo "| Signs in with | $OWNER_PHONE |"
+            echo "| Password | the one you put in \`BOOTSTRAP_OWNER_PASSWORD\` (masked in this log) |"
+            echo "| Must change at first sign-in | yes |"
+            echo
+            echo "Delete the \`BOOTSTRAP_OWNER_PASSWORD\` secret once the Owner has signed in and changed it."
+          } >> "$GITHUB_STEP_SUMMARY"
