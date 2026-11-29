@@ -250,24 +250,29 @@ jobs:
           # Four schemas, which between them are the whole system of record:
           # public (financial records, audit trail), auth (accounts),
           # storage (object metadata) and supabase_migrations (history).
-          pg_dump "$DB_URL" \
+          timeout 900 pg_dump "$DB_URL" \
             --format=custom --compress=9 --no-owner --no-privileges \
             --schema=public --schema=auth --schema=storage --schema=supabase_migrations \
-            --file=backup/payload/database.dump
+            --file=backup/payload/database.dump < /dev/null
 
           # Grants are not in the dump above (--no-privileges), and they are
           # half of this system's security model, so they are captured
           # separately in a readable form.
-          pg_dump "$DB_URL" \
+          timeout 900 pg_dump "$DB_URL" \
             --format=plain --schema-only \
             --schema=public --schema=auth --schema=storage --schema=supabase_migrations \
-            --file=backup/payload/schema-with-grants.sql
+            --file=backup/payload/schema-with-grants.sql < /dev/null
 
-          supabase db dump --remote="$DB_URL" --role-only -f backup/payload/roles.sql
+          if ! timeout 300 supabase db dump --remote="$DB_URL" --role-only --yes \
+                 -f backup/payload/roles.sql < /dev/null; then
+            echo "::warning::Could not dump cluster roles. The database dump is unaffected; roles are the one member a restore can recreate from the platform. Investigate before relying on a bare-metal restore."
+            printf '%s\n' '-- roles dump unavailable at backup time; see the run log' \
+              > backup/payload/roles.sql
+          fi
 
           # Row counts, recorded now, so a restore can be checked against what
           # was actually dumped rather than against an assumption.
-          psql "$DB_URL" -At -o backup/payload/row-counts.txt -c "
+          timeout 300 psql "$DB_URL" -At -o backup/payload/row-counts.txt -c "
             select 'migrations=' || (select count(*) from supabase_migrations.schema_migrations)
             union all select 'auth_users=' || (select count(*) from auth.users)
             union all select 'public_tables=' || (select count(*) from information_schema.tables where table_schema='public' and table_type='BASE TABLE')
