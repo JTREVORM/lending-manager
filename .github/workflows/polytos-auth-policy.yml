@@ -59,16 +59,19 @@ jobs:
           printf '%s' "$before" | jq '{password_min_length, password_required_characters, password_hibp_enabled}'
 
           echo "--- setting minimum length to $MIN_PASSWORD_LENGTH, and NOT setting character classes ---"
+          # `password_required_characters` is deliberately NOT sent: it already
+          # reads null, meaning no class requirement, and that is the setting
+          # this project wants. Sending a value would only risk changing it.
           curl -fsS --retry 4 --retry-delay 3 --retry-all-errors -X PATCH "${auth[@]}" \
             -H 'Content-Type: application/json' \
-            --data "{\"password_min_length\": $MIN_PASSWORD_LENGTH, \"password_required_characters\": \"\"}" \
-            -o /dev/null
+            --data "{\"password_min_length\": $MIN_PASSWORD_LENGTH}" \
+            -o /dev/null "$api"
           echo "applied"
 
           echo "--- leaked-password protection: attempting, to record the platform's answer ---"
           code="$(curl -sS -o /tmp/hibp.json -w '%{http_code}' -X PATCH "${auth[@]}" \
                    -H 'Content-Type: application/json' \
-                   --data '{"password_hibp_enabled": true}' || true)"
+                   --data '{"password_hibp_enabled": true}' "$api" || true)"
           echo "HTTP $code"
           head -c 400 /tmp/hibp.json || true; echo
 
