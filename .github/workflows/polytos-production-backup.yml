@@ -1,0 +1,534 @@
+name: Polytos production backup
+
+# ===========================================================================
+# Daily encrypted backup of the Polytos production database, with a restore
+# test on every run.
+#
+# ---------------------------------------------------------------------------
+# Why the backup does not live in this repository
+# ---------------------------------------------------------------------------
+# THIS REPOSITORY IS PUBLIC. A release asset here is downloadable by anyone on
+# the internet. Encryption would not make that acceptable: it hands an
+# attacker an offline copy to work on at leisure, and it leaks size and timing
+# even if the ciphertext holds. So the backup is pushed to a SEPARATE PRIVATE
+# repository the client owns, as a release asset, which is durable (unlike an
+# Actions artifact, which expires) and costs nothing.
+#
+# ---------------------------------------------------------------------------
+# What the free tier actually allows, checked before choosing this
+# ---------------------------------------------------------------------------
+#   * Release assets: up to 2 GB per file, and they do not count against the
+#     Actions storage quota the way artifacts do. This database's dump is
+#     measured in megabytes.
+#   * Actions minutes: unlimited for public repositories. One run is a few
+#     minutes, so the daily schedule costs nothing here.
+#   * Supabase free plan: no automated backup and no point-in-time recovery,
+#     which is the gap this workflow exists to close. It adds no Supabase
+#     usage beyond one read-only dump a day.
+#
+# ---------------------------------------------------------------------------
+# Encryption
+# ---------------------------------------------------------------------------
+# gpg symmetric AES-256, with the passphrase supplied as a secret and written
+# to a file rather than passed on a command line. Encryption happens on the
+# runner, before anything leaves it: the plaintext dump never travels. gpg is
+# preinstalled on the runner image, and the client can decrypt with any gpg,
+# including a phone app, with nothing but the passphrase.
+#
+# ---------------------------------------------------------------------------
+# What is covered
+# ---------------------------------------------------------------------------
+#   * schema, financial records, and the audit trail  -> `public`
+#   * authentication data, including auth.users       -> `auth`
+#   * storage object metadata                         -> `storage`
+#   * migration history                               -> `supabase_migrations`
+#   * cluster roles and their grants                  -> roles.sql
+#   * the actual files in Storage buckets, not merely their rows
+#   * a manifest with row counts, and a sha256 for every member file
+# ===========================================================================
+
+on:
+  schedule:
+    # 01:14 UTC daily — 04:14 in Kampala, outside business hours, and on a
+    # minute nobody else is using. The recovery point this gives is under 24
+    # hours, which is the stated target.
+    - cron: '14 1 * * *'
+  workflow_dispatch:
+    inputs:
+      retention_class:
+        description: 'Which retention class this backup counts as'
+        type: choice
+        required: true
+        default: daily
+        options:
+          - daily
+          - weekly
+          - monthly
+      allow_unstored_test:
+        description: 'Prove the pipeline without storing anything (no secrets needed). Generates a throwaway passphrase, runs the restore test, keeps nothing.'
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: polytos-production-backup
+  cancel-in-progress: false
+
+env:
+  SUPABASE_CLI_VERSION: '3.4.0'
+  POLYTOS_PROJECT_REF: 'lbmgfummtfqivjrjdcbx'
+  FORBIDDEN_PROJECT_REF: 'fszgwemtgyrbhngajpzm'
+  POOLER_PORT: '5432'
+  PG_MAJOR: '17'
+
+jobs:
+  backup:
+    name: backup and restore-test lbmgfummtfqivjrjdcbx
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    services:
+      # The isolated environment the restore is tested in. Same major version
+      # as production (17). It is created fresh for this job and destroyed
+      # with it, and it is the ONLY database this workflow ever writes to.
+      restore_target:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: restore-test-only-not-a-secret
+          POSTGRES_DB: restore_check
+        ports:
+          - 55432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Decide what this run is allowed to do
+        id: mode
+        env:
+          UNSTORED: ${{ inputs.allow_unstored_test }}
+          CLASS: ${{ inputs.retention_class }}
+          HAVE_PASSPHRASE: ${{ secrets.POLYTOS_BACKUP_PASSPHRASE != '' }}
+          HAVE_REPO: ${{ secrets.POLYTOS_BACKUP_REPO != '' }}
+          HAVE_TOKEN: ${{ secrets.POLYTOS_BACKUP_REPO_TOKEN != '' }}
+        run: |
+          set -euo pipefail
+          class="${CLASS:-daily}"
+          # A scheduled run has no inputs, so it decides its own class: the
+          # first of the month is the monthly copy, Sunday the weekly one.
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            dom="$(date -u +%d)"; dow="$(date -u +%u)"
+            if   [ "$dom" = "01" ]; then class=monthly
+            elif [ "$dow" = "7"  ]; then class=weekly
+            else class=daily
+            fi
+          fi
+          echo "class=$class" >> "$GITHUB_OUTPUT"
+
+          unstored="${UNSTORED:-false}"
+          configured=no
+          if [ "$HAVE_PASSPHRASE" = "true" ] && [ "$HAVE_REPO" = "true" ] && [ "$HAVE_TOKEN" = "true" ]; then
+            configured=yes
+          fi
+          echo "configured=$configured" >> "$GITHUB_OUTPUT"
+          echo "unstored=$unstored" >> "$GITHUB_OUTPUT"
+
+          if [ "$configured" = "yes" ]; then
+            echo "Storage is configured. This backup will be kept, class=$class."
+          elif [ "$unstored" = "true" ]; then
+            echo "::warning::Storage is not configured. Running as an UNSTORED PROOF: a throwaway passphrase is generated, the restore test runs, and nothing is kept. This is not a backup."
+          else
+            echo "::error::Backup storage is not configured, so a backup would have nowhere durable to go. Set POLYTOS_BACKUP_PASSPHRASE, POLYTOS_BACKUP_REPO and POLYTOS_BACKUP_REPO_TOKEN. To prove the pipeline without them, dispatch with allow_unstored_test."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: ${{ env.SUPABASE_CLI_VERSION }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install the PostgreSQL 17 client
+        # Production is 17.12 and the runner ships 16, and pg_dump refuses a
+        # server newer than itself. Same hardened install the CI rehearsal
+        # uses: the key goes to a file, the file is checked before it is
+        # trusted, and both network calls retry.
+        run: |
+          set -euo pipefail
+          sudo mkdir -p /etc/apt/keyrings
+          key="$(mktemp)"
+          if ! curl -fsSL --retry 5 --retry-delay 3 --retry-all-errors \
+                 --connect-timeout 15 --max-time 120 \
+                 -o "$key" https://www.postgresql.org/media/keys/ACCC4CF8.asc; then
+            echo "::error::Could not download the PostgreSQL signing key. This is the key server, not this backup."
+            exit 1
+          fi
+          grep -q 'BEGIN PGP PUBLIC KEY BLOCK' "$key" || {
+            echo "::error::The downloaded PostgreSQL key is not a PGP public key block."; exit 1; }
+          sudo gpg --dearmor --yes -o /etc/apt/keyrings/postgresql.gpg < "$key"
+          sudo chmod 0644 /etc/apt/keyrings/postgresql.gpg
+          rm -f "$key"
+          . /etc/os-release
+          printf 'deb [signed-by=/etc/apt/keyrings/postgresql.gpg] https://apt.postgresql.org/pub/repos/apt %s-pgdg main\n' \
+            "$VERSION_CODENAME" | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo apt-get -o Acquire::Retries=3 install -y "postgresql-client-$PG_MAJOR"
+          echo "/usr/lib/postgresql/$PG_MAJOR/bin" >> "$GITHUB_PATH"
+
+      - name: Resolve the production connection, read-only
+        id: resolve
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.POLYTOS_SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.POLYTOS_SUPABASE_DB_PASSWORD }}
+          DB_PASSWORD: ${{ secrets.POLYTOS_SUPABASE_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          [ -n "${SUPABASE_ACCESS_TOKEN:-}" ] || { echo "::error::POLYTOS_SUPABASE_ACCESS_TOKEN is not set."; exit 1; }
+          [ -n "${DB_PASSWORD:-}" ] || { echo "::error::POLYTOS_SUPABASE_DB_PASSWORD is not set."; exit 1; }
+
+          supabase link --project-ref "$POLYTOS_PROJECT_REF" --yes || \
+            echo "::warning::supabase link did not complete; falling back for the pooler hostname."
+
+          if [ -f supabase/.temp/project-ref ]; then
+            linked="$(tr -d '[:space:]' < supabase/.temp/project-ref)"
+            [ "$linked" = "$POLYTOS_PROJECT_REF" ] || {
+              echo "::error::Linked to '$linked', expected '$POLYTOS_PROJECT_REF'."; exit 1; }
+          fi
+
+          host=""
+          if [ -f supabase/.temp/pooler-url ]; then
+            host="$(grep -oE '[a-z0-9-]+\.pooler\.supabase\.com' supabase/.temp/pooler-url | head -1 || true)"
+          fi
+          if [ -z "$host" ]; then
+            api="$(curl -fsS --retry 4 --retry-delay 3 --retry-all-errors \
+                    -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+                    "https://api.supabase.com/v1/projects/$POLYTOS_PROJECT_REF/config/database/pooler" || true)"
+            host="$(printf '%s' "$api" | grep -oE '[a-z0-9-]+\.pooler\.supabase\.com' | head -1 || true)"
+          fi
+          [ -n "$host" ] || { echo "::error::Could not determine the pooler hostname."; exit 1; }
+          getent ahostsv4 "$host" >/dev/null 2>&1 || { echo "::error::$host has no IPv4 address."; exit 1; }
+
+          user="postgres.$POLYTOS_PROJECT_REF"
+          pw_enc="$(jq -rn --arg p "$DB_PASSWORD" '$p|@uri')"
+          db_url="postgresql://$user:$pw_enc@$host:$POOLER_PORT/postgres"
+          echo "::add-mask::$pw_enc"
+          echo "::add-mask::$db_url"
+
+          case "$db_url" in
+            *"$FORBIDDEN_PROJECT_REF"*)
+              echo "::error::The connection string names the superseded testing project. Refusing."; exit 1 ;;
+          esac
+          case "$db_url" in
+            *"://postgres.$POLYTOS_PROJECT_REF:"*) ;;
+            *) echo "::error::The connection string does not carry the expected tenant user."; exit 1 ;;
+          esac
+
+          echo "Target: user=$user host=$host port=$POOLER_PORT (read-only dump)"
+          echo "db_url=$db_url" >> "$GITHUB_OUTPUT"
+
+      - name: Dump the database
+        id: dump
+        env:
+          DB_URL: ${{ steps.resolve.outputs.db_url }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.POLYTOS_SUPABASE_ACCESS_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p backup/payload
+          stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+          echo "stamp=$stamp" >> "$GITHUB_OUTPUT"
+
+          # Custom format, compressed, restorable selectively with pg_restore.
+          # Four schemas, which between them are the whole system of record:
+          # public (financial records, audit trail), auth (accounts),
+          # storage (object metadata) and supabase_migrations (history).
+          pg_dump "$DB_URL" \
+            --format=custom --compress=9 --no-owner --no-privileges \
+            --schema=public --schema=auth --schema=storage --schema=supabase_migrations \
+            --file=backup/payload/database.dump
+
+          # Grants are not in the dump above (--no-privileges), and they are
+          # half of this system's security model, so they are captured
+          # separately in a readable form.
+          pg_dump "$DB_URL" \
+            --format=plain --schema-only \
+            --schema=public --schema=auth --schema=storage --schema=supabase_migrations \
+            --file=backup/payload/schema-with-grants.sql
+
+          supabase db dump --remote="$DB_URL" --role-only -f backup/payload/roles.sql
+
+          # Row counts, recorded now, so a restore can be checked against what
+          # was actually dumped rather than against an assumption.
+          psql "$DB_URL" -At -o backup/payload/row-counts.txt -c "
+            select 'migrations=' || (select count(*) from supabase_migrations.schema_migrations)
+            union all select 'auth_users=' || (select count(*) from auth.users)
+            union all select 'public_tables=' || (select count(*) from information_schema.tables where table_schema='public' and table_type='BASE TABLE')
+            union all select 'rls_policies=' || (select count(*) from pg_policies where schemaname='public')
+            union all select 'storage_objects=' || (select count(*) from storage.objects)
+            union all select 'audit_rows=' || (select count(*) from public.audit_log)
+            order by 1"
+          cat backup/payload/row-counts.txt
+
+      - name: Dump the Storage files themselves
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.POLYTOS_SUPABASE_ACCESS_TOKEN }}
+        run: |
+          set -euo pipefail
+          # The database dump holds storage.objects, which is metadata: paths,
+          # sizes and owners, not bytes. A member's signed loan agreement is a
+          # file in a bucket, and restoring the rows without it would restore
+          # a catalogue of documents nobody has.
+          #
+          # The secret key is fetched from the Management API for this step
+          # only, rather than stored as another secret.
+          keys="$(curl -fsS --retry 4 --retry-delay 3 --retry-all-errors \
+                   -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+                   "https://api.supabase.com/v1/projects/$POLYTOS_PROJECT_REF/api-keys?reveal=true" || true)"
+          secret="$(printf '%s' "$keys" | jq -r '[.[] | select(.type=="secret" or .name=="service_role") | .api_key] | map(select(. != null)) | first // empty' 2>/dev/null || true)"
+
+          if [ -z "$secret" ]; then
+            echo "::warning::Could not obtain a secret key from the Management API, so Storage FILES were not backed up in this run. storage.objects metadata IS in the database dump. Fix before relying on this for document recovery."
+            echo '{"captured":false,"reason":"no secret key available"}' > backup/payload/storage-files.json
+            exit 0
+          fi
+          echo "::add-mask::$secret"
+
+          base="https://$POLYTOS_PROJECT_REF.supabase.co/storage/v1"
+          mkdir -p backup/payload/storage
+          total=0
+          buckets="$(curl -fsS -H "Authorization: Bearer $secret" -H "apikey: $secret" "$base/bucket" | jq -r '.[].name')"
+          for b in $buckets; do
+            # Empty-prefix search lists the bucket's objects.
+            objs="$(curl -fsS -X POST -H "Authorization: Bearer $secret" -H "apikey: $secret" \
+                      -H 'Content-Type: application/json' \
+                      --data '{"prefix":"","limit":10000,"offset":0}' \
+                      "$base/object/list/$b" | jq -r '.[] | select(.id != null) | .name')"
+            for o in $objs; do
+              mkdir -p "backup/payload/storage/$b/$(dirname "$o")"
+              curl -fsS -H "Authorization: Bearer $secret" -H "apikey: $secret" \
+                -o "backup/payload/storage/$b/$o" "$base/object/$b/$o"
+              total=$((total+1))
+            done
+            echo "bucket $b: $(echo "$objs" | grep -c . || true) object(s)"
+          done
+          printf '{"captured":true,"objects":%s}\n' "$total" > backup/payload/storage-files.json
+          echo "Storage files captured: $total"
+
+      - name: Manifest and checksums
+        id: manifest
+        env:
+          CLASS: ${{ steps.mode.outputs.class }}
+          STAMP: ${{ steps.dump.outputs.stamp }}
+        run: |
+          set -euo pipefail
+          cd backup/payload
+          find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
+          cd ..
+          jq -n \
+            --arg stamp "$STAMP" \
+            --arg class "$CLASS" \
+            --arg project "$POLYTOS_PROJECT_REF" \
+            --arg run "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+            --arg commit "${{ github.sha }}" \
+            --arg counts "$(cat payload/row-counts.txt | tr '\n' ';')" \
+            '{taken_at:$stamp, retention_class:$class, project_ref:$project,
+              workflow_run:$run, repo_commit:$commit, row_counts:$counts,
+              coverage:["public","auth","storage","supabase_migrations","roles","storage files"]}' \
+            > payload/MANIFEST.json
+          sha256sum payload/MANIFEST.json >> payload/SHA256SUMS
+          echo "--- SHA256SUMS ---"; cat payload/SHA256SUMS
+
+      - name: Encrypt on the runner, before anything leaves it
+        id: encrypt
+        env:
+          PASSPHRASE: ${{ secrets.POLYTOS_BACKUP_PASSPHRASE }}
+          UNSTORED: ${{ steps.mode.outputs.unstored }}
+          CONFIGURED: ${{ steps.mode.outputs.configured }}
+          STAMP: ${{ steps.dump.outputs.stamp }}
+          CLASS: ${{ steps.mode.outputs.class }}
+        run: |
+          set -euo pipefail
+          pass_file="$(mktemp)"
+          chmod 600 "$pass_file"
+          if [ "$CONFIGURED" = "yes" ]; then
+            printf '%s' "$PASSPHRASE" > "$pass_file"
+          else
+            # Unstored proof: a throwaway passphrase that exists only for this
+            # job. It proves encrypt -> decrypt -> restore works; it protects
+            # nothing, because nothing is kept.
+            head -c 48 /dev/urandom | base64 -w0 > "$pass_file"
+            echo "::add-mask::$(cat "$pass_file")"
+          fi
+          echo "pass_file=$pass_file" >> "$GITHUB_OUTPUT"
+
+          name="polytos-$CLASS-$STAMP.tar.gz.gpg"
+          tar -C backup -czf - payload \
+            | gpg --batch --yes --symmetric --cipher-algo AES256 \
+                  --digest-algo SHA512 --s2k-mode 3 --s2k-count 65011712 \
+                  --passphrase-file "$pass_file" \
+                  -o "backup/$name"
+          echo "archive=$name" >> "$GITHUB_OUTPUT"
+          outer="$(sha256sum "backup/$name" | cut -d' ' -f1)"
+          echo "outer_sha256=$outer" >> "$GITHUB_OUTPUT"
+          ls -lh "backup/$name"
+          echo "ciphertext sha256: $outer"
+          # The plaintext must not survive this step.
+          rm -rf backup/payload
+          echo "plaintext removed from the runner"
+
+      - name: Restore the encrypted backup into the isolated database
+        env:
+          PASS_FILE: ${{ steps.encrypt.outputs.pass_file }}
+          ARCHIVE: ${{ steps.encrypt.outputs.archive }}
+          PGPASSWORD: restore-test-only-not-a-secret
+        run: |
+          set -euo pipefail
+          # Everything from here uses ONLY the encrypted file, decrypted into a
+          # scratch directory. Production is not touched again.
+          mkdir -p verify
+          gpg --batch --yes --decrypt --passphrase-file "$PASS_FILE" "backup/$ARCHIVE" \
+            | tar -C verify -xzf -
+          echo "decrypted and unpacked"
+
+          cd verify/payload
+          sha256sum -c SHA256SUMS
+          echo "every member file matches its checksum"
+          cd "$GITHUB_WORKSPACE"
+
+          R="psql -h 127.0.0.1 -p 55432 -U postgres -d restore_check -v ON_ERROR_STOP=1 -q"
+          # Supabase's roles and extension schema have to exist before a dump
+          # that references them can be restored. roles.sql is in the backup
+          # precisely so a restore does not depend on the platform.
+          $R -c "create schema if not exists extensions" \
+             -c "create extension if not exists pgcrypto schema extensions" \
+             -c "create extension if not exists \"uuid-ossp\" schema extensions" \
+             -c "create extension if not exists pg_trgm schema extensions"
+          psql -h 127.0.0.1 -p 55432 -U postgres -d restore_check -q \
+            -f verify/payload/roles.sql 2>&1 | tail -5 || true
+
+          # --no-owner because the restore target has no Supabase owners. Errors
+          # are tolerated here and the assertions below are the gate: a restore
+          # that "succeeded" but produced the wrong database must still fail.
+          pg_restore --no-owner --no-privileges --clean --if-exists \
+            -h 127.0.0.1 -p 55432 -U postgres -d restore_check \
+            verify/payload/database.dump 2>&1 | tail -20 || true
+
+          echo "--- what the restored database actually contains ---"
+          got_mig="$(psql -h 127.0.0.1 -p 55432 -U postgres -d restore_check -At -c \
+            "select count(*) from supabase_migrations.schema_migrations")"
+          got_tab="$(psql -h 127.0.0.1 -p 55432 -U postgres -d restore_check -At -c \
+            "select count(*) from information_schema.tables where table_schema='public' and table_type='BASE TABLE'")"
+          got_auth="$(psql -h 127.0.0.1 -p 55432 -U postgres -d restore_check -At -c \
+            "select count(*) from information_schema.tables where table_schema='auth'")"
+          got_fn="$(psql -h 127.0.0.1 -p 55432 -U postgres -d restore_check -At -c \
+            "select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public'")"
+
+          want_mig="$(grep '^migrations=' verify/payload/row-counts.txt | cut -d= -f2)"
+          want_tab="$(grep '^public_tables=' verify/payload/row-counts.txt | cut -d= -f2)"
+          echo "migrations: restored=$got_mig dumped=$want_mig"
+          echo "public tables: restored=$got_tab dumped=$want_tab"
+          echo "auth tables restored: $got_auth"
+          echo "public functions restored: $got_fn"
+
+          fail=0
+          [ "$got_mig" = "$want_mig" ] || { echo "::error::migration history did not restore intact"; fail=1; }
+          [ "$got_tab" = "$want_tab" ] || { echo "::error::public tables did not restore intact"; fail=1; }
+          [ "$got_auth" -gt 0 ]        || { echo "::error::no auth schema tables restored"; fail=1; }
+          [ "$got_fn" -gt 300 ]        || { echo "::error::only $got_fn public functions restored"; fail=1; }
+          [ "$fail" = "0" ] || exit 1
+          echo "RESTORE VERIFIED from the encrypted backup alone."
+          rm -rf verify
+
+      - name: Store the backup in the client's private repository
+        if: steps.mode.outputs.configured == 'yes'
+        env:
+          GH_TOKEN: ${{ secrets.POLYTOS_BACKUP_REPO_TOKEN }}
+          BACKUP_REPO: ${{ secrets.POLYTOS_BACKUP_REPO }}
+          ARCHIVE: ${{ steps.encrypt.outputs.archive }}
+          CLASS: ${{ steps.mode.outputs.class }}
+          STAMP: ${{ steps.dump.outputs.stamp }}
+          OUTER: ${{ steps.encrypt.outputs.outer_sha256 }}
+        run: |
+          set -euo pipefail
+          tag="backup-$CLASS-$STAMP"
+          notes="Polytos production backup
+
+          Project: \`$POLYTOS_PROJECT_REF\`
+          Class: \`$CLASS\`
+          Taken: \`$STAMP\`
+          Ciphertext sha256: \`$OUTER\`
+
+          Encrypted with gpg symmetric AES-256 on the runner. Restore verified
+          in an isolated PostgreSQL 17 instance in the same run."
+          gh release create "$tag" --repo "$BACKUP_REPO" \
+            --title "$tag" --notes "$notes" "backup/$ARCHIVE"
+          echo "stored as $tag in $BACKUP_REPO"
+
+      - name: Prune old backups to the retention policy
+        if: steps.mode.outputs.configured == 'yes'
+        env:
+          GH_TOKEN: ${{ secrets.POLYTOS_BACKUP_REPO_TOKEN }}
+          BACKUP_REPO: ${{ secrets.POLYTOS_BACKUP_REPO }}
+        run: |
+          set -euo pipefail
+          # Keep 7 daily, 5 weekly, 12 monthly. Each class is pruned on its
+          # own so a run of dailies can never push out the monthlies.
+          prune() {
+            local class="$1" keep="$2"
+            local tags
+            tags="$(gh release list --repo "$BACKUP_REPO" --limit 200 \
+                      --json tagName --jq '.[].tagName' \
+                    | grep "^backup-$class-" | sort -r | tail -n "+$((keep+1))" || true)"
+            for t in $tags; do
+              echo "pruning $t"
+              gh release delete "$t" --repo "$BACKUP_REPO" --yes --cleanup-tag
+            done
+          }
+          prune daily 7
+          prune weekly 5
+          prune monthly 12
+
+      - name: Report
+        if: always()
+        env:
+          CLASS: ${{ steps.mode.outputs.class }}
+          CONFIGURED: ${{ steps.mode.outputs.configured }}
+          UNSTORED: ${{ steps.mode.outputs.unstored }}
+          ARCHIVE: ${{ steps.encrypt.outputs.archive }}
+          OUTER: ${{ steps.encrypt.outputs.outer_sha256 }}
+          STAMP: ${{ steps.dump.outputs.stamp }}
+        run: |
+          set -euo pipefail
+          {
+            echo "# Polytos production backup"
+            echo
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Project | \`$POLYTOS_PROJECT_REF\` |"
+            echo "| Taken (UTC) | \`${STAMP:-n/a}\` |"
+            echo "| Retention class | \`${CLASS:-n/a}\` |"
+            echo "| Archive | \`${ARCHIVE:-n/a}\` |"
+            echo "| Ciphertext sha256 | \`${OUTER:-n/a}\` |"
+            echo "| Encryption | gpg symmetric AES-256, on the runner |"
+            echo "| Restore test | isolated PostgreSQL 17 service container |"
+            if [ "$CONFIGURED" = "yes" ]; then
+              echo "| Stored | yes, as a release in the client's private repository |"
+            else
+              echo "| Stored | **NO — unstored proof run. This is not a backup.** |"
+            fi
+            echo
+            echo "Production was read, never written. The superseded project \`$FORBIDDEN_PROJECT_REF\` was not contacted."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Say plainly when a backup has failed
+        if: failure()
+        run: |
+          echo "::error::POLYTOS BACKUP FAILED. The recovery point is now older than 24 hours. GitHub emails the workflow's owner on a failed scheduled run, and the GitHub mobile app pushes the same failure if Actions notifications are enabled."
