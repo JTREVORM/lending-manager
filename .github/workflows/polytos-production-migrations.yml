@@ -1,0 +1,406 @@
+name: Polytos production migrations
+
+# ===========================================================================
+# Applies supabase/migrations/ to the Polytos production database.
+#
+# MANUAL ONLY. There is deliberately no `push`, `pull_request`, `schedule` or
+# `repository_dispatch` trigger, and there must never be one: a commit must
+# not be able to write to a production financial database. The job refuses to
+# run on any event other than workflow_dispatch (see "Refuse any trigger"),
+# so adding a trigger by accident fails closed rather than migrating.
+#
+# The repository is the source of truth for the schema. This workflow only
+# ever pushes migration files forward; it never resets, never diffs the
+# remote back into the repository, and never loads seed or demonstration
+# data (`--include-seed` is deliberately absent, so supabase/seed.sql is not
+# applied — the only reference data that reaches production is what the
+# migrations themselves insert, chiefly 20261001000800_seed_reference_data.sql).
+#
+# ---------------------------------------------------------------------------
+# Why the connection pooler, and not the direct database host
+# ---------------------------------------------------------------------------
+# The project's direct host, db.<ref>.supabase.co, resolves to an AAAA record
+# only. Dedicated IPv4 is a paid Supabase add-on and this project is on the
+# free plan, so the direct host is unreachable from a GitHub-hosted runner,
+# which has no IPv6. The CLI says so itself:
+#
+#   DbConfigIpv6Error: IPv6 is not supported on your current network
+#   suggestion: Pass the project's connection pooler URL with
+#               --remote=<pooler db-url> to connect over IPv4.
+#
+# So every command below targets the Supavisor **session** pooler on port
+# 5432. Session mode, not transaction mode (6543): migrations run DDL in
+# explicit transactions and the transaction pooler would break them.
+#
+# This is also the deployment safety guard. Supavisor routes by the tenant
+# encoded in the username, `postgres.<project-ref>`, so a connection that
+# authenticates at all has reached that project and no other. The ref is
+# hardcoded in `env` below and asserted into the username, which is what
+# makes it impossible for this workflow to write to the superseded testing
+# project even if someone changed a secret.
+# ===========================================================================
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'dry-run reports what would be applied and writes nothing. apply migrates production.'
+        type: choice
+        required: true
+        default: dry-run
+        options:
+          - dry-run
+          - apply
+      confirm_project_ref:
+        description: 'Required for apply only: type the project ref lbmgfummtfqivjrjdcbx'
+        type: string
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+# One migration at a time, repository-wide. `cancel-in-progress: false` is
+# load-bearing: cancelling a running `db push` would abandon it part-way
+# through the set and leave the migration history mid-sequence.
+concurrency:
+  group: polytos-production-migrations
+  cancel-in-progress: false
+
+env:
+  # Pinned, and verified at run time. Flag behaviour differs between CLI
+  # majors — in 3.x `db push` targets the LOCAL stack unless `--remote` is
+  # given, which is why every command below passes it explicitly.
+  SUPABASE_CLI_VERSION: '3.4.0'
+  # The only project this workflow may ever touch.
+  POLYTOS_PROJECT_REF: 'lbmgfummtfqivjrjdcbx'
+  # The superseded development and testing project. Never a target. Asserted
+  # against, never connected to.
+  FORBIDDEN_PROJECT_REF: 'fszgwemtgyrbhngajpzm'
+  POOLER_PORT: '5432'
+
+jobs:
+  migrate:
+    name: ${{ inputs.mode }} against lbmgfummtfqivjrjdcbx
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Refuse any trigger other than a manual dispatch
+        env:
+          ACTOR: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" != "workflow_dispatch" ]; then
+            echo "::error::This workflow ran on '${{ github.event_name }}'. Production migrations are manual only."
+            exit 1
+          fi
+          echo "Trigger: manual dispatch by $ACTOR."
+
+      - name: Confirm the target before anything else
+        env:
+          MODE: ${{ inputs.mode }}
+          CONFIRM: ${{ inputs.confirm_project_ref }}
+        run: |
+          set -euo pipefail
+          case "$MODE" in
+            dry-run)
+              echo "Mode: dry-run. Nothing will be written."
+              ;;
+            apply)
+              if [ "$CONFIRM" != "$POLYTOS_PROJECT_REF" ]; then
+                echo "::error::Mode 'apply' needs confirm_project_ref set to $POLYTOS_PROJECT_REF. Got '${CONFIRM}'. Nothing was written."
+                exit 1
+              fi
+              echo "Mode: apply, confirmed for $POLYTOS_PROJECT_REF."
+              ;;
+            *)
+              echo "::error::Unknown mode '$MODE'."
+              exit 1
+              ;;
+          esac
+          if [ "$POLYTOS_PROJECT_REF" = "$FORBIDDEN_PROJECT_REF" ]; then
+            echo "::error::The target ref is the superseded testing project. Refusing."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: ${{ env.SUPABASE_CLI_VERSION }}
+
+      - name: Verify the CLI version is the pinned one
+        run: |
+          set -euo pipefail
+          actual="$(supabase --version)"
+          echo "supabase CLI: $actual"
+          if [ "$actual" != "$SUPABASE_CLI_VERSION" ]; then
+            echo "::error::Expected CLI $SUPABASE_CLI_VERSION but got $actual. The flag contract this workflow relies on is version-specific."
+            exit 1
+          fi
+
+      - name: Inventory the repository migrations
+        id: inventory
+        run: |
+          set -euo pipefail
+          count="$(find supabase/migrations -maxdepth 1 -name '*.sql' -type f | wc -l | tr -d ' ')"
+          if [ "$count" -eq 0 ]; then
+            echo "::error::No migration files found under supabase/migrations/."
+            exit 1
+          fi
+          first="$(find supabase/migrations -maxdepth 1 -name '*.sql' -type f -printf '%f\n' | sort | head -1)"
+          last="$(find supabase/migrations -maxdepth 1 -name '*.sql' -type f -printf '%f\n' | sort | tail -1)"
+          echo "local_count=$count" >> "$GITHUB_OUTPUT"
+          echo "first=$first" >> "$GITHUB_OUTPUT"
+          echo "last=$last" >> "$GITHUB_OUTPUT"
+          echo "Repository migrations: $count"
+          echo "First: $first"
+          echo "Last:  $last"
+          # Nothing here renames, rewrites or reorders a migration. `db push`
+          # applies them in lexicographic order, which for these timestamp
+          # prefixes is chronological order, and records each under its own
+          # original version.
+
+      - name: Resolve the session pooler URL for the target project
+        id: resolve
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.POLYTOS_SUPABASE_ACCESS_TOKEN }}
+          DB_PASSWORD: ${{ secrets.POLYTOS_SUPABASE_DB_PASSWORD }}
+          # The name the CLI itself reads, so `link` never prompts.
+          SUPABASE_DB_PASSWORD: ${{ secrets.POLYTOS_SUPABASE_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          # No `set -x` anywhere in this workflow: the composed URL carries the
+          # database password.
+          if [ -z "${SUPABASE_ACCESS_TOKEN:-}" ]; then
+            echo "::error::Secret POLYTOS_SUPABASE_ACCESS_TOKEN is not set."
+            exit 1
+          fi
+          if [ -z "${DB_PASSWORD:-}" ]; then
+            echo "::error::Secret POLYTOS_SUPABASE_DB_PASSWORD is not set."
+            exit 1
+          fi
+
+          # `link` is what the task asks for and it is the authoritative
+          # source of the pooler hostname, so try it first. It is not fatal on
+          # its own: the guards below decide what is actually connected to.
+          link_ok=no
+          if supabase link --project-ref "$POLYTOS_PROJECT_REF" --yes; then
+            link_ok=yes
+          else
+            echo "::warning::supabase link did not complete. Falling back to the Management API for the pooler hostname; the ref guards below still apply."
+          fi
+
+          # Verify the link landed on the intended project and nothing else.
+          if [ -f supabase/.temp/project-ref ]; then
+            linked="$(tr -d '[:space:]' < supabase/.temp/project-ref)"
+            echo "Linked project ref: $linked"
+            if [ "$linked" != "$POLYTOS_PROJECT_REF" ]; then
+              echo "::error::Linked to '$linked', expected '$POLYTOS_PROJECT_REF'. Refusing to migrate."
+              exit 1
+            fi
+          elif [ "$link_ok" = "yes" ]; then
+            echo "::warning::link reported success but wrote no supabase/.temp/project-ref."
+          fi
+
+          # Pooler hostname, in order of authority:
+          #   1. whatever `link` recorded
+          #   2. the Management API
+          #   3. the documented Supavisor hostnames for this project's region
+          host=""
+          if [ -f supabase/.temp/pooler-url ]; then
+            host="$(grep -oE '[a-z0-9-]+\.pooler\.supabase\.com' supabase/.temp/pooler-url | head -1 || true)"
+            [ -n "$host" ] && echo "Pooler host from supabase/.temp/pooler-url (written by link)"
+          fi
+
+          if [ -z "$host" ]; then
+            api="$(curl -fsS --retry 4 --retry-delay 3 --retry-all-errors \
+                    -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+                    "https://api.supabase.com/v1/projects/$POLYTOS_PROJECT_REF/config/database/pooler" || true)"
+            if [ -n "$api" ]; then
+              host="$(printf '%s' "$api" | grep -oE '[a-z0-9-]+\.pooler\.supabase\.com' | head -1 || true)"
+              [ -n "$host" ] && echo "Pooler host from the Management API"
+            fi
+          fi
+
+          if [ -z "$host" ]; then
+            for candidate in \
+              aws-1-eu-central-1.pooler.supabase.com \
+              aws-0-eu-central-1.pooler.supabase.com; do
+              if getent hosts "$candidate" >/dev/null 2>&1; then
+                host="$candidate"
+                echo "Pooler host by region convention (resolved): $candidate"
+                break
+              fi
+            done
+          fi
+
+          if [ -z "$host" ]; then
+            echo "::error::Could not determine the connection pooler hostname for $POLYTOS_PROJECT_REF."
+            exit 1
+          fi
+          echo "Pooler host: $host"
+
+          # The pooler must resolve over IPv4; that is the whole reason it is
+          # being used instead of the direct host.
+          if ! getent ahostsv4 "$host" >/dev/null 2>&1; then
+            echo "::error::$host has no IPv4 address from this runner."
+            exit 1
+          fi
+
+          # Compose the session-mode URL. The username carries the project
+          # tenant, so this connection can only reach $POLYTOS_PROJECT_REF.
+          user="postgres.$POLYTOS_PROJECT_REF"
+          pw_enc="$(jq -rn --arg p "$DB_PASSWORD" '$p|@uri')"
+          db_url="postgresql://$user:$pw_enc@$host:$POOLER_PORT/postgres"
+
+          # Mask the encoded password and the whole URL, so neither can reach
+          # the log through a CLI error message.
+          echo "::add-mask::$pw_enc"
+          echo "::add-mask::$db_url"
+
+          # Final guards, on the composed URL.
+          case "$db_url" in
+            *"$FORBIDDEN_PROJECT_REF"*)
+              echo "::error::The composed connection string references the superseded testing project. Refusing."
+              exit 1
+              ;;
+          esac
+          case "$db_url" in
+            *"postgres.$POLYTOS_PROJECT_REF@"*) ;;
+            *)
+              echo "::error::The composed connection string does not carry the expected tenant user."
+              exit 1
+              ;;
+          esac
+
+          echo "Target (redacted): postgresql://$user:***@$host:$POOLER_PORT/postgres"
+          echo "db_url=$db_url" >> "$GITHUB_OUTPUT"
+          echo "pooler_host=$host" >> "$GITHUB_OUTPUT"
+
+      - name: Migration history, before
+        id: before
+        env:
+          DB_URL: ${{ steps.resolve.outputs.db_url }}
+        run: |
+          set -euo pipefail
+          mkdir -p work
+          # Reads supabase_migrations.schema_migrations on the remote and puts
+          # it beside the local files. This is also the first real connection,
+          # so it is where a wrong password or an unreachable pooler surfaces.
+          supabase migration list --remote="$DB_URL" | tee work/migration-list-before.txt
+          # A row carrying two 14-digit versions is one that exists locally
+          # AND remotely. Matched without assuming the column separator: the
+          # CLI draws the table with box characters, not ASCII pipes.
+          applied="$(grep -cE '[0-9]{14}[^0-9]+[0-9]{14}' work/migration-list-before.txt || true)"
+          echo "remote_applied=${applied:-0}" >> "$GITHUB_OUTPUT"
+          echo "Remote migrations already applied: ${applied:-0}"
+
+      - name: Dry run
+        id: dryrun
+        env:
+          DB_URL: ${{ steps.resolve.outputs.db_url }}
+        run: |
+          set -euo pipefail
+          # --skip-vault: this workflow does not manage vault secrets.
+          # No --include-seed: supabase/seed.sql is never applied.
+          # No --include-all: nothing out of sequence is pulled in silently.
+          supabase db push --remote="$DB_URL" --dry-run --skip-vault --yes \
+            | tee work/dry-run-before.txt
+          pending="$(grep -oE '[0-9]{14}' work/dry-run-before.txt | sort -u | wc -l || true)"
+          echo "pending=${pending:-0}" >> "$GITHUB_OUTPUT"
+          echo "Migrations the dry run would apply: ${pending:-0}"
+
+      - name: Apply
+        id: apply
+        if: inputs.mode == 'apply'
+        env:
+          DB_URL: ${{ steps.resolve.outputs.db_url }}
+        run: |
+          set -euo pipefail
+          echo "Applying to $POLYTOS_PROJECT_REF via the session pooler."
+          supabase db push --remote="$DB_URL" --skip-vault --yes \
+            | tee work/apply.txt
+
+      - name: Migration history, after
+        id: after
+        if: inputs.mode == 'apply'
+        env:
+          DB_URL: ${{ steps.resolve.outputs.db_url }}
+        run: |
+          set -euo pipefail
+          supabase migration list --remote="$DB_URL" | tee work/migration-list-after.txt
+          applied="$(grep -cE '[0-9]{14}[^0-9]+[0-9]{14}' work/migration-list-after.txt || true)"
+          echo "remote_applied=${applied:-0}" >> "$GITHUB_OUTPUT"
+          echo "Remote migrations applied after the push: ${applied:-0}"
+
+          local_count="${{ steps.inventory.outputs.local_count }}"
+          if [ "${applied:-0}" != "$local_count" ]; then
+            echo "::error::Remote history holds ${applied:-0} of $local_count repository migrations. The push did not complete the set."
+            exit 1
+          fi
+          echo "Local and remote histories both hold $local_count migrations."
+
+      - name: Final dry run must find nothing pending
+        id: verify
+        if: inputs.mode == 'apply'
+        env:
+          DB_URL: ${{ steps.resolve.outputs.db_url }}
+        run: |
+          set -euo pipefail
+          supabase db push --remote="$DB_URL" --dry-run --skip-vault --yes \
+            | tee work/dry-run-after.txt
+          # A dry run that would apply anything has to name the versions it
+          # would apply, so any 14-digit version left in this output means
+          # something is still pending. This is deliberately format-agnostic.
+          if grep -qE '[0-9]{14}' work/dry-run-after.txt; then
+            echo "::error::Migrations are still pending after the push:"
+            grep -oE '[0-9]{14}' work/dry-run-after.txt | sort -u
+            exit 1
+          fi
+          echo "No migrations remain pending."
+
+      - name: Report
+        if: always()
+        env:
+          MODE: ${{ inputs.mode }}
+        run: |
+          set -euo pipefail
+          {
+            echo "# Polytos production migrations"
+            echo
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Mode | \`$MODE\` |"
+            echo "| Target project | \`$POLYTOS_PROJECT_REF\` |"
+            echo "| Connection | session pooler \`${{ steps.resolve.outputs.pooler_host }}:$POOLER_PORT\` (IPv4) |"
+            echo "| CLI | \`$SUPABASE_CLI_VERSION\` (pinned) |"
+            echo "| Repository migrations | ${{ steps.inventory.outputs.local_count }} |"
+            echo "| First / last | \`${{ steps.inventory.outputs.first }}\` / \`${{ steps.inventory.outputs.last }}\` |"
+            echo "| Remote applied, before | ${{ steps.before.outputs.remote_applied }} |"
+            echo "| Dry run would apply | ${{ steps.dryrun.outputs.pending }} |"
+            if [ "$MODE" = "apply" ]; then
+              echo "| Remote applied, after | ${{ steps.after.outputs.remote_applied }} |"
+              echo "| Still pending | see the final dry run step |"
+            else
+              echo "| Written | nothing (dry run) |"
+            fi
+            echo
+            echo "Seed data: \`supabase/seed.sql\` was **not** applied (no \`--include-seed\`)."
+            echo "The superseded testing project \`$FORBIDDEN_PROJECT_REF\` was not contacted."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the migration evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: polytos-production-migration-${{ inputs.mode }}-${{ github.run_number }}
+          # Version numbers and CLI output only. The connection string is
+          # never written to any of these files.
+          path: work/
+          if-no-files-found: warn
+          retention-days: 30
