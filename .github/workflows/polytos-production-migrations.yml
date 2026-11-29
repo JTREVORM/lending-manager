@@ -285,15 +285,21 @@ jobs:
               exit 1
               ;;
           esac
+          # The tenant user is followed by the password, then '@' — so anchor
+          # on the scheme and the password separator, not on '@'. (An earlier
+          # version matched "postgres.<ref>@", which is only ever true when
+          # the password is empty, and it failed the run it was meant to
+          # protect.) jq's @uri percent-encodes any ':' inside the password,
+          # so the separator below is unambiguous.
           case "$db_url" in
-            *"postgres.$POLYTOS_PROJECT_REF@"*) ;;
+            *"://postgres.$POLYTOS_PROJECT_REF:"*) ;;
             *)
               echo "::error::The composed connection string does not carry the expected tenant user."
               exit 1
               ;;
           esac
 
-          echo "Target (redacted): postgresql://$user:***@$host:$POOLER_PORT/postgres"
+          echo "Target: user=$user host=$host port=$POOLER_PORT db=postgres (password redacted)"
           echo "db_url=$db_url" >> "$GITHUB_OUTPUT"
           echo "pooler_host=$host" >> "$GITHUB_OUTPUT"
 
