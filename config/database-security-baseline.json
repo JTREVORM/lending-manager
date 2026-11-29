@@ -145,8 +145,8 @@
       }
     },
     "assess_meeting_fines(p_meeting_id uuid)": {
-      "classification": "PENDING-REVIEW",
-      "reason": "Behavioural probe (borrower session, null arguments) produced no authorization refusal, and this function takes a third-party identifier. NOT yet retested with a real identifier, so it is neither confirmed safe nor confirmed leaking. Carried as an open Phase 3 item in docs/POLYTOS-SECURITY-RISK-INVENTORY.md.",
+      "classification": "A",
+      "reason": "Mutating business RPC. Calls require_business_identity(), then refuses without fines:assess (42501) \u2014 a gate added by 20261103000100 and widened to empty meetings by 20261106000800, both after the original probe ran. Re-running that probe on 2026-11-29 now puts this function in REFUSED, not NO_REFUSAL. The test asserts an unrelated borrower is refused AND that the meeting_fines row count and audit trail are unchanged, because a function that refuses but still writes is not refusing. secretary_treasurer, who may collect fines but not assess them, is also refused. Re-tested 2026-11-29 with a real third-party identifier, which is the condition the PENDING-REVIEW note required: tests/db/definer-third-party-access.test.ts (22 cases, all passing) builds a real record as the owner, reads it as an unrelated linked borrower, and compares against what an authorized caller sees. The null-argument probe's NO_REFUSAL was a not-found short-circuit before the guard, not a missing guard.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -208,8 +208,8 @@
       }
     },
     "benefit_claim_eligibility(p_claim_id uuid)": {
-      "classification": "PENDING-REVIEW",
-      "reason": "Behavioural probe (borrower session, null arguments) produced no authorization refusal, and this function takes a third-party identifier. NOT yet retested with a real identifier, so it is neither confirmed safe nor confirmed leaking. Carried as an open Phase 3 item in docs/POLYTOS-SECURITY-RISK-INVENTORY.md.",
+      "classification": "A",
+      "reason": "Raises 42501 unless the caller holds benefits:view with visibility of the claim's branch, or owns the client row the claim belongs to. An unrelated borrower handed a real claim id is refused outright; a manager still gets the assessment. Re-tested 2026-11-29 with a real third-party identifier, which is the condition the PENDING-REVIEW note required: tests/db/definer-third-party-access.test.ts (22 cases, all passing) builds a real record as the owner, reads it as an unrelated linked borrower, and compares against what an authorized caller sees. The null-argument probe's NO_REFUSAL was a not-found short-circuit before the guard, not a missing guard.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -226,8 +226,8 @@
       }
     },
     "benefit_payment_blocked_reason(p_claim_id uuid)": {
-      "classification": "PENDING-REVIEW",
-      "reason": "Behavioural probe (borrower session, null arguments) produced no authorization refusal, and this function takes a third-party identifier. NOT yet retested with a real identifier, so it is neither confirmed safe nor confirmed leaking. Carried as an open Phase 3 item in docs/POLYTOS-SECURITY-RISK-INVENTORY.md.",
+      "classification": "A",
+      "reason": "Same capability-or-ownership test as benefit_claim_eligibility, but withholds instead of raising: an unauthorized caller gets 'That claim cannot be read.' rather than the real blocking reason, which can name a member's outstanding loans. The test asserts the borrower receives the safe value and not the real one. Re-tested 2026-11-29 with a real third-party identifier, which is the condition the PENDING-REVIEW note required: tests/db/definer-third-party-access.test.ts (22 cases, all passing) builds a real record as the owner, reads it as an unrelated linked borrower, and compares against what an authorized caller sees. The null-argument probe's NO_REFUSAL was a not-found short-circuit before the guard, not a missing guard.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -343,8 +343,8 @@
       }
     },
     "client_has_live_loan(p_client_id uuid)": {
-      "classification": "PENDING-REVIEW",
-      "reason": "Behavioural probe (borrower session, null arguments) produced no authorization refusal, and this function takes a third-party identifier. NOT yet retested with a real identifier, so it is neither confirmed safe nor confirmed leaking. Carried as an open Phase 3 item in docs/POLYTOS-SECURITY-RISK-INVENTORY.md.",
+      "classification": "A",
+      "reason": "Was a REAL DISCLOSURE, not a false alarm: with require_business_identity() as its only gate, every ordinary borrower passed, and the function then read public.loans as the definer, bypassing RLS \u2014 so anyone holding a client's UUID learned whether that named person carries a live loan (docs/POLYTOS-SECURITY-RISK-INVENTORY.md). Fixed by 20261106000700, which is the definition live in the database: it now also requires loans:view or savings:view, or the client's own linked session, raising 42501 otherwise, with the clients.profile_id is not null test preventing a NULL-equality match from an unlinked session. The trusted no-JWT maintenance and seed path keeps its bypass, and anon holds no EXECUTE (verified 2026-11-29). Re-running the behavioural probe on 2026-11-29 now places this function in REFUSED rather than NO_REFUSAL. Re-tested 2026-11-29 with a real third-party identifier, which is the condition the PENDING-REVIEW note required: tests/db/definer-third-party-access.test.ts asserts an unrelated borrower learns nothing about another client's loan, that all three staff roles get the correct answer rather than merely access, and that the trusted no-JWT internal path still answers.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -370,8 +370,8 @@
       }
     },
     "condolence_next_of_kin_status(p_claim_id uuid)": {
-      "classification": "PENDING-REVIEW",
-      "reason": "Behavioural probe (borrower session, null arguments) produced no authorization refusal, and this function takes a third-party identifier. NOT yet retested with a real identifier, so it is neither confirmed safe nor confirmed leaking. Carried as an open Phase 3 item in docs/POLYTOS-SECURITY-RISK-INVENTORY.md.",
+      "classification": "A",
+      "reason": "SQL function; the authorization test is in the WHERE clause, so an unauthorized caller gets zero rows rather than a refusal. Requires benefits:view with branch visibility, or ownership of the claim's client row. The auth.uid() is null branch is an internal-caller path and is unreachable from the Data API: anon holds no EXECUTE (verified 2026-11-29). The test asserts an unrelated borrower gets no rows. Re-tested 2026-11-29 with a real third-party identifier, which is the condition the PENDING-REVIEW note required: tests/db/definer-third-party-access.test.ts (22 cases, all passing) builds a real record as the owner, reads it as an unrelated linked borrower, and compares against what an authorized caller sees. The null-argument probe's NO_REFUSAL was a not-found short-circuit before the guard, not a missing guard.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -487,8 +487,8 @@
       }
     },
     "death_confirmation_count(p_claim_id uuid)": {
-      "classification": "PENDING-REVIEW",
-      "reason": "Behavioural probe (borrower session, null arguments) produced no authorization refusal, and this function takes a third-party identifier. NOT yet retested with a real identifier, so it is neither confirmed safe nor confirmed leaking. Carried as an open Phase 3 item in docs/POLYTOS-SECURITY-RISK-INVENTORY.md.",
+      "classification": "A",
+      "reason": "Same WHERE-clause authorization and the same internal-caller path as condolence_next_of_kin_status, returning 0 rather than the real count to an unauthorized caller. anon holds no EXECUTE (verified 2026-11-29). Re-tested 2026-11-29 with a real third-party identifier, which is the condition the PENDING-REVIEW note required: tests/db/definer-third-party-access.test.ts (22 cases, all passing) builds a real record as the owner, reads it as an unrelated linked borrower, and compares against what an authorized caller sees. The null-argument probe's NO_REFUSAL was a not-found short-circuit before the guard, not a missing guard.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -577,8 +577,8 @@
       }
     },
     "mark_notifications_read(p_ids uuid[])": {
-      "classification": "PENDING-REVIEW",
-      "reason": "Behavioural probe (borrower session, null arguments) produced no authorization refusal, and this function takes a third-party identifier. NOT yet retested with a real identifier, so it is neither confirmed safe nor confirmed leaking. Carried as an open Phase 3 item in docs/POLYTOS-SECURITY-RISK-INVENTORY.md.",
+      "classification": "A",
+      "reason": "Mutating. Refuses a session with no profile, then inserts read-marks for the caller's OWN profile only \u2014 the profile id is taken from current_profile_id(), never from an argument \u2014 and only for notifications whose audience permission, audience profile and branch the caller already satisfies. p_ids is a filter, not an authorization bypass: an id the caller cannot see is skipped rather than refused, because the honest answer to 'mark this read' for something you cannot read is that there was nothing to mark. The test asserts an unrelated borrower cannot mark a staff notification read and that notification_reads gains no row, while staff can still mark one their audience covers. Re-tested 2026-11-29 with a real third-party identifier, which is the condition the PENDING-REVIEW note required: tests/db/definer-third-party-access.test.ts (22 cases, all passing) builds a real record as the owner, reads it as an unrelated linked borrower, and compares against what an authorized caller sees. The null-argument probe's NO_REFUSAL was a not-found short-circuit before the guard, not a missing guard.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -595,8 +595,8 @@
       }
     },
     "meeting_fine_candidates(p_meeting_id uuid)": {
-      "classification": "PENDING-REVIEW",
-      "reason": "Behavioural probe (borrower session, null arguments) produced no authorization refusal, and this function takes a third-party identifier. NOT yet retested with a real identifier, so it is neither confirmed safe nor confirmed leaking. Carried as an open Phase 3 item in docs/POLYTOS-SECURITY-RISK-INVENTORY.md.",
+      "classification": "A",
+      "reason": "Raises 42501 unless the caller can see the meeting's branch AND holds fines:view or fines:assess. An unrelated borrower handed a real meeting id is refused; roles holding fines:view still get the candidate list. Re-tested 2026-11-29 with a real third-party identifier, which is the condition the PENDING-REVIEW note required: tests/db/definer-third-party-access.test.ts (22 cases, all passing) builds a real record as the owner, reads it as an unrelated linked borrower, and compares against what an authorized caller sees. The null-argument probe's NO_REFUSAL was a not-found short-circuit before the guard, not a missing guard.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -613,8 +613,8 @@
       }
     },
     "member_benefit_position(p_membership_id uuid, p_as_of date)": {
-      "classification": "PENDING-REVIEW",
-      "reason": "Behavioural probe (borrower session, null arguments) produced no authorization refusal, and this function takes a third-party identifier. NOT yet retested with a real identifier, so it is neither confirmed safe nor confirmed leaking. Carried as an open Phase 3 item in docs/POLYTOS-SECURITY-RISK-INVENTORY.md.",
+      "classification": "A",
+      "reason": "Two guards, both raising 42501: branch visibility first, then benefits:view or ownership of the membership's client row. The ownership test requires c.profile_id is not null, so a caller with no linked profile cannot match a client row by NULL equality. An unrelated borrower handed a real membership id is refused; a manager still gets the position. Re-tested 2026-11-29 with a real third-party identifier, which is the condition the PENDING-REVIEW note required: tests/db/definer-third-party-access.test.ts (22 cases, all passing) builds a real record as the owner, reads it as an unrelated linked borrower, and compares against what an authorized caller sees. The null-argument probe's NO_REFUSAL was a not-found short-circuit before the guard, not a missing guard.",
       "surface": {
         "anon": false,
         "authenticated": true,
