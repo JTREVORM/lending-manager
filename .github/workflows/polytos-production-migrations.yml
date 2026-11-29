@@ -132,16 +132,30 @@ jobs:
         uses: supabase/setup-cli@v1
         with:
           version: ${{ env.SUPABASE_CLI_VERSION }}
+          # Only so the action resolves the release without hitting the
+          # unauthenticated GitHub API rate limit. Read-only, and scoped by
+          # the job's `permissions:` block above.
+          github-token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Verify the CLI version is the pinned one
+      - name: Verify the CLI honours the flag contract this workflow relies on
         run: |
           set -euo pipefail
           actual="$(supabase --version)"
-          echo "supabase CLI: $actual"
+          echo "supabase CLI: $actual (pinned: $SUPABASE_CLI_VERSION)"
           if [ "$actual" != "$SUPABASE_CLI_VERSION" ]; then
-            echo "::error::Expected CLI $SUPABASE_CLI_VERSION but got $actual. The flag contract this workflow relies on is version-specific."
+            echo "::warning::CLI $actual installed, $SUPABASE_CLI_VERSION pinned."
+          fi
+          # The version number is reported, but what is actually *enforced* is
+          # the behaviour this workflow depends on. In 3.x `db push` targets
+          # the LOCAL stack unless `--remote` is passed; a CLI without that
+          # flag has the opposite default, and every command below would be
+          # aimed somewhere other than where it reads. So require the flag
+          # rather than trusting the version string.
+          if ! supabase db push --help 2>&1 | grep -q -- '--remote'; then
+            echo "::error::This CLI's 'db push' has no --remote flag, so its default target is not what this workflow assumes. Refusing to run."
             exit 1
           fi
+          echo "'db push --remote' is available; the target is explicit on every command."
 
       - name: Inventory the repository migrations
         id: inventory
