@@ -102,7 +102,7 @@ jobs:
         ports:
           - 55432:5432
         options: >-
-          --health-cmd pg_isready
+          --health-cmd "pg_isready -U postgres -d restore_check"
           --health-interval 10s
           --health-timeout 5s
           --health-retries 10
@@ -378,7 +378,7 @@ jobs:
           tar -C backup -czf - payload \
             | gpg --batch --yes --symmetric --cipher-algo AES256 \
                   --digest-algo SHA512 --s2k-mode 3 --s2k-count 65011712 \
-                  --passphrase-file "$pass_file" \
+                  --pinentry-mode loopback --passphrase-file "$pass_file" \
                   -o "backup/$name"
           echo "archive=$name" >> "$GITHUB_OUTPUT"
           outer="$(sha256sum "backup/$name" | cut -d' ' -f1)"
@@ -396,18 +396,46 @@ jobs:
           PGPASSWORD: restore-test-only-not-a-secret
         run: |
           set -euo pipefail
+          # Each stage records itself, and the failure step at the end of the
+          # job prints the last one reached. The run log's tail is dominated by
+          # the service container's own output, so a diagnosis buried in the
+          # middle is a diagnosis nobody reads.
+          stage() { echo "$1" > "$RUNNER_TEMP/stage"; echo "--- stage: $1"; }
+
+          stage "checking inputs"
+          echo "PASS_FILE=${PASS_FILE:-<empty>} exists=$([ -f "${PASS_FILE:-/nonexistent}" ] && echo yes || echo no)"
+          echo "ARCHIVE=${ARCHIVE:-<empty>} exists=$([ -f "backup/${ARCHIVE:-nonexistent}" ] && echo yes || echo no)"
+          [ -n "${PASS_FILE:-}" ] && [ -f "$PASS_FILE" ] || { echo "::error::the passphrase file did not survive from the encrypt step"; exit 1; }
+          [ -n "${ARCHIVE:-}" ] && [ -f "backup/$ARCHIVE" ] || { echo "::error::the encrypted archive is missing"; exit 1; }
+
+          stage "waiting for the isolated database"
+          for i in $(seq 1 30); do
+            if pg_isready -h 127.0.0.1 -p 55432 -U postgres -d restore_check >/dev/null 2>&1; then break; fi
+            sleep 2
+          done
+          pg_isready -h 127.0.0.1 -p 55432 -U postgres -d restore_check
+
           # Everything from here uses ONLY the encrypted file, decrypted into a
           # scratch directory. Production is not touched again.
+          stage "decrypting"
           mkdir -p verify
-          gpg --batch --yes --decrypt --passphrase-file "$PASS_FILE" "backup/$ARCHIVE" \
-            | tar -C verify -xzf -
+          if ! gpg --batch --yes --decrypt --pinentry-mode loopback \
+                 --passphrase-file "$PASS_FILE" "backup/$ARCHIVE" \
+                 2> "$RUNNER_TEMP/gpg.err" \
+               | tar -C verify -xzf -; then
+            echo "::error::decrypt or unpack failed; gpg said:"
+            tail -20 "$RUNNER_TEMP/gpg.err" || true
+            exit 1
+          fi
           echo "decrypted and unpacked"
 
+          stage "verifying checksums"
           cd verify/payload
           sha256sum -c SHA256SUMS
           echo "every member file matches its checksum"
           cd "$GITHUB_WORKSPACE"
 
+          stage "preparing the restore target"
           R="psql -h 127.0.0.1 -p 55432 -U postgres -d restore_check -v ON_ERROR_STOP=1 -q"
           # Supabase's roles and extension schema have to exist before a dump
           # that references them can be restored. roles.sql is in the backup
@@ -422,10 +450,12 @@ jobs:
           # --no-owner because the restore target has no Supabase owners. Errors
           # are tolerated here and the assertions below are the gate: a restore
           # that "succeeded" but produced the wrong database must still fail.
+          stage "restoring"
           pg_restore --no-owner --no-privileges --clean --if-exists \
             -h 127.0.0.1 -p 55432 -U postgres -d restore_check \
             verify/payload/database.dump 2>&1 | tail -20 || true
 
+          stage "asserting what was restored"
           echo "--- what the restored database actually contains ---"
           got_mig="$(psql -h 127.0.0.1 -p 55432 -U postgres -d restore_check -At -c \
             "select count(*) from supabase_migrations.schema_migrations")"
@@ -536,4 +566,10 @@ jobs:
       - name: Say plainly when a backup has failed
         if: failure()
         run: |
+          if [ -f "$RUNNER_TEMP/stage" ]; then
+            echo "::error::Failed during stage: $(cat "$RUNNER_TEMP/stage")"
+          fi
+          if [ -s "$RUNNER_TEMP/gpg.err" ]; then
+            echo "gpg stderr:"; tail -20 "$RUNNER_TEMP/gpg.err"
+          fi
           echo "::error::POLYTOS BACKUP FAILED. The recovery point is now older than 24 hours. GitHub emails the workflow's owner on a failed scheduled run, and the GitHub mobile app pushes the same failure if Actions notifications are enabled."
