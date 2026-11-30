@@ -48,11 +48,24 @@ name: Polytos production backup
 # ===========================================================================
 
 on:
-  schedule:
-    # 01:14 UTC daily — 04:14 in Kampala, outside business hours, and on a
-    # minute nobody else is using. The recovery point this gives is under 24
-    # hours, which is the stated target.
-    - cron: '14 1 * * *'
+  # ---------------------------------------------------------------------------
+  # THE DAILY SCHEDULE IS DISABLED, DELIBERATELY AND TEMPORARILY.
+  #
+  # Turned off 2026-11-30 at the owner's request, for the duration of the
+  # manual deployment. It is commented rather than deleted: the whole
+  # implementation below is intact and `workflow_dispatch` still runs it, so
+  # re-enabling is uncommenting the two lines below and nothing else.
+  #
+  # While it is off there is NO automated backup, so the recovery point is
+  # whatever was last taken by hand — and today that is nothing, because the
+  # restore test has never passed. Re-enable it before real member data
+  # exists, not after.
+  #
+  #   schedule:
+  #     # 01:14 UTC daily — 04:14 in Kampala, outside business hours, and on
+  #     # a minute nobody else is using. Recovery point under 24 hours.
+  #     - cron: '14 1 * * *'
+  # ---------------------------------------------------------------------------
   workflow_dispatch:
     inputs:
       retention_class:
