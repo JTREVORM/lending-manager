@@ -55,215 +55,142 @@ const PROJECT_ROOT = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
 const MIGRATIONS = join(PROJECT_ROOT, 'supabase', 'migrations');
 
 /**
- * The prefixes that mark the Polytos migrations.
+ * Which migrations are the released schema, and which are the upgrade.
  *
- * A list rather than one prefix, because the released schema is the one
- * *before* Polytos — so an upgrade applies every phase, and verifying only one
- * of them would leave the others' effect on the existing book unmeasured. The
- * order matters and is the sort order of the filenames, which is also the
- * order PostgreSQL needs: Phase 2 references tables Phase 1 creates, and
- * Phase 3 references tables Phase 2 creates.
+ * The split is a historical one and does not move: the released schema is
+ * everything that existed *before* Polytos work began, and the upgrade is
+ * every Polytos migration since. That is what makes the check meaningful —
+ * pass one builds the old schema, the seed writes a real book on it, and pass
+ * two applies the whole Polytos set on top and proves not one figure moved.
  *
- * Phase 3 is the one this check matters most for. It is the only phase that
- * **rewrites a function that computes collection dates** —
- * `generate_loan_schedule` gains a second cadence arm — so it is the only one
- * that could move a date on a loan already written. `installment_schedule`
- * below compares every collection date and every scheduled figure, loan by
- * loan, in order.
+ * ## Why this is a boundary and not a list
  *
- * Phase 4 adds benefits and meetings, which touch no loan at all — but it is
- * in this list for two reasons rather than one. It has to be applied *after*
- * Phase 1, because its tables reference `memberships`, and a prefix missing
- * from this list is applied as part of the "existing" schema, which is first.
- * And the claim worth measuring is exactly that it changes nothing: a phase
- * that writes a new expense account and a new journal source type is a phase
- * that could, in principle, move a trial balance.
+ * It used to be a hand-maintained list of date prefixes, and the list was the
+ * defect. Every new migration had to be added to it by hand, and a migration
+ * that was not added was silently classified as *released* — applied in pass
+ * one, before the objects it depends on exist. That happened in Phase 4D, in
+ * 4D-F, and again with `20261129000100`, which rewrites
+ * `benefit_payment_blocked_reason` — a function the benefits phase creates.
+ * Classified as released it runs before that function exists and fails
+ * outright. The list grew a guard to catch the omission, and the guard then
+ * became the thing that broke the build, which is the same maintenance
+ * problem wearing a different hat.
  *
- * `20261103` is the forced-password definer-RPC guard. It is in this list for
- * the plain reason the list exists: it is not deployed yet, so it is part of
- * the upgrade rather than part of the existing schema. It also *must* be, and
- * this is the trap the list's own comment warns about — it declares
- * `public.savings_accounts` and `public.membership_policy_versions` as row
- * types and calls `savings_account_governing_policy`, all of which Phase 2
- * creates. Applied as "existing" it runs before them and fails with
- * `type "public.savings_accounts" does not exist`.
+ * It is not a hypothetical trap either. `20261103` declares
+ * `public.savings_accounts` as a row type, `20261106000200` declares
+ * `membership_consent_challenges%rowtype`, and two of `20261116`'s three
+ * migrations replace views that read a table `20261115001400` creates. Every
+ * one of them fails outright if it is applied before the phase it depends on,
+ * which is why this classification refuses to guess.
  *
- * `20261106` is the Phase 2 security hardening, and it is in this list for
- * exactly the reason `20261103` is: none of its five migrations is deployed,
- * so they are part of the upgrade rather than part of the existing schema.
- * They also *must* be, and they walked straight into the trap this comment
- * warns about. `20261106000200` declares
- * `public.membership_consent_challenges%rowtype`, which PL/pgSQL resolves when
- * the function is created, not when it is first called — so applied as
- * "existing" it runs before `20261020000300` creates that table and fails with
- * `relation "public.membership_consent_challenges" does not exist`.
- * `20261106000500` is the same shape against `savings_accounts` and
- * `memberships`, and `20261106000400` revokes on functions that `20261020`,
- * `20261022` and `20261028` create.
- *
- * Applying them here is also the better test, for the reason given below: the
- * five land on a seeded book between the two financial baselines, so the claim
- * that an authorization guard moves no money is measured rather than asserted.
- *
- * `20261030115530` and `20261030180224` stay out of the list deliberately:
- * both are already applied to production, so they are the existing schema,
- * and neither references a phase object.
- *
- * Applying it here is also the better test. It lands on a seeded book between
- * the two financial baselines, so the claim that an authorization guard moves
- * no money is measured rather than asserted.
+ * So the default is inverted. Anything dated after the released schema is
+ * part of the upgrade unless it is named below as an exception. A new
+ * migration needs no edit here and lands in the upgrade pass, which is both
+ * correct — a migration written today is not in a schema released before it —
+ * and the safe direction to be wrong in: an upgrade migration applied in pass
+ * two is measured against the financial baseline, where the worst case is a
+ * failure that names the real difference.
  */
-const PHASE_PREFIXES = [
-  '20261019',
-  '20261020',
-  '20261021',
-  '20261022',
-  '20261028',
-  '20261103',
-  '20261106',
-  // Phase 4A-4D, agency banking and digital payments. In the list for the
-  // plain reason the list exists: none of it is deployed, so all of it is
-  // part of the upgrade rather than part of the existing schema.
-  //
-  // It was outside the list until Phase 4D, and that was wrong in a way
-  // nothing caught until the harness seed grew an agency section: the seed
-  // ran against a database that already had the agency engine but not the
-  // Polytos savings deposits, so the float top-up was refused for want of
-  // cash in a drawer that had not been filled yet. The seed was not the
-  // defect. Classifying unreleased migrations as "existing" was.
-  //
-  // Applying them here is also the stronger check, for the same reason the
-  // comment above gives for Phase 4: they land on a seeded book between the
-  // two financial baselines, so the claim that agency banking moves not one
-  // shilling of anybody's loan is measured rather than asserted.
-  '20261107',
-  '20261108',
-  '20261109',
-  '20261110',
-  '20261111',
-  '20261112',
-  '20261113',
-  '20261114',
-  // Phase 4E, Mobile Money. Unreleased like every agency phase before it.
-  '20261115',
-  // The Agency redesign. Unreleased like every agency phase before it, and in
-  // the list for the plain reason the list exists.
-  //
-  // Two of its three migrations replace agency views, and one of those reads
-  // `agency_commission_line_balances`, which `20261115001400` creates.
-  // Classified as "existing" they would run before it and fail outright —
-  // exactly the trap the comment above describes for `20261103` and
-  // `20261106`, and the reason this gate refuses an unlisted prefix rather
-  // than guessing.
-  //
-  // The third adds the cash banking engine, so applying it here is also the
-  // stronger check: it lands on a seeded book between the two financial
-  // baselines, which is what measures rather than asserts the claim that
-  // banking collected cash moves not one shilling of anybody's loan.
-  '20261116',
-  // The Owner's decisions on the redesign: the provider float-model
-  // correction and the agent-account roster. Unreleased like every agency
-  // phase before it.
-  //
-  // Both carry an upgrade claim worth measuring rather than asserting, which
-  // is the whole argument for applying them here. The correction refuses to
-  // move a provider that holds float or has posted history, so running it
-  // against the seeded book proves the refusal fires on real data rather than
-  // on an empty table. The roster adds a trigger to the agency transaction
-  // engine and to float trades, and a trigger on a posting path is exactly
-  // the kind of thing that silently breaks an existing book — so the
-  // financial reconciliation either side of these three files is the check
-  // that it does not.
-  '20261117',
-  // The Owner's decision 3: commission earned and settled per agent account
-  // per day. Unreleased like every agency phase before it.
-  //
-  // One view and no data change, so the upgrade claim is narrow — but it is
-  // a view over `journal_lines`, and applying it against the seeded book is
-  // what shows that adding it leaves all 28 financial figures where they
-  // were.
-  '20261118',
-  // The guarantor concentration ceiling (20261119000100). Unreleased, like
-  // everything above it, and listed here for the reason the list exists.
-  //
-  // It is also the strongest possible place to apply it: the ceiling adds a
-  // trigger to the path a loan takes to `active`, and a trigger on the
-  // disbursement path is exactly the kind of change that silently breaks an
-  // existing book. Applying it between the two financial baselines is what
-  // measures, rather than asserts, that it moves not one shilling of any loan
-  // already on the books — and that no already-active loan is retrospectively
-  // refused by a ceiling that did not exist when it was disbursed.
-  '20261119',
-  // Decision A, no unfunded payouts (20261120000100-000400). Unreleased, like
-  // everything above it.
-  //
-  // This is the one in the list with the most to prove. It adds a refusal to
-  // every path money leaves the company by, a sixth cash kind, two registers
-  // and a DEFERRED constraint trigger on `journal_lines` — the posting table
-  // itself. A change of that shape either leaves an existing book exactly
-  // where it was or it is not shippable, and the only way to know which is to
-  // apply it between the two financial baselines on a seeded book and compare
-  // every figure. In particular it must not retrospectively refuse a loan
-  // already disbursed, must not restate one shilling of any historical
-  // journal, and must not change what any borrower owes.
-  '20261120',
-  // L7 — the separation-of-duties SQLSTATE. In the list because it is not
-  // deployed, like everything above it.
-  //
-  // It is also the cheapest possible thing for this gate to prove, and worth
-  // proving anyway: it replaces fourteen functions, nine of which post or
-  // refuse money, and it is supposed to change only which five characters a
-  // refusal carries. If a single figure moves across this migration then the
-  // generated replacement bodies differ from the originals somewhere other
-  // than the SQLSTATE, and that is precisely the mistake a mechanical rewrite
-  // of fourteen function bodies is most likely to make.
-  '20261121',
-  // The approved threshold policy (20261122000100). Unreleased, like
-  // everything above it.
-  //
-  // Cheap to prove and worth proving for the same reason L7 above is: it
-  // replaces `verify_agency_transaction()`, which posts money, and it is
-  // supposed to change only who may verify above a service's threshold and
-  // the wording of two refusals. The grant it adds moves nothing by itself.
-  //
-  // So if a single figure moves across this migration, the replacement body
-  // differs from the original somewhere other than the policy — which is
-  // precisely the mistake carrying a posting function's body across by hand
-  // invites, and precisely what the financial reconciliation either side of
-  // it is here to catch.
-  '20261122',
-];
-
-const isPhaseMigration = (name) =>
-  PHASE_PREFIXES.some((prefix) => name.startsWith(prefix));
 
 /**
- * Refuse to run if a migration newer than the newest unreleased one is being
- * treated as released.
+ * The last date in the released schema. Everything dated after it is part of
+ * the Polytos upgrade, barring the exceptions below.
  *
- * The list above is a manual record of what is not deployed yet, and twice
- * now a new migration has been added without it - once in Phase 4D and once
- * in 4D-F. Both times the symptom was a seeding failure three steps later,
- * with nothing in the message about this list.
- *
- * The rule is narrow on purpose: a file dated after the newest prefix here
- * cannot already be in production, because the ones here are not. Anything
- * older is a judgement the list has already made, and is left alone.
+ * `20261018` is the RLS and pushdown work that closed the pre-Polytos
+ * schema. `20261019` is Phase 1's membership foundation, which is where the
+ * upgrade begins.
  */
-function assertPhaseListIsCurrent(names) {
-  const newest = PHASE_PREFIXES.reduce((a, b) => (a > b ? a : b));
-  const missed = names
-    .filter((name) => name.slice(0, 8) > newest && !isPhaseMigration(name))
-    .sort();
+const RELEASED_THROUGH = '20261018';
 
-  if (missed.length > 0) {
-    throw new Error(
-      `These migrations are newer than every unreleased one and are being ` +
-        `treated as the released schema, which cannot be right:\n` +
-        missed.map((name) => `  ${name}`).join('\n') +
-        `\n\nAdd their date prefixes to PHASE_PREFIXES in ${'scripts/verify-membership-upgrade.mjs'}.`,
+/**
+ * Migrations dated after `RELEASED_THROUGH` that are part of the released
+ * schema anyway, by full version.
+ *
+ * Each was deployed ahead of the Polytos phases, so each is the existing
+ * schema however late it is dated, and none references a phase object — which
+ * is what makes applying them in pass one safe:
+ *
+ *   `20261030115530` and `20261030180224` are the readiness and
+ *   forced-password boundary migrations, both already applied to production
+ *   before any phase was.
+ *
+ *   `20261104000100` and `20261104000200` retire a probe and guard the ledger
+ *   account balance by role. Both are in production and neither touches a
+ *   membership, savings, benefits or agency object.
+ *
+ * An entry here is a claim that the migration is live. Adding one wrongly
+ * moves a migration out of the measured pass, so the gate below checks that
+ * every entry still names a real file.
+ */
+const RELEASED_AFTER_BOUNDARY = new Set([
+  '20261030115530',
+  '20261030180224',
+  '20261104000100',
+  '20261104000200',
+]);
+
+/** `20261019000100_membership_permissions.sql` -> `20261019000100`. */
+const versionOf = (name) => name.slice(0, name.indexOf('_'));
+
+/** The date part, which is what the boundary is expressed in. */
+const dateOf = (name) => name.slice(0, 8);
+
+const isPhaseMigration = (name) =>
+  dateOf(name) > RELEASED_THROUGH && !RELEASED_AFTER_BOUNDARY.has(versionOf(name));
+
+/**
+ * Refuse to run unless every migration on disk is accounted for.
+ *
+ * Not a guard against a stale list any more — there is no list to go stale —
+ * but against the three ways this classification could still be wrong:
+ *
+ *   1. a file named so that no version or date can be read from it, which
+ *      would be classified by accident rather than by rule;
+ *   2. an exception above that no longer names a real file, which means the
+ *      set is stale and some migration is being called released on the
+ *      strength of a version that no longer exists;
+ *   3. either side of the split coming out empty, which would make the
+ *      comparison vacuous while still exiting zero.
+ *
+ * It states the counts so a run says what it classified rather than leaving
+ * it to be inferred.
+ */
+function assertEveryMigrationIsClassified(names) {
+  const problems = [];
+
+  const malformed = names.filter((name) => !/^\d{14}_.+\.sql$/.test(name));
+  if (malformed.length > 0) {
+    problems.push(
+      `These migrations are not named <14-digit version>_<name>.sql, so no ` +
+        `version or date can be read from them:\n` +
+        malformed.map((name) => `  ${name}`).join('\n'),
     );
   }
+
+  const versions = new Set(names.map(versionOf));
+  const unmatched = [...RELEASED_AFTER_BOUNDARY].filter((v) => !versions.has(v)).sort();
+  if (unmatched.length > 0) {
+    problems.push(
+      `RELEASED_AFTER_BOUNDARY names versions that no migration has, so the ` +
+        `set is stale:\n` +
+        unmatched.map((version) => `  ${version}`).join('\n'),
+    );
+  }
+
+  const phase = names.filter(isPhaseMigration);
+  const released = names.filter((name) => !isPhaseMigration(name));
+
+  if (phase.length === 0) problems.push('No Polytos migrations were classified.');
+  if (released.length === 0) problems.push('No released migrations were classified.');
+
+  if (problems.length > 0) {
+    throw new Error(
+      `${problems.join('\n\n')}\n\nSee RELEASED_THROUGH in ` +
+        `scripts/verify-membership-upgrade.mjs.`,
+    );
+  }
+
+  return { released, phase };
 }
 
 const PORT = process.env.UPGRADE_PG_PORT ?? '5433';
@@ -424,15 +351,7 @@ const all = readdirSync(MIGRATIONS)
   .filter((name) => name.endsWith('.sql'))
   .sort();
 
-assertPhaseListIsCurrent(all);
-
-const before = all.filter((name) => !isPhaseMigration(name));
-const phase = all.filter(isPhaseMigration);
-
-if (phase.length === 0) {
-  console.error('error: no Polytos migrations found.');
-  process.exit(1);
-}
+const { released: before, phase } = assertEveryMigrationIsClassified(all);
 
 log(`re-creating ${DB}`);
 const admin = `${PG_BIN}/psql -h 127.0.0.1 -p ${PORT} -U '${USER}' -d postgres -v ON_ERROR_STOP=1 -q`;
