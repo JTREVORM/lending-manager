@@ -32,12 +32,25 @@ given a `NEXT_PUBLIC_` name.
 | --- | --- | --- |
 | `NEXT_PUBLIC_SUPABASE_URL` | `https://lbmgfummtfqivjrjdcbx.supabase.co` | yes |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | the project's publishable key (`sb_publishable_…`) | yes |
-| `NEXT_PUBLIC_APP_ENV` | `production` | yes — anything else leaves `unsafe-eval` in the CSP and drops HSTS |
+| `NEXT_PUBLIC_APP_ENV` | `production` | yes — anything else drops HSTS and `upgrade-insecure-requests`, and writes the session cookie without `Secure` |
 | `NEXT_PUBLIC_SITE_URL` | `https://polytos-system.com` | optional, but set it |
 
 The publishable key is safe in the browser: it carries no privileges of its own,
 and every row it can reach is decided by RLS and by the capability checks inside
 the RPCs.
+
+**`NEXT_PUBLIC_APP_ENV` is a *build-time* value, and it must be set in the scope
+the deployment is actually built in.** Measured against a real `next build`:
+when the variable is present at build time its value is inlined into the server
+bundle as a literal, so changing it in Vercel afterwards does nothing to a
+deployment that already exists; when it is absent at build time the application
+falls back to `development`, silently, because that is the schema default.
+Setting it therefore always requires a redeploy — and a Preview build does not
+receive a variable scoped to Production only.
+
+It does **not** control `'unsafe-eval'`. That is gated on `NODE_ENV` in
+`lib/security/headers.ts`, so no built artefact carries it whatever it is
+labelled. The earlier wording here said otherwise and was wrong.
 
 ### Server-only — never prefixed `NEXT_PUBLIC_`
 

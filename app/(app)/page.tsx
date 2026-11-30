@@ -35,7 +35,7 @@ import {
 } from '@/lib/data/dashboard';
 import { businessToday } from '@/lib/domain/datetime';
 import { addBusinessDays } from '@/lib/domain/datetime';
-import { getAppEnvironment, inspectPublicEnv } from '@/lib/env.public';
+import { inspectPublicEnv } from '@/lib/env.public';
 import { ROLES, effectiveRole } from '@/lib/permissions';
 import { DateValue } from '@/components/ui/data-value';
 
@@ -113,7 +113,6 @@ export default async function DashboardPage() {
 
   const { branding, fallbackReason } = await getCompanyBranding();
   const envStatus = inspectPublicEnv();
-  const environment = getAppEnvironment();
 
   const role = effectiveRole(context.roles);
   const roleLabel = role === null ? 'No role' : ROLES[role].label;
@@ -309,6 +308,24 @@ export default async function DashboardPage() {
             the gradient warms towards amber — pale blue text on that stretch
             fails contrast, and the panel keeps the whole group legible wherever
             the gradient happens to land behind it at a given width.
+
+            ## Why there is no deployment-label badge here any more
+
+            This panel used to end with a pill showing `NEXT_PUBLIC_APP_ENV`
+            whenever it was not `production`. It was meant as a developer's
+            safety rail — do not mistake staging for the real book — and in a
+            deployment whose build did not carry the variable it instead told
+            every member of staff, on the first screen they open, that the
+            system they are working in is "development". That is both wrong and
+            alarming, and the pill could not tell the two cases apart: an
+            absent variable and a genuine non-production deployment render
+            identically.
+
+            The label itself is not lost. It is reported by `/api/health`, for
+            whatever is watching the deployment, and shown on the Settings page
+            beside the build version, where an Owner or Administrator looking
+            for it will look and no counter staff will trip over it. One
+            diagnostic, in the two places diagnostics belong.
           */}
           <div className="shrink-0 rounded-lg bg-black/15 px-3 py-2 text-right text-[12px] text-white">
             <p className="text-[12px] font-bold">{roleLabel}</p>
@@ -316,11 +333,6 @@ export default async function DashboardPage() {
             <p className="mt-0.5 text-white/90">
               <DateValue value={today} />
             </p>
-            {environment !== 'production' ? (
-              <span className="mt-2 inline-flex rounded-full bg-white/20 px-2 py-0.5 text-[11px] font-semibold text-white">
-                {environment}
-              </span>
-            ) : null}
           </div>
         </div>
       </section>
