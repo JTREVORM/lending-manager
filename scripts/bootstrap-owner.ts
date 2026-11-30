@@ -41,18 +41,25 @@ import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import process from 'node:process';
+import { pathToFileURL } from 'node:url';
 
 import { config as loadDotenv } from 'dotenv';
-import { createClient } from '@supabase/supabase-js';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
 import { authEmailForPhone } from '../lib/auth/identity';
 import { normalizeUgandanPhone } from '../lib/domain/phone';
 import { MIN_PASSWORD_LENGTH } from '../lib/validation/auth';
 import type { Database } from '../types/database.types';
 
-for (const file of ['.env.local', '.env']) {
-  const path = join(process.cwd(), file);
-  if (existsSync(path)) loadDotenv({ path, quiet: true });
+/**
+ * Called from `main`, not at import. Importing this module — which the
+ * regression tests do — must read nothing and change nothing.
+ */
+function loadEnvironment(): void {
+  for (const file of ['.env.local', '.env']) {
+    const path = join(process.cwd(), file);
+    if (existsSync(path)) loadDotenv({ path, quiet: true });
+  }
 }
 
 interface Options {
@@ -115,7 +122,77 @@ function parseArgs(): Options {
   };
 }
 
+// ---------------------------------------------------------------------------
+// The duplication safeguard
+//
+// Exported, and the only place the query lives, so the regression tests can
+// hold it to exactly what it must be: see tests/unit/bootstrap-owner.test.ts.
+// ---------------------------------------------------------------------------
+
+/** The role that makes somebody an Owner/Administrator. */
+export const OWNER_ROLE_KEY = 'owner_admin';
+
+/**
+ * The columns the safeguard reads, with the holder's profile embedded.
+ *
+ * `profiles!user_roles_profile_id_fkey` names the foreign key explicitly
+ * because `user_roles` reaches `profiles` twice: once by `profile_id`, the
+ * profile the role belongs to, and once by `granted_by`, the profile that
+ * granted it. Left unqualified, PostgREST cannot tell which relationship is
+ * meant and refuses the request (PGRST201, "Could not embed because more than
+ * one relationship was found") rather than guessing. The safeguard then could
+ * not run at all — which is how this script failed on 2026-11-30, before any
+ * account had been created. The hint says: the holder, not the grantor.
+ *
+ * `lib/data/users.ts` and `lib/data/agency.ts` carry the same hint for the
+ * same reason, in the other direction.
+ *
+ * `!inner` as well as the hint: a role row whose profile does not match the
+ * status filter is not an existing Owner, and an outer join would return it
+ * with a null profile and defeat the count.
+ */
+export const ACTIVE_OWNER_COLUMNS =
+  'profile_id, profiles!user_roles_profile_id_fkey!inner(status)';
+
+/**
+ * The filter on the embedded profile. The hint does not rename the embedded
+ * resource, so it is still addressed as `profiles`.
+ */
+export const ACTIVE_OWNER_STATUS_COLUMN = 'profiles.status';
+
+/** Only an active Owner counts: a suspended or archived one holds no authority. */
+export const ACTIVE_OWNER_STATUS = 'active';
+
+export interface ActiveOwnerCount {
+  /** How many active Owners exist, or `null` when the query failed. */
+  readonly count: number | null;
+  /** The failure, or `null` when the query succeeded. */
+  readonly error: string | null;
+}
+
+/**
+ * How many active Owner/Administrators already exist.
+ *
+ * A failure is reported as a failure, never as zero: "we could not tell"
+ * must not be read as "there is none", or the safeguard would be bypassed by
+ * the first transient error.
+ */
+export async function countActiveOwners(
+  admin: SupabaseClient<Database>,
+): Promise<ActiveOwnerCount> {
+  const { data, error } = await admin
+    .from('user_roles')
+    .select(ACTIVE_OWNER_COLUMNS)
+    .eq('role_key', OWNER_ROLE_KEY)
+    .eq(ACTIVE_OWNER_STATUS_COLUMN, ACTIVE_OWNER_STATUS);
+
+  if (error !== null) return { count: null, error: error.message };
+  return { count: (data ?? []).length, error: null };
+}
+
 async function main(): Promise<void> {
+  loadEnvironment();
+
   const options = parseArgs();
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
@@ -140,19 +217,15 @@ async function main(): Promise<void> {
   console.log('\nBootstrapping the first Owner/Administrator\n');
 
   // --- Refuse to run twice -------------------------------------------------
-  const { data: existing, error: existingError } = await admin
-    .from('user_roles')
-    .select('profile_id, profiles!inner(status)')
-    .eq('role_key', 'owner_admin')
-    .eq('profiles.status', 'active');
+  const existing = await countActiveOwners(admin);
 
-  if (existingError !== null) {
-    fail(`Could not check for an existing Owner: ${existingError.message}`);
+  if (existing.error !== null || existing.count === null) {
+    fail(`Could not check for an existing Owner: ${existing.error ?? 'unknown error'}`);
   }
 
-  if ((existing ?? []).length > 0) {
+  if (existing.count > 0) {
     console.log(
-      `  An active Owner/Administrator already exists (${String((existing ?? []).length)}).`,
+      `  An active Owner/Administrator already exists (${String(existing.count)}).`,
     );
     console.log('  Nothing has been changed.\n');
     console.log(
@@ -224,8 +297,16 @@ async function main(): Promise<void> {
   console.log('  Give it to them in person. They must change it at first sign-in.\n');
 }
 
-main().catch((error: unknown) => {
-  console.error('\n  Bootstrap failed.');
-  console.error(`  ${error instanceof Error ? error.message : String(error)}\n`);
-  process.exit(1);
-});
+// Run only when invoked as a script. Importing this module — which the
+// regression tests do, to hold the safeguard's query to what it must be —
+// must never create an Owner.
+if (
+  process.argv[1] !== undefined &&
+  import.meta.url === pathToFileURL(process.argv[1]).href
+) {
+  main().catch((error: unknown) => {
+    console.error('\n  Bootstrap failed.');
+    console.error(`  ${error instanceof Error ? error.message : String(error)}\n`);
+    process.exit(1);
+  });
+}
