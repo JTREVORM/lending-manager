@@ -221,7 +221,7 @@ export function ArrearsReportView({
         <StatCard
           label="Loans behind"
           value={String(totals.loanCount)}
-          definition="Loans in arrears, in their grace period, past the charge date, or already charged. Phase 7's statuses, unchanged."
+          definition="Loans in arrears, in their grace period, past the charge date, or already charged."
           tone={totals.loanCount > 0 ? 'warning' : 'success'}
         />
         <StatCard

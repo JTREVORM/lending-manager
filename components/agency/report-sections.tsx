@@ -467,7 +467,7 @@ function CashAndFloat({ data }: { readonly data: AgencyReportData }) {
       <Card>
         <CardHeader
           title="Daily cash movement"
-          description="Cash received, paid out and banked, by branch and day, from the Phase 4C view."
+          description="Cash received, paid out and banked, by branch and day."
         />
         {data.movement.ok ? (
           <DataTable caption="Daily agency cash movement">

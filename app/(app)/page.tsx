@@ -123,6 +123,11 @@ export default async function DashboardPage() {
   const seeDelinquency = contextCan(context, 'delinquency:view');
   const seePayments = contextCan(context, 'payments:view');
   const mayCollect = contextCan(context, 'payments:create');
+  // The configuration warning below names the settings an administrator has to
+  // supply. That is the same judgement the environment label already makes: a
+  // diagnostic belongs with whoever can act on it, not on the first screen a
+  // counter clerk opens.
+  const maySeeSetup = contextCan(context, 'settings:view');
 
   // Phase 17. Three capabilities the dashboard had no use for until the
   // modules behind them existed.
@@ -337,9 +342,13 @@ export default async function DashboardPage() {
         </div>
       </section>
 
-      {!envStatus.ok ? (
-        <Alert tone="warning" title="Supabase is not configured">
-          <ul className="list-disc space-y-0.5 pl-5">
+      {!envStatus.ok && maySeeSetup ? (
+        <Alert tone="warning" title="System setup is incomplete">
+          <p>
+            Some of the settings this system needs have not been supplied yet. Until they
+            are, parts of the system will not work.
+          </p>
+          <ul className="mt-2 list-disc space-y-0.5 pl-5">
             {envStatus.problems.map((problem) => (
               <li key={problem} className="font-mono text-xs">
                 {problem}

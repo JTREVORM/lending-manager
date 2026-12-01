@@ -148,9 +148,8 @@ export function CapitalRegister({
         {fundings.length === 0 ? (
           <Card className="mt-3 p-4">
             <p className="text-text-muted text-sm">
-              No capital has been recorded yet. Until it is, the only credit to
-              owner&rsquo;s capital is the opening balance the Phase 10 migration derived
-              from the cash position.
+              No capital has been recorded yet. Record the owner&rsquo;s contributions and
+              any money the business has borrowed, and they will be listed here.
             </p>
           </Card>
         ) : (

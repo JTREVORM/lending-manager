@@ -308,7 +308,7 @@ export const getCompanyBranding = cache(async (): Promise<CompanyBrandingResult>
         branding: DEFAULT_BRANDING,
         source: 'defaults',
         fallbackReason:
-          'Company settings are not readable yet. Read access is defined in Phase 2.',
+          'Your company details could not be read. An Owner or Administrator can set them up under Settings.',
       };
     }
 
@@ -318,7 +318,8 @@ export const getCompanyBranding = cache(async (): Promise<CompanyBrandingResult>
       return {
         branding: DEFAULT_BRANDING,
         source: 'defaults',
-        fallbackReason: 'No company settings row was found. Run the database migrations.',
+        fallbackReason:
+          'Your company details have not been set up yet. An Owner or Administrator can add them under Settings.',
       };
     }
 

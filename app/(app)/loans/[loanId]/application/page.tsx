@@ -225,9 +225,8 @@ export default async function LoanApplicationPage({
 
         {product?.collateralRequired === true ? (
           <Alert tone="info">
-            {loan.productName} requires collateral. Recording and valuing security is
-            Phase 5; until then, note the item and its value in the loan&rsquo;s notes and
-            file any paperwork as a supporting document below.
+            {loan.productName} requires collateral. Note the item and its value in the
+            loan&rsquo;s notes, and file any paperwork as a supporting document below.
           </Alert>
         ) : null}
       </section>
