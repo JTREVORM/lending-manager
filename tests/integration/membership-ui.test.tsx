@@ -107,6 +107,7 @@ const DRAFT_POLICY: MembershipPolicy = {
   isProfitSharingEnabled: false,
   isFinanciallyEnabled: false,
   notes: null,
+  meetingAbsenceFine: null,
 };
 
 const DECIDED_POLICY: MembershipPolicy = {

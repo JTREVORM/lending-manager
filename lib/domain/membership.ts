@@ -320,11 +320,11 @@ export type UndecidedPolicyRule = (typeof UNDECIDED_POLICY_RULES)[number];
 /** What each outstanding decision is, in the words a person would use. */
 export const UNDECIDED_POLICY_RULE_LABELS: Readonly<Record<UndecidedPolicyRule, string>> =
   {
-    interestBasis: 'Whether the 5% member rate is charged per month or once per loan',
+    interestBasis: 'Whether the member loan rate is charged per month or once per loan',
     interestMethod: 'Whether member loan interest is flat or on a reducing balance',
     savingsToLoanMultiplierBps: 'How much a member may borrow against their savings',
     qualifyingMonthsConsecutive:
-      'Whether the six qualifying months of savings must be consecutive',
+      'Whether the qualifying months of savings must be consecutive',
     savingsWithdrawalWithActiveLoan:
       'Whether savings may be withdrawn while a member loan is active',
     profitDistributionBasis: 'How the year-end profit share is calculated',
@@ -405,7 +405,7 @@ export const MEMBERSHIP_ACTIVITY_LABELS: Readonly<Record<MembershipActivity, str
 export const MEMBERSHIP_ACTIVITY_DESCRIPTIONS: Readonly<
   Record<MembershipActivity, string>
 > = {
-  enrolment: 'Taking an application and the UGX 5,000 registration fee.',
+  enrolment: 'Taking an application and the registration fee.',
   savings: 'Taking monthly savings, and returning them.',
   lending: 'Lending to a member against their savings.',
   benefits: 'Paying medical, condolence and bereavement support.',

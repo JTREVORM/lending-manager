@@ -394,9 +394,51 @@ describeBundle('the browser bundle', () => {
     // that is actually somebody's airtime — is asserted in a real browser by
     // `tests/e2e/specs/performance.spec.ts`, because only a browser knows
     // which chunks a route pulls.
+    //
+    // ## 702 → 718, for membership policy management
+    //
+    // Measured 713 across 115 chunks — three more chunks than the 112 behind
+    // 702 — so 718 keeps the five kilobytes of headroom every raise before
+    // this one left.
+    //
+    // What the sixteen kilobytes bought: the screens that let an Owner draft,
+    // configure, approve and put a membership policy version in force. Before
+    // them a fresh database shipped two unapproved drafts, nothing in the
+    // application could approve one, and so `active_membership_policy_id()`
+    // was NULL and every enrolment was refused. The business could not start
+    // its own membership programme.
+    //
+    // The arguments the last five raises were held to:
+    //
+    //   - **No new dependency.** `package.json` is unchanged, and the largest
+    //     chunk did not move: 71.4 KB before and after, against the 120 KB
+    //     ceiling above — which is the assertion that actually catches a
+    //     dependency sneaking in.
+    //   - **One client component, not three.** The cost is
+    //     `policy-draft-form.tsx`: thirty-odd fields, six selects, and two
+    //     that appear when a choice is made. It has to be a client component —
+    //     the conditional fields are the thing that keeps the yearly medical
+    //     ceiling and the benefit waiting period coherent as they are typed.
+    //   - **The review ships no JavaScript.** `policy-review.tsx` renders the
+    //     five readiness lines and every "waiting on" reason as a Server
+    //     Component, so the activity labels, the decision labels and the
+    //     readiness helpers in `lib/domain/membership` stay on the server.
+    //     Only the two decision forms are client code, and they take
+    //     primitives so that `policy-decision-forms.tsx` imports nothing from
+    //     the domain at all.
+    //   - **The form's vocabularies are read on the server too.**
+    //     `policy-vocabularies.ts` passes the four label maps down as props
+    //     rather than letting the form import them. Those two splits together
+    //     took the measurement from 717 to 713 and are why this raise is
+    //     sixteen kilobytes rather than twenty.
+    //   - **The new client route is under the per-page budget.**
+    //     `/membership/policies/new` joined the budgeted pages in
+    //     `tests/e2e/specs/performance.spec.ts`, against the same unchanged
+    //     ceilings. Raising a total without that would be raising it on trust —
+    //     the rule the last five raises set.
     const total = chunks.reduce((sum, path) => sum + gzippedSize(path), 0);
 
-    expect(Math.round(total / 1024)).toBeLessThanOrEqual(702);
+    expect(Math.round(total / 1024)).toBeLessThanOrEqual(718);
   });
 
   it('emits no source map for the browser', () => {

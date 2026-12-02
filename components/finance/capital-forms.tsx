@@ -60,13 +60,28 @@ export function RecordCapitalForm({
   destinations,
   equityAccounts,
   borrowingAccounts,
+  otherVerifierCount,
+  viewerCanVerify,
 }: {
   readonly destinations: readonly LedgerAccountOption[];
   readonly equityAccounts: readonly LedgerAccountOption[];
   readonly borrowingAccounts: readonly LedgerAccountOption[];
+  /**
+   * Active staff other than the viewer who hold capital:verify, or null when
+   * the count could not be read. Zero means whatever is recorded here can be
+   * neither verified nor rejected by anybody who currently exists; see
+   * countOtherCapitalVerifiers.
+   */
+  readonly otherVerifierCount: number | null;
+  readonly viewerCanVerify: boolean;
 }) {
   const [key, setKey] = useState<string>(() => newKey());
   const [kind, setKind] = useState<'equity' | 'borrowing'>('equity');
+  const [acknowledged, setAcknowledged] = useState(false);
+
+  // Said before the form is filled in rather than after it is submitted. A
+  // null count is "could not tell", which is not a reason to warn anybody.
+  const noOneCanVerify = otherVerifierCount === 0;
 
   const [result, record, recording] = useActionState<
     FinanceActionResult | undefined,
@@ -82,6 +97,24 @@ export function RecordCapitalForm({
           {result.message}
         </Alert>
       )}
+
+      {noOneCanVerify ? (
+        <Alert tone="warning" title="Nobody could verify this entry yet" className="mt-3">
+          <p>
+            Capital is recorded by one person and checked by another, and the same rule
+            covers rejecting it.{' '}
+            {viewerCanVerify
+              ? 'You are currently the only person who can verify capital, so an entry you record here could not be verified or rejected by you — or by anyone else — until a second Owner or Administrator exists.'
+              : 'No active Owner or Administrator holds the capability to verify capital, so an entry recorded here could not be verified or rejected by anybody until one does.'}
+          </p>
+          <p className="mt-2">
+            It would sit awaiting verification, having moved no money.{' '}
+            {viewerCanVerify
+              ? 'The usual way round this is for a Manager to record the capital and for you to verify it.'
+              : 'Ask an Owner or Administrator to verify it once one is available.'}
+          </p>
+        </Alert>
+      ) : null}
 
       <form
         action={(formData) => {
@@ -211,8 +244,28 @@ export function RecordCapitalForm({
             <Field label="Note" name="description" />
           </div>
 
+          {noOneCanVerify ? (
+            <div className="sm:col-span-2">
+              <label className="border-border bg-surface-sunken flex min-w-0 items-start gap-3 rounded-md border p-3">
+                <input
+                  type="checkbox"
+                  checked={acknowledged}
+                  onChange={(event) => setAcknowledged(event.target.checked)}
+                  className="accent-accent mt-0.5 size-4 shrink-0"
+                />
+                <span className="text-text text-sm">
+                  I understand this entry will wait, unable to be verified or rejected,
+                  until a second Owner or Administrator exists.
+                </span>
+              </label>
+            </div>
+          ) : null}
+
           <div className="sm:col-span-2">
-            <Button type="submit" disabled={recording}>
+            <Button
+              type="submit"
+              disabled={recording || (noOneCanVerify && !acknowledged)}
+            >
               {recording ? 'Recording…' : 'Record capital'}
             </Button>
           </div>

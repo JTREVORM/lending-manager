@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { BadgeCheck } from 'lucide-react';
+import { BadgeCheck, Plus } from 'lucide-react';
 
 import { MembershipPolicyPanel } from '@/components/membership/membership-policy-panel';
 import { Alert } from '@/components/ui/alert';
@@ -7,11 +7,12 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardHeader } from '@/components/ui/card';
 import { DateValue } from '@/components/ui/data-value';
 import { PageHeader } from '@/components/ui/page-header';
+import { RowLink } from '@/components/ui/row-link';
 import { EmptyState } from '@/components/ui/states';
 import { ROUTES } from '@/config/app';
 import { contextCan } from '@/lib/auth/context';
 import { guardPermission } from '@/lib/auth/guard';
-import { listMembershipPolicies } from '@/lib/data/membership';
+import { listMembershipPolicies, type MembershipPolicy } from '@/lib/data/membership';
 import { MEMBERSHIP_POLICY_STATUS_LABELS } from '@/lib/domain/membership';
 
 export const metadata = { title: 'Membership policy' };
@@ -47,6 +48,7 @@ export default async function MembershipPoliciesPage() {
   const others = policies.filter((policy) => policy.id !== current?.id);
 
   const canManage = contextCan(context, 'membership_policy:manage');
+  const inForce = policies.find((policy) => policy.status === 'active');
 
   return (
     <div className="min-w-0 space-y-6">
@@ -56,7 +58,30 @@ export default async function MembershipPoliciesPage() {
         back={{ href: ROUTES.membership, label: 'Membership' }}
         title="Membership policy"
         description="The registration fee, savings rules, lending terms and benefit amounts of the Polytos membership programme, as effective-dated versions."
+        primaryAction={
+          canManage ? (
+            <Link
+              href={ROUTES.newMembershipPolicy}
+              className="bg-accent text-accent-contrast min-h-touch inline-flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold md:min-h-9 md:py-2"
+            >
+              <Plus aria-hidden="true" className="size-4" />
+              New version
+            </Link>
+          ) : undefined
+        }
       />
+
+      {inForce === undefined ? (
+        <Alert tone="warning" title="No membership policy is in force">
+          <p>
+            Until a version is approved and put in force, no member can be enrolled and no
+            membership money can be recorded.
+            {canManage
+              ? ' Open a draft below to complete its terms, record when it takes effect, approve it and put it in force.'
+              : ' An Owner or Administrator has to approve and activate one.'}
+          </p>
+        </Alert>
+      ) : null}
 
       {canManage ? (
         <Alert tone="info" title="Policy timing and controlled transitions">
@@ -80,6 +105,17 @@ export default async function MembershipPoliciesPage() {
           </h2>
 
           <MembershipPolicyPanel policy={current} />
+
+          {canManage ? (
+            <Link
+              className="text-accent min-h-touch inline-flex items-center text-sm font-medium underline md:min-h-8"
+              href={`${ROUTES.membershipPolicies}/${current.id}`}
+            >
+              {current.status === 'draft'
+                ? `Complete, approve and put version ${current.version} in force`
+                : `Open version ${current.version}`}
+            </Link>
+          ) : null}
         </section>
       )}
 
@@ -98,32 +134,46 @@ export default async function MembershipPoliciesPage() {
 
           <div className="space-y-3">
             {others.map((policy) => (
-              <Card key={policy.id}>
-                <CardHeader
-                  as="h3"
-                  title={`Version ${policy.version} — ${policy.title}`}
-                  description={
-                    <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <Badge tone="neutral">
-                        {MEMBERSHIP_POLICY_STATUS_LABELS[policy.status]}
-                      </Badge>
-                      <span>
-                        {policy.effectiveFrom === null ? (
-                          'Activation date awaiting authorization'
-                        ) : (
-                          <>
-                            Effective from <DateValue value={policy.effectiveFrom} />
-                          </>
-                        )}
-                      </span>
-                    </span>
-                  }
-                />
+              <Card key={policy.id} className={canManage ? 'lift' : undefined}>
+                {canManage ? (
+                  <RowLink
+                    href={`${ROUTES.membershipPolicies}/${policy.id}`}
+                    className="focus-visible:outline-accent -m-1 block rounded-lg p-1 focus-visible:outline-2"
+                  >
+                    <PolicySummary policy={policy} />
+                  </RowLink>
+                ) : (
+                  <PolicySummary policy={policy} />
+                )}
               </Card>
             ))}
           </div>
         </section>
       )}
     </div>
+  );
+}
+
+/** One version's identity and state, as the list shows it. */
+function PolicySummary({ policy }: { readonly policy: MembershipPolicy }) {
+  return (
+    <CardHeader
+      as="h3"
+      title={`Version ${policy.version} — ${policy.title}`}
+      description={
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <Badge tone="neutral">{MEMBERSHIP_POLICY_STATUS_LABELS[policy.status]}</Badge>
+          <span>
+            {policy.effectiveFrom === null ? (
+              'Activation date awaiting authorization'
+            ) : (
+              <>
+                Effective from <DateValue value={policy.effectiveFrom} />
+              </>
+            )}
+          </span>
+        </span>
+      }
+    />
   );
 }

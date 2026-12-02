@@ -6,6 +6,7 @@ import { ROUTES } from '@/config/app';
 import { contextCan } from '@/lib/auth/context';
 import { guardPermission } from '@/lib/auth/guard';
 import {
+  countOtherCapitalVerifiers,
   getCapitalAccountOptions,
   getCapitalFundings,
   getLedgerAccounts,
@@ -48,10 +49,13 @@ export const metadata = { title: 'Capital introduced' };
 export default async function CapitalPage() {
   const context = await guardPermission(ROUTES.capital, 'capital:view');
 
-  const [fundings, accounts, capitalAccounts] = await Promise.all([
+  const [fundings, accounts, capitalAccounts, otherVerifierCount] = await Promise.all([
     getCapitalFundings(),
     getLedgerAccounts(),
     getCapitalAccountOptions(),
+    // Asked for every viewer who can reach the form, so the warning is on the
+    // first render rather than after a wasted submission.
+    countOtherCapitalVerifiers(context.profileId),
   ]);
 
   // Capital arrives as money, so it lands where money is held. The database
@@ -76,7 +80,7 @@ export default async function CapitalPage() {
         icon={PiggyBank}
         eyebrow="Finance"
         title="Capital introduced"
-        description="The owner's own money, and the money the business has borrowed. Recording one posts nothing: a second Owner checks it against the evidence, and that writes the journal entry."
+        description="The owner's own money, and the money the business has borrowed. A Manager records it and an Owner or Administrator verifies it — two different people, because nobody may verify or reject their own entry. Recording posts nothing; the verification writes the journal entry."
       />
 
       <CapitalRegister
@@ -86,6 +90,7 @@ export default async function CapitalPage() {
         equityAccounts={capitalAccounts.equity}
         borrowingAccounts={capitalAccounts.borrowings}
         canRecord={contextCan(context, 'capital:record')}
+        otherVerifierCount={otherVerifierCount}
         canVerify={contextCan(context, 'capital:verify')}
         canReverse={contextCan(context, 'capital:reverse')}
         className="mt-6"

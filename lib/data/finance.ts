@@ -899,3 +899,66 @@ export async function getCapitalAccountOptions(): Promise<{
 
   return { equity, borrowings };
 }
+
+/**
+ * How many *other* active members of staff could verify a capital funding.
+ *
+ * ## Why a screen needs to know this
+ *
+ * `capital_fundings` enforces maker ≠ checker as a table constraint, and
+ * `reject_capital_funding` applies the same rule as `verify_capital_funding`
+ * does. So a funding recorded by the only person who holds `capital:verify`
+ * can be neither verified nor rejected by anybody who currently exists: it
+ * sits at "awaiting verification", having moved nothing, until a second
+ * verifier is created.
+ *
+ * That is the control working, and it is not being relaxed here. But it is
+ * also a dead end a person can walk into without being told, and the largest
+ * entry the business will ever make is a poor place to discover it. The
+ * capital screen asks this question so it can say so first.
+ *
+ * Returns the count of active profiles other than `excludeProfileId` holding
+ * a role that carries `capital:verify`. Readable by the same people who can
+ * reach the form: `users:view` is held by exactly the two roles that hold
+ * `capital:record`. On any read failure it returns `null`, and the caller
+ * treats that as "cannot tell" rather than as zero — a warning shown because
+ * a query failed would be worse than no warning.
+ */
+export async function countOtherCapitalVerifiers(
+  excludeProfileId: string,
+): Promise<number | null> {
+  const supabase = await createSupabaseServerClient();
+
+  const { data: roles, error: roleError } = await supabase
+    .from('role_permissions')
+    .select('role_key')
+    .eq('permission_key', 'capital:verify');
+
+  if (roleError !== null) {
+    logger.warn('Could not read which roles may verify capital.', {
+      code: roleError.code,
+    });
+    return null;
+  }
+
+  const verifyingRoles = (roles ?? []).map((row) => row.role_key);
+  if (verifyingRoles.length === 0) return 0;
+
+  const { data, error } = await supabase
+    .from('user_roles')
+    .select('profile_id, profiles!inner(status)')
+    .in('role_key', verifyingRoles)
+    .eq('profiles.status', 'active')
+    .neq('profile_id', excludeProfileId);
+
+  if (error !== null) {
+    logger.warn('Could not count the staff who may verify capital.', {
+      code: error.code,
+    });
+    return null;
+  }
+
+  // One profile may hold two verifying roles; the question is how many
+  // *people* there are.
+  return new Set((data ?? []).map((row) => row.profile_id)).size;
+}

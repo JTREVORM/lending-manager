@@ -77,7 +77,11 @@ recorded at. Your account is not assigned to one, so the branch cannot be assume
 **Finance → Capital** (`/finance/capital`), then **Record capital**
 (`/finance/capital/new`).
 
-- **The Manager records it.** Not the Owner. (§2)
+- **The Manager records it.** Not the Owner. (§2) The screen now says this at the top,
+  and if you are the only person who could verify capital it warns you before you fill the
+  form in and makes you tick a box to go ahead — because an entry recorded with nobody to
+  check it waits, unable to be verified or rejected, until a second Owner or Administrator
+  exists.
 - Choose **Owner's contribution** for the owner's own money — it credits
   `3000 Owner Capital` and is not repayable.
 - Choose **Borrowing** for money the business borrowed — it credits a `2300`-series
@@ -190,33 +194,91 @@ Commission, `4530` Utility, `4540` School Fees, `4550` TV, `4560` Airtime & Data
 
 ### Step 10 — Membership policy
 
-**Membership → Policy** (`/membership/policies`).
+**Membership → Policy** (`/membership/policies`). Owner/Administrator work throughout.
 
-Two draft policies ship with the system: version 1.0 (proposed terms) and version 2.0
-(the official policy). **Neither is active**, so until you activate one, nobody can be
-enrolled: *"No membership policy version is in force. Approve and activate one, on or
-before today, before enrolling a member."*
+Two draft versions ship with the system, and **neither is in force**, so until you put one
+in force nobody can be enrolled. The screen says so at the top: *"No membership policy is
+in force."*
 
-> **Critical — fill in every figure before you approve.**
-> Approving a policy **freezes** it: *"Policy version 2.0 has been approved. Publish a new
-> version to change how the medical ceiling, the benefit qualifying period, the
-> death-confirmation requirement or the meeting absence fine is set."*
->
-> Version 2.0 ships with the benefit and member-lending figures blank. If you approve it
-> as it stands, enrolment and savings will work but **medical benefits, condolence
-> benefits and member lending will be permanently off for that version** — the only way
-> to switch them on afterwards is to publish a new version. Set these first:
-> medical benefit ceiling and cap mode, claims per year, qualifying basis, benefit year
-> basis, death confirmations required, interest basis and method, savings-to-loan
-> multiplier, qualifying months, savings withdrawal with an active loan, profit
-> distribution basis, and the meeting absence fine.
+You can complete one of the shipped drafts, or press **New version** and write your own.
+Either way the work is four steps, in this order, and the screen only offers each one when
+the step before it is done.
 
-Activation is Owner-only work, in this order: set the effective date and the authorising
-reference, approve the version, then set it active.
+#### 1. Configure the terms
 
-> **Note for your developer:** the policies screen shows approval status but offers no
-> button to approve or activate a version. That has to be done before the client can use
-> membership. See the accompanying verification report.
+Open the version and fill in the five sections:
+
+| Section | What it holds |
+|---|---|
+| **The version** | A version number (two numbers and a dot, e.g. `3.0`) and a title. |
+| **Joining and savings** | Registration fee, monthly savings minimum, qualifying months, whether those months must be consecutive, and whether savings may be withdrawn while a member loan is running. |
+| **Member lending** | The member rate, whether it is charged per month or once per loan, flat or reducing balance, the borrowing limit against savings, and the three term limits. |
+| **Benefits** | Medical rate and minimum admission, the condolence and bereavement amounts, whether there is a yearly medical ceiling, claims a year, how the benefit year is measured, when a member may first claim, and how many death confirmations are needed. |
+| **Profit sharing and meetings** | How the year-end share is calculated, and the meeting absence fine. |
+
+**Every question offers "Not decided yet", and that is a real answer with real
+consequences.** Leaving one blank is recorded as undecided, and the parts of the programme
+that depend on it stay closed.
+
+> **"No" and "0" are decisions. Blank is not.**
+> Choosing *No separate yearly ceiling* decides the question and opens benefits. Entering
+> `0` for the condolence benefit decides that the business pays none, and opens benefits
+> just the same. Leaving either **empty** leaves the question open and keeps benefits
+> closed. The system keeps those apart deliberately — it will not guess a figure on your
+> behalf.
+
+Press **Save the draft** as often as you like. A draft binds nobody and posts nothing.
+
+#### 2. Record when it takes effect
+
+Under **When it takes effect**, enter the date (today or later) and the minute or
+resolution that authorised it. This has to be done **before** approval, because approval
+freezes the date along with everything else. If you try to approve first the screen tells
+you so.
+
+> **No two versions may share an effective date** once they have left draft. If you pick a
+> date that a version already in force or already replaced is using, the screen refuses the
+> approval and says which version holds it — so change the date and try again. It refuses
+> at that point on purpose: after approval the date cannot be changed, and a version
+> approved onto a taken date could never be put in force at all.
+
+#### 3. Review, then approve
+
+Under **Review and approval** the screen lists all five parts of the programme and, for
+each one, whether it **will be open** or **will be closed** once this version is in force —
+and for anything closed, exactly which unanswered question is closing it.
+
+> **Approval cannot be undone.** Once approved, no figure on the version can be changed.
+> Changing the terms later means publishing a new version and moving every member across.
+
+If anything is still undecided, the **Approve** button stays disabled until you tick a box
+confirming you have read what you are closing. That is the only thing standing between you
+and a version with benefits switched off for good, so read the list rather than the box.
+
+If everything is decided, no box appears and you can approve straight away.
+
+Enter the authorising minute, then press **Approve version N**.
+
+#### 4. Put it in force
+
+Press **Put version N in force**. The card changes to **In force** and names the date
+members can be enrolled from. Enrolment opens, along with whichever other parts the review
+showed as open.
+
+The same happens when you approve: the approval card is replaced by the next step rather
+than showing a message you have to dismiss. If the card has changed, the act succeeded.
+
+Only one version is in force at a time. If one already is, this button is replaced by a
+note sending you to **policy transition management**, because replacing the version in
+force carries every existing member across to the new terms and is a different operation.
+
+#### If you only want enrolment and savings for now
+
+That is a legitimate choice, and the system supports it: answer the joining and savings
+questions, leave the benefit and lending questions blank, approve with the acknowledgement
+and put it in force. Enrolment and savings will work. When the business has decided the
+rest, publish a **new version** with the full answers and transition members to it —
+you cannot switch them on in the version you already approved.
 
 ---
 
@@ -440,6 +502,7 @@ approval they cannot be switched on for that version (§3 Step 10).
 | Loan disbursement | — | **Owner only** | — |
 | Benefit claim | Counter staff | assess → **Owner** approves | **Yes — required** |
 | Reversals | — | **Owner only** | Yes |
+| Membership policy: configure, approve, put in force | — | **Owner only** | No |
 
 ---
 
@@ -455,7 +518,13 @@ approval they cannot be switched on for that version (§3 Step 10).
 | *"A cash payment has no network reference"* | Reference filled in for cash. | Leave it empty. |
 | *"This loan cannot be approved: insufficient_guarantors"* | No guarantor attached. | Attach one while the loan is a draft. |
 | *"Guarantors cannot be changed on a pending_approval loan"* | Loan already submitted. | Reject it back to draft, or record a fresh application. |
-| *"No membership policy version is in force"* | No policy activated. | Approve and activate one (§3 Step 10). |
+| *"No membership policy version is in force"* | No policy put in force. | Complete, approve and put one in force (§3 Step 10). |
+| The **Approve** button will not press | Decisions are still undecided. | Either complete them, or tick the box confirming what you are closing. |
+| *"Record the effective date first"* | Approving before dating. | Record the effective date, then approve. |
+| *"Another version is already in force"* | One version is in force already. | Use policy transition management to replace it. |
+| *"Version 3.0 already exists"* | Version numbers are unique. | Choose a number not in use. |
+| *"Version X already takes effect on …"* | Two versions cannot share an effective date. | Change this version's date, then approve. |
+| *"Policy version N has been approved. Publish a new version…"* | Editing after approval. | Approval is final. Publish a new version. |
 | *"Interest Income is posted by the lending functions"* | Hand-posting into 4100. | Use a fee account or 4900. |
 | *"A till name is lower-case letters, digits, hyphens and underscores"* | `MTN Till 1`. | Use `mtn-till-1`. |
 | *"… has no active service with an approved ceiling"* | No service ceiling set. | Set a ceiling, then go live. |
@@ -473,7 +542,8 @@ approval they cannot be switched on for that version (§3 Step 10).
 5. Assign counter staff to the tills.
 6. Buy opening float: teller records, Owner verifies.
 7. Check the loan products, and decide on the guarantor minimum and the cadences.
-8. Membership policy: **fill in every figure, then** approve, then activate.
+8. Membership policy: configure the terms, record the effective date, review what will
+   be open and what closed, approve, then put it in force.
 9. Register clients and guarantors — with national IDs.
 10. Trade: loans, repayments, Mobile Money, agency banking, expenses, income.
 11. End of day: count cash, count float, bank the takings, reconcile.
@@ -497,3 +567,10 @@ step**, finishing at 74,080,500 on each side, and the books satisfied
 Assets = Equity + Income − Expenses exactly (49,936,500 = 50,000,000 + 136,500 − 200,000).
 
 The full database suite — 18 projects — passed with no failures.
+
+The membership policy screens were then added and verified in a real browser, on desktop
+and on a phone: drafting a version, configuring it, recording its timing, being refused
+approval while decisions were open, acknowledging and approving, the figures freezing
+afterwards, and the guard that sends you to transition management when a version is
+already in force. A Secretary/Treasurer was confirmed able to read the terms and unable to
+reach the screens that change them.

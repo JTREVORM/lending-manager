@@ -22,6 +22,11 @@ export interface CapitalRegisterProps {
   readonly equityAccounts: readonly LedgerAccountOption[];
   readonly borrowingAccounts: readonly LedgerAccountOption[];
   readonly canRecord: boolean;
+  /**
+   * Active staff other than the viewer who may verify capital, or null when
+   * the count could not be read. Zero is a dead end the form warns about.
+   */
+  readonly otherVerifierCount: number | null;
   readonly canVerify: boolean;
   readonly canReverse: boolean;
   readonly className?: string;
@@ -70,6 +75,7 @@ export function CapitalRegister({
   canRecord,
   canVerify,
   canReverse,
+  otherVerifierCount,
   className,
 }: CapitalRegisterProps) {
   const canOfferForm =
@@ -128,14 +134,18 @@ export function CapitalRegister({
             Record capital introduced
           </h2>
           <p className="text-text-muted mt-1 text-xs">
-            This posts nothing. A second Owner checks it against the evidence, and that is
-            what writes the journal entry.
+            Recorded by a Manager, verified by an Owner or Administrator — and it has to
+            be two different people, because the same person may neither verify nor reject
+            their own entry. This form posts nothing: the verification writes the journal
+            entry.
           </p>
 
           <RecordCapitalForm
             destinations={destinations}
             equityAccounts={equityAccounts}
             borrowingAccounts={borrowingAccounts}
+            otherVerifierCount={otherVerifierCount}
+            viewerCanVerify={canVerify}
           />
         </section>
       ) : null}
@@ -218,6 +228,15 @@ export function CapitalRegister({
 
                 {canVerify && funding.status === 'submitted' ? (
                   <div className="min-w-0 space-y-2">
+                    {/* The register view carries the recorder's name but not
+                        their id, so the screen cannot tell whether this is the
+                        viewer's own entry. Rather than guess from a label, it
+                        states the rule and lets the database answer: both
+                        actions refuse the recorder by name. */}
+                    <p className="text-text-muted text-xs">
+                      Recorded by {funding.recordedByLabel}. Whoever recorded an entry can
+                      neither verify nor reject it.
+                    </p>
                     <VerifyCapitalForm fundingId={funding.fundingId} />
                     <CapitalReasonForm
                       fundingId={funding.fundingId}

@@ -27,6 +27,17 @@ import { expect, stateFile, test } from './fixtures';
 const PAGES = [
   '/',
   '/clients',
+  // The membership policy configuration form joins the budgeted pages for the
+  // reason the benefits and agency sections did: the change that added it
+  // raised the bundle-total ceiling, and a total raised without the new route
+  // under a per-page budget would be a total raised on trust.
+  //
+  // It is the heavier of the two new routes by far — thirty-odd fields, six
+  // selects and two conditional ones — and it is the screen an Owner sits in
+  // while deciding the programme's terms. Its sibling
+  // `/membership/policies/[policyId]` renders the same form plus a review
+  // list that is a Server Component, so budgeting the form covers both.
+  '/membership/policies/new',
   // Polytos Phase 1. The membership register joins the budgeted pages, not
   // because it is heavy today — it reads one paged view — but because it is a
   // register a Secretary/Treasurer will open every morning from Phase 2, and

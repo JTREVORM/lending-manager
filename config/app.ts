@@ -121,6 +121,16 @@ export const ROUTES = {
   membershipPolicies: '/membership/policies',
 
   /**
+   * Drafting, approving and activating a policy version.
+   *
+   * Both sit under `/membership/policies`, which `membership:view` already
+   * guards as a prefix, and each page then checks
+   * `membership_policy:manage` for itself. A reader who can see the terms
+   * cannot reach the screens that change them.
+   */
+  newMembershipPolicy: '/membership/policies/new',
+
+  /**
    * Polytos Phase 2. Enrolment and savings.
    *
    * Enrolment sits under `/membership` because it is how a client becomes a

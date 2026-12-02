@@ -160,6 +160,11 @@ export interface MembershipPolicy {
   /** The overall completeness indicator, not the gate anything posts behind. */
   readonly isFinanciallyEnabled: boolean;
   readonly notes: string | null;
+  /**
+   * The absence fine, which is frozen with the rest on approval and so has to
+   * be settable before it. Nullable: NULL means nobody has decided.
+   */
+  readonly meetingAbsenceFine: UgxAmount | null;
 }
 
 /** The columns the register needs. Deliberately not `select('*')`. */
@@ -437,7 +442,7 @@ const POLICY_COLUMNS =
   'approved_at, approved_by_label, approval_reference, ' +
   'is_enrolment_enabled, is_savings_enabled, is_member_lending_enabled, ' +
   'is_benefits_enabled, is_profit_sharing_enabled, ' +
-  'is_financially_enabled, notes';
+  'is_financially_enabled, notes, meeting_absence_fine';
 
 interface PolicyRow {
   medical_benefit_cap_mode: MedicalCapMode | null;
@@ -479,6 +484,7 @@ interface PolicyRow {
   is_profit_sharing_enabled: boolean;
   is_financially_enabled: boolean;
   notes: string | null;
+  meeting_absence_fine: number | string | null;
 }
 
 /**
@@ -553,6 +559,7 @@ function toPolicy(row: PolicyRow): MembershipPolicy {
     isProfitSharingEnabled: row.is_profit_sharing_enabled === true,
     isFinanciallyEnabled: row.is_financially_enabled === true,
     notes: row.notes,
+    meetingAbsenceFine: fromDatabaseAmount(row.meeting_absence_fine),
   };
 }
 
