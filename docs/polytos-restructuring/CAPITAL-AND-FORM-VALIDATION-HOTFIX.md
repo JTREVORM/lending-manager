@@ -241,9 +241,16 @@ modules."* It cannot, silently, in any module, including ones written later.
 | `npm run typecheck` | pass |
 | `npm run lint` | pass |
 | `npm run format:check` | pass |
-| `npm run test:run` (unit + integration) | pass |
+| `npm run test:run` (unit + integration) | pass — 97 files, 2,874 tests |
 | `npm run build` | pass |
-| Browser suite, desktop project | see §6 |
+| Browser suite, desktop project, whole repository | **539 passed, 24 skipped, 0 failed** (48.6 min) |
+
+The last row is the one that matters most here, and it is the whole suite rather than
+the capital file: this hotfix changed ninety refusal messages across eleven action
+modules and twenty optional fields across three validation modules, so the question
+was never "does capital work" but "did correcting it break anything else". Nothing
+regressed. The 24 skips are the suite's own pre-existing conditional specs, unchanged
+by this work.
 
 ---
 
