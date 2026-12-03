@@ -115,7 +115,12 @@ export default defineConfig({
     {
       name: 'tablet',
       dependencies: ['setup'],
-      testMatch: /(?:policy-update|certification-responsive)\.spec\.ts$/,
+      // Narrow on purpose: 768px is the width where a two-column layout has to
+      // decide, and running the whole suite a third time would buy very little
+      // for a lot of minutes. `phase2-authorization` is here because Polytos
+      // Phase 2 §4 asks for the acceptance scenarios at all three widths.
+      testMatch:
+        /(?:policy-update|certification-responsive|phase2-authorization)\.spec\.ts$/,
       use: {
         ...devices['Desktop Chrome'],
         ...browser,

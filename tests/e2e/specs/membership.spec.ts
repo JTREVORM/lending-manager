@@ -177,25 +177,91 @@ test.describe('the register is honest about what exists', () => {
 });
 
 // ===========================================================================
-test.describe('a Secretary is not offered enrolment', () => {
+/**
+ * A Secretary enrols a member, and still decides nothing about membership.
+ *
+ * ## Why this test was inverted
+ *
+ * It used to assert that enrolment is refused to a Secretary/Treasurer, and
+ * that was a faithful test of the matrix as it stood: `membership:create` was
+ * the Manager's and the Owner's. It was also the matrix being wrong. Enrolling
+ * a member is counter work — it is taking a fee and a signature and writing
+ * down who joined — and withholding it meant that in practice a Manager's
+ * login was shared with the counter, which destroyed the attribution the
+ * restriction was supposed to protect. Polytos Phase 2, §2.2 item 6.
+ *
+ * The protection that replaced it is not the absence of the capability, it is
+ * the two preconditions in `memberships_guard_transition()`: a membership
+ * cannot become active until its fee is posted to the ledger and its policy
+ * acceptance is verified. A Secretary who enrols somebody has therefore
+ * collected the money and witnessed the signature, both recorded, or the
+ * database refuses the row. That is a stronger control than a role check,
+ * because it binds the Manager and the Owner too.
+ *
+ * What remains withheld is every *decision* about a membership:
+ * `membership:manage_status` (suspending and terminating) and
+ * `membership:manage_policies` (setting the fees and the rules). Those are
+ * asserted below, and in `tests/db/memberships.test.ts`.
+ */
+test.describe('a Secretary enrols, and decides nothing', () => {
   test.use({ storageState: stateFile('secretary') });
 
-  test('reads the register, and is turned away from the enrolment screen', async ({
+  test('is offered enrolment from the register, and the screen opens', async ({
     page,
   }) => {
     await page.goto('/membership');
     await expectNoErrorBoundary(page);
 
-    // `membership:create` is the Manager's and the Owner's. The rail and the
-    // register both withhold the action, and the route refuses the URL —
-    // which is the one that matters, because hiding is not protection.
-    await expect(page.getByRole('link', { name: /enrol a member/i })).toHaveCount(0);
+    // Offered, not hidden — and §2.3's rule is that an offer must work, so the
+    // assertion follows it rather than stopping at the link.
+    const enrol = page
+      .getByRole('link', { name: /enrol a member/i })
+      .filter({ visible: true });
+    await expect(enrol.first()).toBeVisible();
 
-    await page.goto('/membership/enrol');
-    expect(
-      page.url(),
-      'enrolment must not open to somebody who may not enrol',
-    ).not.toContain('/membership/enrol');
+    const response = await page.goto('/membership/enrol');
+    expect(response?.status()).toBe(200);
+    expect(page.url(), 'enrolment must open to the person who takes the fee').toContain(
+      '/membership/enrol',
+    );
+    await expectNoErrorBoundary(page);
+  });
+
+  test('reads the policy in force, and cannot change it', async ({ page }) => {
+    // Reading it is part of the job: the counter quotes the registration fee
+    // and the savings minimum from this screen, so `membership:view` is right
+    // and the screen opens.
+    const response = await page.goto('/membership/policies');
+    expect(response?.status()).toBe(200);
+    await expectNoErrorBoundary(page);
+
+    // What is withheld is every control that would change it. This is the
+    // layer-7 half of §2.3: the capability is absent, so the interface must
+    // not offer a button the database would refuse.
+    for (const name of [/approve/i, /publish/i, /^edit$/i, /save/i, /supersede/i]) {
+      await expect(page.getByRole('button', { name }), String(name)).toHaveCount(0);
+    }
+
+    // And drafting a new version — `membership_policy:manage`, which the
+    // Secretary does not hold — refuses with an explanation rather than
+    // returning them to the dashboard. Phase 2 §2.4.
+    await page.goto('/membership/policies/new');
+    await expect(page).toHaveURL(/\/no-access/);
+    await expectNoErrorBoundary(page);
+  });
+
+  test('cannot suspend or terminate a membership', async ({ page }) => {
+    // `membership:manage_status` is the decision that `membership:create` was
+    // deliberately kept separate from — migration
+    // 20261203000200 admits `membership:create` for `pending -> active` and
+    // for nothing else. The database half is asserted in
+    // tests/db/memberships.test.ts; this is the interface half.
+    await page.goto(`/membership/${fixtures.memberships.qualified}`);
+    await expectNoErrorBoundary(page);
+
+    for (const name of [/suspend/i, /terminate/i, /withdraw membership/i, /restore/i]) {
+      await expect(page.getByRole('button', { name }), String(name)).toHaveCount(0);
+    }
   });
 });
 

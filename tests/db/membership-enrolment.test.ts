@@ -776,6 +776,85 @@ describeDb('enrol_member does the whole thing, or none of it', () => {
   });
 
   /**
+   * Polytos Phase 2 §2.7, and the assertion the browser suite cannot make.
+   *
+   * The requirement: *"Test both active and inactive membership
+   * configurations. An inactive configuration must produce a clear business
+   * explanation, not an authorization failure."* And §2.2's warning behind it:
+   * *"Do not confuse an inactive membership configuration with insufficient
+   * user permissions."*
+   *
+   * This lives here rather than in a browser spec because closing enrolment is
+   * irreversible by design. `is_enrolment_enabled` is generated from
+   * `status = 'active' and approved_at is not null`; the guard admits
+   * `active -> superseded` and nothing back, and refuses any change to
+   * `approved_at` once it is set. A policy that members are held to is an
+   * immutable financial record, which is correct — a member agreed to those
+   * terms, so the terms cannot be edited behind them.
+   *
+   * A browser test that superseded the policy would therefore break the shared
+   * harness for every membership spec after it. An earlier draft of the Phase 2
+   * browser suite did exactly that, and the stack had to be rebuilt. Here the
+   * whole test runs inside a transaction that rolls back, so the same mutation
+   * costs nothing — and `forcePolicyStatus` exists precisely for this.
+   *
+   * What is asserted is the shape of the refusal, not merely that there is one:
+   * it must talk about enrolment and the policy, say what would put it right,
+   * and must not mention a capability. A caller who is told they lack a permission goes and asks an
+   * administrator for one, and the administrator has nothing to give them.
+   */
+  it('refuses enrolment in business terms when the policy does not open it', async () => {
+    const clientId = await fx.nextClient();
+
+    const policy = await queryOne<{ id: string }>(
+      `select id from public.membership_policy_versions
+        where public.membership_policy_allows(id, 'enrolment')
+        order by effective_from desc
+        limit 1`,
+    );
+
+    await forcePolicyStatus(policy.id, 'superseded');
+
+    try {
+      const refused = await asUser(
+        fx.secretary,
+        `select public.enrol_member(
+             $1, 'cash', null, 'witnessed_in_branch', 'Counter Closed',
+             gen_random_uuid(), null, $2, null, null, null, null, null)`,
+        [clientId, fx.manager.profileId],
+      );
+
+      expect(refused.ok).toBe(false);
+
+      // A statement about the business, and a well-made one — it says what is
+      // missing and who has to do what about it:
+      //
+      //   "No membership policy version is in force. Approve and activate one,
+      //    on or before today, before enrolling a member."
+      expect(refused.message).toMatch(/enrol/i);
+      expect(refused.message).toMatch(/policy/i);
+      expect(refused.message).toMatch(/in force|approve|activate/i);
+
+      // And not about the caller. The Secretary holds `membership:create` — it
+      // was granted in 20261203000100 — so a message naming a capability here
+      // would be both wrong and actively misleading.
+      expect(refused.message).not.toMatch(/capability/i);
+      expect(refused.message).not.toMatch(/permission/i);
+      expect(refused.message).not.toMatch(/membership:create/);
+    } finally {
+      await forcePolicyStatus(policy.id, 'active');
+    }
+
+    // And the configuration is genuinely back, so nothing after this test is
+    // running against a business with no policy in force.
+    const restored = await queryOne<{ open: boolean }>(
+      `select public.membership_policy_allows($1, 'enrolment') as open`,
+      [policy.id],
+    );
+    expect(restored.open).toBe(true);
+  });
+
+  /**
    * Polytos Phase 2. The limit of what the grant opened.
    *
    * `pending -> active` admits `membership:create`, because the guard refuses
