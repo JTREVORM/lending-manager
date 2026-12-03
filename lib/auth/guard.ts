@@ -4,8 +4,13 @@ import { redirect } from 'next/navigation';
 
 import { ROUTES } from '@/config/app';
 import { getAuthContext, type AuthContext } from '@/lib/auth/context';
-import { noAccessPath, permissionForPath, signInRedirectPath } from '@/lib/auth/routing';
-import { can, type Permission } from '@/lib/permissions';
+import {
+  landingPathFor,
+  noAccessPath,
+  permissionForPath,
+  signInRedirectPath,
+} from '@/lib/auth/routing';
+import { can, isStaff, type Permission } from '@/lib/permissions';
 import { checkActorRateLimit } from '@/lib/security/rate-limit';
 
 /**
@@ -29,6 +34,53 @@ import { checkActorRateLimit } from '@/lib/security/rate-limit';
  * policy is written so that it would. This layer makes the application behave
  * correctly; the database makes it safe.
  */
+
+/**
+ * Where a refused caller goes.
+ *
+ * ## Staff get an explanation
+ *
+ * Polytos Phase 2 §2.4. This used to be `landingPathFor(context)` for
+ * everybody — the dashboard, for staff — which is the behaviour the client saw
+ * in a demonstration: the Secretary/Treasurer clicked a visible menu entry and
+ * arrived back where they started with nothing on the screen having changed.
+ * Three screens behaved that way, and the conclusion drawn, reasonably, was
+ * that options were missing from the account. A member of staff is now told
+ * what was refused and which roles hold it.
+ *
+ * ## A customer does not
+ *
+ * A borrower who types `/clients` is not a member of staff who has hit the
+ * edge of their remit; they are outside the staff application altogether, and
+ * their own place is the portal. Sending them to `/no-access` would be wrong
+ * twice over.
+ *
+ * It would be an **information disclosure**: the refusal page names the roles
+ * that hold the missing capability, so a customer typing staff URLs could read
+ * off the lender's internal authorization model — which capabilities exist,
+ * and who holds each. That is a map for somebody looking for an account worth
+ * taking over, and it is of no use to an honest customer.
+ *
+ * And it would be worse to use. `clients:view` means nothing to a borrower,
+ * and "ask a Manager or the Owner" is not an answer to a question they never
+ * asked. Their portal is.
+ *
+ * So the explanation is for people whose work this application is, and the
+ * invariant that a customer always lands on their own portal — asserted in
+ * `tests/e2e/specs/auth.spec.ts`, 'a borrower is confined to the portal' —
+ * stands exactly as it did.
+ */
+function refusalPathFor(
+  context: AuthContext,
+  pathname: string,
+  required: Permission,
+): string {
+  if (!isStaff(context.roles)) {
+    return landingPathFor(context);
+  }
+
+  return noAccessPath(pathname, required);
+}
 
 /**
  * Require a usable session, and send the caller somewhere sensible if not.
@@ -60,18 +112,13 @@ export async function guardPage(pathname: string): Promise<AuthContext> {
   const required = permissionForPath(pathname);
 
   if (required !== null && !can(context.roles, required)) {
-    // Polytos Phase 2. This used to redirect to `landingPathFor(context)` —
-    // the dashboard, for staff — which is the behaviour the client saw in a
-    // demonstration: the Secretary/Treasurer clicked a visible menu entry and
-    // arrived back where they started, with no message. Three screens behaved
-    // that way and the conclusion drawn, reasonably, was that options were
-    // missing from the account.
+    // Polytos Phase 2 §2.4. Staff are told what was refused; a customer goes
+    // to their portal. `refusalPathFor` carries the reasoning.
     //
-    // A refusal now says so, and says who can do it instead. `/no-access`
-    // requires `account:view`, which every role holds, so the explanation is
-    // always reachable.
+    // `/no-access` itself requires `account:view`, which every role holds, so
+    // the explanation is always reachable.
     if (pathname !== ROUTES.noAccess) {
-      redirect(noAccessPath(pathname, required));
+      redirect(refusalPathFor(context, pathname, required));
     }
 
     // The refusal page itself was refused, which means `account:view` is not
@@ -100,7 +147,7 @@ export async function guardPermission(
     // The same correction as in `guardPage`, and the more important one of the
     // two: this is the guard `/clients/new`, `/guarantors/new` and
     // `/membership/enrol` run, so this line is what bounced the Secretary.
-    redirect(noAccessPath(pathname, permission));
+    redirect(refusalPathFor(context, pathname, permission));
   }
 
   return context;

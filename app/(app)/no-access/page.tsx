@@ -8,7 +8,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import { ROUTES } from '@/config/app';
 import { guardPage } from '@/lib/auth/guard';
 import { landingPathFor, safeNextPath } from '@/lib/auth/routing';
-import { ROLES, isPermission, rolesHolding } from '@/lib/permissions';
+import { ROLES, isPermission, isStaff, rolesHolding } from '@/lib/permissions';
 
 export const metadata = { title: 'You do not have access to that' };
 
@@ -57,8 +57,26 @@ export default async function NoAccessPage({
   // would let a crafted link put arbitrary text in front of a signed-in user.
   const from = safeNextPath(raw);
 
+  /**
+   * Is the reader somebody this application is the work of?
+   *
+   * `guardPage` sends a customer to their portal rather than here, so a
+   * non-staff reader on this page typed the URL themselves. The page still
+   * renders for them — it is only an explanation, and `account:view` is held by
+   * every role — but it says less.
+   *
+   * What it withholds is the two sentences built from the authorization model:
+   * the capability key and the roles that hold it. To a customer that is a
+   * readable map of the lender's internal permissions — which capabilities
+   * exist and who holds each — and it answers no question a customer has. To a
+   * member of staff it is the whole point of the page.
+   */
+  const readerIsStaff = isStaff(context.roles);
+
   const needed =
-    typeof params.need === 'string' && isPermission(params.need) ? params.need : null;
+    readerIsStaff && typeof params.need === 'string' && isPermission(params.need)
+      ? params.need
+      : null;
 
   const holders = needed === null ? [] : rolesHolding(needed);
 
@@ -103,7 +121,9 @@ export default async function NoAccessPage({
 
           {whoCanDoIt === null ? (
             <p className="text-text-muted">
-              Ask an Owner or Administrator whether your account should have access to it.
+              {readerIsStaff
+                ? 'Ask an Owner or Administrator whether your account should have access to it.'
+                : 'If you were trying to reach something in your own account, use the link below.'}
             </p>
           ) : (
             <p className="text-text">
