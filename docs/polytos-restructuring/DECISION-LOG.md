@@ -138,7 +138,8 @@ preserved rather than reduced.
 ## Decision B — The remaining 15 field-marking actions are corrected phase by phase
 
 **Approved** 3 December 2026. **Phase** each component's owning phase. **Status** Approved;
-checklist open — 0 of 15 complete.
+two checklists open — 0 of 15 field-marking actions complete, and 5 of 28 value-retention
+components complete (the five Phase 2 owns).
 
 **The problem.** Fifteen actions across eight components receive `fieldErrors` from their
 server action and discard it. After the hotfix their banners state the reason, so none of them
@@ -158,6 +159,23 @@ restructure anyway, and correcting them now would be correcting a screen twice.
 
 **A checklist of all 15 is maintained so that none is forgotten.** It lives in
 `PROGRESS-TRACKER.md` §5 and must be carried forward in every handover.
+
+### A second list, found in Phase 2
+
+Driving a registration in a browser turned up a defect the fifteen do not cover: 28
+components hold their controls with `defaultValue`, and React 19 empties an uncontrolled
+Server Action form when the action settles. So those forms did not merely fail to mark a
+field — they discarded every answer. Eleven fields on client registration, ten on
+guarantor registration.
+
+This is requirement 2 of this decision — *preservation of entered information after failed
+submissions* — and it is a larger problem than requirement 1. The same rule applies: each
+component is corrected in the phase that owns its functionality. Phase 2 corrected the five
+it owns, which includes the two staff-account screens, because creating an account and
+assigning its role is user roles and permissions.
+
+The second checklist lives in `PROGRESS-TRACKER.md` §5b and must be carried forward in
+every handover until it is empty.
 
 ---
 

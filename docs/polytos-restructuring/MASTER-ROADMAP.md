@@ -105,7 +105,7 @@ Decisions A, B and C — see `DECISION-LOG.md`.
 
 ---
 
-## Phase 2 — User roles, permissions and registration  ·  🔵 AUTHORIZED, IN PROGRESS
+## Phase 2 — User roles, permissions and registration  ·  ✅ COMPLETE, AWAITING APPROVAL
 
 **Objective.** The Secretary/Treasurer was unable to register clients, guarantors or
 members during the client demonstration, despite the relevant navigation links being
@@ -264,6 +264,12 @@ Phase 2 **must not** be classified as PASS if a critical Secretary registration 
 remains broken. Independent review of every changed file, all permission grants, RLS and
 RPC authorization, privilege-escalation checks, full regression suite, typecheck, lint,
 formatting, build, unit and integration tests, and all four GitHub Actions CI gates.
+
+**Met.** Every one of the fifteen mandatory acceptance scenarios was exercised in a browser
+at three viewports, as real Owner, Manager and Secretary/Treasurer accounts, against the
+production build and the real database authorization layer. No registration workflow is
+broken. The report is `PHASE-2-HANDOVER.md`; the scenario-by-scenario record is
+`ACCEPTANCE-TEST-MATRIX.md` §1.
 
 ---
 
@@ -571,7 +577,7 @@ errors; and browser-based regression tests.
 | --- | --- |
 | 1 — Operational audit | ✅ Complete, approved |
 | Hotfix — Capital and form validation | ✅ Complete, approved |
-| 2 — User roles, permissions and registration | 🔵 Authorized, in progress |
+| 2 — User roles, permissions and registration | ✅ Complete, verified — awaiting the client’s approval |
 | 3 — Client and member login accounts | ⚪ Not started |
 | 4 — Loan applications and member lending | ⚪ Not started |
 | 5 — Capital and opening financial setup | 🟡 Partially delivered; Decision A outstanding |

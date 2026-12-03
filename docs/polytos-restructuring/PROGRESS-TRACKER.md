@@ -26,8 +26,8 @@ because 2,584 passing tests coexisted with a system nobody could use.
 | --- | --- | --- |
 | 1 — Operational audit | **Approved** | 18 findings, F1–F18. Client acknowledged 3 Dec 2026. |
 | Hotfix — Capital and form validation | **Approved** | Commit `efb9a8c`. 539 passed / 24 skipped / 0 failed. Client accepted 3 Dec 2026. |
-| 2 — User roles, permissions and registration | **In progress** | Authorized 3 Dec 2026. See §3. |
-| 3 — Client and member login accounts | **Not started** | Blocked on Phase 2 approval. |
+| 2 — User roles, permissions and registration | **Verified** | Authorized 3 Dec 2026. All 15 acceptance scenarios verified in a browser at three viewports; 5 forward-only migrations; both migration paths proven. Awaiting the client’s approval. See `PHASE-2-HANDOVER.md`. |
+| 3 — Client and member login accounts | **Not started** | Blocked on the client’s approval of Phase 2. The client’s instruction: *"Complete Phase 2 only, then stop for my approval before starting Phase 3."* |
 | 4 — Loan applications and member lending | **Not started** | — |
 | 5 — Capital and opening financial setup | **In progress** | F1/F2/F7/F18 delivered by hotfix. Decision A outstanding. |
 | 6 — Agency restructuring | **Not started** | Blocked on open question Q1 (Decision D4). |
@@ -47,7 +47,7 @@ because 2,584 passing tests coexisted with a system nobody could use.
 | F3 | A provider/bank with a commission rate can never be registered | Blocker | 6, 7 | **Verified** (hotfix) |
 | F4 | One Owner cannot activate any provider — approval deadlock | Blocker | 6 | **Blocked** — needs Q1 |
 | F5 | No interface exists to create or link a customer login | Blocker | 3 | **Not started** |
-| F6 | Secretary/Treasurer cannot register clients, guarantors or members | Critical | 2 | **In progress** |
+| F6 | Secretary/Treasurer cannot register clients, guarantors or members | Critical | 2 | **Verified** (Phase 2) |
 | F7 | Capital form never shows field errors and wipes valid input | Critical | 5 | **Verified** (hotfix) |
 | F8 | Draft application screen has no way to submit, continue or cancel | Critical | 4 | **Not started** |
 | F9 | Membership ships as an unapproved draft — lending/savings/benefits closed | Critical | 4, 8 | **Not started** |
@@ -65,21 +65,32 @@ because 2,584 passing tests coexisted with a system nobody could use.
 
 ## 3. Phase 2 task breakdown
 
-| § | Task | Status |
-| --- | --- | --- |
-| — | Continuity documentation created and pushed | **In progress** |
-| 2.1 | Role-permission matrix established and documented, with view/create/edit/submit/approve/reject/verify/reverse/deactivate per role | **Not started** |
-| 2.2 | Secretary/Treasurer permissions corrected (19 required operations) | **Not started** |
-| 2.3 | All eight authorization layers audited per corrected permission | **Not started** |
-| 2.4 | Silent redirects replaced with an explanatory refusal | **Not started** |
-| 2.5 | Client registration workflow proven in a real browser | **Not started** |
-| 2.6 | Guarantor registration workflow proven in a real browser | **Not started** |
-| 2.7 | Membership enrolment proven, active **and** inactive configuration | **Not started** |
-| 2.8 | Manager and Owner regression checks | **Not started** |
-| 2.9 | Forward-only migration; fresh DB **and** upgrade from 236 migrations | **Not started** |
-| — | 15 mandatory browser acceptance scenarios, 3 viewports, screenshots | **Not started** |
-| — | Independent review, 4 CI gates, skipped-test investigation | **Not started** |
-| — | Handover report | **Not started** |
+| § | Task | Status | Evidence |
+| --- | --- | --- | --- |
+| — | Continuity documentation created and pushed | **Verified** | commit `579d5b2`, and this file |
+| 2.1 | Role-permission matrix established and documented, with view/create/edit/submit/approve/reject/verify/reverse/deactivate per role | **Verified** | `ROLE-PERMISSION-MATRIX.md` (482 lines); `tests/db/permissions.test.ts` asserts the TypeScript and SQL matrices identical |
+| 2.2 | Secretary/Treasurer permissions corrected (19 required operations) | **Verified** | `20261203000100`; 6 grants; `member_loans:create` documented and deferred to Phase 8 per §2.2 |
+| 2.3 | All eight authorization layers audited per corrected permission | **Verified** | `PHASE-2-AUTHORIZATION-LAYER-AUDIT.md`; layers 7 and 8 proven by the browser run |
+| 2.4 | Silent redirects replaced with an explanatory refusal | **Verified** | `lib/auth/guard.ts` `refusalPathFor()`; `tests/integration/refusal-destination.test.ts`; P2-10 in the browser |
+| 2.5 | Client registration workflow proven in a real browser | **Verified** | P2-01, P2-02 — the form, not SQL |
+| 2.6 | Guarantor registration workflow proven in a real browser | **Verified** | P2-03, and the attachment to a borrower |
+| 2.7 | Membership enrolment proven, active **and** inactive configuration | **Verified** | P2-04/05/06 for the active case; the inactive case as a business explanation in the browser, and in `tests/db/membership-enrolment.test.ts` where it can be rolled back |
+| 2.8 | Manager and Owner regression checks | **Verified** | P2-13a–e, P2-14a, P2-14b |
+| 2.9 | Forward-only migration; fresh DB **and** upgrade from 236 migrations | **Verified** | `evidence/phase-2/migration-fresh-database.log`, `evidence/phase-2/migration-upgrade-path.log` |
+| — | 15 mandatory browser acceptance scenarios, 3 viewports, screenshots | **Verified** | `ACCEPTANCE-TEST-MATRIX.md` §1; `evidence/phase-2/*.png` |
+| — | Independent review, 4 CI gates, skipped-test investigation | **Verified** | `PHASE-2-HANDOVER.md` §8 |
+| — | Handover report | **Verified** | `PHASE-2-HANDOVER.md` |
+
+### Three defects found *during* Phase 2, by a browser
+
+None of these was in the Phase 1 audit, and none of the 2,890 non-browser tests could see
+any of them. All three are corrected.
+
+| Defect | Where | Pre-existing? | Correction |
+| --- | --- | --- | --- |
+| The client, guarantor and identity forms discarded every answer when a submission was refused | three components, `defaultValue` on 22 controls | Yes — the same defect class as F7, which the hotfix fixed on the capital screen | `useFormValues`; 24 of the 27 affected forms remain, by Decision B |
+| The enrolment screen said *"There is nobody to witness this"*, which was untrue | `lib/data/savings.ts` relied on an invariant Phase 2 falsified | No — **created by Phase 2’s own grant** | `20261203000400`, a purpose-built `witness_candidates()` RPC |
+| Opening a membership record as a Secretary rendered the error boundary | `medical_benefit_consumed()` demanded a decision capability for a read | Yes — since `20261022000100`; Phase 2 is simply the first thing to open that screen as that role | `20261203000500` |
 
 ### Phase 2 required Secretary capabilities — gap analysis
 
@@ -133,24 +144,39 @@ Must remain withheld after Phase 2, and must be proven withheld by negative brow
 
 ## 4. Migrations
 
-**Current count: 236.** All forward-only. No historical migration has been edited.
+**Current count: 241.** All forward-only. No historical migration has been edited.
 
 | Migration | Purpose | Phase | Status |
 | --- | --- | --- | --- |
-| *(none yet)* | Secretary registration capabilities + `loans:cancel_draft` | 2 | **Not started** |
+| `20261203000100_secretary_registration_capabilities.sql` | The six grants; declares `loans:cancel_draft`; teaches `cancel_loan()` the draft/decision distinction | 2 | **Verified** |
+| `20261203000200_enrolment_completes_without_status_management.sql` | `complete_membership_enrolment()` stops demanding `membership:manage_status` | 2 | **Verified** |
+| `20261203000300_draft_abandonment_in_the_loan_guard.sql` | The loan transition guard learns the same rule as `cancel_loan()` | 2 | **Verified** |
+| `20261203000400_witness_candidates_without_the_staff_directory.sql` | `witness_candidates()`, so enrolment can list witnesses without opening the staff directory | 2 | **Verified** |
+| `20261203000500_reading_a_benefit_figure_takes_the_read_capability.sql` | `medical_benefit_consumed()` admits `benefits:view`; decision capabilities unchanged | 2 | **Verified** |
 | *(none yet)* | Cash capital voucher evidence (Decision A) | 5 | **Not started** |
 | *(none yet)* | Manager `agency:providers` grant (Decision D4) | 6 | **Blocked** on Q1 |
 | *(none yet)* | Settings-shaped read path over versioned policy tables | 8 | **Not started** |
 
 Every new migration must be tested against **both** a database built from zero and a
-database upgraded from the 236-migration state, and must leave existing staff accounts in
-place with their corrected permissions.
+database upgraded from the then-current state, and must leave existing staff accounts in
+place with their corrected permissions. For the five above:
+
+| Path | Database | Result |
+| --- | --- | --- |
+| Built from zero | `lending_fresh` | 241 migrations into an empty database, clean |
+| Upgraded | `lending_upgrade236` | 236, then a Secretary account seeded, then the 5 on top. The account’s whole row hash is **identical** before and after; capabilities on the role 54 → 60 |
+
+Logs: `evidence/phase-2/migration-fresh-database.log`,
+`evidence/phase-2/migration-upgrade-path.log`.
+
+**No migration was applied to production.**
 
 ---
 
 ## 5. Decision B checklist — the 15 outstanding field-marking actions
 
-**Approved 3 December 2026. 0 of 15 complete.** Each must gain: field-level validation
+**Approved 3 December 2026. 0 of 15 complete.** (See also §5b, a second list found in
+Phase 2.) Each must gain: field-level validation
 messages, value retention after a failed submission, clear resolution instructions, and a
 browser regression test. **This checklist must be carried forward in every handover until it
 is empty.**
@@ -176,6 +202,63 @@ is empty.**
 The shared tools these corrections use already exist and were built by the hotfix:
 `useFormValues` in `components/ui/form-values.ts`, the `error` prop on `Field`/`SelectField`,
 and `describeFieldErrors()` in `lib/validation/validate.ts`.
+
+---
+
+## 5b. Decision B, second list — the components that still discard what was typed
+
+Found **during** Phase 2, by submitting a registration in a browser and watching the other
+ten answers vanish. This is not the same list as §5: those fifteen actions receive
+`fieldErrors` and never mark a field. These twenty-three hold their controls with
+`defaultValue`, which React 19 empties when a Server Action settles — so a refusal costs a
+re-entry rather than a correction.
+
+**23 remaining. 5 complete.** Corrected in Phase 2 because the phase owns their
+functionality: `components/clients/client-form.tsx`,
+`components/guarantors/guarantor-form.tsx`,
+`components/clients/client-identity-form.tsx`,
+`components/users/create-staff-form.tsx` and
+`components/users/user-admin-panel.tsx` — the last two because creating a staff account
+and assigning its role *is* user roles and permissions.
+
+Each of the twenty-three must gain value retention after a failed submission and a browser
+regression test, in the phase named. **This checklist must be carried forward in every
+handover until it is empty.**
+
+| # | Component | Owning phase | Why that phase | Status |
+| --- | --- | --- | --- | --- |
+| 1 | `components/agency/agent-line-forms.tsx` | 6 | Mobile Money line registration — F12 names this screen | **Not started** |
+| 2 | `components/agency/lifecycle-controls.tsx` | 6 | provider and account lifecycle | **Not started** |
+| 3 | `components/auth/own-details-form.tsx` | 9 | a member of staff correcting their own contact details | **Not started** |
+| 4 | `components/clients/client-remarks.tsx` | 3 | client records | **Not started** |
+| 5 | `components/clients/client-status-panel.tsx` | 3 | client records | **Not started** |
+| 6 | `components/finance/expense-form.tsx` | 5 | opening financial setup | **Not started** |
+| 7 | `components/finance/income-form.tsx` | 5 | opening financial setup | **Not started** |
+| 8 | `components/finance/reconciliation-form.tsx` | 5 | cash and bank reconciliation | **Not started** |
+| 9 | `components/finance/transfer-form.tsx` | 5 | inter-account transfers | **Not started** |
+| 10 | `components/loans/application-details-form.tsx` | 4 | loan applications | **Not started** |
+| 11 | `components/loans/loan-collateral-panel.tsx` | 4 | loan applications | **Not started** |
+| 12 | `components/loans/loan-documents-panel.tsx` | 4 | loan applications | **Not started** |
+| 13 | `components/loans/loan-form.tsx` | 4 | loan applications | **Not started** |
+| 14 | `components/loans/loan-guarantor-section.tsx` | 4 | loan applications | **Not started** |
+| 15 | `components/loans/loan-recovery-panel.tsx` | 4 | recovery and write-off | **Not started** |
+| 16 | `components/meetings/meeting-actions-panel.tsx` | 8 | member meetings | **Not started** |
+| 17 | `components/meetings/meeting-minutes-panel.tsx` | 8 | member meetings | **Not started** |
+| 18 | `components/meetings/schedule-meeting-form.tsx` | 8 | member meetings | **Not started** |
+| 19 | `components/member-loans/member-loan-application-form.tsx` | 4 | member lending, closed until Phase 8 activates the policy | **Not started** |
+| 20 | `components/membership/policy-draft-form.tsx` | 8 | simplified membership settings | **Not started** |
+| 21 | `components/settings/company-form.tsx` | 9 | settings and usability | **Not started** |
+| 22 | `components/settings/product-form.tsx` | 9 | loan products | **Not started** |
+| 23 | `components/settings/rules-forms.tsx` | 9 | lending rules | **Not started** |
+
+The remedy is the same four lines each time: `useFormValues(blank, state)`, the ref on the
+form, `value`/`onChange` on each `Field`, and `onValueChange` on each select. The hook
+writes a `<select>` back through the ref after React’s post-action commit, because the
+reconciler does not see that reset as a prop change.
+
+Not every one of the twenty-three loses something a person would mind — a few hold a single
+hidden default behind one button. Each must be read before it is ticked off, and the ones
+that lose nothing recorded as such rather than quietly dropped.
 
 ---
 
