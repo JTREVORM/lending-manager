@@ -5,6 +5,7 @@ import { useActionState } from 'react';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
+import { useFormValues } from '@/components/ui/form-values';
 import { Label } from '@/components/ui/label';
 import { FormSection, FullWidth } from './form-section';
 import { SelectField } from './select-field';
@@ -24,6 +25,21 @@ const SEX_OPTIONS = [
   ...SEXES.map((sex) => ({ value: sex, label: SEX_LABELS[sex] })),
 ];
 
+/** Every answer the form collects, as the controls hold it. */
+interface ClientFormValues {
+  fullName: string;
+  sex: string;
+  dateOfBirth: string;
+  phone: string;
+  alternativePhone: string;
+  nin: string;
+  villageArea: string;
+  district: string;
+  occupation: string;
+  businessType: string;
+  notes: string;
+}
+
 /**
  * Register or edit a client.
  *
@@ -37,6 +53,26 @@ const SEX_OPTIONS = [
  * styled, are not announced consistently by screen readers, and would show a
  * message that disagrees with the server's. The server's messages are the
  * only ones shown.
+ *
+ * ## Why every control is held in state
+ *
+ * Polytos Phase 2. These were uncontrolled inputs with `defaultValue`, and a
+ * Server Action form empties its DOM controls the moment the action answers —
+ * so a refusal returned an empty form. The screen marked the field it was
+ * unhappy with, correctly, and then threw away the other ten answers, which
+ * meant the operator was told to correct one field and handed nothing to
+ * correct. On a twelve-field registration form taken from paper, that is the
+ * difference between a correction and a re-entry.
+ *
+ * Found by a browser test, not by reading this file: there is nothing visibly
+ * wrong with `defaultValue`, and the behaviour only appears when a real
+ * submission is really refused. `tests/e2e/specs/phase2-secretary-registration.write.spec.ts`
+ * is what fails if it comes back.
+ *
+ * `useFormValues` is the hook the capital register already used for this, and
+ * its own documentation sets out the second half of the problem — that a
+ * `<select>` needs writing back through `formRef` because React's reset moves
+ * it to its first option without changing the prop the reconciler compares.
  *
  * Grouped into sections because a single twelve-field column on a phone is a
  * scroll with no landmarks. The groups match how the business's paper form is
@@ -62,8 +98,32 @@ export function ClientForm({
   const fieldError = (name: string): string | undefined =>
     state?.fieldErrors?.[name]?.[0];
 
+  // An edit opens on the client's current details; a registration opens empty.
+  // Either way this is also what a *successful* submission resets to, which is
+  // right for both: a registration clears for the next person, and an edit is
+  // re-read from the server on the revalidation that follows.
+  //
+  // The NIN is the one exception. It is deliberately never pre-filled, even on
+  // an edit — see the Identification section.
+  const initial: ClientFormValues = {
+    fullName: client?.fullName ?? '',
+    sex: client?.sex ?? '',
+    dateOfBirth: client?.dateOfBirth ?? '',
+    phone: client?.phone ?? '',
+    alternativePhone: client?.alternativePhone ?? '',
+    nin: '',
+    villageArea: client?.villageArea ?? '',
+    district: client?.district ?? '',
+    occupation: client?.occupation ?? '',
+    businessType: client?.businessType ?? '',
+    notes: client?.notes ?? '',
+  };
+
+  const { values, set, formRef } = useFormValues(initial, state);
+
   return (
     <form
+      ref={formRef}
       action={formAction}
       className="space-y-4"
       noValidate
@@ -85,7 +145,8 @@ export function ClientForm({
             name="fullName"
             autoComplete="name"
             required
-            defaultValue={client?.fullName}
+            value={values.fullName}
+            onChange={(event) => set('fullName', event.target.value)}
             error={fieldError('fullName')}
           />
         </FullWidth>
@@ -95,7 +156,13 @@ export function ClientForm({
           name="sex"
           required
           options={SEX_OPTIONS}
-          defaultValue={client?.sex}
+          // Uncontrolled, and recorded into state on every change: this is the
+          // `<select>` case `useFormValues` exists for. React's post-action
+          // reset moves the element to its first option without changing any
+          // prop, so the hook writes the remembered answer back through
+          // `formRef` after that commit.
+          defaultValue={initial.sex}
+          onValueChange={(value) => set('sex', value)}
           error={fieldError('sex')}
         />
 
@@ -104,7 +171,8 @@ export function ClientForm({
           name="dateOfBirth"
           type="date"
           required
-          defaultValue={client?.dateOfBirth}
+          value={values.dateOfBirth}
+          onChange={(event) => set('dateOfBirth', event.target.value)}
           hint="A client must be at least 18."
           error={fieldError('dateOfBirth')}
         />
@@ -116,7 +184,8 @@ export function ClientForm({
           inputMode="tel"
           autoComplete="tel"
           required
-          defaultValue={client?.phone}
+          value={values.phone}
+          onChange={(event) => set('phone', event.target.value)}
           hint="07xx xxx xxx, or +256…"
           error={fieldError('phone')}
         />
@@ -126,7 +195,8 @@ export function ClientForm({
           name="alternativePhone"
           type="tel"
           inputMode="tel"
-          defaultValue={client?.alternativePhone ?? ''}
+          value={values.alternativePhone}
+          onChange={(event) => set('alternativePhone', event.target.value)}
           hint="Optional. A relative or neighbour."
           error={fieldError('alternativePhone')}
         />
@@ -143,7 +213,8 @@ export function ClientForm({
               name="nin"
               autoCapitalize="characters"
               spellCheck={false}
-              defaultValue=""
+              value={values.nin}
+              onChange={(event) => set('nin', event.target.value)}
               hint="Optional. 14 characters, beginning CM or CF. Leave blank if the card is not present."
               error={fieldError('nin')}
             />
@@ -156,7 +227,8 @@ export function ClientForm({
           label="Village or area"
           name="villageArea"
           required
-          defaultValue={client?.villageArea}
+          value={values.villageArea}
+          onChange={(event) => set('villageArea', event.target.value)}
           error={fieldError('villageArea')}
         />
 
@@ -164,7 +236,8 @@ export function ClientForm({
           label="District"
           name="district"
           required
-          defaultValue={client?.district}
+          value={values.district}
+          onChange={(event) => set('district', event.target.value)}
           error={fieldError('district')}
         />
       </FormSection>
@@ -174,7 +247,8 @@ export function ClientForm({
           label="Occupation"
           name="occupation"
           required
-          defaultValue={client?.occupation}
+          value={values.occupation}
+          onChange={(event) => set('occupation', event.target.value)}
           hint="What they do, e.g. Trader, Boda rider, Teacher."
           error={fieldError('occupation')}
         />
@@ -182,7 +256,8 @@ export function ClientForm({
         <Field
           label="Business type"
           name="businessType"
-          defaultValue={client?.businessType ?? ''}
+          value={values.businessType}
+          onChange={(event) => set('businessType', event.target.value)}
           hint="Optional. For a trader: produce, clothing, hardware…"
           error={fieldError('businessType')}
         />
@@ -231,7 +306,8 @@ export function ClientForm({
               name="notes"
               rows={3}
               maxLength={2000}
-              defaultValue={client?.notes ?? ''}
+              value={values.notes}
+              onChange={(event) => set('notes', event.target.value)}
               className="border-border bg-surface text-text focus-visible:outline-accent w-full rounded-lg border p-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2"
             />
             <p className="text-text-muted text-sm">

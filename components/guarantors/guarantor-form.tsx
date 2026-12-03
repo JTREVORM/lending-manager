@@ -8,6 +8,7 @@ import { Field } from '@/components/ui/field';
 import { Label } from '@/components/ui/label';
 import { FormSection, FullWidth } from '@/components/clients/form-section';
 import { SelectField } from '@/components/clients/select-field';
+import { useFormValues } from '@/components/ui/form-values';
 import { createGuarantorAction, updateGuarantorAction } from '@/lib/guarantors/actions';
 import { SEXES, SEX_LABELS } from '@/lib/domain/client';
 import { ALLOWED_PHOTO_MIME_TYPES } from '@/lib/validation/client';
@@ -20,6 +21,20 @@ const SEX_OPTIONS = [
   ...SEXES.map((sex) => ({ value: sex, label: SEX_LABELS[sex] })),
 ];
 
+/** Every answer the form collects, as the controls hold it. */
+interface GuarantorFormValues {
+  fullName: string;
+  sex: string;
+  dateOfBirth: string;
+  phone: string;
+  alternativePhone: string;
+  nin: string;
+  location: string;
+  district: string;
+  occupation: string;
+  relationshipToClient: string;
+}
+
 /**
  * Register or edit a guarantor.
  *
@@ -27,6 +42,18 @@ const SEX_OPTIONS = [
  * registering and attaching happen in one submission. The relationship field
  * appears only in that case, because a relationship without a client to relate
  * to would be meaningless.
+ *
+ * ## Why every control is held in state
+ *
+ * The same correction as `components/clients/client-form.tsx`, for the same
+ * reason and found the same way. A Server Action form empties its DOM controls
+ * when the action answers, so a refused registration returned an empty form:
+ * the screen named the field it objected to and discarded the other nine
+ * answers. `useFormValues` keeps them, and clears them on success only.
+ *
+ * This matters more here than it looks. A guarantor is usually registered with
+ * the person standing at the counter, from their card — so a re-entry is not
+ * just retyping, it is asking somebody for their details a second time.
  */
 export function GuarantorForm({
   guarantor,
@@ -50,8 +77,26 @@ export function GuarantorForm({
   const fieldError = (name: string): string | undefined =>
     state?.fieldErrors?.[name]?.[0];
 
+  const initial: GuarantorFormValues = {
+    fullName: guarantor?.fullName ?? '',
+    sex: guarantor?.sex ?? '',
+    dateOfBirth: guarantor?.dateOfBirth ?? '',
+    phone: guarantor?.phone ?? '',
+    alternativePhone: guarantor?.alternativePhone ?? '',
+    // Unlike the client form, an edit *does* pre-fill this — but only when the
+    // viewer may read it, which is what `nin` being passed at all means.
+    nin: nin ?? '',
+    location: guarantor?.location ?? '',
+    district: guarantor?.district ?? '',
+    occupation: guarantor?.occupation ?? '',
+    relationshipToClient: '',
+  };
+
+  const { values, set, formRef } = useFormValues(initial, state);
+
   return (
     <form
+      ref={formRef}
       action={formAction}
       className="space-y-4"
       noValidate
@@ -77,7 +122,8 @@ export function GuarantorForm({
             name="fullName"
             autoComplete="name"
             required
-            defaultValue={guarantor?.fullName}
+            value={values.fullName}
+            onChange={(event) => set('fullName', event.target.value)}
             error={fieldError('fullName')}
           />
         </FullWidth>
@@ -87,7 +133,10 @@ export function GuarantorForm({
           name="sex"
           required
           options={SEX_OPTIONS}
-          defaultValue={guarantor?.sex}
+          // Uncontrolled, recorded on change: `useFormValues` writes the
+          // remembered answer back through `formRef` after React's reset.
+          defaultValue={initial.sex}
+          onValueChange={(value) => set('sex', value)}
           error={fieldError('sex')}
         />
 
@@ -96,7 +145,8 @@ export function GuarantorForm({
           name="dateOfBirth"
           type="date"
           required
-          defaultValue={guarantor?.dateOfBirth}
+          value={values.dateOfBirth}
+          onChange={(event) => set('dateOfBirth', event.target.value)}
           hint="A guarantor must be at least 18."
           error={fieldError('dateOfBirth')}
         />
@@ -107,7 +157,8 @@ export function GuarantorForm({
           type="tel"
           inputMode="tel"
           required
-          defaultValue={guarantor?.phone}
+          value={values.phone}
+          onChange={(event) => set('phone', event.target.value)}
           hint="07xx xxx xxx, or +256…"
           error={fieldError('phone')}
         />
@@ -117,7 +168,8 @@ export function GuarantorForm({
           name="alternativePhone"
           type="tel"
           inputMode="tel"
-          defaultValue={guarantor?.alternativePhone ?? ''}
+          value={values.alternativePhone}
+          onChange={(event) => set('alternativePhone', event.target.value)}
           hint="Optional."
           error={fieldError('alternativePhone')}
         />
@@ -134,7 +186,8 @@ export function GuarantorForm({
               name="nin"
               autoCapitalize="characters"
               spellCheck={false}
-              defaultValue={nin ?? ''}
+              value={values.nin}
+              onChange={(event) => set('nin', event.target.value)}
               hint="Optional. 14 characters, beginning CM or CF."
               error={fieldError('nin')}
             />
@@ -147,7 +200,8 @@ export function GuarantorForm({
           label="Location"
           name="location"
           required
-          defaultValue={guarantor?.location}
+          value={values.location}
+          onChange={(event) => set('location', event.target.value)}
           hint="Village, area or trading centre."
           error={fieldError('location')}
         />
@@ -155,7 +209,8 @@ export function GuarantorForm({
         <Field
           label="District"
           name="district"
-          defaultValue={guarantor?.district ?? ''}
+          value={values.district}
+          onChange={(event) => set('district', event.target.value)}
           hint="Optional."
           error={fieldError('district')}
         />
@@ -165,7 +220,8 @@ export function GuarantorForm({
             label="Occupation"
             name="occupation"
             required
-            defaultValue={guarantor?.occupation}
+            value={values.occupation}
+            onChange={(event) => set('occupation', event.target.value)}
             error={fieldError('occupation')}
           />
         </FullWidth>
@@ -181,6 +237,8 @@ export function GuarantorForm({
               label="Relationship to the client"
               name="relationshipToClient"
               required
+              value={values.relationshipToClient}
+              onChange={(event) => set('relationshipToClient', event.target.value)}
               hint="For example: Brother, Business partner, Neighbour."
               error={fieldError('relationshipToClient')}
             />

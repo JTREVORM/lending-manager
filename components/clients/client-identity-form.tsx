@@ -5,6 +5,7 @@ import { useActionState } from 'react';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
+import { useFormValues } from '@/components/ui/form-values';
 import { updateClientIdentityAction } from '@/lib/clients/actions';
 import type { ActionResult } from '@/lib/auth/actions';
 
@@ -31,8 +32,14 @@ export function ClientIdentityForm({
     undefined,
   );
 
+  // Held in state so a refusal costs a correction rather than a re-entry. One
+  // field, but the field is a fourteen-character number copied off a card —
+  // the worst possible thing to have to retype. Same correction as
+  // `client-form.tsx`.
+  const { values, set, formRef } = useFormValues({ nin: currentNin ?? '' }, state);
+
   return (
-    <form action={formAction} className="space-y-4" noValidate>
+    <form ref={formRef} action={formAction} className="space-y-4" noValidate>
       <input type="hidden" name="clientId" value={clientId} />
 
       {state?.message !== undefined ? (
@@ -44,7 +51,8 @@ export function ClientIdentityForm({
         name="nin"
         autoCapitalize="characters"
         spellCheck={false}
-        defaultValue={currentNin ?? ''}
+        value={values.nin}
+        onChange={(event) => set('nin', event.target.value)}
         hint="14 characters, beginning CM or CF. Clear the field to remove the recorded number."
         error={state?.fieldErrors?.nin?.[0]}
       />

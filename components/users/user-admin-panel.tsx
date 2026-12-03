@@ -5,6 +5,7 @@ import { useActionState } from 'react';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader } from '@/components/ui/card';
+import { useFormValues } from '@/components/ui/form-values';
 import { Label } from '@/components/ui/label';
 import { PasswordInput } from '@/components/ui/password-input';
 import {
@@ -157,8 +158,13 @@ function GrantRoleForm({
     undefined,
   );
 
+  // Phase 2, decision B. A refused grant used to put the select back to
+  // "Choose a role", so the administrator had to find the role again to read
+  // why it was refused. One control, and the control this screen exists for.
+  const { set, formRef } = useFormValues({ roleKey: '' }, state);
+
   return (
-    <form action={formAction} className="space-y-2">
+    <form ref={formRef} action={formAction} className="space-y-2">
       {state?.message !== undefined ? (
         <Alert tone={state.ok ? 'success' : 'danger'}>{state.message}</Alert>
       ) : null}
@@ -172,6 +178,7 @@ function GrantRoleForm({
           name="roleKey"
           required
           defaultValue=""
+          onChange={(event) => set('roleKey', event.target.value)}
           disabled={pending}
           className="min-h-touch bg-surface text-text border-border-strong w-full rounded-lg border px-3 py-2 text-base sm:text-sm"
         >
@@ -198,8 +205,19 @@ function StatusForm({ user }: { readonly user: DirectoryUser }) {
     undefined,
   );
 
+  // The same correction. This one mattered more than it looks: a refused
+  // change put the select back to the status the account already has, so the
+  // screen said the opposite of what the administrator had just asked for.
+  // Typed as a plain string rather than the status union: what is being held
+  // is whatever the select currently reads, and the server is what decides
+  // whether that is a status this account may be moved to.
+  const { set, formRef } = useFormValues<{ status: string }>(
+    { status: user.status === 'archived' ? 'inactive' : user.status },
+    state,
+  );
+
   return (
-    <form action={formAction} className="space-y-3">
+    <form ref={formRef} action={formAction} className="space-y-3">
       {state?.message !== undefined ? (
         <Alert tone={state.ok ? 'success' : 'danger'}>{state.message}</Alert>
       ) : null}
@@ -212,6 +230,7 @@ function StatusForm({ user }: { readonly user: DirectoryUser }) {
           id="status"
           name="status"
           defaultValue={user.status === 'archived' ? 'inactive' : user.status}
+          onChange={(event) => set('status', event.target.value)}
           disabled={pending}
           className="min-h-touch bg-surface text-text border-border-strong w-full rounded-lg border px-3 py-2 text-base sm:text-sm"
         >
