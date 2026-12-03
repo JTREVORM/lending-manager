@@ -351,6 +351,15 @@
         "public_default_acl": false
       }
     },
+    "client_portal_account_state(p_client_id uuid)": {
+      "classification": "A",
+      "reason": "Polytos Phase 3. A read: whether a customer has a portal login, and what state it is in. Refuses a borrower with 'Reading a customer's record requires the clients:view capability.' before reading its arguments, by the same probe. A definer read because the SELECT policy on profiles admits a profile's own holder and holders of users:view, and the Secretary/Treasurer holds neither for a customer. Its column list is the disclosure decision and is asserted by a test: no credential, no hash, no auth_user_id.",
+      "surface": {
+        "anon": false,
+        "authenticated": true,
+        "public_default_acl": false
+      }
+    },
     "close_agency_agent_line(p_float_account_id uuid, p_reason text, p_closed_on date)": {
       "classification": "A",
       "reason": "Phase 4E agency RPC, decision OD-4. Closes an agent line. Refuses a caller without agency:providers with 42501, a line the caller's branch cannot see, one already closed, a blank reason, and any line that still holds float, is owed commission, owes commission back, has transactions in flight or float trades pending \u2014 naming each in the refusal.",
@@ -756,6 +765,15 @@
         "public_default_acl": false
       }
     },
+    "provision_client_portal_account(p_client_id uuid, p_phone text, p_full_name text, p_email text)": {
+      "classification": "A",
+      "reason": "Polytos Phase 3. Creates a customer portal login. Refuses a borrower session with 'Creating an online account for a customer requires the clients:create_login capability.' before touching its arguments \u2014 measured by the behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body. Granted to authenticated deliberately rather than held to service_role: it runs as the calling officer, so audit_profile_change() names the person who created the account, which \u00a76 of the Phase 3 authorization requires. The widened power is bounded in SQL rather than by convention \u2014 the role it inserts is the literal 'client', so no argument can ask for a staff role \u2014 and tests/db/customer-online-accounts.test.ts attacks that with the announcement GUC set by hand.",
+      "surface": {
+        "anon": false,
+        "authenticated": true,
+        "public_default_acl": false
+      }
+    },
     "record_agency_cash_banking(p_bank_account_id uuid, p_amount bigint, p_reference text, p_banked_by uuid, p_charge bigint, p_banking_date date, p_evidence_note text, p_notes text, p_branch_id uuid)": {
       "classification": "A",
       "reason": "Agency redesign RPC, client Rule 5. Records an agent banking collected physical cash into a company bank account, and posts nothing. Refuses a borrower session with SQLSTATE 42501 and the message \u201cThis action requires the agency:write capability.\u201d before touching its arguments \u2014 measured by the behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body. Also refuses a branch the caller cannot see with 42501, a closed branch, a future date, a non-positive amount, a charge at or above the amount, a missing deposit reference, a duplicate reference on the same bank account, and an inactive banker. The source cash account is looked up from the branch rather than taken as an argument, so a caller cannot name another branch's till.",
@@ -1044,6 +1062,15 @@
         "public_default_acl": false
       }
     },
+    "require_client_portal_password_change(p_client_id uuid)": {
+      "classification": "A",
+      "reason": "Polytos Phase 3. The database half of an assisted password recovery for a customer. Refuses a borrower with 'Resetting a customer's portal password requires the clients:manage_login capability.' before reading its arguments, by the same probe, and consults is_customer_login_profile() so it cannot be aimed at a member of staff. It can only raise must_change_password; lowering it remains confirm_password_change()'s alone, service_role-only, under a rule stated before the trusted-path exemption.",
+      "surface": {
+        "anon": false,
+        "authenticated": true,
+        "public_default_acl": false
+      }
+    },
     "reschedule_membership_meeting(p_meeting_id uuid, p_scheduled_at timestamp with time zone, p_reason text, p_venue text)": {
       "classification": "A",
       "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
@@ -1326,6 +1353,15 @@
     "set_agency_service_threshold(p_transaction_type_id uuid, p_requires_approval_above bigint, p_reason text)": {
       "classification": "A",
       "reason": "Operational task 5 agency RPC. Sets the amount above which a service's transactions may be verified only by a holder of agency:verify_high_value, which under the approved policy is an independent Manager or Owner. Refuses a caller without agency:providers with SQLSTATE 42501 before it reads the service type. agency:providers rather than agency:provider_approval because a threshold is an internal operating limit on the business's own staff, not a term of the partner's agreement. Refuses a non-positive threshold and one at or above the service's own ceiling, which could never be reached. Audited by an explicit agency_service_type.threshold_set event.",
+      "surface": {
+        "anon": false,
+        "authenticated": true,
+        "public_default_acl": false
+      }
+    },
+    "set_client_portal_access(p_client_id uuid, p_active boolean)": {
+      "classification": "A",
+      "reason": "Polytos Phase 3. Turns a customer's portal access on and off. Refuses a borrower with 'Changing a customer's portal access requires the clients:manage_login capability.' before reading its arguments, by the same probe. Bounded twice: is_customer_login_profile() admits only a profile linked to a client record and holding no staff role, so clients:manage_login cannot reach a staff account; and only 'active' and 'inactive' are writable, so it is no route to a suspension or an archive. Its only statement is an UPDATE on profiles, so it touches no financial record.",
       "surface": {
         "anon": false,
         "authenticated": true,

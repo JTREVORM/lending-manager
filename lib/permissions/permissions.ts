@@ -407,6 +407,27 @@ export const PERMISSIONS = [
   'clients:view_nin',
   /** Link or unlink a client record and a portal login. */
   'clients:link_auth',
+  /**
+   * Give a customer an online account for the client portal.
+   *
+   * Polytos Phase 3. Narrower than `users:create` in the one way that matters:
+   * `provision_client_portal_account()` writes the literal `'client'` as the
+   * role and takes no role argument, so this confers no power to make a staff
+   * account or to assign any other role. Holding it does not widen
+   * `users:create`, `users:assign_role` or `clients:link_auth`, all of which
+   * remain the Owner's.
+   */
+  'clients:create_login',
+  /**
+   * Reset a customer's portal password, and turn their portal access on and off.
+   *
+   * Polytos Phase 3. Refused against any profile that is not a customer login
+   * — `is_customer_login_profile()` requires a link to a client record and the
+   * absence of every staff role — so it cannot reach a member of staff.
+   * Resetting a *staff* password is still `users:reset_password`, and
+   * disabling a staff account is still `users:disable`.
+   */
+  'clients:manage_login',
   /** Read internal staff remarks on a client. */
   'clients:remarks_view',
   /** Add an internal staff remark to a client. */
@@ -835,6 +856,30 @@ export const ROLE_PERMISSIONS: Readonly<Record<RoleKey, readonly Permission[]>> 
     'clients:update',
     'clients:remarks_view',
 
+    // Polytos Phase 3. Giving a customer an online account, and helping them
+    // back into it. The client's authorization names this role first:
+    //
+    //   > The Secretary/Treasurer, Manager and Owner must be able to create
+    //   > customer logins within their authorized customer-registration
+    //   > workflows.
+    //
+    // `clients:link_auth` is still absent, and the two are not the same act.
+    // That one points an *existing* login at a client record and is the
+    // general-purpose linkage; these two create and manage a login that can
+    // only ever be a customer's. The role is a literal inside
+    // `provision_client_portal_account()`, and every management path consults
+    // `is_customer_login_profile()`, so neither capability reaches a staff
+    // account — which is the line the authorization draws in terms.
+    //
+    // `clients:manage_login` goes to the counter and not only upwards, and
+    // that is a decision rather than symmetry. A counter that can create an
+    // account but cannot help the customer who comes back having forgotten
+    // the password is F6 again: the work gets done on a borrowed Manager
+    // login, and the attribution the restriction existed to protect is
+    // destroyed.
+    'clients:create_login',
+    'clients:manage_login',
+
     // Polytos Phase 2. Guarantors, for the same reason and with the same
     // limit. The counter captures the person who is standing surety, corrects
     // their details, and attaches them to the borrower they came in with.
@@ -1015,12 +1060,21 @@ export const ROLE_PERMISSIONS: Readonly<Record<RoleKey, readonly Permission[]>> 
     // operational state, and it should carry an Owner's name.
     // `clients:link_auth` decides who can sign in and see a client's data,
     // which is the same class of act as creating a staff account.
+    //
+    // Polytos Phase 3 adds the two narrow customer-login capabilities beside
+    // it, and leaves `clients:link_auth` where it was. The distinction is the
+    // breadth of the target: `clients:link_auth` can point any profile at any
+    // client record, which is why it stays the Owner's; the Phase 3 pair can
+    // only create a `client`-role login and can only act on a profile
+    // `is_customer_login_profile()` admits.
     'clients:view',
     'clients:create',
     'clients:update',
     'clients:status',
     'clients:documents',
     'clients:view_nin',
+    'clients:create_login',
+    'clients:manage_login',
     'clients:remarks_view',
     'clients:remarks_create',
     'guarantors:view',
@@ -1208,6 +1262,8 @@ export const ROLE_PERMISSIONS: Readonly<Record<RoleKey, readonly Permission[]>> 
     'clients:documents',
     'clients:view_nin',
     'clients:link_auth',
+    'clients:create_login',
+    'clients:manage_login',
     'clients:remarks_view',
     'clients:remarks_create',
     'guarantors:view',

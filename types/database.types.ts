@@ -10912,6 +10912,69 @@ export type Database = {
         Returns: string | null;
       };
       /**
+       * Polytos Phase 3. Whether a customer has an online account, and what
+       * state it is in, for staff holding `clients:view`.
+       *
+       * A database function rather than a read of `public.profiles`, whose
+       * select policy admits a profile's own holder and holders of
+       * `users:view` — and the Secretary/Treasurer holds neither for a
+       * customer. Its column list is the disclosure decision: no credential,
+       * no hash, no `auth_user_id`. See migration 20261203001000.
+       */
+      client_portal_account_state: {
+        Args: { p_client_id: string };
+        Returns: {
+          has_account: boolean;
+          profile_id: string | null;
+          phone: string | null;
+          full_name: string | null;
+          status: string | null;
+          must_change_password: boolean | null;
+          password_set_at: string | null;
+          last_sign_in_at: string | null;
+          created_at: string | null;
+        }[];
+      };
+      /**
+       * Polytos Phase 3. Creates a customer's portal profile, pins it to the
+       * `client` role and links it to the client record, under one advisory
+       * lock. Requires `clients:create_login`.
+       *
+       * Returns the new profile id. `auth_user_id` is left null: there is no
+       * SQL path to an `auth.users` row, so the application creates the
+       * Supabase Auth user with the Admin API and links it afterwards.
+       */
+      provision_client_portal_account: {
+        Args: {
+          p_client_id: string;
+          p_phone: string;
+          p_full_name?: string | null;
+          p_email?: string | null;
+        };
+        Returns: string;
+      };
+      /**
+       * Polytos Phase 3. Moves a customer's portal profile between `active`
+       * and `inactive`. Requires `clients:manage_login`. Writes one column on
+       * `profiles` and touches no financial record.
+       */
+      set_client_portal_access: {
+        Args: { p_client_id: string; p_active: boolean };
+        Returns: undefined;
+      };
+      /**
+       * Polytos Phase 3. Raises `must_change_password` on a customer's portal
+       * profile, so the account resolves to no identity until its holder sets
+       * a new password. Requires `clients:manage_login`.
+       *
+       * Returns the profile id, so the caller can set the temporary password
+       * in Supabase Auth — which is the step that has no SQL equivalent.
+       */
+      require_client_portal_password_change: {
+        Args: { p_client_id: string };
+        Returns: string;
+      };
+      /**
        * Active staff other than the caller, as id and name only.
        *
        * Polytos Phase 2. Fills in the witness picker on the enrolment screen

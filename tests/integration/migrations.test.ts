@@ -1115,6 +1115,20 @@ describe('types stay in step with the schema', () => {
       //     to take it at will could hold a member's savings capacity shut.
       'member_loan_eligibility_of',
       'lock_savings_capacity',
+
+      // --- Polytos Phase 3, customer online accounts -------------------------
+      // Not a trigger, and exempt for the stronger reason: revoked from
+      // `authenticated` as well.
+      //
+      //   * `is_customer_login_profile` is the predicate that narrows
+      //     `clients:create_login` and `clients:manage_login` to customer
+      //     logins. Every caller is a SECURITY DEFINER function or trigger
+      //     running as the owner, so none needs a session grant — and a
+      //     session grant would be a small disclosure oracle for nothing: a
+      //     caller could ask whether an arbitrary profile id is a customer
+      //     login. A client type for it would advertise a call that is not
+      //     available.
+      'is_customer_login_profile',
     ]);
 
     for (const functionName of functionNames) {

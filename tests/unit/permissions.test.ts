@@ -366,6 +366,12 @@ describe('authorization matrix', () => {
     'clients:view_nin': ['manager', 'owner_admin'],
     // Owner-only: decides who may sign in and see a client's data.
     'clients:link_auth': ['owner_admin'],
+    // Polytos Phase 3. The counter upwards, deliberately, and narrower than
+    // the row above it: these two can only create and manage a login that is
+    // a customer's. `clients:link_auth` can point any profile at any client
+    // record and stays where it is.
+    'clients:create_login': ['secretary_treasurer', 'manager', 'owner_admin'],
+    'clients:manage_login': ['secretary_treasurer', 'manager', 'owner_admin'],
     'clients:remarks_view': ['secretary_treasurer', 'manager', 'owner_admin'],
     // Deliberately not the Secretary/Treasurer: a remark that will later weigh
     // on a lending decision should carry a Manager's name.

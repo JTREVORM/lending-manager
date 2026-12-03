@@ -1472,6 +1472,20 @@ describeDb('privileged functions', () => {
       'certify_agency_commission_reconciliation',
       'client_guarantors_guard_detach',
       'client_has_live_loan',
+      // Polytos Phase 3. Customer online accounts. The three RPCs each check
+      // a capability on the session before they read an argument, and
+      // `client_portal_account_state` is a definer *read* with an explicit
+      // check, under ADR-057's rule: the select policy on `profiles` admits a
+      // profile's own holder and holders of `users:view`, and the
+      // Secretary/Treasurer holds neither for a customer, so there is no
+      // policy-shaped way to answer "can this customer sign in".
+      //
+      // `is_customer_login_profile` is the predicate that narrows both new
+      // capabilities to customer logins. Definer because it reads `clients`,
+      // `user_roles` and `roles` for *another* profile; revoked from every
+      // exposed role, because each of its callers runs as the owner already.
+      // Its alphabetical place is further down.
+      'client_portal_account_state',
       'client_remarks_stamp_author',
       'clients_assign_client_number',
       'clients_guard_privileged_columns',
@@ -1506,6 +1520,13 @@ describeDb('privileged functions', () => {
       'guarantor_consent_terms_guard',
       'guarantors_guard_privileged_columns',
       'guarantors_stamp_provenance',
+      // Polytos Phase 3. The predicate that narrows `clients:create_login` and
+      // `clients:manage_login` to customer logins: a profile linked to a
+      // client record, holding the client role, holding no staff role.
+      // Revoked from every exposed role — each of its callers is already a
+      // definer function or trigger running as the owner, and a session grant
+      // would be a disclosure oracle for nothing.
+      'is_customer_login_profile',
       'issue_membership_card',
       'issue_membership_consent_code',
       'journal_assert_balanced',
@@ -1710,6 +1731,13 @@ describeDb('privileged functions', () => {
       'profiles_assert_owner_remains',
       'profiles_guard_privileged_columns',
       'profiles_stamp_password_set_at',
+      // Polytos Phase 3. Creates a customer's portal profile, pins it to the
+      // `client` role and links the client record, under one advisory lock.
+      // Definer because it writes three tables a counter session may not write
+      // between; it checks `clients:create_login` on the session before it
+      // reads an argument, and the role it inserts is a literal, so it cannot
+      // create a staff account or assign any other role.
+      'provision_client_portal_account',
       'purge_expired_rate_limits',
       // Phase 15. The only writer of the notification stream. Definer-only
       // and granted to nobody: a session that could raise a notification
@@ -1757,6 +1785,14 @@ describeDb('privileged functions', () => {
       'request_benefit_information',
       'request_savings_withdrawal',
       'require_business_identity',
+      // Polytos Phase 3. The database half of an assisted password recovery
+      // for a customer: it raises `must_change_password`, so the account
+      // resolves to no identity until its holder replaces the temporary
+      // password. Checks `clients:manage_login` and
+      // `is_customer_login_profile()`, so it cannot be aimed at staff. It can
+      // only raise the flag — lowering it stays `confirm_password_change`'s
+      // alone, under a rule stated before the trusted-path exemption.
+      'require_client_portal_password_change',
       // 20261106000500. The single answer to who may read a savings account's
       // amounts, shared by the two wrappers below. Internal: no grant to
       // `authenticated`.
@@ -1821,6 +1857,13 @@ describeDb('privileged functions', () => {
       'set_agency_service_limit',
       // Operational task 5. Sets the amount above which only the Owner may verify a service’s transactions.
       'set_agency_service_threshold',
+      // Polytos Phase 3. Moves a customer's portal profile between `active`
+      // and `inactive`. Definer because it writes `profiles`, which a counter
+      // session may not; it checks `clients:manage_login` and
+      // `is_customer_login_profile()`, and only those two statuses are
+      // writable, so it is no route to a staff suspension. Its only statement
+      // is an UPDATE on `profiles`, so it touches no financial record.
+      'set_client_portal_access',
       'settings_reference_sequences',
       'submit_agency_cash_reconciliation',
       'submit_agency_commission_reconciliation',
@@ -1951,6 +1994,24 @@ describeDb('privileged functions', () => {
     // internal callers are definer functions, which execute as the owner. The
     // list is meant to shrink; `scripts/check-database-security.mjs` holds the
     // reviewed baseline for what remains.
+    //
+    // Polytos Phase 3 adds four names, and each names a *customer* rather than
+    // the calling user — so each is an exception of the same kind as
+    // `accept_membership_policy_version`, and earns its grant the same way.
+    // `provision_client_portal_account`, `set_client_portal_access` and
+    // `require_client_portal_password_change` check `clients:create_login` or
+    // `clients:manage_login` on the session before they read an argument, and
+    // the last two also consult `is_customer_login_profile()`, so none of them
+    // can be aimed at a member of staff. `client_portal_account_state` is a
+    // read behind `clients:view` whose column list carries no credential.
+    //
+    // They are granted rather than held to `service_role` for one reason:
+    // running as the calling officer is what makes `audit_profile_change()`
+    // name the person who created or reset a customer's account. A trail that
+    // says `system` would not satisfy §6 of the authorization, and that is a
+    // worse outcome than the narrower grant. `is_customer_login_profile` is
+    // deliberately **not** on this list — every caller runs as the owner
+    // already, so the grant was withheld rather than a check invented for it.
     expect(rows.map((row) => row.proname)).toEqual([
       // Polytos Phase 1. The re-acceptance route. See the note above.
       'accept_membership_policy_version',
@@ -2053,6 +2114,7 @@ describeDb('privileged functions', () => {
       'client_has_live_loan',
       'client_has_outstanding_loan',
       'client_outstanding_loans',
+      'client_portal_account_state',
       'close_agency_agent_line',
       'complete_membership_policy_transition',
       'condolence_next_of_kin_status',
@@ -2182,6 +2244,7 @@ describeDb('privileged functions', () => {
       'post_savings_deposit',
       'post_savings_withdrawal',
       'preview_membership_policy_transition',
+      'provision_client_portal_account',
       'record_agency_cash_banking',
       'record_agency_commission_payout',
       'record_agency_commission_recovery',
@@ -2215,6 +2278,7 @@ describeDb('privileged functions', () => {
       'release_loan_guarantor',
       'request_benefit_information',
       'request_savings_withdrawal',
+      'require_client_portal_password_change',
       'reschedule_membership_meeting',
       'return_agency_transaction',
       'reverse_agency_cash_banking',
@@ -2263,6 +2327,7 @@ describeDb('privileged functions', () => {
       'set_agency_provider_float_model',
       'set_agency_service_limit',
       'set_agency_service_threshold',
+      'set_client_portal_access',
       'settings_reference_sequences',
       'storage_path_claim_id',
       'storage_path_client_id',
