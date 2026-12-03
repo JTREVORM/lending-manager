@@ -16,6 +16,9 @@ import {
 } from '@/lib/domain/client';
 import {
   changeClientStatusSchema,
+  clientLoginBlockSchema,
+  clientLoginRequestedSchema,
+  createClientLoginSchema,
   createClientSchema,
   createGuarantorSchema,
   createRemarkSchema,
@@ -25,6 +28,8 @@ import {
   linkGuarantorSchema,
   ninSchema,
   optionalNinSchema,
+  resetClientLoginPasswordSchema,
+  setClientPortalAccessSchema,
   updateClientSchema,
 } from '@/lib/validation/client';
 import { contentMatchesDeclaredType } from '@/lib/storage/file-types';
@@ -457,6 +462,121 @@ describe('changing a status', () => {
       reason: 'x'.repeat(2000),
     });
     expect(parsed.success).toBe(false);
+  });
+});
+
+describe('the optional online account', () => {
+  const CLIENT_ID = '11111111-2222-4333-8444-555555555555';
+
+  it('reads an unticked box as no request, not as missing input', () => {
+    // A browser sends nothing at all for an unticked checkbox. If that parsed
+    // as a failure, registering a customer without a login would stop working
+    // — which is the one thing §3 says must not change.
+    for (const value of [null, undefined, '']) {
+      const parsed = clientLoginRequestedSchema.safeParse({ createLogin: value });
+      expect(parsed.success).toBe(true);
+      expect(parsed.data?.createLogin).toBe(false);
+    }
+  });
+
+  it('reads a ticked box as a request', () => {
+    expect(
+      clientLoginRequestedSchema.safeParse({ createLogin: 'on' }).data?.createLogin,
+    ).toBe(true);
+  });
+
+  it('accepts a login phone number and a long enough temporary password', () => {
+    const parsed = clientLoginBlockSchema.safeParse({
+      loginPhone: '0771 234 567',
+      temporaryPassword: 'market day eleven',
+    });
+
+    expect(parsed.success).toBe(true);
+    // Normalised, because `0771234567` and `+256771234567` are the same number
+    // written two ways, and the authentication address is derived from it.
+    expect(parsed.data?.loginPhone).toBe('+256771234567');
+  });
+
+  it('refuses a short temporary password, naming the field', () => {
+    const parsed = clientLoginBlockSchema.safeParse({
+      loginPhone: '+256771234567',
+      temporaryPassword: 'short',
+    });
+
+    expect(parsed.success).toBe(false);
+    expect(parsed.error?.issues.map((issue) => issue.path[0])).toContain(
+      'temporaryPassword',
+    );
+  });
+
+  it('refuses a login phone number that is not a Ugandan one', () => {
+    const parsed = clientLoginBlockSchema.safeParse({
+      loginPhone: '12345',
+      temporaryPassword: 'market day eleven',
+    });
+
+    expect(parsed.success).toBe(false);
+    expect(parsed.error?.issues.map((issue) => issue.path[0])).toContain('loginPhone');
+  });
+
+  it('requires both fields once the box is ticked', () => {
+    const parsed = clientLoginBlockSchema.safeParse({});
+
+    expect(parsed.success).toBe(false);
+    const fields = parsed.error?.issues.map((issue) => issue.path[0]) ?? [];
+    expect(fields).toContain('loginPhone');
+    expect(fields).toContain('temporaryPassword');
+  });
+
+  it('takes a temporary password for an assisted reset, and a customer', () => {
+    expect(
+      resetClientLoginPasswordSchema.safeParse({
+        clientId: CLIENT_ID,
+        temporaryPassword: 'market day eleven',
+      }).success,
+    ).toBe(true);
+
+    expect(
+      resetClientLoginPasswordSchema.safeParse({
+        clientId: CLIENT_ID,
+        temporaryPassword: 'short',
+      }).success,
+    ).toBe(false);
+  });
+
+  it('will not read a missing field as "turn access off"', () => {
+    // A two-valued choice rather than a checkbox, because this arrives from a
+    // button and the absent case must not deactivate anybody.
+    expect(setClientPortalAccessSchema.safeParse({ clientId: CLIENT_ID }).success).toBe(
+      false,
+    );
+    expect(
+      setClientPortalAccessSchema.safeParse({ clientId: CLIENT_ID, access: '' }).success,
+    ).toBe(false);
+
+    for (const access of ['enable', 'disable']) {
+      expect(
+        setClientPortalAccessSchema.safeParse({ clientId: CLIENT_ID, access }).success,
+      ).toBe(true);
+    }
+  });
+
+  it('needs a customer to attach the account to, when created later', () => {
+    expect(
+      createClientLoginSchema.safeParse({
+        clientId: 'not-a-uuid',
+        loginPhone: '+256771234567',
+        temporaryPassword: 'market day eleven',
+      }).success,
+    ).toBe(false);
+
+    expect(
+      createClientLoginSchema.safeParse({
+        clientId: CLIENT_ID,
+        loginPhone: '+256771234567',
+        temporaryPassword: 'market day eleven',
+      }).success,
+    ).toBe(true);
   });
 });
 

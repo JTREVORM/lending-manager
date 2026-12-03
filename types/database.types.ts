@@ -10925,6 +10925,7 @@ export type Database = {
         Args: { p_client_id: string };
         Returns: {
           has_account: boolean;
+          has_login: boolean;
           profile_id: string | null;
           phone: string | null;
           full_name: string | null;

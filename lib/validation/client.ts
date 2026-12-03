@@ -37,6 +37,7 @@ import {
   SEXES,
   normalizeNin,
 } from '@/lib/domain/client';
+import { passwordSchema } from './auth';
 import { fullNameSchema, ugandanPhoneSchema, uuidSchema } from './common';
 
 // ---------------------------------------------------------------------------
@@ -298,6 +299,88 @@ export type ClientSearchInput = z.infer<typeof clientSearchSchema>;
 export const linkClientProfileSchema = z.object({
   clientId: uuidSchema,
   profileId: uuidSchema,
+});
+
+// ---------------------------------------------------------------------------
+// Online accounts
+//
+// Phase 3 §3 and §5. Giving a customer a login is deliberately *not* part of
+// `createClientSchema`: an officer who does not tick the box must be able to
+// register a customer exactly as before, and a schema that carried optional
+// login fields would let a typo in a password block a valid registration.
+//
+// So the request is two schemas rather than one. The checkbox is parsed on its
+// own; the credential block is parsed only when the box is ticked, and then
+// strictly. The field names it reports — `loginPhone`, `temporaryPassword` —
+// are the names the form uses, so the errors land on the right inputs.
+// ---------------------------------------------------------------------------
+
+/**
+ * A checkbox.
+ *
+ * An unchecked box sends nothing at all, so `null` and `undefined` are false
+ * rather than missing. Anything present is true, which is what a browser's
+ * `value="on"` means.
+ */
+const checkbox = z
+  .union([z.string(), z.null(), z.undefined()])
+  .optional()
+  .transform((value) => value !== null && value !== undefined && value !== '');
+
+/** Did the officer ask for an online account? Read before anything else. */
+export const clientLoginRequestedSchema = z.object({
+  createLogin: checkbox,
+});
+
+/**
+ * The credential block, validated only when the box is ticked.
+ *
+ * The phone number is separate from the customer's registered number on
+ * purpose. It is prefilled from it — the same number is the right answer
+ * nearly every time — but a customer whose registered number belongs to a
+ * relative, or who has two lines, signs in with the one they actually hold.
+ * Forcing them to be the same would mean changing the customer's identity
+ * record in order to fix a login, which is exactly backwards.
+ */
+export const clientLoginBlockSchema = z.object({
+  loginPhone: ugandanPhoneSchema,
+  temporaryPassword: passwordSchema,
+});
+
+export type ClientLoginBlockInput = z.infer<typeof clientLoginBlockSchema>;
+
+/** Giving an already-registered customer an online account. §5. */
+export const createClientLoginSchema = z.object({
+  clientId: uuidSchema,
+  loginPhone: ugandanPhoneSchema,
+  temporaryPassword: passwordSchema,
+});
+
+/**
+ * Assisted password recovery. §5 and §10.
+ *
+ * There is no self-service reset: a customer's authentication address is
+ * derived from their phone number under `.invalid`, which can never receive
+ * mail, so nothing can be emailed to them. An officer issues a temporary
+ * password in person and the account is forced to change it at next sign-in.
+ * The password is never stored, never logged and never shown again.
+ */
+export const resetClientLoginPasswordSchema = z.object({
+  clientId: uuidSchema,
+  temporaryPassword: passwordSchema,
+});
+
+/**
+ * Turning portal access off and on again. §5.
+ *
+ * An explicit two-valued choice rather than a checkbox: this arrives from a
+ * button, and a missing field must not be read as "deactivate".
+ */
+export const setClientPortalAccessSchema = z.object({
+  clientId: uuidSchema,
+  access: z.enum(['enable', 'disable'], {
+    error: 'Choose whether to enable or disable online access.',
+  }),
 });
 
 // ---------------------------------------------------------------------------

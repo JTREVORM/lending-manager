@@ -38,12 +38,15 @@ import { requirePermission } from '@/lib/auth/context';
 import { mapDatabaseError } from '@/lib/db-errors';
 import { toPublicError } from '@/lib/errors';
 import { logger } from '@/lib/logger';
+import { provisionPortalAccount } from '@/lib/clients/portal-accounts';
 import { checkActorRateLimit } from '@/lib/security/rate-limit';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { uploadDocument } from '@/lib/storage/documents';
 import {
   changeClientStatusSchema,
+  clientLoginBlockSchema,
+  clientLoginRequestedSchema,
   createClientSchema,
   createRemarkSchema,
   linkClientProfileSchema,
@@ -68,20 +71,39 @@ export interface ClientActionResult extends ActionResult {
  *   2. the identity row, if a NIN was given
  *   3. the photograph and identity document, if files were given
  *
- * Steps 2 and 3 can fail without invalidating step 1 — a client with no NIN
+ *   4. the online account, if the officer ticked the box
+ *
+ * Steps 2 to 4 can fail without invalidating step 1 — a client with no NIN
  * recorded yet is a normal state, and so is one whose photograph did not
  * upload. So a failure there is **reported but not rolled back**, and the
  * caller lands on the client's page with a message saying what still needs
  * doing. The alternative — deleting the client because a photograph failed —
  * would discard a client number that has already been issued, and would be a
  * worse outcome than a missing photograph.
+ *
+ * Step 4 is Phase 3 §3, and the same rule decides its failure handling, for a
+ * stronger reason: §6 requires that a customer whose login could not be
+ * created keeps their customer record and their client number, and that the
+ * officer can retry the account from the customer's page without registering
+ * anybody twice. So a failed login is a warning on a successful registration,
+ * never a rolled-back one.
+ *
+ * What is checked *before* anything is written, rather than warned about
+ * afterwards, is everything the officer can fix by editing the form: the
+ * capability to create a login at all, the budget for doing so, the login
+ * phone number and the temporary password. Registering a customer and then
+ * telling them the password was too short would cost a client number for a
+ * typo.
  */
 export async function createClientAction(
   _previous: ClientActionResult | undefined,
   formData: FormData,
 ): Promise<ClientActionResult> {
+  let actorId: string;
+
   try {
-    await requirePermission('clients:create');
+    const actor = await requirePermission('clients:create');
+    actorId = actor.profileId;
   } catch (error) {
     return { ok: false, message: toPublicError(error).message };
   }
@@ -109,6 +131,54 @@ export async function createClientAction(
   }
 
   const input = parsed.data;
+
+  // --- 0. The optional online account, checked before anything is written --
+  // An unticked box leaves all of this alone, which is the §3 requirement:
+  // ordinary registration must behave exactly as it did before.
+  const requested = parseSafely(clientLoginRequestedSchema, {
+    createLogin: formData.get('createLogin'),
+  });
+  const wantsLogin = requested.success && requested.data.createLogin;
+
+  let login: { loginPhone: string; temporaryPassword: string } | null = null;
+
+  if (wantsLogin) {
+    try {
+      await requirePermission('clients:create_login');
+    } catch {
+      // Not reachable from the form, which only shows the box to officers who
+      // hold the capability. A crafted request lands here and is refused
+      // before a client number is spent.
+      return {
+        ok: false,
+        message: 'You do not have permission to create online accounts for customers.',
+        fieldErrors: {
+          createLogin: ['You may register this customer, but not create their login.'],
+        },
+      };
+    }
+
+    const limit = await checkActorRateLimit('clients.create-login', actorId);
+    if (!limit.allowed) return { ok: false, message: limit.message };
+
+    const loginParsed = parseSafely(clientLoginBlockSchema, {
+      // Blank means "the number they registered with", which is what the form
+      // prefills and what is right nearly every time.
+      loginPhone: asText(formData.get('loginPhone')) ?? input.phone,
+      temporaryPassword: formData.get('temporaryPassword'),
+    });
+
+    if (!loginParsed.success) {
+      return {
+        ok: false,
+        message: describeFieldErrors(loginParsed.error.fieldErrors),
+        fieldErrors: loginParsed.error.fieldErrors,
+      };
+    }
+
+    login = loginParsed.data;
+  }
+
   const supabase = await createSupabaseServerClient();
 
   // --- 1. The client row -------------------------------------------------
@@ -201,6 +271,24 @@ export async function createClientAction(
     }
   }
 
+  // --- 4. The online account ---------------------------------------------
+  if (login !== null) {
+    const outcome = await provisionPortalAccount({
+      clientId,
+      loginPhone: login.loginPhone,
+      temporaryPassword: login.temporaryPassword,
+      fullName: input.fullName,
+    });
+
+    if (!outcome.ok) {
+      // §6. The customer record stands, the client number stands, and the
+      // account can be created again from their page — which resumes rather
+      // than duplicates. The outcome's own message says which of those is the
+      // next step.
+      warnings.push(outcome.message);
+    }
+  }
+
   revalidatePath(ROUTES.clients);
 
   // A warning does not make this a failure: the client exists and holds a
@@ -209,9 +297,11 @@ export async function createClientAction(
     ok: true,
     clientId,
     message:
-      warnings.length === 0
-        ? `${input.fullName} is registered as ${created.client_number}.`
-        : `${input.fullName} is registered as ${created.client_number}, but: ${warnings.join(' ')}`,
+      warnings.length > 0
+        ? `${input.fullName} is registered as ${created.client_number}, but: ${warnings.join(' ')}`
+        : login !== null
+          ? `${input.fullName} is registered as ${created.client_number}, and can sign in with ${login.loginPhone} and the temporary password. They will be asked to change it.`
+          : `${input.fullName} is registered as ${created.client_number}.`,
   };
 }
 
@@ -668,6 +758,13 @@ export async function createClientAndRedirect(
  * so `P0001` is passed through. Everything else goes through
  * `mapDatabaseError`, which never exposes SQL or a constraint name.
  */
+/** A form field as text, or null when it is absent or blank. */
+function asText(value: FormDataEntryValue | null): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  return trimmed === '' ? null : trimmed;
+}
+
 function friendlyClientError(error: { code?: string; message?: string }): string {
   if (error.code === 'P0001' && typeof error.message === 'string') {
     return error.message;

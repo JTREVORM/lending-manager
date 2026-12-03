@@ -114,6 +114,11 @@ export default tseslint.config(
       // service_role-only database function, so this module reaches the
       // privileged client for that one operation and states its reason.
       'lib/clients/actions.ts',
+      // Polytos Phase 3. Provisioning a customer's online account has to
+      // reach Supabase Auth, which has no unprivileged equivalent. Every use
+      // here happens after a database function running as the officer has
+      // authorised the act, and each states its reason.
+      'lib/clients/portal-accounts.ts',
       'lib/auth/context.ts',
       'lib/auth/guard.ts',
       // Phase 9. The rate limiter reaches the privileged client for exactly

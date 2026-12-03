@@ -80,8 +80,11 @@ export type RateLimitedAction =
   | 'savings.withdrawal'
   | 'savings.withdrawal_decision'
   | 'savings.reverse'
-  // Polytos Phase 3. Opening a member-loan application.
+  // Polytos Phase 3. Opening a member-loan application, and customer logins.
   | 'member_loan.create'
+  | 'clients.create-login'
+  | 'clients.reset-login-password'
+  | 'clients.portal-access'
   // Polytos Phase 4. Benefits, beneficiaries and meetings.
   | 'benefit.claim'
   | 'benefit.assess'
@@ -296,6 +299,36 @@ export const LIMITS: Readonly<Record<RateLimitedAction, RateLimitRule>> = {
     windowSeconds: 3600,
     onStoreFailure: 'closed',
     message: 'Too many withdrawal decisions in the last hour. Try again shortly.',
+  },
+
+  // Customer online accounts. The two that mint or replace a credential sit
+  // with `users.create` and `users.reset-password` — same shape of act, same
+  // hour-long window, and **closed**, because an unlimited run at provisioning
+  // or at issuing temporary passwords is worse than an outage. The budget is
+  // 20 rather than 10: registering customers at a counter on a market day is
+  // ordinary work in a way that creating staff accounts is not.
+  'clients.create-login': {
+    limit: 20,
+    windowSeconds: 3600,
+    onStoreFailure: 'closed',
+    message: 'Too many online accounts created in the last hour. Try again shortly.',
+  },
+  'clients.reset-login-password': {
+    limit: 20,
+    windowSeconds: 3600,
+    onStoreFailure: 'closed',
+    message: 'Too many password resets in the last hour. Try again shortly.',
+  },
+  // Fails **open**, unlike the two above. This is the control that cuts a
+  // customer's access off; a counter that cannot reach the limit store must
+  // still be able to use it. Toggling access grants nothing and leaves no
+  // credential behind, and the act is idempotent, so the worst an unlimited
+  // run achieves is noise in the audit trail.
+  'clients.portal-access': {
+    limit: 40,
+    windowSeconds: 3600,
+    onStoreFailure: 'open',
+    message: 'Too many online access changes in the last hour. Try again shortly.',
   },
 
   // --- Polytos Phase 4 ------------------------------------------------------

@@ -933,6 +933,56 @@ describeDb('customer online accounts', () => {
       expect(result.rows[0]?.phone).toBe(client.phone);
     });
 
+    it('reports a half-provisioned account as having no login yet', async () => {
+      // The state Phase 3 §6 has to make visible: the profile was written, the
+      // Supabase Auth identity was not. The account resolves to no identity on
+      // every path — `current_profile_id()` matches `auth_user_id` against
+      // `auth.uid()`, and NULL matches nothing — so the officer needs to be
+      // told which half is missing in order to retry the other one.
+      const client = await makeClient();
+      await provision(secretary, client);
+
+      const result = await asUser(
+        secretary,
+        `select * from public.client_portal_account_state($1)`,
+        [client.id],
+      );
+
+      expect(result.rows[0]?.has_account).toBe(true);
+      expect(result.rows[0]?.has_login).toBe(false);
+    });
+
+    it('reports a completed account as having a login', async () => {
+      const client = await makeClient();
+      await provision(secretary, client);
+      const account = await accountFor(client.id);
+
+      // As the owner, which is the trusted path the privileged client takes:
+      // `auth_user_id` is refused on every session path by the column guard,
+      // because re-pointing it would let one profile adopt another's login.
+      // The identity has to exist first — the column carries a foreign key
+      // into `auth.users`, which is what makes an unlinked profile the only
+      // half-provisioned shape the database can hold.
+      const identity = await queryOne<{ id: string }>(
+        `insert into auth.users (email) values ($1) returning id`,
+        [`${String(Date.now())}.login@test.invalid`],
+      );
+
+      await query(`update public.profiles set auth_user_id = $1 where id = $2`, [
+        identity.id,
+        account.profile_id,
+      ]);
+
+      const result = await asUser(
+        secretary,
+        `select * from public.client_portal_account_state($1)`,
+        [client.id],
+      );
+
+      expect(result.rows[0]?.has_account).toBe(true);
+      expect(result.rows[0]?.has_login).toBe(true);
+    });
+
     it('returns no credential, no hash and no authentication id', async () => {
       // The column list is the disclosure decision, so it is asserted rather
       // than trusted: a later `create or replace` that adds `auth_user_id` or
@@ -952,6 +1002,7 @@ describeDb('customer online accounts', () => {
         'created_at',
         'full_name',
         'has_account',
+        'has_login',
         'last_sign_in_at',
         'must_change_password',
         'password_set_at',
