@@ -7,7 +7,9 @@ import { Input } from '@/components/ui/input';
 import { PageHeader } from '@/components/ui/page-header';
 import { RowLink } from '@/components/ui/row-link';
 import { ROUTES } from '@/config/app';
+import { contextCan } from '@/lib/auth/context';
 import { guardPermission } from '@/lib/auth/guard';
+import { readPortalAccountState } from '@/lib/clients/portal-accounts';
 import { getClient, listClients } from '@/lib/data/clients';
 import { getActiveMembershipPolicy, listClientMemberships } from '@/lib/data/membership';
 import { listWitnessCandidates } from '@/lib/data/savings';
@@ -37,6 +39,14 @@ export const metadata = { title: 'Enrol a member' };
  * Search by name or client number, tap the client, fill one form. The same
  * shape the payment screen uses, for the same reason: somebody is standing at
  * the counter.
+ *
+ * ## The online account
+ *
+ * Phase 3 §4. Whether this client already has one is read here, before the
+ * form renders, because it decides what the form offers: a client who signs
+ * in already keeps that login and sees their membership through it, and a
+ * client who does not can be given one as part of this enrolment. The block
+ * itself is the same component the client registration form uses.
  *
  * ## Four refusals, stated before the form
  *
@@ -103,6 +113,8 @@ export default async function EnrolMemberPage({
       );
     }
 
+    const canCreateLogin = contextCan(context, 'clients:create_login');
+
     const [client, memberships, witnesses, idempotencyKey] = await Promise.all([
       // Fetched by id, not searched for: the register is paginated, so looking
       // the client up in page one would silently fail to find them once the
@@ -124,6 +136,12 @@ export default async function EnrolMemberPage({
         </div>
       );
     }
+
+    // Phase 3 §4. Asked before the form is drawn, because "does this person
+    // already have an online account" decides whether the block is offered at
+    // all — and the answer is the difference between reusing an identity and
+    // creating a second one.
+    const account = await readPortalAccountState(client.id);
 
     const live = memberships.find((membership) =>
       ['pending', 'active', 'suspended'].includes(membership.status),
@@ -176,10 +194,21 @@ export default async function EnrolMemberPage({
           clientId={client.id}
           clientName={client.fullName}
           clientNumber={client.clientNumber}
+          clientPhone={client.phone}
           registrationFee={policy.registrationFee}
           monthlySavingsMinimum={policy.monthlySavingsMinimum}
           witnesses={witnesses}
           idempotencyKey={idempotencyKey}
+          canCreateLogin={canCreateLogin}
+          existingAccount={
+            account === null
+              ? null
+              : {
+                  hasAccount: account.hasAccount,
+                  hasLogin: account.hasLogin,
+                  phone: account.phone,
+                }
+          }
         />
       </div>
     );

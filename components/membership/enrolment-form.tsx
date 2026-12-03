@@ -24,6 +24,8 @@ import {
   type ConsentMethod,
 } from '@/lib/domain/savings';
 import { enrolMemberAction, type MembershipActionResult } from '@/lib/membership/actions';
+import { OnlineAccountFields } from '@/components/clients/online-account-fields';
+import { RowLink } from '@/components/ui/row-link';
 import type { WitnessCandidate } from '@/lib/data/savings';
 
 /**
@@ -80,6 +82,17 @@ import type { WitnessCandidate } from '@/lib/data/savings';
  * when the business changes the fee in June. The figure is *shown* so a
  * counter knows what to collect.
  *
+ * ## One person, one online account
+ *
+ * Phase 3 §4. The same optional block as client registration, with one
+ * difference that is the whole requirement: a client who already has a login
+ * is not offered a second one. They are told, in a panel, that the membership
+ * will appear in the account they already use — which is true for a reason
+ * that needed no code, because what the portal shows a member comes from
+ * their own membership record rather than from a second role or a second
+ * identity. There is nothing to merge, no duplicate to avoid creating, and no
+ * second password for somebody to forget.
+ *
  * ## The idempotency key
  *
  * Minted server-side when this form renders and carried as a hidden field. A
@@ -91,18 +104,36 @@ export function EnrolmentForm({
   clientId,
   clientName,
   clientNumber,
+  clientPhone,
   registrationFee,
   monthlySavingsMinimum,
   witnesses,
   idempotencyKey,
+  canCreateLogin = false,
+  existingAccount = null,
 }: {
   readonly clientId: string;
   readonly clientName: string;
   readonly clientNumber: string;
+  /** The number the customer registered with, which prefills the sign-in field. */
+  readonly clientPhone: string;
   readonly registrationFee: number;
   readonly monthlySavingsMinimum: number;
   readonly witnesses: readonly WitnessCandidate[];
   readonly idempotencyKey: string;
+  /** Phase 3 §4. Whether to offer the optional online account at all. */
+  readonly canCreateLogin?: boolean;
+  /**
+   * What the customer already has, if anything. `hasLogin` false with
+   * `hasAccount` true is an account whose credential was never created — a
+   * half-finished provisioning, which is completed from the customer's page
+   * rather than started again here.
+   */
+  readonly existingAccount?: {
+    readonly hasAccount: boolean;
+    readonly hasLogin: boolean;
+    readonly phone: string | null;
+  } | null;
 }) {
   const router = useRouter();
 
@@ -112,7 +143,10 @@ export function EnrolmentForm({
   >(async (previous, formData) => {
     const next = await enrolMemberAction(previous, formData);
 
-    if (next.ok && next.membershipId !== undefined) {
+    // A login that could not be created stops the redirect, and only that.
+    // The enrolment is posted either way; the officer needs to read what is
+    // outstanding before the screen changes under them.
+    if (next.ok && next.membershipId !== undefined && next.loginWarning === undefined) {
       // `replace`, not `push`: the form's URL must not stay in history, or the
       // back button offers to enrol the same client again. The destination
       // reads the membership from the database and shows the membership
@@ -137,6 +171,11 @@ export function EnrolmentForm({
   const [depositText, setDepositText] = useState('');
   const [depositReference, setDepositReference] = useState('');
   const [notes, setNotes] = useState('');
+  const [account, setAccount] = useState({
+    createLogin: false,
+    loginPhone: clientPhone,
+    temporaryPassword: '',
+  });
   const [confirming, setConfirming] = useState(false);
   const confirmRef = useFocusWhen<HTMLDivElement>(confirming);
 
@@ -150,16 +189,53 @@ export function EnrolmentForm({
     requiresExternalReference(method) &&
     depositReference.trim() === '';
 
+  // A ticked box with an empty password would be refused by the action after
+  // the confirmation step, which is a long way to walk for a blank field.
+  const accountIncomplete =
+    account.createLogin &&
+    (account.loginPhone.trim() === '' || account.temporaryPassword === '');
+
   const canContinue =
     signatureName.trim().length >= 2 &&
     !referenceMissing &&
     !depositReferenceMissing &&
     witnessProfileId !== '' &&
+    !accountIncomplete &&
     !pending;
 
   const total = registrationFee + (parsedDeposit ?? 0);
 
   if (result?.ok === true) {
+    if (result.loginWarning !== undefined) {
+      return (
+        <div className="min-w-0 space-y-3">
+          <Alert tone="success">
+            <span className="font-medium">{result.message}</span>
+          </Alert>
+          <Alert tone="warning" title="The online account was not created">
+            {result.loginWarning} Nothing else was lost — the fee is posted and the
+            membership is active.
+          </Alert>
+          <div className="flex flex-wrap gap-3 text-sm">
+            {result.membershipId === undefined ? null : (
+              <RowLink
+                href={`${ROUTES.membership}/${result.membershipId}`}
+                className="text-accent underline underline-offset-2"
+              >
+                Open the membership
+              </RowLink>
+            )}
+            <RowLink
+              href={`${ROUTES.clients}/${clientId}`}
+              className="text-accent underline underline-offset-2"
+            >
+              Create the online account from their client page
+            </RowLink>
+          </div>
+        </div>
+      );
+    }
+
     return (
       <Alert tone="success">
         <span className="font-medium">{result.message}</span> Opening the membership…
@@ -388,6 +464,37 @@ export function EnrolmentForm({
               </p>
             </div>
 
+            <div className="border-border mt-4 border-t pt-4">
+              {existingAccount?.hasLogin === true ? (
+                <Alert tone="info" title="This customer already has an online account">
+                  They sign in with {existingAccount.phone ?? 'their own phone number'}{' '}
+                  and the password they already chose. Their membership, savings and
+                  benefits appear in that same account once this enrolment is recorded —
+                  no second account is created, and nothing about their sign-in changes.
+                </Alert>
+              ) : existingAccount?.hasAccount === true ? (
+                <Alert
+                  tone="warning"
+                  title="An online account was started but not finished"
+                >
+                  Their account has no password yet, so they cannot sign in. Finish it
+                  from their client page — it is one step, and it does not affect this
+                  enrolment.
+                </Alert>
+              ) : canCreateLogin ? (
+                <OnlineAccountFields
+                  values={account}
+                  onChange={(changes) => {
+                    setAccount((current) => ({ ...current, ...changes }));
+                  }}
+                  fieldError={(name) => result?.fieldErrors?.[name]?.[0]}
+                  disabled={pending}
+                  fallbackPhone={clientPhone}
+                  description="Optional. A member with an online account can check their own savings balance, loan repayments and membership details without coming in."
+                />
+              ) : null}
+            </div>
+
             <div className="mt-4">
               <Button
                 type="button"
@@ -421,6 +528,17 @@ export function EnrolmentForm({
               <input type="hidden" name="depositReference" value={depositReference} />
             ) : null}
             <input type="hidden" name="notes" value={notes} />
+            {account.createLogin ? (
+              <>
+                <input type="hidden" name="createLogin" value="on" />
+                <input type="hidden" name="loginPhone" value={account.loginPhone} />
+                <input
+                  type="hidden"
+                  name="temporaryPassword"
+                  value={account.temporaryPassword}
+                />
+              </>
+            ) : null}
 
             <h3 id="confirm-enrol-heading" className="text-text text-lg font-semibold">
               Confirm this enrolment
@@ -465,6 +583,20 @@ export function EnrolmentForm({
                     <Money amount={toUgx(parsedDeposit)} />
                   )}
                 </span>
+              </Confirm>
+              <Confirm label="Online account">
+                {account.createLogin ? (
+                  <>
+                    Yes, signing in with {account.loginPhone.trim()}
+                    <span className="text-text-muted block text-xs">
+                      They must change the temporary password at first sign-in
+                    </span>
+                  </>
+                ) : existingAccount?.hasLogin === true ? (
+                  'They already have one'
+                ) : (
+                  'Not now'
+                )}
               </Confirm>
               <Confirm label="Total to collect">
                 <span className="text-lg font-semibold tabular-nums">

@@ -38,6 +38,15 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
  * `formRef` therefore has to be attached to the `<form>`, and the values are
  * written back into its selects after that commit, from the state that was
  * never lost — only where the two differ, so typing never fights the user.
+ *
+ * A checkbox has the same problem for the same reason, and Phase 3 is where it
+ * first mattered: the optional "create an online account" box at the foot of
+ * client registration is what decides whether the two credential fields below
+ * it are even on the screen. A refusal that silently unticked it would hide
+ * the fields the officer had just filled in, and the next submission would
+ * register the customer with no login at all — the opposite of what was
+ * asked for, reported as a success. Booleans are therefore written back to
+ * `checked` alongside the selects.
  */
 export interface FormValues<Values extends object> {
   /** What the controls should show. Pass each one `value={values.x}`. */
@@ -78,8 +87,21 @@ export function useFormValues<Values extends object>(
     if (form === null) return;
 
     for (const [name, value] of Object.entries(values)) {
-      if (typeof value !== 'string') continue;
       const control = form.elements.namedItem(name);
+
+      if (typeof value === 'boolean') {
+        if (
+          control instanceof HTMLInputElement &&
+          control.type === 'checkbox' &&
+          control.checked !== value
+        ) {
+          control.checked = value;
+        }
+        continue;
+      }
+
+      if (typeof value !== 'string') continue;
+
       if (control instanceof HTMLSelectElement && control.value !== value) {
         control.value = value;
       }

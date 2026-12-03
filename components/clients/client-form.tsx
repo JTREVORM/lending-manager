@@ -8,6 +8,7 @@ import { Field } from '@/components/ui/field';
 import { useFormValues } from '@/components/ui/form-values';
 import { Label } from '@/components/ui/label';
 import { FormSection, FullWidth } from './form-section';
+import { OnlineAccountFields } from './online-account-fields';
 import { SelectField } from './select-field';
 import { createClientAndRedirect } from '@/lib/clients/actions';
 import { updateClientAction } from '@/lib/clients/actions';
@@ -38,6 +39,10 @@ interface ClientFormValues {
   occupation: string;
   businessType: string;
   notes: string;
+  /** Phase 3 §3. The optional online account, on registration only. */
+  createLogin: boolean;
+  loginPhone: string;
+  temporaryPassword: string;
 }
 
 /**
@@ -82,11 +87,18 @@ export function ClientForm({
   client,
   canRecordNin,
   canUploadDocuments,
+  canCreateLogin = false,
 }: {
   /** Absent when registering. */
   readonly client?: ClientDetail;
   readonly canRecordNin: boolean;
   readonly canUploadDocuments: boolean;
+  /**
+   * Phase 3 §3. Whether to offer the optional online account. Resolved from
+   * `clients:create_login` on the server; the action checks it again, so this
+   * decides what is offered rather than what is permitted.
+   */
+  readonly canCreateLogin?: boolean;
 }) {
   const editing = client !== undefined;
 
@@ -117,9 +129,15 @@ export function ClientForm({
     occupation: client?.occupation ?? '',
     businessType: client?.businessType ?? '',
     notes: client?.notes ?? '',
+    // Unticked, and empty. §3: an officer who does not want to give this
+    // customer a login must be able to ignore the block entirely, and a
+    // successful registration must leave nothing behind for the next person.
+    createLogin: false,
+    loginPhone: '',
+    temporaryPassword: '',
   };
 
-  const { values, set, formRef } = useFormValues(initial, state);
+  const { values, set, merge, formRef } = useFormValues(initial, state);
 
   return (
     <form
@@ -317,6 +335,16 @@ export function ClientForm({
           </div>
         </FullWidth>
       </FormSection>
+
+      {!editing && canCreateLogin ? (
+        <OnlineAccountFields
+          values={values}
+          onChange={merge}
+          fieldError={fieldError}
+          disabled={pending}
+          fallbackPhone={values.phone}
+        />
+      ) : null}
 
       <div className="flex flex-col gap-3 sm:flex-row-reverse">
         <Button type="submit" disabled={pending} className="sm:w-auto">

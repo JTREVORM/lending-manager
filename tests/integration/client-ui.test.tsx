@@ -7,7 +7,7 @@ import { ClientRemarks } from '@/components/clients/client-remarks';
 import { ClientStatusBadge } from '@/components/clients/client-status-badge';
 import { GuarantorDirectory } from '@/components/guarantors/guarantor-directory';
 import { CLIENT_STATUSES } from '@/lib/domain/client';
-import type { ClientPage } from '@/lib/data/clients';
+import type { ClientDetail, ClientPage } from '@/lib/data/clients';
 import type { ClientRemark } from '@/lib/data/clients';
 import type { GuarantorPage } from '@/lib/data/guarantors';
 
@@ -243,6 +243,31 @@ describe('the client directory', () => {
   });
 });
 
+/** One registered client, for the tests that need an edit form. */
+const CLIENT_DETAIL: ClientDetail = {
+  id: '11111111-2222-4333-8444-555555555555',
+  clientNumber: 'CL-0001',
+  fullName: 'Nakato Beatrice',
+  phone: '+256771234567',
+  villageArea: 'Kalerwe',
+  district: 'Kampala',
+  status: 'active',
+  registeredAt: '2026-01-05',
+  hasPortalLogin: false,
+  sex: 'female',
+  dateOfBirth: '1990-05-12',
+  alternativePhone: null,
+  occupation: 'Trader',
+  businessType: 'Produce',
+  photoPath: null,
+  statusReason: null,
+  statusChangedAt: null,
+  notes: null,
+  profileId: null,
+  createdAt: '2026-01-05T08:00:00Z',
+  updatedAt: '2026-01-05T08:00:00Z',
+};
+
 describe('the client registration form', () => {
   it('groups its fields, each group announced to assistive technology', () => {
     render(<ClientForm canRecordNin canUploadDocuments />);
@@ -305,6 +330,58 @@ describe('the client registration form', () => {
     render(<ClientForm canRecordNin canUploadDocuments={false} />);
 
     expect(screen.queryByLabelText('Photograph')).toBeNull();
+  });
+
+  it('offers the online account only to somebody who may create one', () => {
+    render(<ClientForm canRecordNin canUploadDocuments />);
+    expect(screen.queryByRole('group', { name: 'Online account' })).toBeNull();
+
+    render(<ClientForm canRecordNin canUploadDocuments canCreateLogin />);
+    expect(screen.getByRole('group', { name: 'Online account' })).toBeTruthy();
+  });
+
+  it('keeps the online account optional and its box clear', () => {
+    render(<ClientForm canRecordNin canUploadDocuments canCreateLogin />);
+
+    const box = screen.getByLabelText(/Create online account for this customer/);
+    expect(box).toHaveProperty('checked', false);
+
+    // §3. Nothing below the box exists until it is ticked, so an officer
+    // registering a customer who does not want a login reads one line and
+    // moves on.
+    expect(screen.queryByLabelText(/Phone number for signing in/)).toBeNull();
+    expect(screen.queryByLabelText(/Temporary password/)).toBeNull();
+  });
+
+  it('asks for a sign-in number and a temporary password once it is ticked', async () => {
+    const { default: userEvent } = await import('@testing-library/user-event');
+    render(<ClientForm canRecordNin canUploadDocuments canCreateLogin />);
+
+    await userEvent.click(
+      screen.getByLabelText(/Create online account for this customer/),
+    );
+
+    expect(screen.getByLabelText(/Phone number for signing in/)).toBeTruthy();
+    const password = screen.getByLabelText(/Temporary password/);
+    // Masked by default, with its own show/hide control: staff type long
+    // passwords at a counter and need to be able to check them.
+    expect(password).toHaveProperty('type', 'password');
+  });
+
+  it('does not offer to edit the login from the client edit form', () => {
+    render(
+      <ClientForm
+        client={CLIENT_DETAIL}
+        canRecordNin={false}
+        canUploadDocuments={false}
+        canCreateLogin
+      />,
+    );
+
+    // An existing customer's account is managed from their own page, where the
+    // state of it can be shown. An edit form that offered to create one would
+    // be offering it without knowing whether they already have one.
+    expect(screen.queryByRole('group', { name: 'Online account' })).toBeNull();
   });
 
   it('accepts no SVG upload', () => {

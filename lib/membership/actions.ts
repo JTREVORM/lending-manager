@@ -52,6 +52,7 @@ import { requirePermission } from '@/lib/auth/context';
 import { mapDatabaseError } from '@/lib/db-errors';
 import { toPublicError } from '@/lib/errors';
 import { logger } from '@/lib/logger';
+import { provisionPortalAccount } from '@/lib/clients/portal-accounts';
 import { checkActorRateLimit } from '@/lib/security/rate-limit';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import {
@@ -63,6 +64,10 @@ import {
   redeemConsentCodeSchema,
   reverseMembershipFeeSchema,
 } from '@/lib/validation/savings';
+import {
+  clientLoginBlockSchema,
+  clientLoginRequestedSchema,
+} from '@/lib/validation/client';
 import { parseSafely } from '@/lib/validation/validate';
 import type { ActionResult } from '@/lib/auth/actions';
 
@@ -70,6 +75,14 @@ export interface MembershipActionResult extends ActionResult {
   readonly membershipId?: string;
   readonly receiptId?: string;
   readonly cardId?: string;
+  /**
+   * Phase 3 §4 and §6. Set when the enrolment itself succeeded but the
+   * optional online account did not. The enrolment stands — the fee is posted
+   * and the membership is active — so this is not a failure; it is the one
+   * thing left to do, and the form stops short of its redirect to say so
+   * rather than carrying it silently to another screen.
+   */
+  readonly loginWarning?: string;
 }
 
 /**
@@ -142,6 +155,59 @@ export async function enrolMemberAction(
   const input = parsed.data;
   const supabase = await createSupabaseServerClient();
 
+  // --- The optional online account, §4 ------------------------------------
+  //
+  // Checked before the enrolment, because what the officer can fix by editing
+  // the form should not cost them a posted registration fee. Nothing here
+  // creates an account yet: the enrolment is the transaction that matters, and
+  // it goes first.
+  //
+  // An existing client who becomes a member keeps the account they already
+  // have. There is nothing to merge: membership capability in the portal comes
+  // from the customer's own membership record, not from a second role or a
+  // second identity, so the savings and membership sections simply appear in
+  // the login they already use. The form does not offer this block to a
+  // customer who has one, and `provision_client_portal_account` refuses a
+  // second account under an advisory lock even if a crafted request asks for
+  // one.
+  const requested = parseSafely(clientLoginRequestedSchema, {
+    createLogin: formData.get('createLogin'),
+  });
+
+  let login: { loginPhone: string; temporaryPassword: string } | null = null;
+
+  if (requested.success && requested.data.createLogin) {
+    try {
+      await requirePermission('clients:create_login');
+    } catch {
+      return {
+        ok: false,
+        message: 'You do not have permission to create online accounts for customers.',
+        fieldErrors: {
+          createLogin: ['You may enrol this member, but not create their login.'],
+        },
+      };
+    }
+
+    const loginLimit = await checkActorRateLimit('clients.create-login', actor.profileId);
+    if (!loginLimit.allowed) return { ok: false, message: loginLimit.message };
+
+    const loginParsed = parseSafely(clientLoginBlockSchema, {
+      loginPhone: formData.get('loginPhone'),
+      temporaryPassword: formData.get('temporaryPassword'),
+    });
+
+    if (!loginParsed.success) {
+      return {
+        ok: false,
+        message: FIELD_ERROR_MESSAGE,
+        fieldErrors: loginParsed.error.fieldErrors,
+      };
+    }
+
+    login = loginParsed.data;
+  }
+
   const { data, error } = await supabase.rpc('enrol_member', {
     p_client_id: input.clientId,
     p_payment_method: input.paymentMethod,
@@ -186,6 +252,26 @@ export async function enrolMemberAction(
     };
   }
 
+  let loginWarning: string | undefined;
+  let loginCreated = false;
+
+  if (login !== null) {
+    const outcome = await provisionPortalAccount({
+      clientId: input.clientId,
+      loginPhone: login.loginPhone,
+      temporaryPassword: login.temporaryPassword,
+    });
+
+    loginCreated = outcome.ok;
+
+    if (!outcome.ok) {
+      // §6. The enrolment is posted and stands. The account is the one thing
+      // outstanding, and it can be created from the customer's page without
+      // enrolling or registering anybody twice.
+      loginWarning = outcome.message;
+    }
+  }
+
   revalidatePath(ROUTES.membership);
   revalidatePath(`${ROUTES.membership}/${membershipId}`);
   revalidatePath(ROUTES.savings);
@@ -194,8 +280,11 @@ export async function enrolMemberAction(
 
   return {
     ok: true,
-    message: 'Member enrolled. The registration fee has been posted.',
+    message: loginCreated
+      ? 'Member enrolled. The registration fee has been posted, and their online account is ready.'
+      : 'Member enrolled. The registration fee has been posted.',
     membershipId,
+    loginWarning,
   };
 }
 

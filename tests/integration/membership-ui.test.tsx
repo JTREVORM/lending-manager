@@ -2,6 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { ClientMembershipPanel } from '@/components/membership/client-membership-panel';
+import { EnrolmentForm } from '@/components/membership/enrolment-form';
 import { MembershipHistory } from '@/components/membership/membership-history';
 import { MembershipPolicyPanel } from '@/components/membership/membership-policy-panel';
 import { MembershipRegister } from '@/components/membership/membership-register';
@@ -34,6 +35,20 @@ import type {
  * offer a control for a workflow that does not exist, and do not render an
  * undecided policy rule as though it were a decided one.
  */
+// Mocked for the same reason the client screens are: what a Server Action
+// does is proved against a real database in `tests/db`, and importing one here
+// would pull a `server-only` module into a Client Component test.
+vi.mock('@/lib/membership/actions', () => ({
+  enrolMemberAction: vi.fn(),
+  issueConsentCodeAction: vi.fn(),
+  issueMembershipCardAction: vi.fn(),
+  mintEnrolmentKey: vi.fn(),
+  recordConsentAction: vi.fn(),
+  recordMembershipFeeAction: vi.fn(),
+  redeemConsentCodeAction: vi.fn(),
+  reverseMembershipFeeAction: vi.fn(),
+}));
+
 vi.mock('next/navigation', () => ({
   usePathname: () => '/membership',
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
@@ -451,6 +466,67 @@ describe('membership on the client record', () => {
 });
 
 // ===========================================================================
+describe('the online account at enrolment', () => {
+  const PROPS = {
+    clientId: '11111111-2222-4333-8444-555555555555',
+    clientName: 'Nakato Beatrice',
+    clientNumber: 'CL-0001',
+    clientPhone: '+256771234567',
+    registrationFee: toUgx(20_000),
+    monthlySavingsMinimum: toUgx(10_000),
+    witnesses: [{ profileId: 'w1', fullName: 'Opio James' }],
+    idempotencyKey: '33333333-2222-4333-8444-555555555555',
+  };
+
+  it('offers an account to a client who has none', () => {
+    render(<EnrolmentForm {...PROPS} canCreateLogin />);
+
+    expect(screen.getByRole('group', { name: 'Online account' })).toBeTruthy();
+    expect(
+      screen.getByLabelText(/Create online account for this customer/),
+    ).toHaveProperty('checked', false);
+  });
+
+  it('offers no second account to a client who already signs in', () => {
+    // §4, and the point of the whole section: one person, one online account.
+    render(
+      <EnrolmentForm
+        {...PROPS}
+        canCreateLogin
+        existingAccount={{ hasAccount: true, hasLogin: true, phone: '+256771234567' }}
+      />,
+    );
+
+    expect(screen.queryByRole('group', { name: 'Online account' })).toBeNull();
+    expect(
+      screen.getByText(/already has an online account/i, { selector: '*' }),
+    ).toBeTruthy();
+    // The membership arrives in the login they already hold, and their
+    // password is not touched.
+    expect(screen.getByText(/no second account is created/i)).toBeTruthy();
+  });
+
+  it('sends a half-finished account to be completed rather than started again', () => {
+    render(
+      <EnrolmentForm
+        {...PROPS}
+        canCreateLogin
+        existingAccount={{ hasAccount: true, hasLogin: false, phone: '+256771234567' }}
+      />,
+    );
+
+    expect(screen.queryByRole('group', { name: 'Online account' })).toBeNull();
+    expect(screen.getByText(/no password yet/i)).toBeTruthy();
+  });
+
+  it('offers nothing at all without the capability', () => {
+    render(<EnrolmentForm {...PROPS} />);
+
+    expect(screen.queryByRole('group', { name: 'Online account' })).toBeNull();
+    expect(screen.queryByLabelText(/Temporary password/)).toBeNull();
+  });
+});
+
 describe('membership navigation', () => {
   it('is a module of its own, directly after Clients and before Savings', () => {
     // A membership is a fact about a client, so it reads next to Clients; a
