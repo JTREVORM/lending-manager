@@ -2,6 +2,8 @@
 
 import { useActionState, useState } from 'react';
 
+import { useFormValues } from '@/components/ui/form-values';
+
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -52,6 +54,17 @@ export function ClientRemarks({
 
   const [retractingId, setRetractingId] = useState<string | null>(null);
 
+  // Polytos Phase 2 found this on 23 forms and Phase 3 owns this one. React
+  // empties a form's controls when its action settles, so a refused remark —
+  // too short, or a category the schema would not take — came back with the
+  // text gone. A remark is the one record in this system that cannot be
+  // edited afterwards, so somebody composing one carefully is exactly who
+  // should not have to compose it twice.
+  const { values, set, formRef } = useFormValues(
+    { category: 'general', body: '' },
+    state,
+  );
+
   // Retractions are shown beneath the remark they withdraw, not as entries of
   // their own — two rows for one event reads as two events.
   const retractionFor = new Map(
@@ -66,7 +79,7 @@ export function ClientRemarks({
     <div className="space-y-4">
       {canCreate ? (
         <Card className="space-y-4">
-          <form action={formAction} className="space-y-4" noValidate>
+          <form ref={formRef} action={formAction} className="space-y-4" noValidate>
             <input type="hidden" name="clientId" value={clientId} />
 
             {state?.message !== undefined ? (
@@ -77,7 +90,11 @@ export function ClientRemarks({
               label="Category"
               name="category"
               required
+              // Uncontrolled, and recorded on every change: a `<select>` is
+              // the case `useFormValues` exists for, because React's reset
+              // moves it to its first option without changing a prop.
               defaultValue="general"
+              onValueChange={(value) => set('category', value)}
               options={COMPOSABLE_REMARK_CATEGORIES.map((category) => ({
                 value: category,
                 label: REMARK_CATEGORY_LABELS[category],
@@ -99,6 +116,8 @@ export function ClientRemarks({
                 rows={3}
                 maxLength={2000}
                 required
+                value={values.body}
+                onChange={(event) => set('body', event.target.value)}
                 aria-describedby="remark-body-hint"
                 aria-invalid={state?.fieldErrors?.body !== undefined}
                 className="border-border bg-surface text-text focus-visible:outline-accent aria-invalid:border-danger w-full rounded-lg border p-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2"
@@ -212,8 +231,12 @@ function RetractForm({
     undefined,
   );
 
+  // The same reason as the form above: a refused withdrawal must not throw
+  // away the explanation, which is itself recorded permanently.
+  const { values, set, formRef } = useFormValues({ body: '' }, state);
+
   return (
-    <form action={formAction} className="mt-3 space-y-3" noValidate>
+    <form ref={formRef} action={formAction} className="mt-3 space-y-3" noValidate>
       <input type="hidden" name="clientId" value={clientId} />
       <input type="hidden" name="remarkId" value={remarkId} />
 
@@ -229,6 +252,8 @@ function RetractForm({
           rows={2}
           maxLength={2000}
           required
+          value={values.body}
+          onChange={(event) => set('body', event.target.value)}
           className="border-border bg-surface text-text focus-visible:outline-accent w-full rounded-lg border p-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2"
         />
       </div>

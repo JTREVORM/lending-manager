@@ -70,9 +70,12 @@ import 'server-only';
  */
 
 import { authEmailForPhone } from '@/lib/auth/identity';
+import type { PortalAccountState } from '@/lib/clients/portal-account-state';
 import { logger, maskPhone } from '@/lib/logger';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
+
+export type { PortalAccountState } from '@/lib/clients/portal-account-state';
 
 /** What happened, in terms the officer at the counter can act on. */
 export interface PortalAccountOutcome {
@@ -92,20 +95,6 @@ export interface ProvisionPortalAccountInput {
   readonly temporaryPassword: string;
   /** The customer's name, so the profile reads sensibly in an audit trail. */
   readonly fullName?: string | null;
-}
-
-/** The shape `client_portal_account_state` returns, as the application sees it. */
-export interface PortalAccountState {
-  readonly hasAccount: boolean;
-  readonly hasLogin: boolean;
-  readonly profileId: string | null;
-  readonly phone: string | null;
-  readonly fullName: string | null;
-  readonly status: string | null;
-  readonly mustChangePassword: boolean;
-  readonly passwordSetAt: string | null;
-  readonly lastSignInAt: string | null;
-  readonly createdAt: string | null;
 }
 
 /**

@@ -134,7 +134,19 @@ function ReplaceForm({
       <input type="hidden" name="kind" value={kind} />
 
       {state?.message !== undefined ? (
-        <Alert tone={state.ok ? 'success' : 'danger'}>{state.message}</Alert>
+        <Alert tone={state.ok ? 'success' : 'danger'}>
+          {state.message}
+          {state.ok ? null : (
+            // Polytos Phase 2 found 23 forms that threw away their answers
+            // when an action was refused, and Phase 3 owns this one. It is the
+            // single case where the answer genuinely cannot be kept: a
+            // browser will not let a page put a file back into a file input,
+            // because a page that could would be able to upload any file it
+            // could name. So this says plainly what has to be done again,
+            // rather than leaving an empty control that looks ready.
+            <> Choose the file again — a browser does not let a page keep it.</>
+          )}
+        </Alert>
       ) : null}
 
       <div className="min-w-0 space-y-1.5">

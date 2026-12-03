@@ -4,6 +4,7 @@ import { useActionState, useState } from 'react';
 
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { useFormValues } from '@/components/ui/form-values';
 import { Label } from '@/components/ui/label';
 import { SelectField } from './select-field';
 import { changeClientStatusAction } from '@/lib/clients/actions';
@@ -54,6 +55,17 @@ export function ClientStatusPanel({
 
   const [selected, setSelected] = useState<ClientStatus>(currentStatus);
 
+  // Polytos Phase 2 found this on 23 forms; Phase 3 owns this one. React
+  // empties a form's controls when its action settles, so a refused status
+  // change — blacklisting without the capability, a reason the schema would
+  // not take — came back with the picker on its first option and the reason
+  // box blank. The reason is required for exactly the statuses somebody
+  // writes a careful sentence for.
+  const { values, set, formRef } = useFormValues(
+    { status: String(currentStatus), reason: currentReason ?? '' },
+    state,
+  );
+
   const available = CLIENT_STATUSES.filter((status) => {
     if (status === 'blacklisted') return canBlacklist;
     if (status === 'archived') return canArchive;
@@ -66,7 +78,7 @@ export function ClientStatusPanel({
   const lockedByBlacklist = currentStatus === 'blacklisted' && !canBlacklist;
 
   return (
-    <form action={formAction} className="space-y-4" noValidate>
+    <form ref={formRef} action={formAction} className="space-y-4" noValidate>
       <input type="hidden" name="clientId" value={clientId} />
 
       {state?.message !== undefined ? (
@@ -93,7 +105,10 @@ export function ClientStatusPanel({
         error={state?.fieldErrors?.status?.[0]}
         onValueChange={(value) => {
           // Drives the description and whether a reason is demanded. The
-          // select remains uncontrolled, so the posted value is its own.
+          // select remains uncontrolled — `useFormValues` writes the
+          // remembered answer back through `formRef` after React's reset —
+          // so the posted value is its own.
+          set('status', value);
           if (isClientStatus(value)) setSelected(value);
         }}
       />
@@ -116,7 +131,8 @@ export function ClientStatusPanel({
           rows={2}
           maxLength={500}
           disabled={lockedByBlacklist}
-          defaultValue={currentReason ?? ''}
+          value={values.reason}
+          onChange={(event) => set('reason', event.target.value)}
           aria-describedby="status-reason-hint"
           aria-invalid={state?.fieldErrors?.reason !== undefined}
           className="border-border bg-surface text-text focus-visible:outline-accent aria-invalid:border-danger w-full rounded-lg border p-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50"

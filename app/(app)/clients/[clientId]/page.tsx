@@ -11,12 +11,14 @@ import { ClientRemarks } from '@/components/clients/client-remarks';
 import { ClientStatusBadge } from '@/components/clients/client-status-badge';
 import { ClientStatusPanel } from '@/components/clients/client-status-panel';
 import { DocumentPanel } from '@/components/clients/document-panel';
+import { OnlineAccountPanel } from '@/components/clients/online-account-panel';
 import { Alert } from '@/components/ui/alert';
 import { Card } from '@/components/ui/card';
 import { SectionTabs } from '@/components/ui/section-tabs';
 import { ROUTES } from '@/config/app';
 import { contextCan } from '@/lib/auth/context';
 import { guardPermission } from '@/lib/auth/guard';
+import { readPortalAccountState } from '@/lib/clients/portal-accounts';
 import { getClient, getClientIdentity, listClientRemarks } from '@/lib/data/clients';
 import { listClientGuarantors } from '@/lib/data/guarantors';
 import { listClientMemberships } from '@/lib/data/membership';
@@ -49,6 +51,10 @@ export const metadata = { title: 'Client' };
  *     is none.
  *   - remarks come back as an empty list without `clients:remarks_view`.
  *   - guarantors come back empty without `guarantors:view`.
+ *   - the online account section says whether the customer can sign in, and
+ *     offers to create, reset or suspend that access only to a viewer holding
+ *     the capability for it. The actions behind it check again, and the
+ *     database checks after them.
  *
  * A missing client and an unauthorised one both render the same not-found
  * page. That is deliberate: distinguishing them would confirm that a record
@@ -76,21 +82,33 @@ export default async function ClientDetailPage({
   // turns a presentation decision into a leak.
   const canSeeMembership = contextCan(context, 'membership:view');
 
-  const [identity, remarks, guarantors, loans, payments, memberships, { branding }] =
-    await Promise.all([
-      canSeeNin ? getClientIdentity(clientId) : Promise.resolve(null),
-      listClientRemarks(clientId),
-      listClientGuarantors(clientId),
-      // Phase 8. The client record now answers "where does this borrower
-      // stand", which previously meant opening the loan register and filtering
-      // it. Fetched only for a caller who may read loans: hiding a section in
-      // the markup after fetching it is the mistake that turns a presentation
-      // decision into a leak.
-      canSeeLoans ? listClientLoans(clientId) : Promise.resolve([]),
-      canSeePayments ? listRecentPayments(8, { clientId }) : Promise.resolve([]),
-      canSeeMembership ? listClientMemberships(clientId) : Promise.resolve([]),
-      getCompanyBranding(),
-    ]);
+  const [
+    identity,
+    remarks,
+    guarantors,
+    loans,
+    payments,
+    memberships,
+    { branding },
+    portalAccount,
+  ] = await Promise.all([
+    canSeeNin ? getClientIdentity(clientId) : Promise.resolve(null),
+    listClientRemarks(clientId),
+    listClientGuarantors(clientId),
+    // Phase 8. The client record now answers "where does this borrower
+    // stand", which previously meant opening the loan register and filtering
+    // it. Fetched only for a caller who may read loans: hiding a section in
+    // the markup after fetching it is the mistake that turns a presentation
+    // decision into a leak.
+    canSeeLoans ? listClientLoans(clientId) : Promise.resolve([]),
+    canSeePayments ? listRecentPayments(8, { clientId }) : Promise.resolve([]),
+    canSeeMembership ? listClientMemberships(clientId) : Promise.resolve([]),
+    getCompanyBranding(),
+    // Polytos Phase 3 §5. Read through a database function that requires
+    // `clients:view` — the same capability this page already required — and
+    // that returns no credential, no hash and no authentication id.
+    readPortalAccountState(clientId),
+  ]);
 
   // Signed at render time, valid for a minute. Never a permanent address.
   const [photoUrl, documentUrl] = await Promise.all([
@@ -134,6 +152,7 @@ export default async function ClientDetailPage({
         label="Client sections"
         tabs={[
           { id: 'profile-heading', label: 'Profile' },
+          { id: 'online-account-heading', label: 'Online account' },
           { id: 'client-loans-heading', label: 'Loans' },
           { id: 'client-payments-heading', label: 'Payments' },
           { id: 'remarks-heading', label: 'Remarks' },
@@ -170,9 +189,6 @@ export default async function ClientDetailPage({
             <Detail label="Village or area">{client.villageArea}</Detail>
             <Detail label="District">{client.district}</Detail>
             <Detail label="Registered">{formatRecordedDate(client.registeredAt)}</Detail>
-            <Detail label="Portal login">
-              {client.hasPortalLogin ? 'Linked' : 'Not linked'}
-            </Detail>
 
             <Detail label="National Identification Number">
               {!canSeeNin ? (
@@ -207,6 +223,22 @@ export default async function ClientDetailPage({
             ) : null}
           </dl>
         </Card>
+      </section>
+
+      {/* --- Online account ------------------------------------------------ */}
+      <section aria-labelledby="online-account-heading" className="min-w-0 space-y-3">
+        <h2 id="online-account-heading" className="text-text text-lg font-semibold">
+          Online account
+        </h2>
+
+        <OnlineAccountPanel
+          clientId={client.id}
+          clientName={client.fullName}
+          clientPhone={client.phone}
+          account={portalAccount}
+          canCreate={contextCan(context, 'clients:create_login')}
+          canManage={contextCan(context, 'clients:manage_login')}
+        />
       </section>
 
       {/* --- Documents ---------------------------------------------------- */}

@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { ClientDirectory } from '@/components/clients/client-directory';
 import { ClientForm } from '@/components/clients/client-form';
+import { OnlineAccountPanel } from '@/components/clients/online-account-panel';
 import { ClientRemarks } from '@/components/clients/client-remarks';
 import { ClientStatusBadge } from '@/components/clients/client-status-badge';
 import { GuarantorDirectory } from '@/components/guarantors/guarantor-directory';
@@ -46,6 +47,12 @@ vi.mock('next/navigation', () => ({
  * real database role, and `tests/unit/client-validation.test.ts` drives the
  * schemas directly.
  */
+vi.mock('@/lib/clients/portal-account-actions', () => ({
+  createClientLoginAction: vi.fn(),
+  resetClientLoginPasswordAction: vi.fn(),
+  setClientPortalAccessAction: vi.fn(),
+}));
+
 vi.mock('@/lib/clients/actions', () => ({
   createClientAndRedirect: vi.fn(),
   createClientAction: vi.fn(),
@@ -267,6 +274,152 @@ const CLIENT_DETAIL: ClientDetail = {
   createdAt: '2026-01-05T08:00:00Z',
   updatedAt: '2026-01-05T08:00:00Z',
 };
+
+describe('the online account panel on a client record', () => {
+  const BASE = {
+    clientId: CLIENT_DETAIL.id,
+    clientName: CLIENT_DETAIL.fullName,
+    clientPhone: CLIENT_DETAIL.phone,
+  };
+
+  const SIGNED_IN = {
+    hasAccount: true,
+    hasLogin: true,
+    profileId: '99999999-2222-4333-8444-555555555555',
+    phone: '+256771234567',
+    fullName: 'Nakato Beatrice',
+    status: 'active',
+    mustChangePassword: false,
+    passwordSetAt: '2026-11-02T09:00:00Z',
+    lastSignInAt: '2026-12-01T06:30:00Z',
+    createdAt: '2026-11-02T08:00:00Z',
+  };
+
+  const NO_ACCOUNT = {
+    ...SIGNED_IN,
+    hasAccount: false,
+    hasLogin: false,
+    profileId: null,
+    phone: null,
+    fullName: null,
+    status: null,
+    mustChangePassword: false,
+    passwordSetAt: null,
+    lastSignInAt: null,
+    createdAt: null,
+  };
+
+  it('says plainly when a customer has no account, and offers to create one', () => {
+    render(<OnlineAccountPanel {...BASE} account={NO_ACCOUNT} canCreate canManage />);
+
+    expect(screen.getByText(/has no online account/)).toBeTruthy();
+    expect(screen.getByLabelText(/Phone number for signing in/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Create online account' })).toBeTruthy();
+  });
+
+  it('offers no controls to somebody without the capability', () => {
+    render(
+      <OnlineAccountPanel
+        {...BASE}
+        account={NO_ACCOUNT}
+        canCreate={false}
+        canManage={false}
+      />,
+    );
+
+    expect(screen.queryByLabelText(/Temporary password/)).toBeNull();
+    expect(screen.queryByRole('button', { name: /Create online account/ })).toBeNull();
+    expect(screen.getByText(/needs permission you do not have/)).toBeTruthy();
+  });
+
+  it('offers to finish a provisioning that stopped half way', () => {
+    // §6. The customer record stands and the retry completes the account
+    // rather than creating a second one.
+    render(
+      <OnlineAccountPanel
+        {...BASE}
+        account={{ ...SIGNED_IN, hasLogin: false }}
+        canCreate
+        canManage
+      />,
+    );
+
+    expect(screen.getByText(/started but never finished/i)).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: 'Finish the online account' }),
+    ).toBeTruthy();
+  });
+
+  it('reports the state of a working account without showing a credential', () => {
+    const { container } = render(
+      <OnlineAccountPanel {...BASE} account={SIGNED_IN} canCreate canManage />,
+    );
+
+    expect(screen.getByText('Signs in with')).toBeTruthy();
+    // Twice: the fact in the summary list, and the heading of the switch
+    // that changes it.
+    expect(screen.getAllByText('Online access').length).toBe(2);
+    expect(screen.getByText('Last signed in')).toBeTruthy();
+
+    // §5: never display existing passwords. There is nothing to display —
+    // the database function returns no credential and no hash — and the only
+    // password control on the panel is an empty box for issuing a new one.
+    for (const input of container.querySelectorAll('input[type="password"]')) {
+      expect((input as HTMLInputElement).value).toBe('');
+    }
+  });
+
+  it('describes turning access off as a suspension, not a deletion', () => {
+    render(<OnlineAccountPanel {...BASE} account={SIGNED_IN} canCreate canManage />);
+
+    expect(screen.getByRole('button', { name: 'Turn online access off' })).toBeTruthy();
+    expect(screen.getByText(/history are not affected/)).toBeTruthy();
+  });
+
+  it('offers to turn access back on for a deactivated customer', () => {
+    render(
+      <OnlineAccountPanel
+        {...BASE}
+        account={{ ...SIGNED_IN, status: 'inactive' }}
+        canCreate
+        canManage
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: 'Turn online access on' })).toBeTruthy();
+    expect(screen.getByText(/password is unchanged/)).toBeTruthy();
+  });
+
+  it('leaves a suspended account to the Owner', () => {
+    render(
+      <OnlineAccountPanel
+        {...BASE}
+        account={{ ...SIGNED_IN, status: 'suspended' }}
+        canCreate
+        canManage
+      />,
+    );
+
+    expect(
+      screen.getByText(/Only the Owner or Administrator can restore it/),
+    ).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Turn online access/ })).toBeNull();
+  });
+
+  it('withholds the reset and the switch from somebody who may not manage one', () => {
+    render(
+      <OnlineAccountPanel
+        {...BASE}
+        account={SIGNED_IN}
+        canCreate={false}
+        canManage={false}
+      />,
+    );
+
+    expect(screen.queryByLabelText(/New temporary password/)).toBeNull();
+    expect(screen.queryByRole('button', { name: /Turn online access/ })).toBeNull();
+  });
+});
 
 describe('the client registration form', () => {
   it('groups its fields, each group announced to assistive technology', () => {
