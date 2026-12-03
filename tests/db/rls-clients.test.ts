@@ -391,7 +391,16 @@ describeDb('client and guarantor row level security', () => {
       expect(result.message).toMatch(/clients:blacklist/);
     });
 
-    it('cannot register a client', async () => {
+    /**
+     * Polytos Phase 2. This assertion was `expect(result.ok).toBe(false)`.
+     *
+     * The inversion is the point of the phase: the counter role could not
+     * register a customer, which is the first thing the counter does. The
+     * control that mattered was never "may not insert a client" — it is the
+     * list of things this role still may not do, asserted on either side of
+     * this test and unchanged.
+     */
+    it("registers a client, which is the counter's first job", async () => {
       const result = await asUser(
         f.secretary,
         `insert into public.clients
@@ -399,7 +408,7 @@ describeDb('client and guarantor row level security', () => {
          values ('Secretary Made','female','1990-01-01','+256700062010','X','Y','Z')`,
       );
 
-      expect(result.ok).toBe(false);
+      expect(result.ok).toBe(true);
     });
 
     it('cannot change a client photograph', async () => {
@@ -430,7 +439,15 @@ describeDb('client and guarantor row level security', () => {
       expect(write.ok).toBe(false);
     });
 
-    it('reads guarantors, but neither creates nor attaches one', async () => {
+    /**
+     * Polytos Phase 2. Both writes asserted `false` before this phase.
+     *
+     * Registering the person standing surety and attaching them to the
+     * borrower they walked in with is one conversation at the counter, so the
+     * two moved together. What did not move is below: reading their National
+     * Identification Number, and releasing a guarantee on a live loan.
+     */
+    it('reads, creates and attaches a guarantor', async () => {
       const read = await asUser(f.secretary, `select id from public.guarantors`);
       expect(read.rows.length).toBeGreaterThanOrEqual(1);
 
@@ -439,7 +456,7 @@ describeDb('client and guarantor row level security', () => {
         `insert into public.guarantors (full_name, sex, date_of_birth, phone, occupation, location)
          values ('Secretary G','male','1990-01-01','+256700062011','X','Y')`,
       );
-      expect(create.ok).toBe(false);
+      expect(create.ok).toBe(true);
 
       const link = await asUser(
         f.secretary,
@@ -447,10 +464,23 @@ describeDb('client and guarantor row level security', () => {
          values ($1, $2, 'Friend')`,
         [f.unlinkedClientId, f.guarantorId],
       );
-      expect(link.ok).toBe(false);
+      expect(link.ok).toBe(true);
     });
 
-    it('cannot detach a guarantor', async () => {
+    /**
+     * Polytos Phase 2. This asserted the row was unchanged.
+     *
+     * Detaching is the same capability as attaching — `guarantors:link` on the
+     * UPDATE policy — so granting one granted the other. That is the right
+     * pairing: the person who attached the wrong guarantor is the person who
+     * should be able to take them off again, and `client_guarantors` is the
+     * client-level directory association, not security on a live loan.
+     *
+     * The control that protects a live loan is `guarantors:release`, which this
+     * role still does not hold. The test below asserts that, and it is the one
+     * that matters financially.
+     */
+    it('detaches a client-level association it may attach', async () => {
       const result = await asUserScript(f.secretary, [
         {
           sql: `update public.client_guarantors set active = false where id = $1`,
@@ -462,11 +492,31 @@ describeDb('client and guarantor row level security', () => {
         },
       ]);
 
-      // The UPDATE policy requires `guarantors:link`, which a Secretary does
-      // not hold, so the row is filtered out rather than refused. Zero rows
-      // changed is the closed outcome; the read confirms it inside the same
-      // transaction, where a successful write would be visible.
-      expect(result.rows[0]?.active).toBe(true);
+      expect(result.rows[0]?.active).toBe(false);
+    });
+
+    /**
+     * Polytos Phase 2, and the reason the test above is safe.
+     *
+     * `guarantors:link` attaches and detaches a directory association.
+     * `guarantors:release` discharges a guarantor's liability on a loan that is
+     * already live. The counter holds the first and not the second, so no
+     * amount of tidying the directory reduces the security behind money that
+     * has gone out.
+     */
+    it('cannot release a guarantee on a live loan', async () => {
+      // A loan guarantor that does not exist is enough: authorization is
+      // checked before the row is resolved, so a refusal here is a refusal of
+      // the capability and not of the identifier. Asserting the message proves
+      // which of the two happened.
+      const result = await asUser(
+        f.secretary,
+        `select public.release_loan_guarantor($1, 'Trying it on')`,
+        [f.linkId],
+      );
+
+      expect(result.ok).toBe(false);
+      expect(result.message ?? '').toMatch(/guarantors:release/);
     });
 
     it('reads no guarantor identification numbers', async () => {

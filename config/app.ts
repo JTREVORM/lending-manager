@@ -400,6 +400,16 @@ export const ROUTES = {
   account: '/account',
   changePassword: '/account/password',
 
+  /**
+   * Where a refused request lands, instead of silently back on the dashboard.
+   *
+   * Polytos Phase 2. Reachable by anybody with a session — it must be, or a
+   * refusal would itself be refused and the redirect would loop. It carries no
+   * business data: the path that was refused, which roles may perform it, and
+   * what to do about it.
+   */
+  noAccess: '/no-access',
+
   /** Borrowers. */
   portal: '/portal',
 } as const;

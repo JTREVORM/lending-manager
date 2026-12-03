@@ -632,11 +632,15 @@ describe('what each role sees', () => {
 
   it('offers no entry a role would be refused on arrival', () => {
     // The whole reason `requires` exists. A Secretary/Treasurer holds
-    // `clients:view` and no `clients:create`, and `reports:view_operational`
-    // and no `reports:view_financial`.
+    // `reports:view_operational` and no `reports:view_financial`.
+    //
+    // Polytos Phase 2 moved `/clients/new` out of this list and into the
+    // "ones they do hold" list below. It is not a relaxed assertion: the rule
+    // being tested is that a *visible* entry never refuses on arrival, and
+    // that rule is now satisfied by the page admitting them rather than by the
+    // rail hiding the entry. The capability moved; the invariant did not.
     const visible = visibleFor('secretary_treasurer');
 
-    expect(visible).not.toContain(`${ROUTES.clients}/new`);
     expect(visible).not.toContain(`${ROUTES.reports}/penalties`);
     expect(visible).not.toContain(`${ROUTES.reports}/guarantors`);
     // The security group's most reachable report needs
@@ -654,6 +658,17 @@ describe('what each role sees', () => {
     expect(visible).toContain(ROUTES.recovery);
 
     // And the ones they do hold are offered.
+    //
+    // Polytos Phase 2. These four are the registration entries the client
+    // found missing during the demonstration. `/clients/new` and
+    // `/membership/enrol` carry a `requires` of `clients:create` and
+    // `membership:create`, so before the grant the rail correctly hid them and
+    // the role correctly could not work. Asserting them here is what makes a
+    // later narrowing of the grant fail loudly rather than quietly return the
+    // business to a counter that cannot take a customer on.
+    expect(visible).toContain(`${ROUTES.clients}/new`);
+    expect(visible).toContain(ROUTES.enrolMember);
+    expect(visible).toContain(ROUTES.guarantors);
     expect(visible).toContain(`${ROUTES.loans}/new`);
     expect(visible).toContain(`${ROUTES.payments}/new`);
     expect(visible).toContain(`${ROUTES.reports}?group=money-in`);

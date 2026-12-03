@@ -35,7 +35,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 
 import { ROUTES } from '@/config/app';
-import { requirePermission } from '@/lib/auth/context';
+import { requireAnyPermission, requirePermission } from '@/lib/auth/context';
 import { mapDatabaseError } from '@/lib/db-errors';
 import { toPublicError } from '@/lib/errors';
 import { logger } from '@/lib/logger';
@@ -517,13 +517,27 @@ export async function rejectLoanAction(
   };
 }
 
-/** Cancel a loan before the money moves. */
+/**
+ * Cancel a loan before the money moves.
+ *
+ * Polytos Phase 2, decision D1. Two capabilities reach this action and they
+ * reach different loans. `loans:cancel` withdraws any loan before
+ * disbursement. `loans:cancel_draft` abandons a draft and nothing else.
+ *
+ * The gate here is deliberately the *looser* of the two, because this layer
+ * does not know the loan's status — it holds a form submission, not a row.
+ * Reading the loan here to decide would be a second read racing the one
+ * `cancel_loan()` already does under a row lock, and the answer could change
+ * between them. So `cancel_loan()` establishes the status and the capability
+ * together, and this check exists only to refuse somebody holding neither
+ * before a pointless round trip.
+ */
 export async function cancelLoanAction(
   _previous: ActionResult | undefined,
   formData: FormData,
 ): Promise<ActionResult> {
   try {
-    await requirePermission('loans:cancel');
+    await requireAnyPermission(['loans:cancel', 'loans:cancel_draft']);
   } catch (error) {
     return { ok: false, message: toPublicError(error).message };
   }

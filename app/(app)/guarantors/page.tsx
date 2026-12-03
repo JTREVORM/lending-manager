@@ -3,6 +3,7 @@ import { HeartHandshake } from 'lucide-react';
 import { GuarantorDirectory } from '@/components/guarantors/guarantor-directory';
 import { ActionLink, PageHeader } from '@/components/ui/page-header';
 import { ROUTES } from '@/config/app';
+import { contextCan } from '@/lib/auth/context';
 import { guardPermission } from '@/lib/auth/guard';
 import { listGuarantors } from '@/lib/data/guarantors';
 import { guarantorSearchSchema } from '@/lib/validation/client';
@@ -20,7 +21,7 @@ export default async function GuarantorsPage({
 }: {
   readonly searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  await guardPermission(ROUTES.guarantors, 'guarantors:view');
+  const context = await guardPermission(ROUTES.guarantors, 'guarantors:view');
   const params = await searchParams;
 
   const parsed = guarantorSearchSchema.safeParse({
@@ -38,6 +39,22 @@ export default async function GuarantorsPage({
         icon={HeartHandshake}
         title="Guarantors"
         description="Search before registering someone new — the same person often stands for more than one client."
+        primaryAction={
+          /*
+            Polytos Phase 2. This screen told the reader to "search before
+            registering someone new" and then offered no way to register one.
+            `/guarantors/new` existed and was reachable from exactly one place:
+            the guarantor panel on a client's own page, with a `clientId` in
+            the query string. Somebody capturing a guarantor who had not walked
+            in attached to a specific borrower had nowhere to start.
+
+            Gated on the capability the page itself guards, so the button is
+            never offered to somebody it would refuse.
+          */
+          contextCan(context, 'guarantors:create') ? (
+            <ActionLink href={`${ROUTES.guarantors}/new`}>Register guarantor</ActionLink>
+          ) : null
+        }
         secondaryActions={
           /*
             `prefetch={false}`: searching the directory is what this screen is

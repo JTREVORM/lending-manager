@@ -365,6 +365,7 @@ describe('the lifecycle panel', () => {
     canApprove: true,
     canDisburse: true,
     canCancel: true,
+    canCancelDraft: true,
   };
 
   it('offers submission on a draft, and nothing else', () => {
@@ -504,6 +505,7 @@ describe('the lifecycle panel', () => {
           canApprove: false,
           canDisburse: false,
           canCancel: false,
+          canCancelDraft: false,
         }}
       />,
     );

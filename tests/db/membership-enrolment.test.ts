@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import {
   asUser,
+  asUserScript,
   createTestUser,
   deleteTestUsers,
   type TestUser,
@@ -728,19 +729,96 @@ describeDb('enrol_member does the whole thing, or none of it', () => {
     expect(left.receipts).toBe('0');
   });
 
-  it('refuses enrolment from a Secretary/Treasurer, who may not enrol', async () => {
+  /**
+   * Polytos Phase 2. The whole point of the phase, at the layer that decides.
+   *
+   * This asserted a refusal naming `membership:create`. It now asserts the
+   * complete enrolment, because the counter is the role that enrols.
+   *
+   * Worth noting what this test caught on the way: granting `membership:create`
+   * alone was *not* enough. `enrol_member()` activates the membership in step
+   * five, which fired `memberships_guard_transition()` and demanded
+   * `membership:manage_status` — so the Secretary got as far as the fee and the
+   * consent and was then refused, by a trigger, about a status they had not
+   * asked to change. Migration 20261203000200 is what fixed that, and this
+   * assertion is what would have failed without it.
+   */
+  it('enrols a member for a Secretary/Treasurer, fee, consent and all', async () => {
     const clientId = await fx.nextClient();
 
-    const refused = await asUser(
-      fx.secretary,
-      `select public.enrol_member(
-                $1, 'cash', null, 'witnessed_in_branch', 'Not Allowed',
-                gen_random_uuid(), null, $2, null, null, null, null, null)`,
-      [clientId, fx.manager.profileId],
-    );
+    // One transaction: `asUser` rolls back after each call, so the enrolment
+    // and the read of its effect have to happen together or the read sees
+    // nothing.
+    const enrolled = await asUserScript(fx.secretary, [
+      {
+        sql: `select public.enrol_member(
+                  $1, 'cash', null, 'witnessed_in_branch', 'Counter Enrolled',
+                  gen_random_uuid(), null, $2, null, null, null, null, null) as id`,
+        params: [clientId, fx.manager.profileId],
+      },
+      {
+        // Active, numbered, and with the fee on the ledger — the three things
+        // the business means by "enrolled".
+        sql: `select m.status,
+                     m.membership_number,
+                     (select count(*)::text from public.membership_fee_receipts r
+                       where r.client_id = m.client_id) as fees
+                from public.memberships m
+               where m.client_id = $1`,
+        params: [clientId],
+      },
+    ]);
 
-    expect(refused.ok).toBe(false);
-    expect(refused.message ?? '').toContain('membership:create');
+    expect(enrolled.ok, enrolled.message).toBe(true);
+    expect(enrolled.rows[0]?.status).toBe('active');
+    expect(String(enrolled.rows[0]?.membership_number)).toMatch(/^MB[0-9]{5,}$/);
+    expect(enrolled.rows[0]?.fees).toBe('1');
+  });
+
+  /**
+   * Polytos Phase 2. The limit of what the grant opened.
+   *
+   * `pending -> active` admits `membership:create`, because the guard refuses
+   * that transition anyway unless the fee is posted and the consent verified.
+   * Nothing else moved: suspending a member, withdrawing one, or recording a
+   * death all still require `membership:manage_status`.
+   */
+  it('refuses a Secretary suspending the member they just enrolled', async () => {
+    const clientId = await fx.nextClient();
+
+    // Both statements in one transaction, so the suspension is attempted
+    // against a membership that actually exists. Run as two `asUser` calls the
+    // enrolment would be rolled back first, the UPDATE would match no row, and
+    // a zero row count would read as a refusal when nothing had been refused.
+    const refused = await asUserScript(fx.secretary, [
+      {
+        sql: `select public.enrol_member(
+                  $1, 'cash', null, 'witnessed_in_branch', 'Counter Enrolled Two',
+                  gen_random_uuid(), null, $2, null, null, null, null, null) as id`,
+        params: [clientId, fx.manager.profileId],
+      },
+      {
+        sql: `update public.memberships
+                 set status = 'suspended', status_reason = 'Trying it on'
+               where client_id = $1`,
+        params: [clientId],
+      },
+      {
+        sql: `select status from public.memberships where client_id = $1`,
+        params: [clientId],
+      },
+    ]);
+
+    // The UPDATE policy on `memberships` wants `membership:update` or
+    // `membership:manage_status`, and the counter holds neither, so the row is
+    // filtered out rather than refused with a message. Zero rows changed is the
+    // closed outcome; the read in the same transaction is what proves it, since
+    // a successful write would be visible there.
+    //
+    // So the counter can enrol a member and then cannot touch their standing —
+    // which is the separation this grant was careful to keep.
+    expect(refused.ok, refused.message).toBe(true);
+    expect(refused.rows[0]?.status).toBe('active');
   });
 });
 

@@ -4,11 +4,7 @@ import { redirect } from 'next/navigation';
 
 import { ROUTES } from '@/config/app';
 import { getAuthContext, type AuthContext } from '@/lib/auth/context';
-import {
-  landingPathFor,
-  permissionForPath,
-  signInRedirectPath,
-} from '@/lib/auth/routing';
+import { noAccessPath, permissionForPath, signInRedirectPath } from '@/lib/auth/routing';
 import { can, type Permission } from '@/lib/permissions';
 import { checkActorRateLimit } from '@/lib/security/rate-limit';
 
@@ -64,18 +60,25 @@ export async function guardPage(pathname: string): Promise<AuthContext> {
   const required = permissionForPath(pathname);
 
   if (required !== null && !can(context.roles, required)) {
-    // Send them to a page they can actually use rather than showing a dead
-    // end. A Secretary/Treasurer who types /users lands back on the dashboard;
-    // a client lands in the portal.
-    const landing = landingPathFor(context);
-
-    // Guard against a redirect loop if the landing page itself is refused —
-    // which would mean a misconfigured matrix rather than a routine denial.
-    if (landing === pathname) {
-      redirect(signInRedirectPath(pathname, 'no_roles'));
+    // Polytos Phase 2. This used to redirect to `landingPathFor(context)` —
+    // the dashboard, for staff — which is the behaviour the client saw in a
+    // demonstration: the Secretary/Treasurer clicked a visible menu entry and
+    // arrived back where they started, with no message. Three screens behaved
+    // that way and the conclusion drawn, reasonably, was that options were
+    // missing from the account.
+    //
+    // A refusal now says so, and says who can do it instead. `/no-access`
+    // requires `account:view`, which every role holds, so the explanation is
+    // always reachable.
+    if (pathname !== ROUTES.noAccess) {
+      redirect(noAccessPath(pathname, required));
     }
 
-    redirect(landing);
+    // The refusal page itself was refused, which means `account:view` is not
+    // held — a misconfigured matrix or an account with no role, not a routine
+    // denial. There is nowhere useful to send them, so say so at sign-in
+    // rather than loop.
+    redirect(signInRedirectPath(pathname, 'no_roles'));
   }
 
   return context;
@@ -94,7 +97,10 @@ export async function guardPermission(
   const context = await guardPage(pathname);
 
   if (!can(context.roles, permission)) {
-    redirect(landingPathFor(context));
+    // The same correction as in `guardPage`, and the more important one of the
+    // two: this is the guard `/clients/new`, `/guarantors/new` and
+    // `/membership/enrol` run, so this line is what bounced the Secretary.
+    redirect(noAccessPath(pathname, permission));
   }
 
   return context;

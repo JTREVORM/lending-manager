@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import {
   asUser,
+  asUserScript,
   createTestUser,
   deleteTestUsers,
   type TestUser,
@@ -749,19 +750,23 @@ describeDb('the audit trail follows every membership change', () => {
 
 // ===========================================================================
 describeDb('what a session may actually write', () => {
-  it('lets a Manager enrol and move a membership, and a Secretary neither', async () => {
+  it('lets a Manager and a Secretary enrol, and only a Manager move a membership', async () => {
     const clientId = await makeClient('Capability Member', '+256700107001');
 
-    const refusedEnrolment = await asUser(
+    /*
+      Polytos Phase 2. This asserted a 42501 on the Secretary's INSERT.
+
+      The counter may now take a member on. What it still may not do is *move*
+      one — suspend, withdraw, or record a death — and that is asserted at the
+      end of this test, which is where the control actually lives.
+    */
+    const secretaryEnrolment = await asUser(
       fx.secretary,
       `insert into public.memberships (client_id, applied_on)
        values ($1, current_date)`,
       [clientId],
     );
-    // RLS filters an INSERT out as a policy violation rather than a silent
-    // no-op, so this is an error and not a zero row count.
-    expect(refusedEnrolment.ok).toBe(false);
-    expect(refusedEnrolment.code).toBe('42501');
+    expect(secretaryEnrolment.ok).toBe(true);
 
     const enrolled = await asUser(
       fx.manager,
@@ -791,6 +796,35 @@ describeDb('what a session may actually write', () => {
 
     expect(moved.ok, moved.message).toBe(true);
     expect(moved.rowCount).toBe(1);
+
+    /*
+      Polytos Phase 2, and the control that replaces the one this test used to
+      assert. The counter may enrol; it may not put a member out.
+
+      `pending -> active` admits `membership:create` because completing an
+      enrolment is not a judgement — the guard refuses it anyway unless the fee
+      is posted and consent is verified. Every other transition still needs
+      `membership:manage_status`, which this role does not hold.
+    */
+    const suspended = await asUserScript(fx.secretary, [
+      {
+        sql: `update public.memberships
+                 set status = 'suspended', status_reason = 'Trying it on'
+               where id = $1`,
+        params: [movedMembership.id],
+      },
+      {
+        sql: `select status from public.memberships where id = $1`,
+        params: [movedMembership.id],
+      },
+    ]);
+
+    // The UPDATE policy wants `membership:update` or `membership:manage_status`
+    // and this role holds neither, so the row is filtered out rather than
+    // refused. Zero rows changed is the closed outcome; the read inside the
+    // same transaction is what proves nothing moved, since a successful write
+    // would be visible there.
+    expect(suspended.rows[0]?.status).toBe('pending');
   });
 
   it('refuses a status change to a holder of membership:update alone', async () => {
@@ -798,6 +832,13 @@ describeDb('what a session may actually write', () => {
     // `membership:manage_status`, so the capability is revoked from the
     // Manager's role for the length of this transaction to prove the column
     // guard — not the role list — is what refuses the write.
+    //
+    // Polytos Phase 2 added a second capability to revoke. `pending -> active`
+    // now also admits `membership:create`, because completing an enrolment is
+    // not a discretionary status change — so a Manager stripped of
+    // `membership:manage_status` alone would still, correctly, be able to make
+    // this particular move. Revoking both is what isolates the column guard,
+    // which is what this test is about.
     const clientId = await makeClient('Guarded Member', '+256700107003');
     const membership = await queryOne<{ id: string }>(
       `insert into public.memberships (client_id, applied_on)
@@ -811,7 +852,8 @@ describeDb('what a session may actually write', () => {
     await inRollbackTransaction(async (client) => {
       await client.query(
         `delete from public.role_permissions
-          where role_key = 'manager' and permission_key = 'membership:manage_status'`,
+          where role_key = 'manager'
+            and permission_key in ('membership:manage_status', 'membership:create')`,
       );
 
       await client.query(`select set_config('request.jwt.claim.sub', $1, true)`, [
@@ -819,11 +861,17 @@ describeDb('what a session may actually write', () => {
       ]);
       await client.query('set local role authenticated');
 
+      // The guard refuses in one of two branches depending on the transition,
+      // and names the capability each branch wants. `pending -> active` asks
+      // for `membership:create` or `membership:manage_status`; every other
+      // transition asks for `membership:manage_status`. Either message is the
+      // column guard refusing, which is what this test is about — matching
+      // only one of them would make the test about the wording.
       await expect(
         client.query(`update public.memberships set status = 'active' where id = $1`, [
           membership.id,
         ]),
-      ).rejects.toThrow(/membership:manage_status/);
+      ).rejects.toThrow(/membership:(manage_status|create)/);
     });
   });
 

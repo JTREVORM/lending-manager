@@ -54,6 +54,12 @@ const ROUTE_PERMISSIONS: readonly {
   readonly prefix: string;
   readonly permission: Permission;
 }[] = [
+  // Polytos Phase 2. The explanation a refused request lands on. `account:view`
+  // is held by every role including `client`, so anybody with a session can
+  // read why they were refused. It must stay the loosest capability in this
+  // table: if the refusal page could itself be refused, `guardPage` would
+  // redirect to it, be refused, and redirect to it again.
+  { prefix: ROUTES.noAccess, permission: 'account:view' },
   { prefix: ROUTES.users, permission: 'users:view' },
   { prefix: ROUTES.audit, permission: 'audit:view' },
   // Phase 12. Longest prefix wins, so the product routes are listed before
@@ -332,6 +338,35 @@ export function signInRedirectPath(pathname?: string, reason?: string): string {
 
   const query = params.toString();
   return query === '' ? ROUTES.login : `${ROUTES.login}?${query}`;
+}
+
+/**
+ * Build the URL of the explanation a refused request lands on.
+ *
+ * Polytos Phase 2. Before this, `guardPage` and `guardPermission` sent a
+ * refused caller to `landingPathFor()` — the dashboard, for staff. A
+ * Secretary/Treasurer clicked a menu entry, the page refused them, and they
+ * arrived back where they started with nothing on the screen having changed.
+ * The client watched that happen and reasonably concluded that options were
+ * missing from the account.
+ *
+ * `from` is sanitised exactly as `next` is, and for the same reason: it is
+ * rendered on the page, and an unchecked value would let a crafted link put
+ * arbitrary text in front of a signed-in user.
+ *
+ * `need` is the capability that was missing. It is the caller's own
+ * authorization state, so it is safe to show them, and it is what turns
+ * "ask somebody" into "ask somebody for this".
+ */
+export function noAccessPath(pathname?: string, permission?: Permission): string {
+  const params = new URLSearchParams();
+
+  const from = safeNextPath(pathname);
+  if (from !== null) params.set('from', from);
+  if (permission !== undefined) params.set('need', permission);
+
+  const query = params.toString();
+  return query === '' ? ROUTES.noAccess : `${ROUTES.noAccess}?${query}`;
 }
 
 /**

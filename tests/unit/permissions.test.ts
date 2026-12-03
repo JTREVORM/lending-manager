@@ -262,7 +262,7 @@ describe('authorization matrix', () => {
     // it sets the registration fee, the savings minimum, the interest rule
     // and the benefit amounts.
     'membership:view': ['secretary_treasurer', 'manager', 'owner_admin'],
-    'membership:create': ['manager', 'owner_admin'],
+    'membership:create': ['secretary_treasurer', 'manager', 'owner_admin'],
     'membership:update': ['manager', 'owner_admin'],
     'membership:manage_status': ['manager', 'owner_admin'],
     'membership:manage_policies': ['owner_admin'],
@@ -355,7 +355,7 @@ describe('authorization matrix', () => {
     // RLS policy, not through a capability — see the note in
     // lib/permissions/permissions.ts.
     'clients:view': ['secretary_treasurer', 'manager', 'owner_admin'],
-    'clients:create': ['manager', 'owner_admin'],
+    'clients:create': ['secretary_treasurer', 'manager', 'owner_admin'],
     'clients:update': ['secretary_treasurer', 'manager', 'owner_admin'],
     'clients:status': ['manager', 'owner_admin'],
     // Owner-only: a standing commercial judgement, not an operational state.
@@ -373,11 +373,11 @@ describe('authorization matrix', () => {
 
     // --- Phase 3: guarantors ------------------------------------------------
     'guarantors:view': ['secretary_treasurer', 'manager', 'owner_admin'],
-    'guarantors:create': ['manager', 'owner_admin'],
-    'guarantors:update': ['manager', 'owner_admin'],
+    'guarantors:create': ['secretary_treasurer', 'manager', 'owner_admin'],
+    'guarantors:update': ['secretary_treasurer', 'manager', 'owner_admin'],
     'guarantors:documents': ['manager', 'owner_admin'],
     'guarantors:view_nin': ['manager', 'owner_admin'],
-    'guarantors:link': ['manager', 'owner_admin'],
+    'guarantors:link': ['secretary_treasurer', 'manager', 'owner_admin'],
     // Phase 14. Discharging a liability on money already lent, so it sits with
     // the roles that decide rather than the one that files.
     'guarantors:release': ['manager', 'owner_admin'],
@@ -397,6 +397,7 @@ describe('authorization matrix', () => {
     // out a loan alone.
     'loans:disburse': ['owner_admin'],
     'loans:cancel': ['owner_admin'],
+    'loans:cancel_draft': ['secretary_treasurer', 'manager', 'owner_admin'],
     'loans:view_sensitive': ['manager', 'owner_admin'],
 
     // Phase 5. Every staff role that reads the loan register also reads the

@@ -894,6 +894,7 @@ export default async function LoanDetailPage({
             canApprove: contextCan(context, 'loans:approve'),
             canDisburse: contextCan(context, 'loans:disburse'),
             canCancel: contextCan(context, 'loans:cancel'),
+            canCancelDraft: contextCan(context, 'loans:cancel_draft'),
           }}
         />
       </section>

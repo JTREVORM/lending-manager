@@ -864,6 +864,21 @@ export const NAV_MODULES: readonly NavModule[] = [
         phase: 3,
       },
       {
+        // Polytos Phase 2. Registration had no rail entry at all, and the
+        // directory it belongs to offered no button either, so the only way in
+        // was from a client's own guarantor panel. The counter role can now
+        // register a guarantor, which is worth nothing if the form cannot be
+        // found.
+        //
+        // `requires` carries what the page guards, so the entry disappears
+        // rather than refuses for a role holding only `guarantors:view`.
+        href: `${ROUTES.guarantors}/new`,
+        label: 'Register a Guarantor',
+        permission: 'guarantors:view',
+        requires: ['guarantors:create'],
+        phase: 3,
+      },
+      {
         href: `${ROUTES.reports}/guarantors`,
         label: 'Guarantor Exposure',
         permission: 'reports:view_operational',

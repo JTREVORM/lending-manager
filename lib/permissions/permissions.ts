@@ -457,6 +457,24 @@ export const PERMISSIONS = [
   /** Cancel a loan before it is disbursed. */
   'loans:cancel',
   /**
+   * Abandon a loan that is still a draft.
+   *
+   * Polytos Phase 2, decision D1. Separate from `loans:cancel` because the two
+   * are different acts wearing one name. Cancelling an *approved* loan takes
+   * back a commercial decision somebody made, and stays the Owner's. Abandoning
+   * a draft nobody has acted on is tidying up — usually tidying up your own
+   * mistake — and the person who typed it should be able to do it.
+   *
+   * Withholding it produced the worse outcome: a Secretary/Treasurer could
+   * start an application and then had no way to abandon it, so a mistyped draft
+   * sat in the register until an Owner was asked to remove it.
+   *
+   * `cancel_loan()` is what enforces the split. It accepts this capability only
+   * while the loan is a draft, and requires `loans:cancel` for anything
+   * further on. Holding this grants no power over an approved loan.
+   */
+  'loans:cancel_draft',
+  /**
    * Attach or remove the supporting documents on a loan application.
    *
    * Phase 13. Its own capability rather than part of `loans:update_draft`,
@@ -783,24 +801,72 @@ export const ROLE_PERMISSIONS: Readonly<Record<RoleKey, readonly Permission[]>> 
     'deposits:create',
     'products:view',
 
-    // Operational client work: find a client, check their details, correct a
+    // Customer registration and the operational client work around it: take
+    // a new customer on, find them again, check their details, correct a
     // phone number, read the remarks left for them to act on.
     //
-    // Deliberately absent: `clients:create` (registration mints a client
-    // number and is a Manager act), every status capability,
-    // `clients:view_nin`, `clients:link_auth`, and `clients:remarks_create` —
-    // the specification asks for that last one to be a decision rather than an
-    // inheritance, and the decision is no. A Secretary records payments; a
-    // remark that will later weigh on a lending decision should carry a
-    // Manager's name.
+    // ## `clients:create` was withheld, and that was wrong
+    //
+    // Polytos Phase 2. Until now this role could not register a client, on the
+    // reasoning that minting a client number is a Manager's act. The business
+    // says otherwise, and the business is right: the Secretary/Treasurer *is*
+    // the counter. They are the person a walk-in customer talks to, and
+    // routine customer registration is the first thing that person does.
+    //
+    // Withholding it did not make the system safer. It made it unusable: the
+    // role that meets customers could not take one on, so either a Manager sat
+    // at the counter or a Manager's login was shared. The second is what
+    // actually happens, and it destroys the attribution the restriction was
+    // meant to protect.
+    //
+    // Registration is also not a decision. It records who somebody is. Every
+    // act that *decides* something about them — status, blacklisting,
+    // archiving, linking a login, reading their National Identification
+    // Number, writing a remark that will weigh on a lending decision — stays
+    // where it was. The registration form already renders without the National
+    // Identification Number and document sections for a holder who lacks those
+    // capabilities, so this grant widens the form by nothing.
+    //
+    // Deliberately still absent: `clients:status`, `clients:blacklist`,
+    // `clients:archive`, `clients:documents`, `clients:view_nin`,
+    // `clients:link_auth`, `clients:remarks_create`.
     'clients:view',
+    'clients:create',
     'clients:update',
     'clients:remarks_view',
-    'guarantors:view',
 
-    // Polytos Phase 1. Reads only. The counter looks a member up; it does
-    // not enrol one, for the same reason it does not register a client.
+    // Polytos Phase 2. Guarantors, for the same reason and with the same
+    // limit. The counter captures the person who is standing surety, corrects
+    // their details, and attaches them to the borrower they came in with.
+    //
+    // `guarantors:link` is the attaching, and it is here because a guarantor
+    // who is registered and attached to nobody is security on nothing — the
+    // registration and the undertaking are one conversation at the counter.
+    //
+    // Deliberately absent: `guarantors:release`, which discharges a
+    // guarantor's liability, and `guarantors:view_nin` and
+    // `guarantors:documents`. Discharging is a Manager's decision for the same
+    // reason this role does not approve loans.
+    'guarantors:view',
+    'guarantors:create',
+    'guarantors:update',
+    'guarantors:link',
+
+    // Polytos Phase 2. Enrolment, for the same reason again. The counter
+    // enrols a member, takes the registration fee and captures consent —
+    // `record_membership_fee()`, `issue_consent_code()` and
+    // `redeem_consent_code()` all read this capability, so the whole counter
+    // conversation is one grant.
+    //
+    // This does not open member lending. The membership *policy* still gates
+    // every member activity, `membership:manage_policies` is still the
+    // Owner's alone, and an inactive configuration refuses enrolment with a
+    // business explanation rather than an authorization error.
+    //
+    // Deliberately absent: `membership:manage_status` (moving a membership
+    // between pending, active and suspended) and `membership:manage_policies`.
     'membership:view',
+    'membership:create',
 
     // Polytos Phase 2. The counter takes money and prepares requests. It
     // decides nothing: a withdrawal it prepares is decided by somebody else,
@@ -839,11 +905,18 @@ export const ROLE_PERMISSIONS: Readonly<Record<RoleKey, readonly Permission[]>> 
     // The business's own description of this role is that they record loan
     // details and amounts. So: everything up to asking for a decision, and
     // nothing that makes one.
+    //
+    // `loans:cancel_draft` is the one addition, and it is not a decision: it
+    // abandons a draft nobody has acted on, which is how somebody undoes their
+    // own typing. `loans:cancel` — taking back an approved loan — is still the
+    // Owner's, and `cancel_loan()` enforces the difference rather than
+    // trusting this list.
     'loans:view',
     'loans:create',
     'loans:update_draft',
     'loans:documents',
     'loans:submit',
+    'loans:cancel_draft',
 
     // The Secretary/Treasurer collects the money, so the schedule is the
     // document they work from daily.
@@ -1019,6 +1092,7 @@ export const ROLE_PERMISSIONS: Readonly<Record<RoleKey, readonly Permission[]>> 
     'loans:documents',
     'loans:submit',
     'loans:approve',
+    'loans:cancel_draft',
     'loans:view_sensitive',
 
     'schedules:view',
@@ -1187,6 +1261,7 @@ export const ROLE_PERMISSIONS: Readonly<Record<RoleKey, readonly Permission[]>> 
     'loans:approve',
     'loans:disburse',
     'loans:cancel',
+    'loans:cancel_draft',
     'loans:view_sensitive',
 
     'schedules:view',
@@ -1301,4 +1376,18 @@ export function rolePermissionPairs(): readonly {
       ? a.permission.localeCompare(b.permission)
       : a.role.localeCompare(b.role),
   );
+}
+
+/**
+ * Which roles hold this capability, in ascending order of authority.
+ *
+ * Polytos Phase 2. Written for the refusal page: telling somebody "you cannot
+ * do this" is half an answer, and "a Manager or an Owner/Administrator can"
+ * is the other half. Deriving it from the matrix rather than writing the
+ * sentence by hand means the explanation cannot go stale when a grant moves —
+ * which is exactly what happened to the Secretary/Treasurer's own role
+ * description, left saying it registers clients for as long as it could not.
+ */
+export function rolesHolding(permission: Permission): readonly RoleKey[] {
+  return ROLE_KEYS.filter((role) => ROLE_PERMISSIONS[role].includes(permission));
 }

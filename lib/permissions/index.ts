@@ -20,5 +20,6 @@ export {
   isPermission,
   permissionsFor,
   rolePermissionPairs,
+  rolesHolding,
   type Permission,
 } from './permissions';

@@ -29,6 +29,8 @@ export interface LoanCapabilities {
   readonly canApprove: boolean;
   readonly canDisburse: boolean;
   readonly canCancel: boolean;
+  /** Decision D1: abandoning a draft, which is not the same act as cancelling. */
+  readonly canCancelDraft: boolean;
 }
 
 /**
@@ -143,7 +145,21 @@ export function LoanLifecyclePanel({
         </Alert>
       ) : null}
 
-      {(status === 'draft' || status === 'pending_approval' || status === 'approved') &&
+      {/*
+        Polytos Phase 2, decision D1. A draft admits two capabilities, because
+        abandoning a draft nobody has acted on is not the same act as taking
+        back an approved loan. `cancel_loan()` enforces the split; this decides
+        only whether to offer the control.
+
+        Offering it to a draft's author matters more than it sounds: before
+        this, a Secretary/Treasurer who mistyped an application had no way to
+        abandon it and had to ask an Owner to remove it.
+      */}
+      {status === 'draft' && (capabilities.canCancel || capabilities.canCancelDraft) ? (
+        <CancelForm loanId={loanId} status={status} />
+      ) : null}
+
+      {(status === 'pending_approval' || status === 'approved') &&
       capabilities.canCancel ? (
         <CancelForm loanId={loanId} status={status} />
       ) : null}

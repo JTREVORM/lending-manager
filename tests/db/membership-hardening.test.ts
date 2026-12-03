@@ -879,8 +879,15 @@ describeDb('who may write a policy version at all', () => {
     expect(result.rowCount).toBe(1);
   });
 
-  it('refuses a Manager enrolling under a version, and a Secretary enrolling at all', async () => {
-    // The Secretary/Treasurer holds membership:view and nothing else.
+  /**
+   * Polytos Phase 2. This asserted zero rows: the Secretary/Treasurer held
+   * `membership:view` and nothing else, so the INSERT policy filtered them out.
+   *
+   * They now hold `membership:create`, so the row is written. The restriction
+   * the surrounding suite is really about — which *policy version* a member may
+   * be enrolled under, and who may write one — is unchanged and asserted above.
+   */
+  it('lets a Secretary enrol, now that the counter may take a member on', async () => {
     const secretary = await createTestUser('secretary_treasurer');
 
     const result = await asUser(
@@ -890,7 +897,8 @@ describeDb('who may write a policy version at all', () => {
       [fx.freeClientId],
     );
 
-    expect(result.ok ? result.rowCount : 0).toBe(0);
+    expect(result.ok).toBe(true);
+    expect(result.rowCount).toBe(1);
   });
 });
 

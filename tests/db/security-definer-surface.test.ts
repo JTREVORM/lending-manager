@@ -315,20 +315,26 @@ describeDb('the privileged authorization surface', () => {
       });
     }
 
-    it('refuses secretary_treasurer, who may not issue one either', async () => {
-      // The guard mirrors issue_membership_consent_code exactly, and that role
-      // holds membership:view alone. Denying the redemption of a code it
-      // cannot issue is the consistent answer, not a new restriction.
+    /**
+     * Polytos Phase 2. This asserted a 42501 for `secretary_treasurer`.
+     *
+     * The guard mirrors `issue_membership_consent_code` exactly, and that is
+     * still true — what changed is the answer on both sides. Capturing a
+     * member's consent is part of the enrolment conversation at the counter, so
+     * the role that enrols issues and redeems the code. Consistency between the
+     * two functions is the invariant; which way it resolves follows the grant.
+     */
+    it('admits secretary_treasurer, who may issue one too', async () => {
       const { challengeId, code } = await issueChallenge();
 
-      const denied = await asUser(
+      const allowed = await asUser(
         users.secretary_treasurer!,
-        'select public.redeem_membership_consent_code($1, $2)',
+        'select public.redeem_membership_consent_code($1, $2) as id',
         [challengeId, code],
       );
 
-      expect(denied.ok).toBe(false);
-      expect(denied.code).toBe('42501');
+      expect(allowed.ok, allowed.message).toBe(true);
+      expect(allowed.rows[0]?.id).toBe(challengeId);
     });
 
     it('still counts a wrong code against an authorized caller', async () => {
