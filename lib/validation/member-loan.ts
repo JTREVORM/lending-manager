@@ -97,7 +97,13 @@ export const memberLoanApplicationSchema = z.object({
     .trim()
     .max(500, 'Keep the purpose under 500 characters.')
     .optional()
-    .transform((value) => (value === undefined || value === '' ? null : value)),
+    .nullable()
+    // `null`, not only `undefined` and `''`: a control the form did not
+    // render reaches a server action as `null`, and refusing that is the
+    // capital defect in another module. See `isBlank` in ./common.
+    .transform((value) =>
+      value === undefined || value === null || value === '' ? null : value,
+    ),
 });
 
 export type MemberLoanApplicationInput = z.output<typeof memberLoanApplicationSchema>;

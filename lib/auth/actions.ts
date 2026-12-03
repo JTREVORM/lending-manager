@@ -27,7 +27,7 @@ import {
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { signInSchema, updateOwnDetailsSchema } from '@/lib/validation/auth';
-import { parseSafely } from '@/lib/validation/validate';
+import { describeFieldErrors, parseSafely } from '@/lib/validation/validate';
 import type { FieldErrors } from '@/lib/errors';
 
 /** What a form gets back. Never carries a cause or a stack. */
@@ -335,7 +335,7 @@ export async function updateOwnDetailsAction(
   if (!parsed.success) {
     return {
       ok: false,
-      message: 'Please check the highlighted fields.',
+      message: describeFieldErrors(parsed.error.fieldErrors),
       fieldErrors: parsed.error.fieldErrors,
     };
   }

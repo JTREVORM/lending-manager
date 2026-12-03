@@ -40,7 +40,7 @@ import { toPublicError } from '@/lib/errors';
 import { logger } from '@/lib/logger';
 import { checkActorRateLimit } from '@/lib/security/rate-limit';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
-import { parseSafely } from '@/lib/validation/validate';
+import { describeFieldErrors, parseSafely } from '@/lib/validation/validate';
 import {
   companyIdentitySchema,
   financeSettingsSchema,
@@ -114,7 +114,11 @@ export async function updateCompanyIdentityAction(
   });
 
   if (!parsed.success) {
-    return { ok: false, message: INVALID, fieldErrors: parsed.error.fieldErrors };
+    return {
+      ok: false,
+      message: describeFieldErrors(parsed.error.fieldErrors, INVALID),
+      fieldErrors: parsed.error.fieldErrors,
+    };
   }
 
   const input = parsed.data;
@@ -188,7 +192,11 @@ export async function updateLendingRulesAction(
   });
 
   if (!parsed.success) {
-    return { ok: false, message: INVALID, fieldErrors: parsed.error.fieldErrors };
+    return {
+      ok: false,
+      message: describeFieldErrors(parsed.error.fieldErrors, INVALID),
+      fieldErrors: parsed.error.fieldErrors,
+    };
   }
 
   const input = parsed.data;
@@ -252,7 +260,11 @@ export async function updateFinanceSettingsAction(
   });
 
   if (!parsed.success) {
-    return { ok: false, message: INVALID, fieldErrors: parsed.error.fieldErrors };
+    return {
+      ok: false,
+      message: describeFieldErrors(parsed.error.fieldErrors, INVALID),
+      fieldErrors: parsed.error.fieldErrors,
+    };
   }
 
   const input = parsed.data;

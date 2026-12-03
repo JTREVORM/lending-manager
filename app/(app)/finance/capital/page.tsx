@@ -39,7 +39,8 @@ export const metadata = { title: 'Capital introduced' };
  *
  * ## Why nothing here posts
  *
- * Recording writes a document. A second Owner checks it against the evidence,
+ * Recording writes a document. A different Owner or Administrator checks it
+ * against the evidence,
  * and that is what writes the journal. Capital is the largest single entry
  * this business will ever make and the least self-correcting: a short till
  * shows up at the next cash count, a float that is wrong shows up at the next

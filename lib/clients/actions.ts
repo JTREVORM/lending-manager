@@ -51,7 +51,7 @@ import {
   updateClientIdentitySchema,
   updateClientSchema,
 } from '@/lib/validation/client';
-import { parseSafely } from '@/lib/validation/validate';
+import { describeFieldErrors, parseSafely } from '@/lib/validation/validate';
 import type { ActionResult } from '@/lib/auth/actions';
 
 /** A created client's id, so the caller can be sent to its page. */
@@ -103,7 +103,7 @@ export async function createClientAction(
   if (!parsed.success) {
     return {
       ok: false,
-      message: 'Please check the highlighted fields.',
+      message: describeFieldErrors(parsed.error.fieldErrors),
       fieldErrors: parsed.error.fieldErrors,
     };
   }
@@ -243,7 +243,7 @@ export async function updateClientAction(
   if (!parsed.success) {
     return {
       ok: false,
-      message: 'Please check the highlighted fields.',
+      message: describeFieldErrors(parsed.error.fieldErrors),
       fieldErrors: parsed.error.fieldErrors,
     };
   }
@@ -303,7 +303,7 @@ export async function updateClientIdentityAction(
   if (!parsed.success) {
     return {
       ok: false,
-      message: 'Please check the highlighted fields.',
+      message: describeFieldErrors(parsed.error.fieldErrors),
       fieldErrors: parsed.error.fieldErrors,
     };
   }
@@ -354,7 +354,7 @@ export async function changeClientStatusAction(
   if (!parsed.success) {
     return {
       ok: false,
-      message: 'Please check the highlighted fields.',
+      message: describeFieldErrors(parsed.error.fieldErrors),
       fieldErrors: parsed.error.fieldErrors,
     };
   }
@@ -567,7 +567,7 @@ export async function createRemarkAction(
   if (!parsed.success) {
     return {
       ok: false,
-      message: 'Please check the highlighted fields.',
+      message: describeFieldErrors(parsed.error.fieldErrors),
       fieldErrors: parsed.error.fieldErrors,
     };
   }

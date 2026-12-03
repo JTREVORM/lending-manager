@@ -101,3 +101,38 @@ export function formDataToObject(formData: FormData): Record<string, unknown> {
 
   return result;
 }
+
+/**
+ * A refusal an operator can act on, built from the field errors.
+ *
+ * ## Why the generic sentence was not enough
+ *
+ * Forty-three actions answer a failed parse with "Please check the
+ * highlighted fields." That is fine when the form highlights them. It is
+ * actively misleading when it cannot — and it cannot whenever the offending
+ * field is one the form does not render for the choice the operator made.
+ *
+ * The capital screen was the worst case of this and the one that reached the
+ * client. An owner's contribution was refused with an error on
+ * `interestRateBps`, a control that exists only for a borrowing. The banner
+ * said to check the highlighted fields; there was nothing to check, nothing
+ * highlighted, and no way to discover what was wrong from the screen.
+ *
+ * So: one problem is stated outright, a few are listed, and only a form with
+ * more wrong than is worth reading falls back to the generic sentence — by
+ * which point the field markers really are the better guide.
+ */
+export function describeFieldErrors(
+  fieldErrors: Readonly<Record<string, readonly string[] | undefined>>,
+  fallback = 'Please check the highlighted fields.',
+): string {
+  const messages = Object.values(fieldErrors)
+    .map((entry) => entry?.[0])
+    .filter((message): message is string => typeof message === 'string');
+
+  if (messages.length === 0) return fallback;
+  if (messages.length === 1) return messages[0]!;
+  if (messages.length > 3) return fallback;
+
+  return `${String(messages.length)} things need correcting. ${messages.join(' ')}`;
+}

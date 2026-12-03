@@ -32,7 +32,7 @@ import {
   linkGuarantorSchema,
   updateGuarantorSchema,
 } from '@/lib/validation/client';
-import { parseSafely } from '@/lib/validation/validate';
+import { describeFieldErrors, parseSafely } from '@/lib/validation/validate';
 import type { ActionResult } from '@/lib/auth/actions';
 
 export interface GuarantorActionResult extends ActionResult {
@@ -74,7 +74,7 @@ export async function createGuarantorAction(
   if (!parsed.success) {
     return {
       ok: false,
-      message: 'Please check the highlighted fields.',
+      message: describeFieldErrors(parsed.error.fieldErrors),
       fieldErrors: parsed.error.fieldErrors,
     };
   }
@@ -207,7 +207,7 @@ export async function updateGuarantorAction(
   if (!parsed.success) {
     return {
       ok: false,
-      message: 'Please check the highlighted fields.',
+      message: describeFieldErrors(parsed.error.fieldErrors),
       fieldErrors: parsed.error.fieldErrors,
     };
   }

@@ -4,7 +4,8 @@ import { useActionState, useState } from 'react';
 
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Field } from '@/components/ui/field';
+import { Field, SelectField } from '@/components/ui/field';
+import { useFormValues } from '@/components/ui/form-values';
 import { Label } from '@/components/ui/label';
 import {
   activateAgencyProviderAction,
@@ -94,6 +95,19 @@ function Chooser({
 // 1. Registration
 // ---------------------------------------------------------------------------
 
+/** Everything the registration form collects, as the controls hold it. */
+interface ProviderFormValues {
+  code: string;
+  name: string;
+  category: string;
+  floatModel: 'provider_float' | 'cash_payable';
+  commissionModel: string;
+  commissionSource: 'configured' | 'reported';
+  commissionRateBps: string;
+  commissionFixed: string;
+  termsReference: string;
+}
+
 export function RegisterProviderForm({
   categories,
   floatModels,
@@ -110,122 +124,157 @@ export function RegisterProviderForm({
     FormData
   >(registerAgencyProviderAction, undefined);
 
-  const [category, setCategory] = useState<string>(categories[0]?.id ?? 'agency_banking');
-  const [floatModel, setFloatModel] = useState<'provider_float' | 'cash_payable'>(
-    'provider_float',
+  // Held outside the DOM, and the selects restored after React empties the
+  // form, for the reasons `useFormValues` sets out. A provider registration
+  // carries a signed agreement's reference and its commission terms; losing
+  // those to a typo in the short code is the same insult the capital screen
+  // was delivering.
+  const { values, set, formRef } = useFormValues<ProviderFormValues>(
+    {
+      code: '',
+      name: '',
+      category: categories[0]?.id ?? 'agency_banking',
+      floatModel: 'provider_float',
+      commissionModel: 'deferred',
+      commissionSource: 'configured',
+      commissionRateBps: '',
+      commissionFixed: '',
+      termsReference: '',
+    },
+    result,
   );
-  const [source, setSource] = useState<'configured' | 'reported'>('configured');
 
-  const income = categories.find((c) => c.id === category)?.income ?? '4590';
+  // What the server said about each field. The form used to discard this and
+  // show only the banner, so a refusal over a commission rate named no field
+  // and marked none — on a screen whose rate control is not even rendered
+  // when the provider reports its own commission.
+  const errors = result?.fieldErrors ?? {};
+  const errorFor = (name: keyof ProviderFormValues): string | undefined =>
+    errors[name]?.[0];
+
+  const income = categories.find((c) => c.id === values.category)?.income ?? '4590';
 
   return (
     <>
       <Result result={result} />
 
-      <form action={submit} className="grid min-w-0 gap-4 sm:grid-cols-2">
+      <form ref={formRef} action={submit} className="grid min-w-0 gap-4 sm:grid-cols-2">
         <Field
           label="Short code"
           name="code"
           required
           hint="2 to 32 letters, digits or underscores — EQUITY, CENTENARY. Cannot be changed later."
+          value={values.code}
+          error={errorFor('code')}
+          onChange={(event) => {
+            set('code', event.target.value);
+          }}
         />
-        <Field label="Name" name="name" required />
+        <Field
+          label="Name"
+          name="name"
+          required
+          value={values.name}
+          error={errorFor('name')}
+          onChange={(event) => {
+            set('name', event.target.value);
+          }}
+        />
 
-        <div className="min-w-0">
-          <Label htmlFor="register-category">Category</Label>
-          <select
-            id="register-category"
-            name="category"
-            required
-            className={SELECT}
-            value={category}
-            onChange={(event) => {
-              setCategory(event.target.value);
-            }}
-          >
-            {categories.map((option) => (
-              <option key={option.id} value={option.id}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-          <p className="text-text-muted mt-1 text-xs">
-            The category decides the ledger accounts: commission will be recognised in{' '}
-            <span className="font-mono">{income}</span>.
-          </p>
-        </div>
+        <SelectField
+          label="Category"
+          name="category"
+          required
+          hint={
+            <>
+              The category decides the ledger accounts: commission will be recognised in{' '}
+              <span className="font-mono">{income}</span>.
+            </>
+          }
+          value={values.category}
+          error={errorFor('category')}
+          onChange={(event) => {
+            set('category', event.target.value);
+          }}
+          options={categories.map((option) => ({
+            value: option.id,
+            label: option.label,
+          }))}
+        />
 
-        <div className="min-w-0">
-          <Label htmlFor="register-float-model">Where the money sits</Label>
-          <select
-            id="register-float-model"
-            name="floatModel"
-            required
-            className={SELECT}
-            value={floatModel}
-            onChange={(event) => {
-              setFloatModel(
-                event.target.value === 'cash_payable' ? 'cash_payable' : 'provider_float',
-              );
-            }}
-          >
-            {floatModels.map((option) => (
-              <option key={option.id} value={option.id}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        </div>
+        <SelectField
+          label="Where the money sits"
+          name="floatModel"
+          required
+          value={values.floatModel}
+          error={errorFor('floatModel')}
+          onChange={(event) => {
+            set(
+              'floatModel',
+              event.target.value === 'cash_payable' ? 'cash_payable' : 'provider_float',
+            );
+          }}
+          options={floatModels.map((option) => ({
+            value: option.id,
+            label: option.label,
+          }))}
+        />
 
-        <div className="min-w-0">
-          <Label htmlFor="register-commission-model">Commission is recognised</Label>
-          <select
-            id="register-commission-model"
-            name="commissionModel"
-            required
-            className={SELECT}
-            defaultValue="deferred"
-          >
-            {commissionModels.map((option) => (
-              <option key={option.id} value={option.id}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        </div>
+        <SelectField
+          label="Commission is recognised"
+          name="commissionModel"
+          required
+          value={values.commissionModel}
+          error={errorFor('commissionModel')}
+          onChange={(event) => {
+            set('commissionModel', event.target.value);
+          }}
+          options={commissionModels.map((option) => ({
+            value: option.id,
+            label: option.label,
+          }))}
+        />
 
-        <div className="min-w-0">
-          <Label htmlFor="register-commission-source">And it is computed</Label>
-          <select
-            id="register-commission-source"
-            name="commissionSource"
-            required
-            className={SELECT}
-            value={source}
-            onChange={(event) => {
-              setSource(event.target.value === 'reported' ? 'reported' : 'configured');
-            }}
-          >
-            {commissionSources.map((option) => (
-              <option key={option.id} value={option.id}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        </div>
+        <SelectField
+          label="And it is computed"
+          name="commissionSource"
+          required
+          value={values.commissionSource}
+          error={errorFor('commissionSource')}
+          onChange={(event) => {
+            set(
+              'commissionSource',
+              event.target.value === 'reported' ? 'reported' : 'configured',
+            );
+          }}
+          options={commissionSources.map((option) => ({
+            value: option.id,
+            label: option.label,
+          }))}
+        />
 
-        {source === 'configured' ? (
+        {values.commissionSource === 'configured' ? (
           <>
             <Field
               label="Rate"
               name="commissionRateBps"
               inputMode="numeric"
               hint="In basis points: 150 is 1.5%. Leave blank for a flat fee instead."
+              value={values.commissionRateBps}
+              error={errorFor('commissionRateBps')}
+              onChange={(event) => {
+                set('commissionRateBps', event.target.value);
+              }}
             />
             <Field
               label="Or a flat amount a transaction"
               name="commissionFixed"
               inputMode="numeric"
+              value={values.commissionFixed}
+              error={errorFor('commissionFixed')}
+              onChange={(event) => {
+                set('commissionFixed', event.target.value);
+              }}
             />
           </>
         ) : null}
@@ -235,6 +284,11 @@ export function RegisterProviderForm({
             label="Agreement reference"
             name="termsReference"
             hint="How to find the signed agreement. Required before the terms can be approved."
+            value={values.termsReference}
+            error={errorFor('termsReference')}
+            onChange={(event) => {
+              set('termsReference', event.target.value);
+            }}
           />
         </div>
 

@@ -11,6 +11,7 @@ import type { Permission } from '@/lib/permissions';
 import { checkActorRateLimit, type RateLimitedAction } from '@/lib/security/rate-limit';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { policyUpdateSchema, type PolicyOperation } from '@/lib/validation/policy-update';
+import { describeFieldErrors } from '@/lib/validation/validate';
 
 const capabilities: Record<PolicyOperation['operation'], Permission> = {
   record_timing: 'membership_policy:manage',
@@ -40,7 +41,7 @@ export async function policyUpdateAction(
   if (!parsed.success) {
     return {
       ok: false,
-      message: 'Please check the highlighted fields.',
+      message: describeFieldErrors(parsed.error.flatten().fieldErrors),
       fieldErrors: parsed.error.flatten().fieldErrors,
     };
   }

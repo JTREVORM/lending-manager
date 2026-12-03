@@ -35,7 +35,7 @@ import { toPublicError } from '@/lib/errors';
 import { logger } from '@/lib/logger';
 import { checkActorRateLimit } from '@/lib/security/rate-limit';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
-import { parseSafely } from '@/lib/validation/validate';
+import { describeFieldErrors, parseSafely } from '@/lib/validation/validate';
 import {
   agencyAccountStaffRevocationSchema,
   agencyAccountStaffSchema,
@@ -204,7 +204,11 @@ export async function recordAgencyTransactionAction(
     idempotencyKey: formData.get('idempotencyKey'),
   });
   if (!parsed.success) {
-    return { ok: false, message: INVALID, fieldErrors: parsed.error.fieldErrors };
+    return {
+      ok: false,
+      message: describeFieldErrors(parsed.error.fieldErrors, INVALID),
+      fieldErrors: parsed.error.fieldErrors,
+    };
   }
 
   const input = parsed.data;
@@ -267,7 +271,11 @@ async function withReason(
     reason: formData.get('reason'),
   });
   if (!parsed.success) {
-    return { ok: false, message: INVALID, fieldErrors: parsed.error.fieldErrors };
+    return {
+      ok: false,
+      message: describeFieldErrors(parsed.error.fieldErrors, INVALID),
+      fieldErrors: parsed.error.fieldErrors,
+    };
   }
 
   const supabase = await createSupabaseServerClient();
@@ -396,7 +404,11 @@ export async function correctAgencyReferenceAction(
     reason: formData.get('reason'),
   });
   if (!parsed.success) {
-    return { ok: false, message: INVALID, fieldErrors: parsed.error.fieldErrors };
+    return {
+      ok: false,
+      message: describeFieldErrors(parsed.error.fieldErrors, INVALID),
+      fieldErrors: parsed.error.fieldErrors,
+    };
   }
 
   const supabase = await createSupabaseServerClient();
@@ -426,7 +438,11 @@ export async function authoriseCommissionExceptionAction(
     proposedAmount: formData.get('proposedAmount'),
   });
   if (!parsed.success) {
-    return { ok: false, message: INVALID, fieldErrors: parsed.error.fieldErrors };
+    return {
+      ok: false,
+      message: describeFieldErrors(parsed.error.fieldErrors, INVALID),
+      fieldErrors: parsed.error.fieldErrors,
+    };
   }
 
   const supabase = await createSupabaseServerClient();
@@ -462,7 +478,11 @@ export async function recordCommissionSettlementAction(
     settlementDate: formData.get('settlementDate') ?? null,
   });
   if (!parsed.success) {
-    return { ok: false, message: INVALID, fieldErrors: parsed.error.fieldErrors };
+    return {
+      ok: false,
+      message: describeFieldErrors(parsed.error.fieldErrors, INVALID),
+      fieldErrors: parsed.error.fieldErrors,
+    };
   }
 
   const input = parsed.data;
@@ -495,7 +515,11 @@ export async function reverseCommissionSettlementAction(
     reason: formData.get('reason'),
   });
   if (!parsed.success) {
-    return { ok: false, message: INVALID, fieldErrors: parsed.error.fieldErrors };
+    return {
+      ok: false,
+      message: describeFieldErrors(parsed.error.fieldErrors, INVALID),
+      fieldErrors: parsed.error.fieldErrors,
+    };
   }
 
   const supabase = await createSupabaseServerClient();
@@ -527,7 +551,11 @@ export async function postPayableSettlementAction(
     settlementDate: formData.get('settlementDate') ?? null,
   });
   if (!parsed.success) {
-    return { ok: false, message: INVALID, fieldErrors: parsed.error.fieldErrors };
+    return {
+      ok: false,
+      message: describeFieldErrors(parsed.error.fieldErrors, INVALID),
+      fieldErrors: parsed.error.fieldErrors,
+    };
   }
 
   const input = parsed.data;
@@ -555,7 +583,11 @@ export async function reversePayableSettlementAction(
     reason: formData.get('reason'),
   });
   if (!parsed.success) {
-    return { ok: false, message: INVALID, fieldErrors: parsed.error.fieldErrors };
+    return {
+      ok: false,
+      message: describeFieldErrors(parsed.error.fieldErrors, INVALID),
+      fieldErrors: parsed.error.fieldErrors,
+    };
   }
 
   const supabase = await createSupabaseServerClient();
@@ -581,7 +613,11 @@ export async function postFloatReplenishmentAction(
     replenishmentDate: formData.get('replenishmentDate') ?? null,
   });
   if (!parsed.success) {
-    return { ok: false, message: INVALID, fieldErrors: parsed.error.fieldErrors };
+    return {
+      ok: false,
+      message: describeFieldErrors(parsed.error.fieldErrors, INVALID),
+      fieldErrors: parsed.error.fieldErrors,
+    };
   }
 
   const input = parsed.data;
@@ -614,7 +650,11 @@ export async function submitCashCountAction(
     notes: formData.get('notes'),
   });
   if (!parsed.success) {
-    return { ok: false, message: INVALID, fieldErrors: parsed.error.fieldErrors };
+    return {
+      ok: false,
+      message: describeFieldErrors(parsed.error.fieldErrors, INVALID),
+      fieldErrors: parsed.error.fieldErrors,
+    };
   }
 
   const input = parsed.data;
@@ -646,7 +686,11 @@ export async function approveCashCountAction(
     reason: formData.get('reason'),
   });
   if (!parsed.success) {
-    return { ok: false, message: INVALID, fieldErrors: parsed.error.fieldErrors };
+    return {
+      ok: false,
+      message: describeFieldErrors(parsed.error.fieldErrors, INVALID),
+      fieldErrors: parsed.error.fieldErrors,
+    };
   }
 
   const input = parsed.data;
@@ -682,7 +726,11 @@ export async function submitFloatStatementAction(
     notes: formData.get('notes'),
   });
   if (!parsed.success) {
-    return { ok: false, message: INVALID, fieldErrors: parsed.error.fieldErrors };
+    return {
+      ok: false,
+      message: describeFieldErrors(parsed.error.fieldErrors, INVALID),
+      fieldErrors: parsed.error.fieldErrors,
+    };
   }
 
   const input = parsed.data;
@@ -715,7 +763,11 @@ export async function approveFloatStatementAction(
     reason: formData.get('reason'),
   });
   if (!parsed.success) {
-    return { ok: false, message: INVALID, fieldErrors: parsed.error.fieldErrors };
+    return {
+      ok: false,
+      message: describeFieldErrors(parsed.error.fieldErrors, INVALID),
+      fieldErrors: parsed.error.fieldErrors,
+    };
   }
 
   const input = parsed.data;
@@ -775,7 +827,11 @@ export async function recordFloatTradeAction(
     notes: formData.get('notes') ?? null,
   });
   if (!parsed.success) {
-    return { ok: false, message: INVALID, fieldErrors: parsed.error.fieldErrors };
+    return {
+      ok: false,
+      message: describeFieldErrors(parsed.error.fieldErrors, INVALID),
+      fieldErrors: parsed.error.fieldErrors,
+    };
   }
 
   const input = parsed.data;
@@ -814,7 +870,11 @@ export async function verifyFloatTradeAction(
     expectedRevision: formData.get('expectedRevision') ?? null,
   });
   if (!parsed.success) {
-    return { ok: false, message: INVALID, fieldErrors: parsed.error.fieldErrors };
+    return {
+      ok: false,
+      message: describeFieldErrors(parsed.error.fieldErrors, INVALID),
+      fieldErrors: parsed.error.fieldErrors,
+    };
   }
 
   const supabase = await createSupabaseServerClient();
@@ -837,7 +897,11 @@ export async function rejectFloatTradeAction(
     reason: formData.get('reason'),
   });
   if (!parsed.success) {
-    return { ok: false, message: INVALID, fieldErrors: parsed.error.fieldErrors };
+    return {
+      ok: false,
+      message: describeFieldErrors(parsed.error.fieldErrors, INVALID),
+      fieldErrors: parsed.error.fieldErrors,
+    };
   }
 
   const supabase = await createSupabaseServerClient();
@@ -864,7 +928,11 @@ export async function reverseFloatTradeAction(
     reason: formData.get('reason'),
   });
   if (!parsed.success) {
-    return { ok: false, message: INVALID, fieldErrors: parsed.error.fieldErrors };
+    return {
+      ok: false,
+      message: describeFieldErrors(parsed.error.fieldErrors, INVALID),
+      fieldErrors: parsed.error.fieldErrors,
+    };
   }
 
   const supabase = await createSupabaseServerClient();
@@ -895,7 +963,11 @@ export async function recordCommissionPayoutAction(
     notes: formData.get('notes') ?? null,
   });
   if (!parsed.success) {
-    return { ok: false, message: INVALID, fieldErrors: parsed.error.fieldErrors };
+    return {
+      ok: false,
+      message: describeFieldErrors(parsed.error.fieldErrors, INVALID),
+      fieldErrors: parsed.error.fieldErrors,
+    };
   }
 
   const input = parsed.data;
@@ -931,7 +1003,11 @@ export async function recordCommissionRecoveryAction(
     notes: formData.get('notes') ?? null,
   });
   if (!parsed.success) {
-    return { ok: false, message: INVALID, fieldErrors: parsed.error.fieldErrors };
+    return {
+      ok: false,
+      message: describeFieldErrors(parsed.error.fieldErrors, INVALID),
+      fieldErrors: parsed.error.fieldErrors,
+    };
   }
 
   const input = parsed.data;
@@ -968,7 +1044,11 @@ export async function submitCommissionReconciliationAction(
     notes: formData.get('notes') ?? null,
   });
   if (!parsed.success) {
-    return { ok: false, message: INVALID, fieldErrors: parsed.error.fieldErrors };
+    return {
+      ok: false,
+      message: describeFieldErrors(parsed.error.fieldErrors, INVALID),
+      fieldErrors: parsed.error.fieldErrors,
+    };
   }
 
   const input = parsed.data;
@@ -1001,7 +1081,11 @@ export async function certifyCommissionReconciliationAction(
     notes: formData.get('notes') ?? null,
   });
   if (!parsed.success) {
-    return { ok: false, message: INVALID, fieldErrors: parsed.error.fieldErrors };
+    return {
+      ok: false,
+      message: describeFieldErrors(parsed.error.fieldErrors, INVALID),
+      fieldErrors: parsed.error.fieldErrors,
+    };
   }
 
   const supabase = await createSupabaseServerClient();
@@ -1038,7 +1122,11 @@ export async function registerAgentLineAction(
     notes: formData.get('notes') ?? null,
   });
   if (!parsed.success) {
-    return { ok: false, message: INVALID, fieldErrors: parsed.error.fieldErrors };
+    return {
+      ok: false,
+      message: describeFieldErrors(parsed.error.fieldErrors, INVALID),
+      fieldErrors: parsed.error.fieldErrors,
+    };
   }
 
   const input = parsed.data;
@@ -1076,7 +1164,11 @@ export async function updateAgentLineAction(
     notes: formData.get('notes') ?? null,
   });
   if (!parsed.success) {
-    return { ok: false, message: INVALID, fieldErrors: parsed.error.fieldErrors };
+    return {
+      ok: false,
+      message: describeFieldErrors(parsed.error.fieldErrors, INVALID),
+      fieldErrors: parsed.error.fieldErrors,
+    };
   }
 
   const input = parsed.data;
@@ -1104,7 +1196,11 @@ export async function setAgentLineSuspendedAction(
     reason: formData.get('reason'),
   });
   if (!parsed.success) {
-    return { ok: false, message: INVALID, fieldErrors: parsed.error.fieldErrors };
+    return {
+      ok: false,
+      message: describeFieldErrors(parsed.error.fieldErrors, INVALID),
+      fieldErrors: parsed.error.fieldErrors,
+    };
   }
 
   const input = parsed.data;
@@ -1136,7 +1232,11 @@ export async function closeAgentLineAction(
     closedOn: formData.get('closedOn') ?? null,
   });
   if (!parsed.success) {
-    return { ok: false, message: INVALID, fieldErrors: parsed.error.fieldErrors };
+    return {
+      ok: false,
+      message: describeFieldErrors(parsed.error.fieldErrors, INVALID),
+      fieldErrors: parsed.error.fieldErrors,
+    };
   }
 
   const input = parsed.data;
@@ -1162,7 +1262,11 @@ export async function setServiceLimitAction(
     reason: formData.get('reason') ?? null,
   });
   if (!parsed.success) {
-    return { ok: false, message: INVALID, fieldErrors: parsed.error.fieldErrors };
+    return {
+      ok: false,
+      message: describeFieldErrors(parsed.error.fieldErrors, INVALID),
+      fieldErrors: parsed.error.fieldErrors,
+    };
   }
 
   const input = parsed.data;
@@ -1193,7 +1297,11 @@ export async function setCommissionSourceAction(
     reason: formData.get('reason') ?? null,
   });
   if (!parsed.success) {
-    return { ok: false, message: INVALID, fieldErrors: parsed.error.fieldErrors };
+    return {
+      ok: false,
+      message: describeFieldErrors(parsed.error.fieldErrors, INVALID),
+      fieldErrors: parsed.error.fieldErrors,
+    };
   }
 
   const input = parsed.data;
@@ -1251,7 +1359,11 @@ export async function recordCashBankingAction(
     branchId: formData.get('branchId') ?? null,
   });
   if (!parsed.success) {
-    return { ok: false, message: INVALID, fieldErrors: parsed.error.fieldErrors };
+    return {
+      ok: false,
+      message: describeFieldErrors(parsed.error.fieldErrors, INVALID),
+      fieldErrors: parsed.error.fieldErrors,
+    };
   }
 
   const input = parsed.data;
@@ -1295,7 +1407,11 @@ export async function verifyCashBankingAction(
     reviewedRevision: formData.get('reviewedRevision'),
   });
   if (!parsed.success) {
-    return { ok: false, message: INVALID, fieldErrors: parsed.error.fieldErrors };
+    return {
+      ok: false,
+      message: describeFieldErrors(parsed.error.fieldErrors, INVALID),
+      fieldErrors: parsed.error.fieldErrors,
+    };
   }
 
   const supabase = await createSupabaseServerClient();
@@ -1325,7 +1441,11 @@ export async function rejectCashBankingAction(
     reason: formData.get('reason'),
   });
   if (!parsed.success) {
-    return { ok: false, message: INVALID, fieldErrors: parsed.error.fieldErrors };
+    return {
+      ok: false,
+      message: describeFieldErrors(parsed.error.fieldErrors, INVALID),
+      fieldErrors: parsed.error.fieldErrors,
+    };
   }
 
   const supabase = await createSupabaseServerClient();
@@ -1361,7 +1481,11 @@ export async function reverseCashBankingAction(
     reason: formData.get('reason'),
   });
   if (!parsed.success) {
-    return { ok: false, message: INVALID, fieldErrors: parsed.error.fieldErrors };
+    return {
+      ok: false,
+      message: describeFieldErrors(parsed.error.fieldErrors, INVALID),
+      fieldErrors: parsed.error.fieldErrors,
+    };
   }
 
   const supabase = await createSupabaseServerClient();
@@ -1419,7 +1543,11 @@ export async function assignAgencyAccountStaffAction(
     notes: formData.get('notes') ?? null,
   });
   if (!parsed.success) {
-    return { ok: false, message: INVALID, fieldErrors: parsed.error.fieldErrors };
+    return {
+      ok: false,
+      message: describeFieldErrors(parsed.error.fieldErrors, INVALID),
+      fieldErrors: parsed.error.fieldErrors,
+    };
   }
 
   const input = parsed.data;
@@ -1466,7 +1594,11 @@ export async function revokeAgencyAccountStaffAction(
     reason: formData.get('reason'),
   });
   if (!parsed.success) {
-    return { ok: false, message: INVALID, fieldErrors: parsed.error.fieldErrors };
+    return {
+      ok: false,
+      message: describeFieldErrors(parsed.error.fieldErrors, INVALID),
+      fieldErrors: parsed.error.fieldErrors,
+    };
   }
 
   const input = parsed.data;
@@ -1518,7 +1650,11 @@ export async function setAgencyProviderFloatModelAction(
     reason: formData.get('reason'),
   });
   if (!parsed.success) {
-    return { ok: false, message: INVALID, fieldErrors: parsed.error.fieldErrors };
+    return {
+      ok: false,
+      message: describeFieldErrors(parsed.error.fieldErrors, INVALID),
+      fieldErrors: parsed.error.fieldErrors,
+    };
   }
 
   const input = parsed.data;
@@ -1569,7 +1705,11 @@ export async function registerAgencyProviderAction(
     termsReference: formData.get('termsReference') ?? null,
   });
   if (!parsed.success) {
-    return { ok: false, message: INVALID, fieldErrors: parsed.error.fieldErrors };
+    return {
+      ok: false,
+      message: describeFieldErrors(parsed.error.fieldErrors, INVALID),
+      fieldErrors: parsed.error.fieldErrors,
+    };
   }
 
   const input = parsed.data;
@@ -1611,7 +1751,11 @@ export async function reviseAgencyProviderTermsAction(
     clearFixed: formData.get('clearFixed') ?? null,
   });
   if (!parsed.success) {
-    return { ok: false, message: INVALID, fieldErrors: parsed.error.fieldErrors };
+    return {
+      ok: false,
+      message: describeFieldErrors(parsed.error.fieldErrors, INVALID),
+      fieldErrors: parsed.error.fieldErrors,
+    };
   }
 
   const input = parsed.data;
@@ -1642,7 +1786,11 @@ export async function approveAgencyProviderTermsAction(
     note: formData.get('note') ?? null,
   });
   if (!parsed.success) {
-    return { ok: false, message: INVALID, fieldErrors: parsed.error.fieldErrors };
+    return {
+      ok: false,
+      message: describeFieldErrors(parsed.error.fieldErrors, INVALID),
+      fieldErrors: parsed.error.fieldErrors,
+    };
   }
 
   const input = parsed.data;
@@ -1673,7 +1821,11 @@ export async function setAgencyFloatFacilityAction(
     note: formData.get('note') ?? null,
   });
   if (!parsed.success) {
-    return { ok: false, message: INVALID, fieldErrors: parsed.error.fieldErrors };
+    return {
+      ok: false,
+      message: describeFieldErrors(parsed.error.fieldErrors, INVALID),
+      fieldErrors: parsed.error.fieldErrors,
+    };
   }
 
   const input = parsed.data;
@@ -1704,7 +1856,11 @@ export async function setServiceThresholdAction(
     reason: formData.get('reason') ?? null,
   });
   if (!parsed.success) {
-    return { ok: false, message: INVALID, fieldErrors: parsed.error.fieldErrors };
+    return {
+      ok: false,
+      message: describeFieldErrors(parsed.error.fieldErrors, INVALID),
+      fieldErrors: parsed.error.fieldErrors,
+    };
   }
 
   const input = parsed.data;
@@ -1740,7 +1896,11 @@ export async function registerAgencyAgentAccountAction(
     notes: formData.get('notes') ?? null,
   });
   if (!parsed.success) {
-    return { ok: false, message: INVALID, fieldErrors: parsed.error.fieldErrors };
+    return {
+      ok: false,
+      message: describeFieldErrors(parsed.error.fieldErrors, INVALID),
+      fieldErrors: parsed.error.fieldErrors,
+    };
   }
 
   const input = parsed.data;
@@ -1772,7 +1932,11 @@ export async function activateAgencyProviderAction(
     note: formData.get('note') ?? null,
   });
   if (!parsed.success) {
-    return { ok: false, message: INVALID, fieldErrors: parsed.error.fieldErrors };
+    return {
+      ok: false,
+      message: describeFieldErrors(parsed.error.fieldErrors, INVALID),
+      fieldErrors: parsed.error.fieldErrors,
+    };
   }
 
   const input = parsed.data;
@@ -1801,7 +1965,11 @@ export async function deactivateAgencyProviderAction(
     reason: formData.get('reason'),
   });
   if (!parsed.success) {
-    return { ok: false, message: INVALID, fieldErrors: parsed.error.fieldErrors };
+    return {
+      ok: false,
+      message: describeFieldErrors(parsed.error.fieldErrors, INVALID),
+      fieldErrors: parsed.error.fieldErrors,
+    };
   }
 
   const input = parsed.data;

@@ -5,8 +5,8 @@ import { useActionState, useState } from 'react';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { Field } from '@/components/ui/field';
-import { Label } from '@/components/ui/label';
+import { Field, SelectField } from '@/components/ui/field';
+import { useFormValues } from '@/components/ui/form-values';
 import {
   recordCapitalFundingAction,
   rejectCapitalFundingAction,
@@ -34,9 +34,6 @@ import {
  * its own result. That is what is left here.
  */
 
-const SELECT =
-  'border-border bg-surface focus-visible:ring-brand mt-1 h-11 w-full min-w-0 rounded-lg border px-3 text-sm focus-visible:ring-2 focus-visible:outline-none';
-
 /**
  * A key the browser mints, so a double submission records one funding.
  *
@@ -46,6 +43,45 @@ const SELECT =
  */
 function newKey(): string {
   return globalThis.crypto.randomUUID();
+}
+
+/** Everything the record form collects, as the controls hold it. */
+interface CapitalFormValues {
+  fundingKind: 'equity' | 'borrowing';
+  amount: string;
+  funderName: string;
+  destinationAccountId: string;
+  capitalAccountId: string;
+  fundedOn: string;
+  evidenceKind: string;
+  evidenceReference: string;
+  interestRateBps: string;
+  repaymentDueOn: string;
+  description: string;
+}
+
+const BLANK_CAPITAL_FORM: CapitalFormValues = {
+  fundingKind: 'equity',
+  amount: '',
+  funderName: '',
+  destinationAccountId: '',
+  capitalAccountId: '',
+  fundedOn: '',
+  evidenceKind: 'bank_transfer',
+  evidenceReference: '',
+  interestRateBps: '',
+  repaymentDueOn: '',
+  description: '',
+};
+
+/** The accounts a picker offers, in the shape `SelectField` wants. */
+function accountOptions(
+  accounts: readonly LedgerAccountOption[],
+): readonly { readonly value: string; readonly label: string }[] {
+  return accounts.map((account) => ({
+    value: account.id,
+    label: `${account.code} — ${account.name}`,
+  }));
 }
 
 /**
@@ -76,19 +112,45 @@ export function RecordCapitalForm({
   readonly viewerCanVerify: boolean;
 }) {
   const [key, setKey] = useState<string>(() => newKey());
-  const [kind, setKind] = useState<'equity' | 'borrowing'>('equity');
   const [acknowledged, setAcknowledged] = useState(false);
-
-  // Said before the form is filled in rather than after it is submitted. A
-  // null count is "could not tell", which is not a reason to warn anybody.
-  const noOneCanVerify = otherVerifierCount === 0;
 
   const [result, record, recording] = useActionState<
     FinanceActionResult | undefined,
     FormData
   >(recordCapitalFundingAction, undefined);
 
+  // Every answer, held outside the DOM so a refusal costs a correction rather
+  // than a re-entry, and written back into the account pickers after React
+  // empties the form. `useFormValues` sets out both halves; the second is the
+  // one that made this screen refuse a correction it had itself asked for.
+  const { values, set, merge, formRef } = useFormValues(BLANK_CAPITAL_FORM, result);
+
+  const kind = values.fundingKind;
+
+  // Said before the form is filled in rather than after it is submitted. A
+  // null count is "could not tell", which is not a reason to warn anybody.
+  const noOneCanVerify = otherVerifierCount === 0;
+
   const capitalAccounts = kind === 'equity' ? equityAccounts : borrowingAccounts;
+
+  // What the server said about each field, if anything. Until this hotfix the
+  // form threw this away and showed only the banner, so "check the
+  // highlighted fields" named fields it never marked.
+  const errors = result?.fieldErrors ?? {};
+  const errorFor = (name: keyof CapitalFormValues): string | undefined =>
+    errors[name]?.[0];
+
+  // A picker with nothing in it is not a form the operator can complete, and
+  // an empty `<select>` submits an empty value that fails validation for a
+  // reason the screen cannot explain. Say what is missing instead.
+  const missingAccounts =
+    destinations.length === 0
+      ? 'No cash or bank account is configured yet, so there is nowhere for capital to land. An Owner or Administrator sets these up under Finance settings.'
+      : capitalAccounts.length === 0
+        ? kind === 'equity'
+          ? 'No equity account is configured yet, so an owner’s contribution has nothing to credit. An Owner or Administrator sets these up under Finance settings.'
+          : 'No borrowing account is configured yet, so a loan to the business has nothing to credit. An Owner or Administrator sets these up under Finance settings.'
+        : null;
 
   return (
     <>
@@ -116,7 +178,14 @@ export function RecordCapitalForm({
         </Alert>
       ) : null}
 
+      {missingAccounts === null ? null : (
+        <Alert tone="warning" title="This cannot be recorded yet" className="mt-3">
+          {missingAccounts}
+        </Alert>
+      )}
+
       <form
+        ref={formRef}
         action={(formData) => {
           record(formData);
           // A new key for the next funding, so the one just submitted cannot
@@ -128,24 +197,32 @@ export function RecordCapitalForm({
         <input type="hidden" name="idempotencyKey" value={key} />
         <Card className="grid min-w-0 gap-4 p-4 sm:grid-cols-2">
           <div className="min-w-0 sm:col-span-2">
-            <Label htmlFor="capital-kind">What kind of money is this</Label>
-            <select
-              id="capital-kind"
+            <SelectField
+              label="What kind of money is this"
               name="fundingKind"
               required
-              className={SELECT}
-              value={kind}
+              value={values.fundingKind}
+              error={errorFor('fundingKind')}
               onChange={(event) => {
-                setKind(event.target.value === 'borrowing' ? 'borrowing' : 'equity');
+                // The credit account belongs to the kind, so a kind change
+                // invalidates whatever was chosen for the old one.
+                merge({
+                  fundingKind:
+                    event.target.value === 'borrowing' ? 'borrowing' : 'equity',
+                  capitalAccountId: '',
+                });
               }}
-            >
-              <option value="equity">
-                The owner&rsquo;s own money — not repayable, no interest
-              </option>
-              <option value="borrowing">
-                Borrowed — repayable, and it may carry interest
-              </option>
-            </select>
+              options={[
+                {
+                  value: 'equity',
+                  label: 'The owner’s own money — not repayable, no interest',
+                },
+                {
+                  value: 'borrowing',
+                  label: 'Borrowed — repayable, and it may carry interest',
+                },
+              ]}
+            />
           </div>
 
           <Field
@@ -154,47 +231,41 @@ export function RecordCapitalForm({
             inputMode="numeric"
             required
             hint="Whole shillings."
+            value={values.amount}
+            error={errorFor('amount')}
+            onChange={(event) => set('amount', event.target.value)}
           />
 
           <Field
             label={kind === 'equity' ? 'Contributed by' : 'Lent by'}
             name="funderName"
             required
+            value={values.funderName}
+            error={errorFor('funderName')}
+            onChange={(event) => set('funderName', event.target.value)}
           />
 
-          <div className="min-w-0">
-            <Label htmlFor="capital-destination">The money landed in</Label>
-            <select
-              id="capital-destination"
-              name="destinationAccountId"
-              required
-              className={SELECT}
-            >
-              {destinations.map((account) => (
-                <option key={account.id} value={account.id}>
-                  {account.code} — {account.name}
-                </option>
-              ))}
-            </select>
-          </div>
+          <SelectField
+            label="The money landed in"
+            name="destinationAccountId"
+            required
+            placeholder="Choose an account"
+            value={values.destinationAccountId}
+            error={errorFor('destinationAccountId')}
+            onChange={(event) => set('destinationAccountId', event.target.value)}
+            options={accountOptions(destinations)}
+          />
 
-          <div className="min-w-0">
-            <Label htmlFor="capital-account">
-              {kind === 'equity' ? 'Credited to equity' : 'Credited to the borrowing'}
-            </Label>
-            <select
-              id="capital-account"
-              name="capitalAccountId"
-              required
-              className={SELECT}
-            >
-              {capitalAccounts.map((account) => (
-                <option key={account.id} value={account.id}>
-                  {account.code} — {account.name}
-                </option>
-              ))}
-            </select>
-          </div>
+          <SelectField
+            label={kind === 'equity' ? 'Credited to equity' : 'Credited to the borrowing'}
+            name="capitalAccountId"
+            required
+            placeholder="Choose an account"
+            value={values.capitalAccountId}
+            error={errorFor('capitalAccountId')}
+            onChange={(event) => set('capitalAccountId', event.target.value)}
+            options={accountOptions(capitalAccounts)}
+          />
 
           <Field
             label="Evidence date"
@@ -202,30 +273,31 @@ export function RecordCapitalForm({
             type="date"
             required
             hint="What the slip says. It may be years ago — that is how an opening balance is recorded. The journal entry is dated the day it is verified."
+            value={values.fundedOn}
+            error={errorFor('fundedOn')}
+            onChange={(event) => set('fundedOn', event.target.value)}
           />
 
-          <div className="min-w-0">
-            <Label htmlFor="capital-evidence-kind">Evidence</Label>
-            <select
-              id="capital-evidence-kind"
-              name="evidenceKind"
-              required
-              className={SELECT}
-              defaultValue="bank_transfer"
-            >
-              {Object.entries(CAPITAL_EVIDENCE_KIND_LABELS).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </div>
+          <SelectField
+            label="Evidence"
+            name="evidenceKind"
+            required
+            value={values.evidenceKind}
+            error={errorFor('evidenceKind')}
+            onChange={(event) => set('evidenceKind', event.target.value)}
+            options={Object.entries(CAPITAL_EVIDENCE_KIND_LABELS).map(
+              ([value, label]) => ({ value, label }),
+            )}
+          />
 
           <Field
             label="Evidence reference"
             name="evidenceReference"
             required
-            hint="The number on the slip, transfer or cheque. It is what the second Owner checks against."
+            hint="The number on the slip, transfer or cheque. It is what the verifying Owner checks against."
+            value={values.evidenceReference}
+            error={errorFor('evidenceReference')}
+            onChange={(event) => set('evidenceReference', event.target.value)}
           />
 
           {kind === 'borrowing' ? (
@@ -235,13 +307,29 @@ export function RecordCapitalForm({
                 name="interestRateBps"
                 inputMode="numeric"
                 hint="In basis points: 1200 is 12%. Leave blank if none is agreed."
+                value={values.interestRateBps}
+                error={errorFor('interestRateBps')}
+                onChange={(event) => set('interestRateBps', event.target.value)}
               />
-              <Field label="Repayable by" name="repaymentDueOn" type="date" />
+              <Field
+                label="Repayable by"
+                name="repaymentDueOn"
+                type="date"
+                value={values.repaymentDueOn}
+                error={errorFor('repaymentDueOn')}
+                onChange={(event) => set('repaymentDueOn', event.target.value)}
+              />
             </>
           ) : null}
 
           <div className="sm:col-span-2">
-            <Field label="Note" name="description" />
+            <Field
+              label="Note"
+              name="description"
+              value={values.description}
+              error={errorFor('description')}
+              onChange={(event) => set('description', event.target.value)}
+            />
           </div>
 
           {noOneCanVerify ? (
@@ -264,7 +352,9 @@ export function RecordCapitalForm({
           <div className="sm:col-span-2">
             <Button
               type="submit"
-              disabled={recording || (noOneCanVerify && !acknowledged)}
+              disabled={
+                recording || missingAccounts !== null || (noOneCanVerify && !acknowledged)
+              }
             >
               {recording ? 'Recording…' : 'Record capital'}
             </Button>

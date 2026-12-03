@@ -37,7 +37,7 @@ import { toPublicError } from '@/lib/errors';
 import { logger } from '@/lib/logger';
 import { checkActorRateLimit } from '@/lib/security/rate-limit';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
-import { parseSafely } from '@/lib/validation/validate';
+import { describeFieldErrors, parseSafely } from '@/lib/validation/validate';
 import {
   createLoanProductSchema,
   productDefaultSchema,
@@ -281,7 +281,11 @@ export async function createLoanProductAction(
   });
 
   if (!parsed.success) {
-    return { ok: false, message: INVALID, fieldErrors: parsed.error.fieldErrors };
+    return {
+      ok: false,
+      message: describeFieldErrors(parsed.error.fieldErrors, INVALID),
+      fieldErrors: parsed.error.fieldErrors,
+    };
   }
 
   const input = parsed.data;
@@ -333,7 +337,11 @@ export async function updateLoanProductAction(
   });
 
   if (!parsed.success) {
-    return { ok: false, message: INVALID, fieldErrors: parsed.error.fieldErrors };
+    return {
+      ok: false,
+      message: describeFieldErrors(parsed.error.fieldErrors, INVALID),
+      fieldErrors: parsed.error.fieldErrors,
+    };
   }
 
   const input = parsed.data;
@@ -384,7 +392,11 @@ export async function setLoanProductStatusAction(
   });
 
   if (!parsed.success) {
-    return { ok: false, message: INVALID, fieldErrors: parsed.error.fieldErrors };
+    return {
+      ok: false,
+      message: describeFieldErrors(parsed.error.fieldErrors, INVALID),
+      fieldErrors: parsed.error.fieldErrors,
+    };
   }
 
   const { productId, status } = parsed.data;
@@ -434,7 +446,11 @@ export async function setDefaultLoanProductAction(
   });
 
   if (!parsed.success) {
-    return { ok: false, message: INVALID, fieldErrors: parsed.error.fieldErrors };
+    return {
+      ok: false,
+      message: describeFieldErrors(parsed.error.fieldErrors, INVALID),
+      fieldErrors: parsed.error.fieldErrors,
+    };
   }
 
   const { productId } = parsed.data;

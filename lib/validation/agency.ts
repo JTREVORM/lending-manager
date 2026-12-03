@@ -25,15 +25,36 @@
 import { z } from 'zod';
 
 import {
-  basisPointsSchema,
+  basisPointsFromText,
   businessDateSchema,
+  isBlank,
   nonEmptyString,
   optionalField,
   optionalString,
   ugxAmountFromText,
-  ugxAmountSchema,
   uuidSchema,
 } from './common';
+
+/**
+ * A commission rate on a partner's business, as it is typed in.
+ *
+ * Read through the bare numeric schema until now, which no browser can
+ * satisfy: it refused every provider whose terms state a percentage, so no
+ * bank or operator earning commission could be registered at all. See
+ * `basisPointsFromText`.
+ */
+const commissionRateSchema = basisPointsFromText({
+  empty: 'Enter the rate, or leave it blank if the partner reports its own.',
+  malformed:
+    'Enter a whole number of basis points, for example 150 for 1.5%. Do not type a percent sign or a decimal.',
+});
+
+/** A fixed commission per transaction, in whole shillings. */
+const commissionFixedSchema = ugxAmountFromText({
+  empty: 'Enter the fee, or leave it blank.',
+  malformed: 'Enter a whole number of shillings, for example 500.',
+  nonPositive: 'Enter a fee greater than zero, or leave it blank.',
+});
 
 /** Money changing hands: never zero, which would be a typo. */
 const amountSchema = ugxAmountFromText({
@@ -83,7 +104,7 @@ export const recordAgencyTransactionSchema = z.object({
    */
   branchId: optionalField(uuidSchema),
   /** Absent for a `cash_payable` provider, which has no till of its own. */
-  floatAccountId: uuidSchema.optional().nullable(),
+  floatAccountId: optionalField(uuidSchema),
   customerIdentifier: nonEmptyString('Customer identifier', 120),
   customerName: optionalString(160),
   providerReference: providerReferenceSchema,
@@ -165,7 +186,7 @@ export const commissionSettlementSchema = z.object({
   amount: amountSchema,
   settlementAccountId: uuidSchema,
   statementRef: referenceSchema,
-  settlementDate: businessDateSchema.optional().nullable(),
+  settlementDate: optionalField(businessDateSchema),
 });
 
 export const payableSettlementSchema = z.object({
@@ -174,7 +195,7 @@ export const payableSettlementSchema = z.object({
   amount: amountSchema,
   cashAccountId: uuidSchema,
   receiptRef: referenceSchema,
-  settlementDate: businessDateSchema.optional().nullable(),
+  settlementDate: optionalField(businessDateSchema),
 });
 
 export const settlementReversalSchema = z.object({
@@ -187,7 +208,7 @@ export const floatReplenishmentSchema = z.object({
   amount: amountSchema,
   fundingAccountId: uuidSchema,
   reference: referenceSchema,
-  replenishmentDate: businessDateSchema.optional().nullable(),
+  replenishmentDate: optionalField(businessDateSchema),
 });
 
 // ---------------------------------------------------------------------------
@@ -197,7 +218,7 @@ export const floatReplenishmentSchema = z.object({
 export const cashCountSchema = z.object({
   cashAccountId: uuidSchema,
   physicalCount: countSchema,
-  reconciliationDate: businessDateSchema.optional().nullable(),
+  reconciliationDate: optionalField(businessDateSchema),
   notes: optionalString(500),
 });
 
@@ -205,7 +226,7 @@ export const floatStatementSchema = z.object({
   floatAccountId: uuidSchema,
   statementBalance: countSchema,
   statementRef: referenceSchema,
-  reconciliationDate: businessDateSchema.optional().nullable(),
+  reconciliationDate: optionalField(businessDateSchema),
   notes: optionalString(500),
 });
 
@@ -261,16 +282,15 @@ export const floatTradeSchema = z.object({
   floatAccountId: uuidSchema,
   floatAmount: amountSchema,
   reference: providerReferenceSchema,
-  counterFloatAccountId: uuidSchema.optional().nullable(),
-  settlementAccountId: uuidSchema.optional().nullable(),
-  cashAmount: paidSchema.optional().nullable(),
-  feeAmount: feeSchema.optional().nullable(),
-  sourceKind: z
-    .enum(['provider_service_centre', 'external_agent', 'bank', 'cash'])
-    .optional()
-    .nullable(),
+  counterFloatAccountId: optionalField(uuidSchema),
+  settlementAccountId: optionalField(uuidSchema),
+  cashAmount: optionalField(paidSchema),
+  feeAmount: optionalField(feeSchema),
+  sourceKind: optionalField(
+    z.enum(['provider_service_centre', 'external_agent', 'bank', 'cash']),
+  ),
   counterpartyName: optionalString(160),
-  tradeDate: businessDateSchema.optional().nullable(),
+  tradeDate: optionalField(businessDateSchema),
   notes: optionalString(500),
 });
 
@@ -281,7 +301,7 @@ export const floatTradeVerificationSchema = z.object({
    * supply one still works, and sent by every screen, because a verifier who
    * posts figures they never saw is the thing it prevents.
    */
-  expectedRevision: z.coerce.number().int().positive().optional().nullable(),
+  expectedRevision: optionalField(z.coerce.number().int().positive()),
 });
 
 export const floatTradeReasonSchema = z.object({
@@ -336,16 +356,14 @@ const tillNameSchema = z
 const msisdnSchema = z
   .string()
   .trim()
-  .regex(/^\+256[0-9]{9}$/, 'Enter a Ugandan mobile number, as +256700000000.')
-  .optional()
-  .nullable();
+  .regex(/^\+256[0-9]{9}$/, 'Enter a Ugandan mobile number, as +256700000000.');
 
 export const agentLineRegistrationSchema = z.object({
   providerId: uuidSchema,
   branchId: uuidSchema,
   tillName: tillNameSchema,
   label: optionalString(80),
-  lineMsisdn: msisdnSchema,
+  lineMsisdn: optionalField(msisdnSchema),
   agentCode: optionalString(40),
   openedOn: optionalField(businessDateSchema),
   notes: optionalString(500),
@@ -354,7 +372,7 @@ export const agentLineRegistrationSchema = z.object({
 export const agentLineUpdateSchema = z.object({
   floatAccountId: uuidSchema,
   label: optionalString(80),
-  lineMsisdn: msisdnSchema,
+  lineMsisdn: optionalField(msisdnSchema),
   agentCode: optionalString(40),
   notes: optionalString(500),
 });
@@ -414,7 +432,7 @@ export const cashBankingSchema = z.object({
    * who did it.
    */
   bankedBy: optionalField(uuidSchema),
-  charge: feeSchema.optional(),
+  charge: optionalField(feeSchema),
   bankingDate: optionalField(businessDateSchema),
   evidenceNote: optionalString(500),
   notes: optionalString(500),
@@ -570,14 +588,17 @@ export const agencyProviderRegistrationSchema = z
     floatModel: z.enum(['provider_float', 'cash_payable']),
     commissionModel: z.enum(['immediate', 'deferred']),
     commissionSource: z.enum(['configured', 'reported']),
-    commissionRateBps: optionalField(basisPointsSchema),
-    commissionFixed: optionalField(ugxAmountSchema),
+    commissionRateBps: optionalField(commissionRateSchema),
+    commissionFixed: optionalField(commissionFixedSchema),
     termsReference: optionalString(120),
   })
+  // `isBlank`, not `=== undefined`: a control left empty reaches the schema
+  // as `null`, so testing only for `undefined` refused a reported-commission
+  // partner whose rate fields were blank — which is the only way they can be.
   .refine(
     (value) =>
       value.commissionSource !== 'reported' ||
-      (value.commissionRateBps === undefined && value.commissionFixed === undefined),
+      (isBlank(value.commissionRateBps) && isBlank(value.commissionFixed)),
     {
       path: ['commissionRateBps'],
       error:
@@ -593,8 +614,8 @@ export const agencyProviderTermsRevisionSchema = z.object({
   providerId: uuidSchema,
   commissionModel: optionalField(z.enum(['immediate', 'deferred'])),
   commissionSource: optionalField(z.enum(['configured', 'reported'])),
-  commissionRateBps: optionalField(basisPointsSchema),
-  commissionFixed: optionalField(ugxAmountSchema),
+  commissionRateBps: optionalField(commissionRateSchema),
+  commissionFixed: optionalField(commissionFixedSchema),
   termsReference: optionalString(120),
   clearRate: optionalField(z.union([z.literal('true'), z.literal('false')])),
   clearFixed: optionalField(z.union([z.literal('true'), z.literal('false')])),
@@ -648,7 +669,7 @@ export const agencyAgentAccountSchema = z.object({
   branchId: uuidSchema,
   tillName: tillNameSchema,
   label: optionalString(80),
-  lineMsisdn: msisdnSchema,
+  lineMsisdn: optionalField(msisdnSchema),
   agentCode: optionalString(40),
   bankAccountNumber: optionalString(40),
   openedOn: optionalField(businessDateSchema),

@@ -46,7 +46,7 @@ import { logger } from '@/lib/logger';
 import { checkActorRateLimit } from '@/lib/security/rate-limit';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { recordPaymentSchema, reversePaymentSchema } from '@/lib/validation/payment';
-import { parseSafely } from '@/lib/validation/validate';
+import { describeFieldErrors, parseSafely } from '@/lib/validation/validate';
 import type { ActionResult } from '@/lib/auth/actions';
 
 export interface PaymentActionResult extends ActionResult {
@@ -104,7 +104,7 @@ export async function recordPaymentAction(
   if (!parsed.success) {
     return {
       ok: false,
-      message: 'Please check the highlighted fields.',
+      message: describeFieldErrors(parsed.error.fieldErrors),
       fieldErrors: parsed.error.fieldErrors,
     };
   }
@@ -187,7 +187,7 @@ export async function reversePaymentAction(
   if (!parsed.success) {
     return {
       ok: false,
-      message: 'Please check the highlighted fields.',
+      message: describeFieldErrors(parsed.error.fieldErrors),
       fieldErrors: parsed.error.fieldErrors,
     };
   }

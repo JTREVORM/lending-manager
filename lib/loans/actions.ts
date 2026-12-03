@@ -51,7 +51,7 @@ import {
   updateLoanDraftSchema,
 } from '@/lib/validation/loan';
 import { rejectLoanSchema } from '@/lib/validation/loan-application';
-import { parseSafely } from '@/lib/validation/validate';
+import { describeFieldErrors, parseSafely } from '@/lib/validation/validate';
 import type { ActionResult } from '@/lib/auth/actions';
 
 export interface LoanActionResult extends ActionResult {
@@ -94,7 +94,7 @@ export async function createLoanAction(
   if (!parsed.success) {
     return {
       ok: false,
-      message: 'Please check the highlighted fields.',
+      message: describeFieldErrors(parsed.error.fieldErrors),
       fieldErrors: parsed.error.fieldErrors,
     };
   }
@@ -244,7 +244,7 @@ export async function updateLoanDraftAction(
   if (!parsed.success) {
     return {
       ok: false,
-      message: 'Please check the highlighted fields.',
+      message: describeFieldErrors(parsed.error.fieldErrors),
       fieldErrors: parsed.error.fieldErrors,
     };
   }

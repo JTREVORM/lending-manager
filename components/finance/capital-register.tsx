@@ -53,7 +53,8 @@ export interface CapitalRegisterProps {
  *
  * ## Why "Posted" is not the first state
  *
- * Recording writes a document and no journal. A second Owner checks it
+ * Recording writes a document and no journal. A different Owner or
+ * Administrator checks it
  * against the evidence, and *that* posts. The register says so on every row,
  * because an Owner who believes the balance sheet already carries a figure
  * will reconcile against something that is not there.

@@ -20,14 +20,28 @@
 import { z } from 'zod';
 
 import {
-  basisPointsSchema,
+  basisPointsFromText,
   businessDateSchema,
+  isBlank,
   nonEmptyString,
   optionalField,
   optionalString,
   ugxAmountFromText,
   uuidSchema,
 } from './common';
+
+/**
+ * An interest rate on money the business has borrowed, as it is typed in.
+ *
+ * The form's hint asks for basis points, so that is what is parsed — see
+ * `basisPointsFromText` for why reading this off a form through the bare
+ * numeric schema refused every rate anybody could enter.
+ */
+const capitalInterestRateSchema = basisPointsFromText({
+  empty: 'Enter the rate, or leave it blank if none was agreed.',
+  malformed:
+    'Enter a whole number of basis points, for example 1200 for 12%. Do not type a percent sign or a decimal.',
+});
 
 /**
  * An amount of money moving, in whole shillings.
@@ -122,8 +136,8 @@ export const recordIncomeSchema = z.object({
   incomeDate: businessDateSchema,
   description: descriptionSchema,
   payer: optionalString(160),
-  clientId: uuidSchema.optional().nullable(),
-  loanId: uuidSchema.optional().nullable(),
+  clientId: optionalField(uuidSchema),
+  loanId: optionalField(uuidSchema),
   externalReference: movementReferenceSchema,
 });
 
@@ -257,15 +271,19 @@ export const recordCapitalFundingSchema = z
       (value) => value.trim().length >= 2,
       { message: 'Enter the reference on the slip, transfer or cheque.' },
     ),
-    interestRateBps: optionalField(basisPointsSchema),
+    interestRateBps: optionalField(capitalInterestRateSchema),
     repaymentDueOn: optionalField(businessDateSchema),
     description: optionalString(500),
     idempotencyKey: uuidSchema,
   })
+  // `isBlank`, not `=== undefined`. The equity form renders neither of these
+  // controls, so the action reads them as `null`, and a rule that tested only
+  // for `undefined` refused every owner's contribution ever submitted —
+  // naming a field the form does not display. See `isBlank` in ./common.
   .refine(
     (value) =>
       value.fundingKind !== 'equity' ||
-      (value.interestRateBps === undefined && value.repaymentDueOn === undefined),
+      (isBlank(value.interestRateBps) && isBlank(value.repaymentDueOn)),
     {
       path: ['interestRateBps'],
       error:

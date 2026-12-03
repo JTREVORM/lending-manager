@@ -73,6 +73,37 @@ export const optionalField = <Schema extends z.ZodType>(schema: Schema) =>
     .optional();
 
 /**
+ * Was an optional field left unanswered?
+ *
+ * There are three ways a blank optional field reaches a schema, and which one
+ * arrives is an accident of plumbing rather than a distinction anybody means:
+ *
+ *   - `undefined` — the property was omitted, which is what a TypeScript
+ *     caller writes and what every unit test produced;
+ *   - `null` — the control was not rendered at all, so `formData.get()`
+ *     returned `null` and the action's `?? null` kept it;
+ *   - `''` — the control was rendered and left empty, which `optionalField`
+ *     then turns into `null` anyway.
+ *
+ * A cross-field rule that tests only one of the three is a rule that holds in
+ * the tests and fails in the browser. That is not hypothetical: it is exactly
+ * how `recordCapitalFundingSchema` came to refuse **every** owner's capital
+ * contribution ever submitted. The refinement asked whether the interest rate
+ * was `undefined`; the equity form does not render an interest rate, so the
+ * action sent `null`; `null === undefined` is false; the contribution was
+ * refused and the error was attached to a field the form never displayed.
+ *
+ * So cross-field rules ask this instead of comparing against one spelling.
+ */
+export function isBlank(value: unknown): boolean {
+  return (
+    value === undefined ||
+    value === null ||
+    (typeof value === 'string' && value.trim() === '')
+  );
+}
+
+/**
  * A person's full name.
  *
  * Permits the letters, spaces, hyphens and apostrophes that Ugandan names
@@ -218,14 +249,83 @@ export const ugxAmountFromText = (messages: {
 /**
  * A rate in integer basis points. 15% is `1500`.
  *
- * Forms should collect a percentage and convert with
- * `percentToBps` from lib/domain/rate.ts before validating.
+ * **Not for a field read off a form.** This is `z.number()`, and every HTML
+ * control yields a string, so a schema field that reads a form through this
+ * refuses the only kind of value a browser can send — and says "Invalid
+ * input" while doing it. Three schema fields did exactly that, which is why
+ * no borrowed capital carrying interest and no commission-earning agency
+ * provider could be registered at all. Use `basisPointsFromText` below for
+ * anything a person types, and this only for a rate a TypeScript caller
+ * already holds as a number, or one converted with `percentToBps` from
+ * lib/domain/rate.ts first.
  */
 export const basisPointsSchema = z
   .number({ error: 'Rate is required.' })
   .int('Rate must be a whole number of basis points (15% is 1500).')
   .min(0, 'Rate cannot be negative.')
   .max(MAX_BPS, `Rate cannot exceed ${MAX_BPS.toLocaleString('en-UG')} basis points.`);
+
+/**
+ * A rate in basis points as a human types it into a form.
+ *
+ * `basisPointsSchema` above is `z.number()`, and an HTML form has no way to
+ * submit a number: every control yields a string. Three schema fields read a
+ * rate straight off a form against the numeric schema, so every one of them
+ * refused the only kind of value a browser can send, with Zod's unhelpful
+ * default message — "Invalid input" — attached. Between them they made it
+ * impossible to record borrowed capital that carries interest, to register
+ * any agency provider that earns a commission, or to revise one's terms.
+ *
+ * This is the counterpart `ugxAmountFromText` has always been for money, and
+ * it exists for the same reason: the parsing rule belongs in one place rather
+ * than in each form's idea of how to coerce its own input.
+ *
+ * A number is accepted as well as a string so that a TypeScript caller and a
+ * browser reach the same schema. Spaces are formatting and are removed.
+ * Commas are not: unlike an amount, a rate has no thousands grouping worth
+ * supporting, and accepting `12,5` would silently read a decimal comma as
+ * 125 basis points. Fractional input is rejected rather than rounded — `12.5`
+ * is somebody thinking in percent, and guessing which they meant is how a
+ * rate ends up off by two orders of magnitude.
+ */
+export const basisPointsFromText = (messages: {
+  /** Shown when the field is empty. */
+  readonly empty: string;
+  /** Shown when the text is not a whole number of basis points. */
+  readonly malformed: string;
+}) =>
+  z.union([z.string(), z.number()]).transform((value, ctx) => {
+    const text = typeof value === 'number' ? String(value) : value.trim();
+
+    if (text === '') {
+      ctx.addIssue({ code: 'custom', message: messages.empty });
+      return z.NEVER;
+    }
+
+    const spaceless = text.replace(/\s/g, '');
+
+    if (!/^\d+$/.test(spaceless)) {
+      ctx.addIssue({ code: 'custom', message: messages.malformed });
+      return z.NEVER;
+    }
+
+    const bps = Number(spaceless);
+
+    if (!Number.isSafeInteger(bps) || bps < 0) {
+      ctx.addIssue({ code: 'custom', message: messages.malformed });
+      return z.NEVER;
+    }
+
+    if (bps > MAX_BPS) {
+      ctx.addIssue({
+        code: 'custom',
+        message: `Rate cannot exceed ${MAX_BPS.toLocaleString('en-UG')} basis points.`,
+      });
+      return z.NEVER;
+    }
+
+    return bps;
+  });
 
 /** A calendar date as `YYYY-MM-DD`, interpreted in the business timezone. */
 export const businessDateSchema = z
