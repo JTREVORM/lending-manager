@@ -105,7 +105,7 @@ From the Phase 1 audit §7. `Y` = already held before Phase 2.
 | 5. Associate guarantors with borrowers | `guarantors:link` | · | **Grant** |
 | 6. Enrol members | `membership:create` | · | **Grant** |
 | 7. View membership records | `membership:view` | Y | — |
-| 8. Record membership registration fees | *(to establish in 2.1)* | ? | **Verify** |
+| 8. Record membership registration fees | `membership:create` | · | **Resolved by the §2.1 matrix.** `record_membership_fee()` reads `membership:create`, the same capability as the enrolment it belongs to — so the grant in §1 of the migration covers it and no separate fee capability exists or was invented. Verified by P2-05 |
 | 9. Record authorized savings deposits | `savings:deposit` | Y | — |
 | 10. Prepare loan applications | `loans:create`, `loans:update_draft` | Y | — |
 | 11. Resume and edit draft applications | `loans:update_draft` | Y | — |
@@ -121,11 +121,17 @@ From the Phase 1 audit §7. `Y` = already held before Phase 2.
 | — | Prepare member loans | `member_loans:create` | · | **Grant** — *see note* |
 
 > **Note on `member_loans:create`.** The audit lists it among the capabilities the
-> specification requires. The client's Phase 2 §2.2 list does **not** name member-loan
+> specification requires. The client’s Phase 2 §2.2 list does **not** name member-loan
 > preparation, and §2.2 says *"where a capability belongs to a later implementation phase,
 > document its required permissions and dependencies rather than prematurely implementing
-> the entire module."* Member lending is Phase 4 and is closed anyway until Phase 8 activates
-> the membership policy. **Resolution to be recorded in the Phase 2 handover.**
+> the entire module."* **Resolved: not granted in Phase 2.** Member lending is Phase 4’s
+> module and is closed on any database until Phase 8 activates a membership policy, so
+> granting it now would hand the counter a capability with nothing behind it and no way to
+> test that it is correctly bounded. Its dependencies are recorded in
+> `ROLE-PERMISSION-MATRIX.md`: an approved policy version in force, an enrolled member with
+> a verified acceptance, a savings balance meeting the multiple, and `member_loans:approve`
+> remaining with the Manager. The counter does hold `member_loans:view_eligibility`, so it
+> can already answer *"could this member borrow?"* at the counter.
 
 ### Capabilities deliberately withheld from the Secretary
 

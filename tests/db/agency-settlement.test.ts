@@ -890,18 +890,32 @@ describeDb('Phase 4C — agency settlement and reconciliation', () => {
         await a.query(`select public.verify_agency_transaction($1)`, [wid]);
 
         // B settles 60,000, and must block until A commits.
-        const blocked = b.query(
-          `select public.post_agency_payable_settlement($1,$2,60000,$3,'RACE-P')`,
-          [svc.providerId, branchA, cashA],
-        );
+        //
+        // The handler is attached here, at creation, rather than by an `await`
+        // further down. The window between the two is the whole problem: B's
+        // statement can be refused while this test is still awaiting A's
+        // commit, and a rejection with no handler attached yet is reported by
+        // Node as an unhandled rejection. Vitest then exits non-zero while
+        // reporting every test as passed, which reddens the database CI gate
+        // without naming a failure. It surfaced under load, with the browser
+        // suite running on the same four cores, and not in three quiet re-runs
+        // afterwards — the worst shape of flake to debug from a CI log.
+        //
+        // Resolving to the message rather than rethrowing keeps the assertion
+        // below exactly what it was.
+        const blocked: Promise<string | null> = b
+          .query(
+            `select public.post_agency_payable_settlement($1,$2,60000,$3,'RACE-P')`,
+            [svc.providerId, branchA, cashA],
+          )
+          .then(() => null)
+          .catch(
+            (error: unknown) => (error as { message?: string }).message ?? 'unknown',
+          );
+
         await a.query('commit');
 
-        let refusal: string | null = null;
-        try {
-          await blocked;
-        } catch (error) {
-          refusal = (error as { message?: string }).message ?? 'unknown';
-        }
+        const refusal = await blocked;
         await b.query('rollback');
 
         expect(refusal).not.toBeNull();

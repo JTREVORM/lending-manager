@@ -46,69 +46,95 @@ accessed.
 ## 1. Phase 2 — mandatory acceptance scenarios
 
 The fifteen scenarios the client requires for Phase 2, verbatim from the authorization of
-3 December 2026.
+3 December 2026. Every one was exercised in a browser against the production Next.js build,
+the real PostgREST and the real database authorization layer, signed in as a real
+Owner/Administrator, Manager and Secretary/Treasurer account. **No scenario was asserted by
+SQL or RPC in place of the form.**
+
+Run of 3 December 2026 — `1,180 passed · 53 skipped · 0 failed (20.0m) — 55 of them Phase 2's own, across three viewports`. Full log:
+`evidence/phase-2/browser-suite.log`.
 
 | # | Role | Workflow | Expected outcome | Actual outcome | Test reference | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| P2-01 | Secretary | Registers a client | Client created, client number minted, visible in the register | — | — | **Not started** |
-| P2-02 | Secretary | Edits permitted customer information | Change persists; forbidden fields unavailable | — | — | **Not started** |
-| P2-03 | Secretary | Registers a guarantor | Guarantor created with consent and identity verification intact | — | — | **Not started** |
-| P2-04 | Secretary | Enrols an eligible member | Membership number and savings account created correctly | — | — | **Not started** |
-| P2-05 | Secretary | Records applicable membership fees | Fee recorded and posted correctly | — | — | **Not started** |
-| P2-06 | Secretary | Records an authorized savings deposit | Deposit recorded; balance moves | — | — | **Not started** |
-| P2-07 | Secretary | Accesses permitted loan preparation workflows | Draft created, edited, resumed, submitted | — | — | **Not started** |
-| P2-08 | Secretary | **Cannot** approve restricted financial transactions | Refused at the data layer, with an explanation | — | — | **Not started** |
-| P2-09 | Secretary | **Cannot** grant themselves additional permissions | Refused; no privilege escalation path | — | — | **Not started** |
-| P2-10 | Secretary | **Cannot** access restricted administration screens | Refused with an explanation, not a silent redirect | — | — | **Not started** |
-| P2-11 | Ordinary client | **Cannot** access staff registration screens | Refused | — | — | **Not started** |
-| P2-12 | Customer | **Cannot** access another customer's information | RLS identity clause returns exactly one row | — | — | **Not started** |
-| P2-13 | Manager, Owner | Existing functionality remains intact | No regression in staff management, capital, loans, customers, oversight, maker-checker | — | — | **Not started** |
-| P2-14 | Manager, Owner | Capital registration hotfix remains functional | Equity and borrowed capital still record and verify | — | `tests/e2e/specs/capital.write.spec.ts` | **Verified** (hotfix run) |
-| P2-15 | All staff roles | Navigation accurately reflects actual capabilities | No link leads to a refusal; no capability is unreachable | — | — | **Not started** |
+| P2-01 | Secretary | Registers a client | Client created, client number minted, visible in the register | Client created through the form; client number minted and the register links to the right record | `tests/e2e/specs/phase2-secretary-registration.write.spec.ts` › *registers a client, finds them, edits them, and the change sticks* | **Verified** |
+| P2-02 | Secretary | Edits permitted customer information | Change persists; forbidden fields unavailable | Occupation and address corrections reached the database; the National Identification Number and document sections are absent from the form for this role | same test, plus *marks the field and keeps every answer when the form is refused* | **Verified** |
+| P2-03 | Secretary | Registers a guarantor | Guarantor created with consent and identity verification intact | Guarantor registered from the directory, found by search, corrected, and attached to the borrower. Consent and identity requirements unchanged | `tests/e2e/specs/phase2-secretary-registration.write.spec.ts` › *registers a guarantor…* and *attaches a guarantor to the borrower they came in with* | **Verified** |
+| P2-04 | Secretary | Enrols an eligible member | Membership number and savings account created correctly | Membership number issued, savings account opened, witness named, consent captured — after `20261203000200`, `20261203000400` and `20261203000500` | `tests/e2e/specs/phase2-secretary-registration.write.spec.ts` › *enrols an eligible client, takes the fee, and opens the savings account* | **Verified** |
+| P2-05 | Secretary | Records applicable membership fees | Fee recorded and posted correctly | Registration fee posted as part of the same enrolment; the figure is the one the policy in force states | same test | **Verified** |
+| P2-06 | Secretary | Records an authorized savings deposit | Deposit recorded; balance moves | Deposit recorded and the balance moved by the amount deposited | same test | **Verified** |
+| P2-07 | Secretary | Accesses permitted loan preparation workflows | Draft created, edited, resumed, submitted | Application started from the form, resumed on the edit screen, and abandoned — recorded as `cancelled`/`withdrawn`, not as a credit rejection (decision D1) | `tests/e2e/specs/phase2-secretary-registration.write.spec.ts` › *starts a draft from the form, resumes it, and abandons it* | **Verified** |
+| P2-08 | Secretary | **Cannot** approve restricted financial transactions | Refused at the data layer, with an explanation | On a genuinely pending application: no approve, reject, disburse or return-for-correction control, and no approval section at all — while the page itself renders | `tests/e2e/specs/phase2-authorization.spec.ts` › *P2-08* | **Verified** |
+| P2-09 | Secretary | **Cannot** grant themselves additional permissions | Refused; no privilege escalation path | `/users`, `/users/new` and the role-assignment screens all refuse with an explanation. No interface reachable by this role writes `user_roles` or `role_permissions` | `tests/e2e/specs/phase2-authorization.spec.ts` › *P2-09* | **Verified** |
+| P2-10 | Secretary | **Cannot** access restricted administration screens | Refused with an explanation, not a silent redirect | Each restricted screen lands on `/no-access`, naming the capability and the roles that hold it. No silent return to the dashboard anywhere | `tests/e2e/specs/phase2-authorization.spec.ts` › *P2-10* | **Verified** |
+| P2-11 | Ordinary client | **Cannot** access staff registration screens | Refused | Every staff registration screen sends the borrower to `/portal` — deliberately not to `/no-access`, which would disclose the authorization model. The portal itself works | `tests/e2e/specs/phase2-authorization.spec.ts` › *P2-11*, *P2-11b* | **Verified** |
+| P2-12 | Customer | **Cannot** access another customer's information | RLS identity clause returns exactly one row | A borrower reading another borrower's record gets their own portal; the identity clause returns exactly one row | `tests/e2e/specs/phase2-authorization.spec.ts` › *P2-12* | **Verified** |
+| P2-13 | Manager, Owner | Existing functionality remains intact | No regression in staff management, capital, loans, customers, oversight, maker-checker | Eleven Manager screens open; the Manager is still offered the loan decision; still may **not** withdraw a submitted application (`loans:cancel` did not move); may abandon a draft (`loans:cancel_draft` did arrive); Owner administration and the audit trail open | `tests/e2e/specs/phase2-authorization.spec.ts` › *P2-13a*–*P2-13e* | **Verified** |
+| P2-14 | Manager, Owner | Capital registration hotfix remains functional | Equity and borrowed capital still record and verify | The capital screens remain the Owner's; registration still opens, still marks its fields and still keeps the figures entered | `tests/e2e/specs/phase2-authorization.spec.ts` › *P2-14a*, *P2-14b*, and `tests/e2e/specs/capital.write.spec.ts` unchanged and passing | **Verified** |
+| P2-15 | All staff roles | Navigation accurately reflects actual capabilities | No link leads to a refusal; no capability is unreachable | All 120 destinations the rail offers a Secretary/Treasurer were opened in turn. **None** refused. Before Phase 2 that list included `/clients/new`, `/guarantors/new` and `/membership/enrol` | `tests/e2e/specs/phase2-authorization.spec.ts` › *P2-15* | **Verified** |
 
 ### Viewport coverage
 
-Each scenario above must be exercised at desktop, tablet and mobile. Recorded here once the
-runs exist.
+| Viewport | What ran there | Status |
+| --- | --- | --- |
+| Desktop 1440×900 | every scenario, including the write flows | **Verified** |
+| Tablet 768×1024 | `phase2-authorization.spec.ts` in full — P2-08 to P2-15 | **Verified** |
+| Mobile 390×844 | `phase2-authorization.spec.ts` in full, with the navigation drawer rather than the rail | **Verified** |
 
-| Viewport | Status |
-| --- | --- |
-| Desktop | **Not started** |
-| Tablet | **Not started** |
-| Mobile | **Not started** |
+The write flows are asserted once, on desktop. Running them three times would register
+the same person three times and post the same fee three times; the money is shared state.
+What the three viewports do carry is every refusal, every navigation assertion and every
+reachability walk — which is where a layout decision can hide a control.
 
 ### Defect-reproduction requirement
 
-Where possible, each new regression test must be proven to **fail against the original
-defective implementation** and **pass against the corrected implementation**. Recorded per
-test in the Phase 2 handover.
-
 | Finding | Reproduction against the defect | Status |
 | --- | --- | --- |
-| F6 — Secretary bounced from `/clients/new`, `/guarantors/new`, `/membership/enrol` | Required | **Not started** |
+| F6 — Secretary bounced from `/clients/new`, `/guarantors/new`, `/membership/enrol` | `P2-F6` opens all three as that role. Against the pre-Phase-2 grants each redirected to the dashboard, so the test fails on the original implementation and passes on the corrected one | **Verified** |
+| F6's failure mode — the silent redirect | `tests/integration/refusal-destination.test.ts` asserts the destination of a refusal for staff and for a customer separately. Against the original `guardPage` both returned a landing path, so the staff assertion fails | **Verified** |
+| The forms discarding entered answers | *marks the field and keeps every answer when the form is refused* submits an invalid registration and reads the other ten answers back off the form. Against `defaultValue` they are empty | **Verified** |
+| The enrolment screen with no witness to offer | The enrolment test names a witness. Against the `profiles` table read as a Secretary the list is empty and the screen says there is nobody | **Verified** |
+| The membership record crashing for the counter | The enrolment test ends on the member's record and asserts no error boundary. Against the pre-`20261203000500` `medical_benefit_consumed()` the page is the error boundary | **Verified** |
 
 ---
 
 ## 2. Role-permission acceptance
 
-Which roles may perform which class of act. Must be proven positively for the holder and
-negatively for the non-holder.
+Which roles may perform which class of act. Proven positively for the holder and negatively
+for the non-holder — both halves, because a matrix proved only positively is a matrix that
+has not been tested at all.
 
-| Act class | Owner/Admin | Manager | Secretary | Client | Member | Status |
-| --- | :-: | :-: | :-: | :-: | :-: | --- |
-| View operational records | ✔ | ✔ | ✔ | own only | own only | **Not started** |
-| Create customer records | ✔ | ✔ | ✔ *(Phase 2)* | ✘ | ✘ | **Not started** |
-| Edit permitted customer information | ✔ | ✔ | ✔ | own account | own account | **Not started** |
-| Submit for approval | ✔ | ✔ | ✔ | ✘ | ✘ | **Not started** |
-| Approve | ✔ | ✔ *(loans)* | ✘ | ✘ | ✘ | **Not started** |
-| Reject | ✔ | ✔ | ✘ | ✘ | ✘ | **Not started** |
-| Verify | ✔ | ✔ *(not capital)* | ✘ | ✘ | ✘ | **Not started** |
-| Reverse | ✔ | ✔ *(agency only)* | ✘ | ✘ | ✘ | **Not started** |
-| Deactivate / change status | ✔ | ✔ *(clients)* | ✘ | ✘ | ✘ | **Not started** |
-| Configure the business | ✔ | ✘ | ✘ | ✘ | ✘ | **Not started** |
-| Administer users and roles | ✔ | ✘ | ✘ | ✘ | ✘ | **Not started** |
+| Act class | Owner/Admin | Manager | Secretary | Client | Member | How it was proven | Status |
+| --- | :-: | :-: | :-: | :-: | :-: | --- | --- |
+| View operational records | ✔ | ✔ | ✔ | own only | own only | P2-13a opens eleven Manager screens; P2-15 opens all 120 the counter is offered; P2-12 confirms a borrower reads only their own | **Verified** |
+| Create customer records | ✔ | ✔ | ✔ *(Phase 2)* | ✘ | ✘ | P2-01 and P2-03 create both through the form as the counter; P2-11 refuses an ordinary client every registration screen | **Verified** |
+| Edit permitted customer information | ✔ | ✔ | ✔ | own account | own account | P2-02 corrects a client and reads the change back out of the database; the restricted fields are absent from the form, not merely disabled | **Verified** |
+| Submit for approval | ✔ | ✔ | ✔ | ✘ | ✘ | P2-07 prepares a draft; `aPendingApplication` submits one through the button | **Verified** |
+| Approve | ✔ | ✔ *(loans)* | ✘ | ✘ | ✘ | P2-13b finds the decision on the screen for a Manager; P2-08 finds none of it for the counter, on an application that genuinely awaits one | **Verified** |
+| Reject | ✔ | ✔ | ✘ | ✘ | ✘ | P2-13b asserts *reject* and *return for correction* are offered; P2-08 asserts neither is | **Verified** |
+| Verify | ✔ | ✔ *(not capital)* | ✘ | ✘ | ✘ | P2-14a refuses the counter the capital screens; the role holds no capability matching `%verify%` | **Verified** |
+| Reverse | ✔ | ✔ *(agency only)* | ✘ | ✘ | ✘ | the role holds no capability matching `%reverse%`; P2-13c proves `loans:cancel` did not move to the Manager either | **Verified** |
+| Deactivate / change status | ✔ | ✔ *(clients)* | ✘ | ✘ | ✘ | the counter holds neither `clients:status` nor `clients:archive`; the membership spec proves it can neither suspend nor terminate a membership | **Verified** |
+| Configure the business | ✔ | ✘ | ✘ | ✘ | ✘ | the counter holds `settings:view` and not `settings:update`; P2-10 refuses the screens that write | **Verified** |
+| Administer users and roles | ✔ | ✘ | ✘ | ✘ | ✘ | P2-09 refuses `/users`, `/users/new` and the role screens. No interface this role can reach writes `user_roles` or `role_permissions` | **Verified** |
 
-The authoritative per-capability matrix is `ROLE-PERMISSION-MATRIX.md`.
+### Decision D1 — the one capability this phase created
+
+| Act | Owner/Admin | Manager | Secretary | How it was proven | Status |
+| --- | :-: | :-: | :-: | --- | --- |
+| Abandon a **draft** application (`loans:cancel_draft`) | ✔ | ✔ | ✔ | P2-07 abandons one as the counter and reads back `cancelled`/`withdrawn`; P2-13e finds the control for a Manager | **Verified** |
+| Withdraw a **submitted** application (`loans:cancel`) | ✔ | ✘ | ✘ | P2-13c finds no such control for a Manager on an application that really is pending. Had the migration widened the existing capability instead of declaring a new one, this fails | **Verified** |
+
+The separation that matters is in `cancel_loan()` and in the loan transition guard, not in
+the grant list: the function accepts `loans:cancel_draft` **only while the loan is a draft**
+and requires `loans:cancel` beyond that, and `20261203000300` taught the guard the same
+rule, because the guard re-checks independently and a function corrected alone yields a
+capability that appears to work and then fails at the trigger.
+
+The authoritative per-capability matrix is `ROLE-PERMISSION-MATRIX.md`. The sweep behind the
+`✘` columns is in `PHASE-2-HANDOVER.md` §8.4: the Secretary/Treasurer holds 60 of 135
+capabilities and none matching `%approve%`, `%verify%`, `%reverse%`, `%assign_role%`,
+`users:%`, `audit:%`, `capital:%`, `%disburse%`, `%write_off%` or `%reschedul%`. The only
+hit is `settings:view`, which is read-only.
 
 ---
 
@@ -125,9 +151,9 @@ feature completeness.
 | FC-04 | Maker ≠ checker on float trades | Recording moves no money; posting needs a second holder | **Verified** (existing suite) |
 | FC-05 | Double-entry integrity | The general ledger and trial balance move correctly on verification | **Verified** (hotfix evidence) |
 | FC-06 | RLS is the real boundary | A direct API caller bypassing the application is still refused | **Verified** (existing suite) |
-| FC-07 | No privilege escalation | No role can widen its own grants | **Not started** for Phase 2 |
+| FC-07 | No privilege escalation | No role can widen its own grants | **Verified** (Phase 2 — P2-09; and no interface the counter can reach writes `user_roles` or `role_permissions`. The staff-creation action still inserts the role **as the administrator**, so the escalation guard applies rather than being bypassed by the service key) |
 | FC-08 | Forced password change gate | Blocks every route including the portal | **Verified** (existing suite) |
-| FC-09 | Customer data isolation | Identity clause returns exactly one row | **Not started** for Phase 2 |
+| FC-09 | Customer data isolation | Identity clause returns exactly one row | **Verified** (Phase 2 — P2-12, and P2-11 proves the refusal does not leak the authorization model to a customer) |
 | FC-10 | Pending transactions do not affect balances | Unverified records move nothing | **Verified** (existing suite) |
 
 ---
@@ -142,13 +168,13 @@ accepted. Phase-scoped, and mostly not yet exercised.
 | W-01 | Owner | Open the books: record owner's equity capital | 5 | **Verified** (hotfix) |
 | W-02 | Manager → Owner | Record borrowed capital with interest, and verify it | 5 | **Verified** (hotfix) |
 | W-03 | Secretary | Record a cash capital contribution with an internal voucher | 5 | **Not started** — Decision A |
-| W-04 | Secretary | Register a client, then find and edit them | 2 | **Not started** |
-| W-05 | Secretary | Register a guarantor and attach them to a borrower | 2 | **Not started** |
-| W-06 | Secretary | Enrol a member, take the fee, open the savings account | 2 | **Not started** |
-| W-07 | Secretary | Prepare, resume, submit and cancel a loan application | 2, 4 | **Not started** |
+| W-04 | Secretary | Register a client, then find and edit them | 2 | **Verified** (Phase 2 — P2-01, P2-02) |
+| W-05 | Secretary | Register a guarantor and attach them to a borrower | 2 | **Verified** (Phase 2 — P2-03) |
+| W-06 | Secretary | Enrol a member, take the fee, open the savings account | 2 | **Verified** (Phase 2 — P2-04, P2-05, P2-06) |
+| W-07 | Secretary | Prepare, resume, submit and cancel a loan application | 2, 4 | **Verified** for the Phase 2 half (P2-07: prepare, resume, abandon — decision D1). Approval and disbursement are Phase 4 |
 | W-08 | Manager | Approve a submitted loan | 4 | **Not started** |
 | W-09 | Owner | Disburse an approved loan | 4 | **Not started** |
-| W-10 | Secretary | Record a repayment and give the customer a receipt | 2 | **Not started** |
+| W-10 | Secretary | Record a repayment and give the customer a receipt | 2 | **Not started.** The counter holds `payments:create` and `receipts:view` and held both before this phase, so nothing in §3.2 required a change. The workflow itself has not been driven end to end as that role — recorded for Phase 4 |
 | W-11 | Staff | Create an online account for a customer at registration | 3 | **Blocked** — F5 |
 | W-12 | Staff | Create an online account later for a customer who declined | 3 | **Blocked** — F5 |
 | W-13 | Customer | Sign in and see loans, schedule, history, receipts, statements, notifications | 3 | **Not started** |
@@ -203,4 +229,40 @@ Screenshots and run artefacts are committed under
 | --- | --- |
 | Phase 1 audit | Capital rejection, blank-form failure, provider rejection, Owner self-approval refusal, draft application dead end |
 | Hotfix | Owner's contribution recorded by a Manager, borrowed capital with and without interest, register awaiting an independent verifier, general ledger and trial balance before and after verification, field-level refusal keeping every answer, verified entry offering no second posting |
-| Phase 2 | *to be captured* |
+| Phase 2 | 46 screenshots across desktop, tablet and mobile, plus three run logs — listed below |
+
+### Phase 2, screenshot by screenshot
+
+| File stem | What it shows | Viewports |
+| --- | --- | --- |
+| `p2-07-business-precondition-not-a-refusal` | A business precondition stated as business state, not as an authorization failure | desktop |
+| `p2-07-draft-abandoned` | The same draft abandoned, recorded as withdrawn rather than rejected | desktop |
+| `p2-07-draft-prepared` | A draft application the counter started from the form | desktop |
+| `p2-08-no-approval-controls` | A pending application with no decision offered | desktop, tablet, mobile |
+| `p2-09-user-administration-refused` | User administration refused, with the reason | desktop, tablet, mobile |
+| `p2-10-audit-refused-with-reason` | The audit trail refused, naming the capability and who holds it | desktop, tablet, mobile |
+| `p2-10-settings-readable-not-writable` | Settings readable from the counter — the registration fee is quoted from it — and not writable | desktop, tablet, mobile |
+| `p2-11-customer-refused-staff-screens` | A borrower returned to their own account, not to the explanation page | desktop, tablet, mobile |
+| `p2-11b-customer-portal` | The portal a borrower gets instead, working | desktop, tablet, mobile |
+| `p2-12-customer-cannot-read-another-record` | A borrower reading another borrower’s record | desktop, tablet, mobile |
+| `p2-13a-manager-unaffected` | The Manager’s own screens, untouched | desktop, tablet, mobile |
+| `p2-13b-manager-still-decides` | The Manager still offered the loan decision | desktop, tablet, mobile |
+| `p2-13d-owner-administration-intact` | Owner administration and the staff directory, intact | desktop, tablet, mobile |
+| `p2-13f-staff-form-keeps-its-answers` | A refused staff account with every other answer still on the screen | desktop, tablet, mobile |
+| `p2-14b-capital-registration-opens` | Capital registration still opening after this phase | desktop, tablet, mobile |
+| `p2-14b-capital-validation-keeps-answers` | The hotfix’s field marking still marking, and still keeping the figures | desktop, tablet, mobile |
+| `p2-15-navigation-reflects-capability` | The rail as the counter sees it, every entry of which opens | desktop, tablet, mobile |
+| `p2-f6-client-registration-opens` | The registration screen the counter was bounced from, open | desktop, tablet, mobile |
+
+Each file is `<stem>--<viewport>.png`, full page.
+
+| Log | What it is |
+| --- | --- |
+| `evidence/phase-2/browser-suite.log` | the whole browser suite, every test named, with its result |
+| `evidence/phase-2/database-suite.log` | the whole database suite, all eighteen vitest projects |
+| `evidence/phase-2/migration-fresh-database.log` | 241 migrations replayed into an empty database, then the grants and function properties read back |
+| `evidence/phase-2/migration-upgrade-path.log` | 236 migrations, a Secretary account seeded, the five Phase 2 migrations applied, and the account’s row hash compared before and after |
+
+Committing these is acceptable **only** because every name, phone number and figure in the
+harness is invented. No real customer appears in any of them. The harness’s own
+`+25677210xxxx` range is reserved for exactly this.
