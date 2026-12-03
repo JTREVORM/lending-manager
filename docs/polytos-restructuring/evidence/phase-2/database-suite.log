@@ -1,0 +1,167 @@
+
+> lending-manager@0.1.0 test:db
+> vitest run --project db && vitest run --project agency && vitest run --project agency-engine && vitest run --project agency-security && vitest run --project agency-settlement && vitest run --project agency-money && vitest run --project agency-cash-banking && vitest run --project agency-staff && vitest run --project agency-provisioning && vitest run --project capital-funding && vitest run --project agency-banking-float && vitest run --project agency-commission-daily && vitest run --project shared-till && vitest run --project seed && vitest run --project seed-reuse && vitest run --project seed-member-loans && vitest run --project seed-benefits && vitest run --project clean-slate
+
+
+ RUN  v5.0.3 /home/user/lending-manager
+
+
+ Test Files  90 passed (90)
+      Tests  2037 passed (2037)
+   Start at  16:31:23
+   Duration  128.42s (tests 97%, import 2%, transform 1%)
+
+
+ RUN  v5.0.3 /home/user/lending-manager
+
+
+ Test Files  1 passed (1)
+      Tests  66 passed (66)
+   Start at  16:33:31
+   Duration  7.81s (tests 73%, transform 21%, import 6%)
+
+
+ RUN  v5.0.3 /home/user/lending-manager
+
+
+ Test Files  1 passed (1)
+      Tests  78 passed (78)
+   Start at  16:33:39
+   Duration  8.86s (tests 85%, transform 12%, import 3%)
+
+
+ RUN  v5.0.3 /home/user/lending-manager
+
+
+ Test Files  1 passed (1)
+      Tests  21 passed (21)
+   Start at  16:33:49
+   Duration  7.50s (tests 88%, transform 9%, import 3%)
+
+
+ RUN  v5.0.3 /home/user/lending-manager
+
+
+ Test Files  1 passed (1)
+      Tests  78 passed (78)
+   Start at  16:33:56
+   Duration  16.88s (tests 98%, transform 1%)
+
+
+ RUN  v5.0.3 /home/user/lending-manager
+
+
+ Test Files  3 passed (3)
+      Tests  123 passed (123)
+   Start at  16:34:13
+   Duration  13.86s (tests 96%, transform 3%, import 1%)
+
+
+ RUN  v5.0.3 /home/user/lending-manager
+
+
+ Test Files  1 passed (1)
+      Tests  29 passed (29)
+   Start at  16:34:28
+   Duration  7.03s (tests 73%, transform 20%, import 6%, worker 1%)
+
+
+ RUN  v5.0.3 /home/user/lending-manager
+
+
+ Test Files  1 passed (1)
+      Tests  27 passed (27)
+   Start at  16:34:35
+   Duration  7.41s (tests 72%, transform 21%, import 6%, worker 1%)
+
+
+ RUN  v5.0.3 /home/user/lending-manager
+
+
+ Test Files  1 passed (1)
+      Tests  41 passed (41)
+   Start at  16:34:43
+   Duration  8.09s (tests 86%, transform 10%, import 4%)
+
+
+ RUN  v5.0.3 /home/user/lending-manager
+
+
+ Test Files  1 passed (1)
+      Tests  28 passed (28)
+   Start at  16:34:51
+   Duration  6.98s (tests 65%, transform 25%, import 9%, worker 1%)
+
+
+ RUN  v5.0.3 /home/user/lending-manager
+
+
+ Test Files  1 passed (1)
+      Tests  12 passed (12)
+   Start at  16:34:58
+   Duration  7.14s (tests 66%, transform 25%, import 7%, worker 1%)
+
+
+ RUN  v5.0.3 /home/user/lending-manager
+
+
+ Test Files  1 passed (1)
+      Tests  10 passed (10)
+   Start at  16:35:06
+   Duration  7.08s (tests 62%, transform 25%, import 11%, worker 1%)
+
+
+ RUN  v5.0.3 /home/user/lending-manager
+
+
+ Test Files  1 passed (1)
+      Tests  6 passed (6)
+   Start at  16:35:13
+   Duration  15.99s (tests 99%, transform 1%)
+
+
+ RUN  v5.0.3 /home/user/lending-manager
+
+
+ Test Files  1 passed (1)
+      Tests  18 passed (18)
+   Start at  16:35:29
+   Duration  11.61s (tests 98%, transform 1%)
+
+
+ RUN  v5.0.3 /home/user/lending-manager
+
+
+ Test Files  1 passed (1)
+      Tests  15 passed (15)
+   Start at  16:35:41
+   Duration  9.10s (tests 96%, transform 3%, import 1%)
+
+
+ RUN  v5.0.3 /home/user/lending-manager
+
+
+ Test Files  1 passed (1)
+      Tests  24 passed (24)
+   Start at  16:35:50
+   Duration  9.84s (tests 95%, transform 4%, import 1%)
+
+
+ RUN  v5.0.3 /home/user/lending-manager
+
+
+ Test Files  1 passed (1)
+      Tests  25 passed (25)
+   Start at  16:36:01
+   Duration  9.92s (tests 97%, transform 2%, import 1%)
+
+
+ RUN  v5.0.3 /home/user/lending-manager
+
+
+ Test Files  1 passed (1)
+      Tests  37 passed (37)
+   Start at  16:36:11
+   Duration  7.84s (tests 90%, transform 8%, import 2%)
+
+EXIT=0

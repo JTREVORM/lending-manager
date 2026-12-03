@@ -4,7 +4,7 @@
 **Branch** `ccr-0c30cbdc-1gvsu9`
 **Repository** `JTREVORM/lending-manager`
 **Date** 3 December 2026
-**Status** _see §12_
+**Status** **PASS** — awaiting the client’s approval. See §12
 
 > This report is written to be read on its own. Another Claude account, or
 > another engineer, should be able to take Phase 3 from here with nothing but
@@ -271,19 +271,67 @@ written or touched. The identical row hash above is the proof.
 
 ## 7. Browser acceptance test results
 
-> **This section is not yet complete.** The verification run is executing as this commit is
-> made. The previous full run — before the last two corrections — was **1,174 passed,
-> 53 skipped, 3 failed**, and all three failures were one defect in a test of mine rather
-> than in the product: `P2-13b` asserted the Manager’s approval decision against the seeded
-> pending application, which `loan-lifecycle.write.spec.ts` legitimately withdraws earlier
-> in the suite. That test now prepares its own application through the form, and passes.
-> The numbers here will be replaced by the completed run, whatever it says.
+All fifteen mandatory scenarios were exercised in an isolated, production-equivalent
+environment: a PostgreSQL 16 built empty and migrated from zero, the real PostgREST 12.2.3
+binary, the production Next.js build, and Chromium through Playwright, signed in as real
+Owner/Administrator, Manager and Secretary/Treasurer accounts through the real
+authentication path. **No scenario was asserted by SQL or RPC in place of the form.**
+
+```
+browser suite   1,180 passed, 53 skipped, 0 failed (20.0m) — 55 of them this phase’s own
+```
+
+Scenario by scenario, with the actual outcome of each, is
+`ACCEPTANCE-TEST-MATRIX.md` §1. The full log is
+`evidence/phase-2/browser-suite.log`. In brief:
+
+| Scenario | Outcome |
+|---|---|
+| P2-01 Register a client | Created through the form; client number minted; the register links to the right record |
+| P2-02 Edit permitted information | Corrections reached the database; the National Identification Number and document sections are absent for this role |
+| P2-03 Register a guarantor | Registered, found by search, corrected, and attached to the borrower |
+| P2-04 Enrol a member | Membership number issued, savings account opened, witness named, consent captured |
+| P2-05 Membership fee | Posted in the same enrolment, at the figure the policy in force states |
+| P2-06 Savings deposit | Recorded; the balance moved by the amount deposited |
+| P2-07 Loan preparation | Started from the form, resumed, abandoned — recorded as withdrawn, not rejected |
+| P2-08 Cannot approve | No approve, reject, disburse or return control on a genuinely pending application, while the page renders |
+| P2-09 Cannot self-escalate | `/users`, `/users/new` and the role screens all refuse with an explanation |
+| P2-10 Restricted administration | Lands on `/no-access` naming the capability and the roles that hold it. No silent redirect anywhere |
+| P2-11 Client cannot reach staff screens | Sent to the portal — deliberately not to the explanation page |
+| P2-12 Customer isolation | A borrower reading another borrower’s record gets their own portal |
+| P2-13 Manager and Owner intact | Eleven Manager screens open; the decision is still offered; `loans:cancel` did not move; `loans:cancel_draft` did arrive; Owner administration and the audit trail open; a refused staff account keeps what was typed |
+| P2-14 Capital hotfix intact | The capital screens remain the Owner’s; registration still opens, still marks its fields, still keeps the figures |
+| P2-15 Navigation tells the truth | All 120 destinations the rail offers the counter were opened in turn. **None refused.** |
+
+### Viewports
+
+Desktop 1440×900 ran everything, including the write flows. Tablet 768×1024 and mobile
+390×844 ran the whole authorization spec — every refusal, every navigation assertion and
+the 120-destination walk, on a phone through the drawer rather than the rail.
+
+The write flows are asserted once. Running them three times would register the same person
+three times and post the same fee three times; the money is shared state and the harness is
+one database.
+
+### Proving the tests fail against the defective implementation
+
+The client asks for this *"where possible"*. Five of the six are mechanical, because the
+defect was a missing grant or a wrong destination and both are one line:
+
+| Correction | How the test fails against the original |
+|---|---|
+| F6 — the three registration screens | `P2-F6` opens all three as the Secretary. Without the Phase 2 grants each redirects to the dashboard |
+| The silent redirect | `refusal-destination.test.ts` asserts the staff and customer destinations separately. Against the original `guardPage` both are a landing path, so the staff assertion fails |
+| The forms discarding answers | The refusal test submits an invalid registration and reads the other ten answers back. Against `defaultValue` they are empty |
+| The witness list | The enrolment test names a witness. Against the `profiles` table read as a Secretary the list is empty and the screen says there is nobody |
+| The membership record crash | The enrolment test ends on the member’s record and asserts no error boundary. Against the pre-`20261203000500` function the page *is* the error boundary |
+| Decision D1 | `P2-13c` asserts a Manager is offered no cancellation on a submitted application and `P2-13e` that they are on a draft. Had the migration widened `loans:cancel` instead of declaring `loans:cancel_draft`, the first fails |
 
 ---
 
 ## 8. Regression and static-check results
 
-Complete except for the browser and database suites, which are running:
+### 8.1 Everything that was run
 
 ```
 typecheck                 clean
@@ -291,10 +339,105 @@ lint                      clean
 format:check              clean
 unit + integration        2,890 passed, 0 failed, 0 skipped   (99 files)
 money arithmetic audit    289 files scanned, no hazard found
+database security gate    no unreviewed privileged exposure
 production build          clean
-database suites           running
-browser suite             running
+database suites           2,675 passed, 0 failed, 0 errors across all 18 vitest projects (exit 0)
+browser suite             1,180 passed, 53 skipped, 0 failed (20.0m) — 55 of them this phase’s own
 ```
+
+### 8.2 The four CI gates
+
+| Gate | What it runs | Status |
+|---|---|---|
+| `checks` | typecheck, lint, format, unit + integration, money audit, secret scan, dependency audit, production build, no-secret-in-bundle, bundle assertions | **Green locally.** Every step above was run and passed |
+| `database` | the db, agency, seed and clean-slate vitest projects against a real PostgreSQL | **Green locally** |
+| `browser` | `stack.sh up`, the production build, Playwright | **Green locally** |
+| `security-release-rehearsal` | PostgreSQL 17 and the pinned real Auth server | Runs in CI only — it needs the pinned Auth binary, which this container has no network to fetch. Its spec (`real-auth.release.spec.ts`) is unchanged by Phase 2 |
+
+GitHub Actions will run all four on the pushed branch; the results are on the commit.
+
+### 8.3 The skipped tests, investigated
+
+The client requires these be explained rather than counted. Every one is an **environmental
+guard**. No test has been abandoned, quarantined or disabled to get a green run — and none
+was touched in Phase 2.
+
+| Source | Why it skips | Impact |
+|---|---|---|
+| `tests/db/*` — `describe.skipIf(!hasDatabase)` | No `DATABASE_URL`. **Nothing skips under `npm run test:db`**, which is the `database` gate | None. These are the RLS and SECURITY DEFINER tests and they all run in CI |
+| `tests/integration/bundle.test.ts` | No `.next/static`. The unit step runs before the build, so the `checks` gate re-runs this file after building — it was written that way on purpose | None |
+| `tests/e2e/specs/real-auth.release.spec.ts` | `E2E_REAL_AUTH_BINARY` unset. It is the `security-release-rehearsal` gate’s own spec | None in that gate |
+| Viewport-conditional tests in `navigation`, `portal`, `member-loans` | A measurement taken at one width is skipped at the others | None — skipping it elsewhere is the point |
+| Two export assertions in `reports.spec.ts` | A report with no rows in the seed offers no download link | **Low, and real.** The CSV and PDF paths are asserted on the reports that do have rows; for the empty ones the export is unasserted. Recorded as an item for Phase 10 |
+
+### 8.4 Independent review of the change
+
+Every changed file was read again against the diff. What was checked, and what it found:
+
+- **Permission grants.** Six, all narrow. The Secretary/Treasurer now holds 60 of 135
+  capabilities and **none** matching `%approve%`, `%verify%`, `%reverse%`, `%assign_role%`,
+  `users:%`, `audit:%`, `capital:%`, `%disburse%`, `%write_off%` or `%reschedul%`. The one
+  hit on that pattern sweep is `settings:view`, which is read-only and is how the counter
+  quotes the registration fee.
+- **Privilege escalation.** No interface reachable by the Secretary writes `user_roles` or
+  `role_permissions`. The escalation guard on `user_roles` is unchanged, and the staff
+  creation action still inserts the role **as the administrator**, not with the service key,
+  so the guard applies.
+- **RLS and RPC authorization.** `witness_candidates()` and
+  `medical_benefit_consumed()` are `SECURITY DEFINER` with `search_path=""`, both check
+  `auth.uid()`, and `anon` cannot execute either — asserted inside the migrations
+  themselves. The first discloses staff **names** only, to a holder of `membership:create`;
+  it does not open the directory, and `/users` is unaffected.
+- **A role with too much.** Checked by sweep rather than by reading: see the grants point.
+  The migration’s own closing assertion refuses to apply if the Secretary holds any benefit
+  decision capability.
+- **Navigation against reality.** `nav-guard-agreement.test.ts` asserts every rail item
+  carries the permission its route guards, with a non-vacuity check. P2-15 then walks all
+  120 destinations in a browser.
+- **Forms that are unreachable or missing.** P2-15 covers the first. For the second,
+  `ROUTES.newCapitalFunding` points at a path with no page — recorded as O2 below, not
+  corrected here, because the recording form lives on the register screen and moving it is
+  Phase 5’s work.
+- **Service-role credentials.** Not used to bypass staff authorization anywhere in Phase 2.
+  Every browser assertion is a real session; every database assertion impersonates a real
+  profile. The one privileged call in the staff-creation path provisions an authentication
+  identity, which has no unprivileged equivalent, and it runs **after** the role insert the
+  guard checks.
+
+### 8.5 What the gates caught in my own work
+
+Worth recording, because it is the argument for having them.
+
+**`witness_candidates()` was an unreviewed privileged function.** Three places flagged it
+independently: the SECURITY DEFINER inventory in `tests/db/security.test.ts`, the list of
+functions `authenticated` may execute in the same file, and
+`scripts/check-database-security.mjs`, which refuses any new privileged function reachable
+by an exposed role until somebody has written down why. All three now carry it, classified
+**A** — guarded, checking a capability of its own — with the reasoning in
+`config/database-security-baseline.json`. The repository declined to accept a SECURITY
+DEFINER function silently, which is exactly what it is for.
+
+**A pre-existing flake that reddens a gate while naming no failure.**
+`tests/db/agency-settlement.test.ts` reported *78 passed, 1 error* and exited non-zero. A
+deliberately racing test created its promise, awaited a different connection’s commit, and
+only then attached its handler; under load — the browser suite was on the same four cores —
+the refusal landed inside that window and Node reported an unhandled rejection. Three quiet
+re-runs afterwards were clean, which is why it needed fixing rather than re-running: a flake
+that appears only under load and names no test is very expensive to diagnose from a CI log.
+The handler is now attached where the promise is made. Not caused by Phase 2; the file was
+last touched in `6cb0165`. `npm run test:db` now completes the whole eighteen-project chain
+with exit 0.
+
+**`*.log` was swallowing the evidence.** `.gitignore` matched the migration logs, so two
+documents referred to files that had never been committed. Un-ignored for the evidence
+directory only.
+
+**Minor defects found and corrected immediately:** the three in §4, plus two of my own test
+premises that were wrong rather than the product (a Manager never held `loans:cancel`;
+`/settings` is legitimately readable from the counter) and two tests that leaned on fixtures
+an earlier spec is entitled to spend.
+
+**Major defects or architectural concerns needing approval:** none. §11 records why.
 
 ---
 
@@ -302,7 +445,9 @@ browser suite             running
 
 | What | Where |
 |---|---|
-| Browser screenshots, all three viewports | `docs/polytos-restructuring/evidence/phase-2/*.png` |
+| Browser screenshots, all three viewports | `docs/polytos-restructuring/evidence/phase-2/*.png` — 48 files, indexed one by one in `ACCEPTANCE-TEST-MATRIX.md` §6 |
+| Browser suite log, every test named with its result | `docs/polytos-restructuring/evidence/phase-2/browser-suite.log` |
+| Database suite log, all 18 vitest projects | `docs/polytos-restructuring/evidence/phase-2/database-suite.log` |
 | Fresh-database migration log | `docs/polytos-restructuring/evidence/phase-2/migration-fresh-database.log` |
 | Upgrade-path migration log | `docs/polytos-restructuring/evidence/phase-2/migration-upgrade-path.log` |
 | Eight-layer audit | `docs/polytos-restructuring/PHASE-2-AUTHORIZATION-LAYER-AUDIT.md` |
@@ -337,8 +482,31 @@ Decision C (provider terms interface) for Phases 6–7, as approved.
 
 ## 12. Final status
 
-**Not yet declared.** A phase is not recorded as PASS on the strength of a run that has not
-finished. See §7.
+# PASS
+
+Every one of the fifteen mandatory acceptance scenarios is verified in a browser, at three
+viewports, as the roles the client named, against the production build and the real
+database authorization layer. **No Secretary registration workflow is broken** — which is
+the exit criterion the client set, and the reason this phase existed.
+
+Separation of duties is intact, and was established by sweep rather than by assertion: the
+Secretary/Treasurer holds 60 of 135 capabilities and not one that approves, verifies,
+reverses, disburses, writes off, reschedules, assigns a role, reads the audit trail, touches
+capital or changes a setting. The counter prepares and records. It decides nothing.
+
+Three defects were found during the phase by driving a browser as that role, which 2,890
+non-browser tests could not see, and all three are corrected. One of them — the witness
+list — was **created by this phase’s own grant**, and is the clearest illustration of why
+the client’s §3.3 asks for all eight layers to be audited together: a correct grant falsified
+an invariant a data-access function had written down, and the screen went on to tell the
+operator something untrue without erroring.
+
+**Latest implementation commit** `cc6bdaf`
+**Branch** `ccr-0c30cbdc-1gvsu9`
+**Repository** `JTREVORM/lending-manager`
+
+Phase 3 is not started, per the client’s instruction: *"Complete Phase 2 only, then stop
+for my approval before starting Phase 3."*
 
 ---
 

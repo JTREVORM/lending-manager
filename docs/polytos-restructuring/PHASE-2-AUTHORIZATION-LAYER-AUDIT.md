@@ -369,10 +369,33 @@ No migration was applied to production. No historical migration was edited.
 | 4 | Server actions | `tests/integration/*`, typecheck | **Verified** |
 | 5 | DB functions | `tests/db/phase2-registration-authorization.test.ts`, `memberships.test.ts`, `membership-enrolment.test.ts`, `rls-loans.test.ts`, `security-definer-surface.test.ts` | **Verified** |
 | 6 | RLS | `tests/db/rls-clients.test.ts`, `rls-loans.test.ts`, `membership-hardening.test.ts` | **Verified** |
-| 7 | Form availability | `phase2-authorization.spec.ts` P2-F6 (asserts the form, not merely a 200) | Implemented, not verified |
-| 8 | Browser submission | `phase2-secretary-registration.write.spec.ts` | Implemented, not verified |
+| 7 | Form availability | `phase2-authorization.spec.ts` P2-F6 (asserts the form, not merely a 200), and P2-15 over all 120 destinations the rail offers | **Verified** |
+| 8 | Browser submission | `phase2-secretary-registration.write.spec.ts` — registration, guarantor, enrolment, fee, savings and draft, all through the form | **Verified** |
 
-Layers 7 and 8 carry *Implemented, not verified* until the browser runs
-complete. Per the client's exit bar — *"Do not classify Phase 2 as PASS if a
-critical Secretary registration workflow remains broken"* — Phase 2 is not PASS
-until they do.
+All eight are verified. The browser run of 3 December 2026 — **1,180 passed,
+53 skipped, 0 failed**, of which 55 are this phase's own across three viewports
+— is what moved layers 7 and 8, and the client's exit bar is met: no critical
+Secretary registration workflow remains broken.
+
+### What layers 7 and 8 found that the other six could not
+
+This is the part worth carrying into later phases. Layers 1 to 6 were green
+while all three of the following were true, and each was found by a browser:
+
+1. **The client and guarantor forms discarded every answer on a refusal.** No
+   layer decides this. It is not an authorization question at all — the
+   submission was correctly refused — and layers 1 to 6 were right about it.
+2. **The enrolment screen said there was nobody to witness, which was untrue.**
+   Layer 6 did this: the RLS policy on `profiles` filtered every row for the
+   newly granted role, and a filtered read is a *successful* read that returns
+   nothing. Layer 5 was never reached, and nothing erred.
+3. **The membership record rendered the error boundary.** Layer 5 disagreed
+   with itself: the function the page called admitted `benefits:view`, and the
+   function *it* called demanded a decision capability. Only something that
+   opened the page could see the two answers conflict.
+
+The first is invisible to every layer. The second is a layer behaving exactly
+as designed, producing a falsehood on the screen. The third is one layer
+contradicting itself one call deeper. None of the three is reachable by
+auditing a layer in isolation, which is the case for the client's §3.3 in one
+paragraph.

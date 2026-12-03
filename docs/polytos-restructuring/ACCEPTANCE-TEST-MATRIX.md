@@ -229,7 +229,7 @@ Screenshots and run artefacts are committed under
 | --- | --- |
 | Phase 1 audit | Capital rejection, blank-form failure, provider rejection, Owner self-approval refusal, draft application dead end |
 | Hotfix | Owner's contribution recorded by a Manager, borrowed capital with and without interest, register awaiting an independent verifier, general ledger and trial balance before and after verification, field-level refusal keeping every answer, verified entry offering no second posting |
-| Phase 2 | 46 screenshots across desktop, tablet and mobile, plus three run logs — listed below |
+| Phase 2 | 48 screenshots across desktop, tablet and mobile, plus four run logs — listed below |
 
 ### Phase 2, screenshot by screenshot
 
