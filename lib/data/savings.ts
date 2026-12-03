@@ -981,37 +981,53 @@ export interface WitnessCandidate {
 /**
  * The members of staff who could witness an acceptance.
  *
- * Active profiles only, and never the person asking — because
+ * Active staff only, and never the person asking — because
  * `membership_terms_acceptances_guard` refuses a witness who is the recorder,
  * and offering a name the database will reject is worse than offering a
  * shorter list. The guard is still the control: this list is a convenience,
  * and a caller who posts their own id is refused there.
  *
- * It reads `profiles`, where the select policy already requires `users:view`
- * — which is held by exactly the roles that hold `membership:create`. So a
- * caller who may enrol can see the staff list, and nothing else needs to say
- * so.
+ * ## Why this is an RPC and not a table read
+ *
+ * It used to select from `public.profiles`, and the comment here used to
+ * justify that by an invariant: the select policy on `profiles` requires
+ * `users:view`, *"which is held by exactly the roles that hold
+ * `membership:create`"*. That was true when it was written, and Polytos
+ * Phase 2 made it false — `membership:create` went to the
+ * Secretary/Treasurer, who holds no `users:view`.
+ *
+ * The consequence was not an error. RLS filtered every row, the caller is
+ * excluded from their own witness list by design, and the enrolment screen
+ * told the operator *"There is nobody to witness this"* — a plain untruth
+ * about the business, on the one screen Phase 2 existed to unblock. A filtered
+ * read is a successful read that returns nothing, so nothing anywhere said so.
+ *
+ * `public.witness_candidates()` returns the two columns a dropdown needs and
+ * is gated on `membership:create`. Granting `users:view` instead would have
+ * opened the whole staff directory — phone numbers, e-mail addresses, account
+ * status — and the `/users` screen with it, to fill in a select. Migration
+ * `20261203000400` sets out the reasoning at length.
  */
 export async function listWitnessCandidates(
   excludeProfileId: string,
 ): Promise<readonly WitnessCandidate[]> {
   const supabase = await createSupabaseServerClient();
 
-  const { data, error } = await supabase
-    .from('profiles')
-    .select('id, full_name')
-    .eq('status', 'active')
-    .neq('id', excludeProfileId)
-    .order('full_name', { ascending: true })
-    .limit(200);
+  // The caller is excluded by the function, from the session rather than from
+  // an argument — a list that took the exclusion as a parameter could be asked
+  // for somebody else's. `excludeProfileId` is kept so the caller still reads
+  // as the question it is asking, and is checked against the answer.
+  const { data, error } = await supabase.rpc('witness_candidates');
 
   if (error !== null) {
     logger.warn('Could not list witness candidates.', { code: error.code });
     throw mapDatabaseError(error, 'user');
   }
 
-  return (data ?? []).map((row) => ({
-    profileId: row.id,
-    fullName: row.full_name,
-  }));
+  return (data ?? [])
+    .filter((row) => row.profile_id !== excludeProfileId)
+    .map((row) => ({
+      profileId: row.profile_id,
+      fullName: row.full_name,
+    }));
 }

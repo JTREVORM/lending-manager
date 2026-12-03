@@ -10911,6 +10911,21 @@ export type Database = {
         Args: { p_transition_id: string; p_membership_id: string };
         Returns: string | null;
       };
+      /**
+       * Active staff other than the caller, as id and name only.
+       *
+       * Polytos Phase 2. Fills in the witness picker on the enrolment screen
+       * without a read of `public.profiles`, which the select policy guards
+       * with `users:view` — a capability that also opens the staff
+       * administration screen. See migration 20261203000400.
+       */
+      witness_candidates: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          profile_id: string;
+          full_name: string;
+        }[];
+      };
     };
 
     Enums: {
