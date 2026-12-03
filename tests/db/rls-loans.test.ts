@@ -347,15 +347,38 @@ describeDb('loan row level security', () => {
       expect(result.message).toMatch(/loans:disburse/);
     });
 
-    it('cannot cancel', async () => {
+    /**
+     * Polytos Phase 2, decision D1. This asserted a refusal naming
+     * `loans:cancel`.
+     *
+     * Abandoning a draft and withdrawing an approved loan were one capability
+     * wearing one name, and withholding it left a Secretary/Treasurer who
+     * mistyped an application with no way to abandon it — they had to ask an
+     * Owner. The capability split; the control did not move. The test below
+     * asserts the half that stayed.
+     */
+    it('abandons a draft it prepared', async () => {
       const result = await asUser(
         scenario.secretary,
         `select public.cancel_loan($1, 'no longer needed')`,
         [draftLoan],
       );
 
+      expect(result.ok, result.message).toBe(true);
+    });
+
+    it('cannot withdraw an application that has been submitted', async () => {
+      const result = await asUser(
+        scenario.secretary,
+        `select public.cancel_loan($1, 'trying it on')`,
+        [pendingLoan],
+      );
+
       expect(result.ok).toBe(false);
-      expect(result.message).toMatch(/loans:cancel/);
+      // Specifically `loans:cancel`, not `loans:cancel_draft`. The message
+      // names the capability this stage wants, which is the whole point of
+      // splitting them.
+      expect(result.message).toMatch(/loans:cancel capability/);
     });
 
     it('reads NOT ONE identity snapshot', async () => {
@@ -421,14 +444,32 @@ describeDb('loan row level security', () => {
       expect(result.message).toMatch(/loans:disburse/);
     });
 
-    it('cannot cancel', async () => {
+    /**
+     * Polytos Phase 2, decision D1. This asserted a refusal.
+     *
+     * A Manager may abandon a draft, for the same reason a Secretary may.
+     * Taking back a loan the business has already approved is still not
+     * theirs — asserted immediately below, which is where the control lives.
+     */
+    it('abandons a draft', async () => {
       const result = await asUser(
         scenario.manager,
-        `select public.cancel_loan($1, 'reversing my own decision')`,
+        `select public.cancel_loan($1, 'duplicate application')`,
         [draftLoan],
       );
 
+      expect(result.ok, result.message).toBe(true);
+    });
+
+    it('cannot withdraw an application that has been submitted', async () => {
+      const result = await asUser(
+        scenario.manager,
+        `select public.cancel_loan($1, 'reversing my own decision')`,
+        [pendingLoan],
+      );
+
       expect(result.ok).toBe(false);
+      expect(result.message).toMatch(/loans:cancel capability/);
     });
 
     it('reads identity snapshots', async () => {
