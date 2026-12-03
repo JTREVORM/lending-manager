@@ -1,0 +1,28 @@
+applied 241 migrations into an empty database, clean
+
+--- the six Phase 2 capabilities on the role, in a database built from zero ---
+   permission_key   
+--------------------
+ clients:create
+ guarantors:create
+ guarantors:link
+ guarantors:update
+ loans:cancel_draft
+ membership:create
+(6 rows)
+
+--- the role holds no privileged capability ---
+ privileged_capabilities_held 
+------------------------------
+                            0
+(1 row)
+
+--- the three functions Phase 2 replaced are SECURITY DEFINER with an empty search_path ---
+           proname            | prosecdef |     config     
+------------------------------+-----------+----------------
+ cancel_loan                  | t         | search_path=""
+ medical_benefit_consumed     | t         | search_path=""
+ memberships_guard_transition | t         | search_path=""
+ witness_candidates           | t         | search_path=""
+(4 rows)
+

@@ -1547,6 +1547,15 @@
         "authenticated": true,
         "public_default_acl": false
       }
+    },
+    "witness_candidates()": {
+      "classification": "A",
+      "reason": "Polytos Phase 2. Lists the active staff who could witness a membership acceptance, as id and full name and nothing else. Refuses a session-less caller, then refuses any caller without membership:create with an explicit authorization message \u2014 which is the capability for the act the witness is being named for, so the list is no wider than the screen that needs it. It replaced a read of public.profiles whose RLS select policy requires users:view: that invariant held until this phase granted membership:create to the Secretary/Treasurer, after which RLS filtered every row and the enrolment screen told the operator there was nobody to witness, which was untrue. Granting users:view instead would have exposed the whole staff directory \u2014 phone numbers, e-mail addresses, account status \u2014 and the /users screen with it, to populate a select. anon cannot execute it; the migration that installs it asserts both that and the empty search_path.",
+      "surface": {
+        "anon": false,
+        "authenticated": true,
+        "public_default_acl": false
+      }
     }
   },
   "views": {

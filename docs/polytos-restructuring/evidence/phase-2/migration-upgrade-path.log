@@ -1,0 +1,59 @@
+--- applying the 236 migrations that existed before Phase 2 ---
+psql:supabase/migrations/20261022000700_benefit_assessment.sql:140: NOTICE:  constraint "membership_policy_medical_year_basis_valid" of relation "membership_policy_versions" does not exist, skipping
+psql:supabase/migrations/20261115000200_agency_agent_line_identity.sql:224: NOTICE:  trigger "agency_float_account_identity_immutable" for relation "public.agency_provider_float_accounts" does not exist, skipping
+psql:supabase/migrations/20261115000200_agency_agent_line_identity.sql:279: NOTICE:  trigger "agency_float_accounts_audited" for relation "public.agency_provider_float_accounts" does not exist, skipping
+psql:supabase/migrations/20261115000200_agency_agent_line_identity.sql:284: NOTICE:  trigger "agency_service_providers_audited" for relation "public.agency_service_providers" does not exist, skipping
+psql:supabase/migrations/20261115000200_agency_agent_line_identity.sql:289: NOTICE:  trigger "agency_transaction_types_audited" for relation "public.agency_transaction_types" does not exist, skipping
+psql:supabase/migrations/20261115000700_agency_commission_payout.sql:127: NOTICE:  trigger "agency_commission_settlement_destination" for relation "public.agency_commission_settlements" does not exist, skipping
+psql:supabase/migrations/20261115000800_agency_commission_recovery.sql:102: NOTICE:  policy "agency_commission_recoveries_read" for relation "public.agency_commission_recoveries" does not exist, skipping
+psql:supabase/migrations/20261115000800_agency_commission_recovery.sql:120: NOTICE:  trigger "agency_commission_recoveries_no_delete" for relation "public.agency_commission_recoveries" does not exist, skipping
+psql:supabase/migrations/20261115000800_agency_commission_recovery.sql:125: NOTICE:  trigger "agency_commission_recoveries_set_updated_at" for relation "public.agency_commission_recoveries" does not exist, skipping
+psql:supabase/migrations/20261115000900_agency_float_trades.sql:227: NOTICE:  policy "agency_float_trades_read" for relation "public.agency_float_trades" does not exist, skipping
+psql:supabase/migrations/20261115000900_agency_float_trades.sql:250: NOTICE:  trigger "agency_float_trades_no_delete" for relation "public.agency_float_trades" does not exist, skipping
+psql:supabase/migrations/20261115000900_agency_float_trades.sql:255: NOTICE:  trigger "agency_float_trades_set_updated_at" for relation "public.agency_float_trades" does not exist, skipping
+psql:supabase/migrations/20261115000900_agency_float_trades.sql:313: NOTICE:  trigger "agency_float_trades_revision" for relation "public.agency_float_trades" does not exist, skipping
+psql:supabase/migrations/20261115001200_agency_commission_reconciliation.sql:141: NOTICE:  policy "agency_commission_recon_read" for relation "public.agency_commission_reconciliations" does not exist, skipping
+psql:supabase/migrations/20261115001200_agency_commission_reconciliation.sql:153: NOTICE:  trigger "agency_commission_recon_no_delete" for relation "public.agency_commission_reconciliations" does not exist, skipping
+psql:supabase/migrations/20261115001200_agency_commission_reconciliation.sql:158: NOTICE:  trigger "agency_commission_recon_set_updated_at" for relation "public.agency_commission_reconciliations" does not exist, skipping
+psql:supabase/migrations/20261119000100_guarantor_concentration_ceiling.sql:462: NOTICE:  trigger "loans_enforce_guarantor_concentration" for relation "public.loans" does not exist, skipping
+applied 236 pre-Phase-2 migrations
+--- seeding a Secretary/Treasurer account, as it would already exist ---
+--- applying the five Phase 2 migrations on top ---
+    20261203000100_secretary_registration_capabilities.sql
+    20261203000200_enrolment_completes_without_status_management.sql
+    20261203000300_draft_abandonment_in_the_loan_guard.sql
+    20261203000400_witness_candidates_without_the_staff_directory.sql
+psql:supabase/migrations/20261203000400_witness_candidates_without_the_staff_directory.sql:169: NOTICE:  witness_candidates() installed; users:view remains withheld.
+    20261203000500_reading_a_benefit_figure_takes_the_read_capability.sql
+psql:supabase/migrations/20261203000500_reading_a_benefit_figure_takes_the_read_capability.sql:159: NOTICE:  medical_benefit_consumed() now admits benefits:view; decisions unchanged.
+
+profile row hash before : aa1a9133fed6b7a86fec5b3a7e2de352
+profile row hash after  : aa1a9133fed6b7a86fec5b3a7e2de352
+roles on the account    : 1 -> 1
+capabilities on the role: 54 -> 60
+
+--- does the pre-existing account resolve the new capabilities? ---
+BEGIN
+SET
+            impersonating             
+--------------------------------------
+ 11111111-1111-1111-1111-111111111111
+(1 row)
+
+        key         | held 
+--------------------+------
+ clients:create     | t
+ guarantors:create  | t
+ guarantors:update  | t
+ guarantors:link    | t
+ membership:create  | t
+ loans:cancel_draft | t
+ loans:approve      | f
+ users:assign_role  | f
+ capital:verify     | f
+ settings:update    | f
+ payments:reverse   | f
+(11 rows)
+
+ROLLBACK
+upgrade path verified

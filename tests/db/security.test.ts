@@ -1854,6 +1854,14 @@ describeDb('privileged functions', () => {
       'verify_capital_funding',
       'verify_member_beneficiary',
       'void_pending_cash_receipt',
+      // Polytos Phase 2. The staff who could witness an acceptance, by name
+      // and nothing else. It is privileged because the alternative was
+      // granting the counter `users:view`, which would have opened the whole
+      // staff directory — phone numbers, e-mail addresses, account status —
+      // and the `/users` screen with it, to fill in a select. It is gated on
+      // `membership:create`, which is the capability for the act the witness
+      // is named for.
+      'witness_candidates',
     ]);
   });
 
@@ -2288,6 +2296,11 @@ describeDb('privileged functions', () => {
       'verify_benefit_document',
       'verify_capital_funding',
       'verify_member_beneficiary',
+      // Polytos Phase 2. See the note on the SECURITY DEFINER list above. It
+      // is reachable by `authenticated` because the enrolment screen calls it
+      // as the signed-in member of staff; `anon` cannot, which the migration
+      // asserts at the point of installing it.
+      'witness_candidates',
     ]);
   });
 

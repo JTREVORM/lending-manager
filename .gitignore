@@ -80,6 +80,12 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
+# Except the Polytos restructuring evidence. The client requires that testing
+# evidence be preserved in the repository, and a run log is the only artefact
+# that says what a suite actually reported rather than what a document claims
+# it reported. These are committed deliberately; they are the record.
+!docs/polytos-restructuring/evidence/**/*.log
+
 # ---------------------------------------------------------------------------
 # Deployment platform caches
 # ---------------------------------------------------------------------------
