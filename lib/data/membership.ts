@@ -81,6 +81,20 @@ export interface MembershipDetail extends MembershipSummary {
   readonly policySavingsEnabled: boolean;
   readonly policyMemberLendingEnabled: boolean;
   readonly policyBenefitsEnabled: boolean;
+  /**
+   * Polytos Phase 3. One gate per benefit, because the policy update split
+   * the single benefits gate into three.
+   *
+   * The customer portal's Benefits section needs them: a member whose policy
+   * has condolence benefits open and medical ones closed must be told exactly
+   * that, and `policyBenefitsEnabled` — which is true when *any* of the three
+   * is — would have had the portal claim all three were available. The
+   * register view has carried these three columns since the policy update;
+   * only this reader was not selecting them.
+   */
+  readonly policyMedicalBenefitEnabled: boolean;
+  readonly policyCondolenceBenefitEnabled: boolean;
+  readonly policyBereavementBenefitEnabled: boolean;
   readonly policyProfitSharingEnabled: boolean;
   readonly statusReason: string | null;
   readonly statusChangedAt: string | null;
@@ -173,7 +187,7 @@ const SUMMARY_COLUMNS =
   'village_area, district, branch_name, status, applied_on, activated_on, ' +
   'ended_on, policy_version';
 
-const DETAIL_COLUMNS = `${SUMMARY_COLUMNS}, client_status, branch_id, policy_version_id, policy_enrolment_enabled, policy_savings_enabled, policy_member_lending_enabled, policy_benefits_enabled, policy_profit_sharing_enabled, status_reason, status_changed_at, notes, created_at, updated_at`;
+const DETAIL_COLUMNS = `${SUMMARY_COLUMNS}, client_status, branch_id, policy_version_id, policy_enrolment_enabled, policy_savings_enabled, policy_member_lending_enabled, policy_benefits_enabled, policy_medical_benefit_enabled, policy_condolence_benefit_enabled, policy_bereavement_benefit_enabled, policy_profit_sharing_enabled, status_reason, status_changed_at, notes, created_at, updated_at`;
 
 interface SummaryRow {
   id: string;
@@ -296,6 +310,9 @@ type DetailRow = SummaryRow & {
   policy_savings_enabled: boolean;
   policy_member_lending_enabled: boolean;
   policy_benefits_enabled: boolean;
+  policy_medical_benefit_enabled: boolean;
+  policy_condolence_benefit_enabled: boolean;
+  policy_bereavement_benefit_enabled: boolean;
   policy_profit_sharing_enabled: boolean;
   status_reason: string | null;
   status_changed_at: string | null;
@@ -314,6 +331,9 @@ function toDetail(row: DetailRow): MembershipDetail {
     policySavingsEnabled: row.policy_savings_enabled === true,
     policyMemberLendingEnabled: row.policy_member_lending_enabled === true,
     policyBenefitsEnabled: row.policy_benefits_enabled === true,
+    policyMedicalBenefitEnabled: row.policy_medical_benefit_enabled === true,
+    policyCondolenceBenefitEnabled: row.policy_condolence_benefit_enabled === true,
+    policyBereavementBenefitEnabled: row.policy_bereavement_benefit_enabled === true,
     policyProfitSharingEnabled: row.policy_profit_sharing_enabled === true,
     statusReason: row.status_reason,
     statusChangedAt: row.status_changed_at,

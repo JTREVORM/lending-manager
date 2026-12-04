@@ -1588,12 +1588,15 @@ export const PORTAL_NAV_ITEMS: readonly NavItem[] = [
     phase: 3,
   },
   {
-    href: ROUTES.account,
+    // `portalProfile`, not `account`. `/account` renders in the staff frame,
+    // so a customer who opened it from here lost the portal menu and had only
+    // the browser's back button to return with.
+    href: ROUTES.portalProfile,
     label: 'My Profile',
     shortLabel: 'Me',
     icon: UserCircle,
-    permission: 'account:view',
-    phase: 2,
+    permission: 'portal:view',
+    phase: 3,
     bottomBarRank: 4,
   },
 ];

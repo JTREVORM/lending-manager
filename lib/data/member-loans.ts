@@ -511,6 +511,44 @@ export async function listMemberLoans(filter: {
   };
 }
 
+/**
+ * Polytos Phase 3. One member's own member loans, newest first.
+ *
+ * For the customer portal's Membership section. The register reader above
+ * takes a staff filter — a search term, a status and a page — and a member
+ * needs none of the three: they have one or two member loans and want to see
+ * both.
+ *
+ * No capability is involved and none could be. `member_loan_register` is
+ * `security_invoker`, so the SELECT policy on `loans` decides which rows come
+ * back, and that policy admits a linked borrower their own loans through the
+ * ownership clause. The `client_id` filter here is therefore a *narrowing* of
+ * a set the database has already decided, not the thing that makes it theirs
+ * — a member who passed somebody else's id would get nothing, because the
+ * policy would return nothing to narrow.
+ */
+export async function listClientMemberLoans(
+  clientId: string,
+): Promise<readonly MemberLoanRow[]> {
+  const supabase = await createSupabaseServerClient();
+
+  const { data, error } = await supabase
+    .from('member_loan_register')
+    .select(MEMBER_LOAN_COLUMNS)
+    .eq('client_id', clientId)
+    .order('created_at', { ascending: false })
+    .limit(MEMBER_LOAN_PAGE_SIZE);
+
+  if (error !== null) {
+    logger.warn('A member could not read their own member loans.', {
+      code: error.code,
+    });
+    return [];
+  }
+
+  return (data ?? []).map((row) => toMemberLoanRow(row as Record<string, unknown>));
+}
+
 /** One member loan, with its frozen evidence. Null when the caller may not see it. */
 export async function getMemberLoan(loanId: string): Promise<MemberLoanRow | null> {
   const supabase = await createSupabaseServerClient();

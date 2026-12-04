@@ -710,7 +710,11 @@ describe('what each role sees', () => {
     const visible = visibleFor('client', PORTAL_NAV_ITEMS);
 
     expect(visible).toContain(ROUTES.portal);
-    expect(visible).toContain(ROUTES.account);
+    // Polytos Phase 3. My Profile is `portalProfile`, inside the portal route
+    // group — not `/account`, which renders in the staff frame and would have
+    // left a customer with no navigation at all.
+    expect(visible).toContain(ROUTES.portalProfile);
+    expect(visible).not.toContain(ROUTES.account);
   });
 
   it('shows nothing at all without any capability', () => {
@@ -1284,7 +1288,7 @@ describe('the portal bottom bar', () => {
       ROUTES.portal,
       ROUTES.portalLoans,
       ROUTES.portalRepayments,
-      ROUTES.account,
+      ROUTES.portalProfile,
     ]);
     expect(member.bar.map((item) => item.href)).toEqual(
       nonMember.bar.map((item) => item.href),
@@ -1375,7 +1379,7 @@ describe('the portal bottom bar', () => {
       ROUTES.portalRepayments,
       ROUTES.portalStatements,
       ROUTES.portalNotifications,
-      ROUTES.account,
+      ROUTES.portalProfile,
     ]) {
       expect(borrower, href).toContain(href);
       expect(member, href).toContain(href);
@@ -1398,14 +1402,23 @@ describe('the portal bottom bar', () => {
     expect(savingsOnly).not.toContain(ROUTES.portalBenefits);
   });
 
-  it('offers staff nothing in the portal menu beyond their account', () => {
+  it('offers staff nothing at all in the portal menu', () => {
+    // Polytos Phase 3 took the last non-`portal:view` entry out of this menu:
+    // My Profile now points into the portal route group rather than at
+    // `/account`. So the portal menu is entirely a customer's, which is what
+    // §9's "keep customer navigation separate from staff navigation" asks
+    // for — and staff never render the portal shell anyway.
     for (const role of ['secretary_treasurer', 'manager', 'owner_admin'] as const) {
       expect(
         visibleNavItems(PORTAL_NAV_ITEMS, ROLE_PERMISSIONS[role]).map(
           (item) => item.href,
         ),
         role,
-      ).toEqual([ROUTES.account]);
+      ).toEqual([]);
     }
+
+    // And `/account` itself is untouched and still theirs, through the staff
+    // menu — this is a change of which menu offers it, not of who may open it.
+    expect(permissionForPath(ROUTES.account)).toBe('account:view');
   });
 });

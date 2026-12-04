@@ -20,12 +20,24 @@ export const metadata = { title: 'Change password' };
 export default async function ChangePasswordPage() {
   const context = await guardPermission(ROUTES.changePassword, 'account:view');
 
+  // Polytos Phase 3. One password screen for everybody, because the
+  // forced-change guard pins a single path and two credential-change
+  // implementations is one too many. What differs is only where "back" goes:
+  // a customer belongs in their portal, and staff on their account page.
+  // Sending a customer to `/account` would drop them into the staff frame,
+  // which for them has no navigation in it at all.
+  const isCustomer = context.permissions.includes('portal:view');
+
   return (
     <div className="mx-auto max-w-lg space-y-5">
       <PageHeader
         eyebrow="Account Security"
         icon={KeyRound}
-        back={{ href: ROUTES.account, label: 'My account' }}
+        back={
+          isCustomer
+            ? { href: ROUTES.portalProfile, label: 'My profile' }
+            : { href: ROUTES.account, label: 'My account' }
+        }
         title="Change password"
         description="Choose something only you know. You will stay signed in on this device."
       />

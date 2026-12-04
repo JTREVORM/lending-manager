@@ -437,6 +437,15 @@ export const ROUTES = {
   portalMembership: '/portal/membership',
   portalBenefits: '/portal/benefits',
   portalNotifications: '/portal/notifications',
+  /**
+   * The customer's own profile, inside the portal rather than at `/account`.
+   *
+   * `/account` renders in the staff frame, so a customer opening it lost the
+   * portal menu entirely. §9 lists My Profile as a portal section and
+   * requires customer navigation to stay separate from staff navigation;
+   * `/account` is left exactly as it was, for staff.
+   */
+  portalProfile: '/portal/profile',
 } as const;
 
 export type RouteKey = keyof typeof ROUTES;
