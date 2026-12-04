@@ -1041,7 +1041,12 @@ const portalPhase3 = await (async () => {
        values ($1, $2, '1981-07-09', $3, 'Civil servant', $4,
                'guarantors/' || gen_random_uuid()::text || '/photo/a.jpg')
        returning id`,
-      [`${fullName.split(' ')[0] ?? 'Mukasa'} Backer`, sex === 'female' ? 'male' : 'female', nextClientPhone(), village],
+      [
+        `${fullName.split(' ')[0] ?? 'Mukasa'} Backer`,
+        sex === 'female' ? 'male' : 'female',
+        nextClientPhone(),
+        village,
+      ],
     );
     await q(
       `insert into public.guarantor_identities (guarantor_id, nin) values ($1, $2)`,

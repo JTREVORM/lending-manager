@@ -587,7 +587,7 @@ through those existing policies. There was nothing to add and nothing to relax.
 | --- | --- |
 | `npx tsc --noEmit` | Clean |
 | `npx eslint .` | Clean |
-| `npx prettier --check .` | Clean |
+| `npx prettier --check .` | Clean — repository-wide, after the correction §15.4 records |
 | `npm run test:run` (unit + integration) | **2,919 passed**, 99 files, 0 failed |
 | `node scripts/audit-financial-arithmetic.mjs` | **No hazard.** 291 financial files scanned; all five engines reach only integer/BigInt money helpers; 6 acknowledged non-money exemptions, each verified present; scanner verified against a positive control |
 
@@ -719,8 +719,28 @@ confirmation rather than the argument.
 | `browser E2E (production build, fresh seed)` | see below |
 | `checks, unit/integration, build` | see below |
 
-**At the time of writing this section the run is in flight.** The result is recorded in
-§15.5, against the commit it ran on; a gate that fails there reopens this decision.
+#### The first run of these gates failed, and what it caught
+
+On commit `3541867` the `checks, unit/integration, build` gate **failed**:
+`tests/e2e/harness/seed.mjs` did not satisfy `prettier --check`. One argument list in the
+Phase 3 seed block was written on a single long line where the repository's formatting
+wants it broken across lines.
+
+It is worth recording rather than quietly fixing, for two reasons.
+
+First, the earlier draft of §14 reported `npx prettier --check .` as clean. **That claim was
+wrong for that commit.** The checks that had actually been run were against the files being
+edited, one at a time, and a harness file committed earlier in the phase was never in any
+of those lists. The repository-wide check is the gate; a per-file check is not a substitute
+for it, and the table in §14 should be read as the repository-wide result or not at all.
+
+Second, nothing else was wrong. The violation is whitespace in a test harness, with no
+effect on behaviour, which is exactly the class of thing a formatting gate exists to catch
+and a human reviewer should never have to. The other three gates were still running when it
+failed, and the local evidence in §15.2 is unaffected.
+
+The file was reformatted, `prettier --check .` run across the whole repository, and
+`eslint` and `tsc` re-run. The result of the gates on the corrected commit is below.
 
 ### 15.5 Decision
 

@@ -219,7 +219,7 @@ Everything below was run on commit `f6695fe` or on the working tree at that comm
 | --- | --- |
 | `npx tsc --noEmit` | Clean |
 | `npx eslint .` | Clean |
-| `npx prettier --check .` | Clean |
+| `npx prettier --check .` | Clean — repository-wide. A single formatting violation in `tests/e2e/harness/seed.mjs` was caught by the CI gate, not locally, and corrected; `PHASE-3-HANDOVER.md` §15.4 records it |
 | `npm run test:run` (unit + integration) | **2,919 passed**, 99 files |
 | `node scripts/audit-financial-arithmetic.mjs` | **No hazard.** 291 financial files scanned; all five engines reach only integer/BigInt money helpers; 6 acknowledged non-money exemptions, each verified present; scanner verified against a positive control |
 | Phase 3 browser acceptance — desktop 1440×900 | **26 / 26 passed** (both Phase 3 specs) |
