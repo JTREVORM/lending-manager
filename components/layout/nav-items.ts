@@ -33,6 +33,19 @@ import type { Permission } from '@/lib/permissions';
  * apart for the two jobs that need the pieces: matching the capability map,
  * and deciding which single entry is the page being viewed.
  */
+/**
+ * Polytos Phase 3. Which fact about the signed-in customer's own records a
+ * portal entry depends on.
+ *
+ * Deliberately a closed union rather than a free string: an entry naming a
+ * feature the shell does not resolve would be an entry that silently never
+ * appears, which is the failure this field exists to prevent.
+ *
+ * The values are resolved by `getPortalFeatures()` in `lib/data/portal.ts`,
+ * whose doc comment carries the reasoning.
+ */
+export type PortalFeatureKey = 'membership' | 'savings' | 'benefits';
+
 export interface NavItem {
   readonly href: string;
   readonly label: string;
@@ -72,6 +85,24 @@ export interface NavItem {
   readonly phase: number;
   /** Rank in a bottom bar, lowest first. Portal only. */
   readonly bottomBarRank?: number;
+  /**
+   * Polytos Phase 3. The customer's own record that has to say this section
+   * applies to them, beyond any capability.
+   *
+   * Portal only, and it exists because membership is **data, not a role**: a
+   * client who enrols keeps the one login they already had, so every member
+   * and every non-member holds exactly the same three capabilities and
+   * `canReachNavItem` cannot tell them apart. Savings, Membership and
+   * Benefits would otherwise be offered to every borrower, and §8 is explicit
+   * that unavailable functionality must not be displayed.
+   *
+   * Hiding is **never** the protection here, any more than it is for
+   * `requires`. The pages themselves read through policies carrying a
+   * `profile_id = current_profile_id()` self-clause, so an ordinary borrower
+   * who types `/portal/savings` gets a page with nothing in it. This only
+   * stops a customer being offered a section that is not theirs.
+   */
+  readonly portalFeature?: PortalFeatureKey;
   /**
    * Whether the rail prefetches this destination. Defaults to on.
    *
@@ -1450,24 +1481,120 @@ export const NAV_ITEMS: readonly NavItem[] = [
 ];
 
 /** Borrower navigation. Deliberately tiny, and structurally separate. */
+/**
+ * The customer portal's menu — Polytos Phase 3, §9.
+ *
+ * Nine entries, in the order the authorization lists them. Every one is a
+ * real destination: a customer can be sent to it, bookmark it and come back
+ * to it, which a tab on one long page is not.
+ *
+ * ## Why the order is this order
+ *
+ * It follows what a customer came to find out, not the shape of the schema.
+ * Dashboard answers "what do I owe and when"; My Loans answers "on what
+ * terms"; Repayments answers "what is the plan and what have I paid";
+ * Statements answers "give me the paper". Savings, Membership and Benefits
+ * then follow for the customers they belong to, because a member's savings
+ * are *theirs* while a loan is a debt, and Notifications and My Profile sit
+ * last as the two sections nobody opens first.
+ *
+ * ## The three membership entries and `portalFeature`
+ *
+ * Savings, Membership and Benefits appear only for a customer whose own
+ * records say they apply — see `PortalFeatureKey` above and
+ * `getPortalFeatures()` in `lib/data/portal.ts`. A capability could not
+ * decide it: membership is data, not a role, and that is deliberate, because
+ * a client who becomes a member must keep the one authentication identity
+ * they already had.
+ *
+ * ## The bottom bar carries four of the nine
+ *
+ * `bottomBarRank` is set on the four a customer opens most, and
+ * `splitForBottomBar` puts the rest behind *More* — so the phone layout needs
+ * no new mechanics for nine entries. My Profile deliberately holds rank 4
+ * rather than a membership entry: the bar must contain the same four
+ * destinations for a member and a non-member, or the control a customer
+ * reaches for moves under their thumb when staff enrol them.
+ */
 export const PORTAL_NAV_ITEMS: readonly NavItem[] = [
   {
     href: ROUTES.portal,
-    label: 'My loans',
-    shortLabel: 'Loans',
-    icon: Banknote,
+    label: 'Dashboard',
+    shortLabel: 'Home',
+    icon: LayoutDashboard,
     permission: 'portal:view',
-    phase: 6,
+    phase: 3,
     bottomBarRank: 1,
   },
   {
+    href: ROUTES.portalLoans,
+    label: 'My Loans',
+    shortLabel: 'Loans',
+    icon: Banknote,
+    permission: 'portal:view',
+    phase: 3,
+    bottomBarRank: 2,
+  },
+  {
+    href: ROUTES.portalRepayments,
+    label: 'Repayments',
+    shortLabel: 'Repay',
+    icon: CalendarDays,
+    permission: 'portal:view',
+    phase: 3,
+    bottomBarRank: 3,
+  },
+  {
+    href: ROUTES.portalStatements,
+    label: 'Statements and Receipts',
+    shortLabel: 'Receipts',
+    icon: Receipt,
+    permission: 'portal:view',
+    phase: 3,
+  },
+  {
+    href: ROUTES.portalSavings,
+    label: 'My Savings',
+    shortLabel: 'Savings',
+    icon: PiggyBank,
+    permission: 'portal:view',
+    phase: 3,
+    portalFeature: 'savings',
+  },
+  {
+    href: ROUTES.portalMembership,
+    label: 'Membership',
+    shortLabel: 'Member',
+    icon: BadgeCheck,
+    permission: 'portal:view',
+    phase: 3,
+    portalFeature: 'membership',
+  },
+  {
+    href: ROUTES.portalBenefits,
+    label: 'Benefits',
+    shortLabel: 'Benefits',
+    icon: HeartHandshake,
+    permission: 'portal:view',
+    phase: 3,
+    portalFeature: 'benefits',
+  },
+  {
+    href: ROUTES.portalNotifications,
+    label: 'Notifications',
+    shortLabel: 'Alerts',
+    icon: Bell,
+    permission: 'portal:view',
+    phase: 3,
+  },
+  {
     href: ROUTES.account,
-    label: 'My account',
+    label: 'My Profile',
     shortLabel: 'Me',
     icon: UserCircle,
     permission: 'account:view',
     phase: 2,
-    bottomBarRank: 2,
+    bottomBarRank: 4,
   },
 ];
 
@@ -1528,6 +1655,75 @@ export function visibleNavItems(
   permissions: readonly Permission[],
 ): readonly NavItem[] {
   return items.filter((item) => canReachNavItem(item, permissions));
+}
+
+// ---------------------------------------------------------------------------
+// The portal's second filter — Polytos Phase 3
+// ---------------------------------------------------------------------------
+
+/**
+ * What the signed-in customer's own records say applies to them.
+ *
+ * Structurally identical to `lib/data/portal.ts`'s `PortalFeatures` and
+ * deliberately declared separately: this module is imported by client
+ * components, and `lib/data/portal.ts` is `server-only`. Re-exporting the
+ * type from there would pull a server module into the browser bundle.
+ */
+export type PortalFeatureFlags = Readonly<Record<PortalFeatureKey, boolean>>;
+
+/**
+ * Every feature off — a customer with no membership, which is most of them.
+ *
+ * Also the right default for any caller that does not resolve features: an
+ * entry it cannot evaluate is omitted rather than offered. Omitting a section
+ * a member holds is a navigation defect they can report; offering one to a
+ * borrower who has no savings account sends them to an empty page and makes
+ * them wonder where their money went.
+ */
+export const NO_PORTAL_FEATURE_FLAGS: PortalFeatureFlags = {
+  membership: false,
+  savings: false,
+  benefits: false,
+};
+
+/** Every feature on. For tests and for a fully enrolled member. */
+export const ALL_PORTAL_FEATURE_FLAGS: PortalFeatureFlags = {
+  membership: true,
+  savings: true,
+  benefits: true,
+};
+
+/**
+ * Whether a portal entry is offered: the capability **and** the data.
+ *
+ * Both halves, in that order. The capability check is the same one every
+ * other menu uses, so a reader who is not a customer is refused the portal
+ * menu entirely rather than being filtered down to its non-membership
+ * entries.
+ */
+export function canSeePortalNavItem(
+  item: NavItem,
+  permissions: readonly Permission[],
+  features: PortalFeatureFlags,
+): boolean {
+  if (!canReachNavItem(item, permissions)) return false;
+  if (item.portalFeature === undefined) return true;
+  return features[item.portalFeature];
+}
+
+/**
+ * The portal entries this customer is offered.
+ *
+ * Exported for direct testing for the same reason `visibleNavItems` is: which
+ * sections a member sees and a non-member does not is a claim worth asserting
+ * against the rule itself, not only through a rendered component.
+ */
+export function visiblePortalNavItems(
+  items: readonly NavItem[],
+  permissions: readonly Permission[],
+  features: PortalFeatureFlags,
+): readonly NavItem[] {
+  return items.filter((item) => canSeePortalNavItem(item, permissions, features));
 }
 
 /**
@@ -1704,8 +1900,16 @@ export function currentNavModuleId(
 export function splitForBottomBar(
   items: readonly NavItem[],
   permissions: readonly Permission[],
+  /**
+   * Polytos Phase 3. The customer's own records, for the portal's three
+   * membership entries. Defaults to none, so a caller that does not resolve
+   * them offers no section that may not apply — see
+   * `NO_PORTAL_FEATURE_FLAGS`. The staff bar carries one entry and no
+   * `portalFeature`, so the default changes nothing for it.
+   */
+  features: PortalFeatureFlags = NO_PORTAL_FEATURE_FLAGS,
 ): { readonly bar: readonly NavItem[]; readonly overflow: readonly NavItem[] } {
-  const visible = visibleNavItems(items, permissions);
+  const visible = visiblePortalNavItems(items, permissions, features);
 
   const ranked = visible
     .filter((item) => item.bottomBarRank !== undefined)

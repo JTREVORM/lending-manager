@@ -412,6 +412,31 @@ export const ROUTES = {
 
   /** Borrowers. */
   portal: '/portal',
+
+  /**
+   * Polytos Phase 3. The customer portal's own sections.
+   *
+   * Every one of these sits under the `/portal` prefix, which
+   * `lib/auth/routing.ts` already guards with `portal:view` — the prefix map
+   * is a longest-prefix match, so a section added here is protected the
+   * moment it exists and cannot be reached by a reader who is not a
+   * customer. No routing change was needed for any of them, and that is why
+   * the portal was split into routes rather than into tabs on one page: a tab
+   * is not a destination a person can be sent to, bookmark, or return to.
+   *
+   * The three membership sections are **not** gated by a capability, because
+   * membership is data rather than a role — see `lib/data/portal.ts`. They are
+   * absent from the menu for a customer who is not a member, and the
+   * self-clauses in the policies are what refuse the data to one who types
+   * the path anyway.
+   */
+  portalLoans: '/portal/loans',
+  portalRepayments: '/portal/repayments',
+  portalStatements: '/portal/statements',
+  portalSavings: '/portal/savings',
+  portalMembership: '/portal/membership',
+  portalBenefits: '/portal/benefits',
+  portalNotifications: '/portal/notifications',
 } as const;
 
 export type RouteKey = keyof typeof ROUTES;

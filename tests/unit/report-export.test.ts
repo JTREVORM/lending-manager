@@ -105,6 +105,8 @@ const portfolioRow = (overrides: Partial<PortfolioRow> = {}): PortfolioRow => ({
   principalPaid: toUgx(160_000),
   interestPaid: toUgx(40_000),
   contractualOutstanding: toUgx(400_000),
+  principalRemaining: toUgx(340_000),
+  interestRemaining: toUgx(60_000),
   penaltyAssessed: ZERO,
   penaltyPaid: ZERO,
   penaltyRemaining: ZERO,

@@ -6,8 +6,10 @@ import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  ALL_PORTAL_FEATURE_FLAGS,
   BOTTOM_BAR_SLOTS,
   DASHBOARD_ITEM,
+  NO_PORTAL_FEATURE_FLAGS,
   NAV_ITEMS,
   NAV_MODULES,
   NAV_MODULE_IDS,
@@ -22,6 +24,7 @@ import {
   splitForBottomBar,
   visibleNavItems,
   visibleNavModules,
+  visiblePortalNavItems,
   type NavGroup,
 } from '@/components/layout/nav-items';
 import { PhasePlaceholder } from '@/components/layout/phase-placeholder';
@@ -1260,35 +1263,69 @@ describe('the menu across the server/client boundary', () => {
  * exactly what the role may reach, and nothing appears in both.
  */
 describe('the portal bottom bar', () => {
-  it('gives a borrower both entries in the bar and no sheet', () => {
-    // Two entries fit. A "More" button that opens a list of nothing is worse
-    // than no button, so the overflow must be empty rather than merely short.
-    const { bar, overflow } = splitForBottomBar(
+  it('puts the same four destinations in the bar for a member and a non-member', () => {
+    // Polytos Phase 3. The bar is four cells and a "More" button, and which
+    // four they are must not depend on whether the customer is a member: a
+    // control that moves under somebody's thumb the week staff enrol them is
+    // worse than a control one tap further away. So the four ranked entries
+    // carry no `portalFeature`, and this asserts it rather than trusting it.
+    const nonMember = splitForBottomBar(
       PORTAL_NAV_ITEMS,
       ROLE_PERMISSIONS.client,
+      NO_PORTAL_FEATURE_FLAGS,
+    );
+    const member = splitForBottomBar(
+      PORTAL_NAV_ITEMS,
+      ROLE_PERMISSIONS.client,
+      ALL_PORTAL_FEATURE_FLAGS,
     );
 
-    expect(bar.map((item) => item.href)).toEqual([ROUTES.portal, ROUTES.account]);
-    expect(overflow).toEqual([]);
+    expect(nonMember.bar.map((item) => item.href)).toEqual([
+      ROUTES.portal,
+      ROUTES.portalLoans,
+      ROUTES.portalRepayments,
+      ROUTES.account,
+    ]);
+    expect(member.bar.map((item) => item.href)).toEqual(
+      nonMember.bar.map((item) => item.href),
+    );
+
+    // Nine entries for a member, six for a borrower, so both overflow — and a
+    // "More" button that opened an empty list would be worse than no button.
+    expect(nonMember.overflow.length).toBeGreaterThan(0);
+    expect(member.overflow.length).toBeGreaterThan(nonMember.overflow.length);
   });
 
   it('never puts more than four destinations plus More in the bar', () => {
-    const { bar } = splitForBottomBar(PORTAL_NAV_ITEMS, ROLE_PERMISSIONS.client);
-    expect(bar.length).toBeLessThanOrEqual(BOTTOM_BAR_SLOTS);
+    for (const features of [NO_PORTAL_FEATURE_FLAGS, ALL_PORTAL_FEATURE_FLAGS]) {
+      const { bar } = splitForBottomBar(
+        PORTAL_NAV_ITEMS,
+        ROLE_PERMISSIONS.client,
+        features,
+      );
+      expect(bar.length).toBeLessThanOrEqual(BOTTOM_BAR_SLOTS);
+    }
   });
 
   it('loses no destination to the split', () => {
     for (const role of ['client', 'owner_admin'] as const) {
-      const { bar, overflow } = splitForBottomBar(
-        PORTAL_NAV_ITEMS,
-        ROLE_PERMISSIONS[role],
-      );
-      const combined = [...bar, ...overflow].map((item) => item.href).toSorted();
-      const expected = visibleNavItems(PORTAL_NAV_ITEMS, ROLE_PERMISSIONS[role])
-        .map((item) => item.href)
-        .toSorted();
+      for (const features of [NO_PORTAL_FEATURE_FLAGS, ALL_PORTAL_FEATURE_FLAGS]) {
+        const { bar, overflow } = splitForBottomBar(
+          PORTAL_NAV_ITEMS,
+          ROLE_PERMISSIONS[role],
+          features,
+        );
+        const combined = [...bar, ...overflow].map((item) => item.href).toSorted();
+        const expected = visiblePortalNavItems(
+          PORTAL_NAV_ITEMS,
+          ROLE_PERMISSIONS[role],
+          features,
+        )
+          .map((item) => item.href)
+          .toSorted();
 
-      expect(combined, role).toEqual(expected);
+        expect(combined, role).toEqual(expected);
+      }
     }
   });
 
@@ -1302,9 +1339,63 @@ describe('the portal bottom bar', () => {
       />,
     );
 
-    const loans = screen.getByRole('link', { name: 'Loans' });
-    expect(loans.className).toContain('min-h-touch');
-    expect(loans).toHaveAttribute('aria-current', 'page');
+    const home = screen.getByRole('link', { name: 'Home' });
+    expect(home.className).toContain('min-h-touch');
+    expect(home).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('offers a member three sections a borrower is not offered', () => {
+    // §8's rule: unavailable functionality is not displayed. Membership is
+    // data rather than a role, so the capability filter cannot make this
+    // distinction and the data filter is what does.
+    const borrower = visiblePortalNavItems(
+      PORTAL_NAV_ITEMS,
+      ROLE_PERMISSIONS.client,
+      NO_PORTAL_FEATURE_FLAGS,
+    ).map((item) => item.href);
+    const member = visiblePortalNavItems(
+      PORTAL_NAV_ITEMS,
+      ROLE_PERMISSIONS.client,
+      ALL_PORTAL_FEATURE_FLAGS,
+    ).map((item) => item.href);
+
+    for (const href of [
+      ROUTES.portalSavings,
+      ROUTES.portalMembership,
+      ROUTES.portalBenefits,
+    ]) {
+      expect(borrower, href).not.toContain(href);
+      expect(member, href).toContain(href);
+    }
+
+    // And every non-membership section is offered to both.
+    for (const href of [
+      ROUTES.portal,
+      ROUTES.portalLoans,
+      ROUTES.portalRepayments,
+      ROUTES.portalStatements,
+      ROUTES.portalNotifications,
+      ROUTES.account,
+    ]) {
+      expect(borrower, href).toContain(href);
+      expect(member, href).toContain(href);
+    }
+  });
+
+  it('offers each membership section only on its own fact', () => {
+    // Three flags rather than one "is a member", because the three sections
+    // turn on three different records: a savings account, a membership, and a
+    // policy version with benefits switched on. A member enrolled under a
+    // policy that has benefits closed must not be offered Benefits.
+    const savingsOnly = visiblePortalNavItems(PORTAL_NAV_ITEMS, ROLE_PERMISSIONS.client, {
+      membership: true,
+      savings: true,
+      benefits: false,
+    }).map((item) => item.href);
+
+    expect(savingsOnly).toContain(ROUTES.portalSavings);
+    expect(savingsOnly).toContain(ROUTES.portalMembership);
+    expect(savingsOnly).not.toContain(ROUTES.portalBenefits);
   });
 
   it('offers staff nothing in the portal menu beyond their account', () => {

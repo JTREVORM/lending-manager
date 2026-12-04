@@ -61,7 +61,7 @@ export default async function PortalLoanPage({
       <PageHeader
         eyebrow="My Loan"
         icon={FileText}
-        back={{ href: ROUTES.portal, label: 'My account' }}
+        back={{ href: ROUTES.portalLoans, label: 'My loans' }}
         title="Loan statement"
         description="Where this loan stands today, and every payment recorded against it."
         secondaryActions={<PrintButton label="Print statement" />}

@@ -466,6 +466,22 @@ export interface PortfolioRow {
   readonly principalPaid: UgxAmount;
   readonly interestPaid: UgxAmount;
   readonly contractualOutstanding: UgxAmount;
+  /**
+   * Polytos Phase 3. The contractual split of what is still owed.
+   *
+   * Read from `loan_balances`, which derives each from the schedule and the
+   * payment allocations — `scheduled_principal - principal_paid` and
+   * `scheduled_interest - interest_paid`. **Not** subtracted here from the
+   * contract: a borrower's own statement must not show a figure this
+   * application computed when the database already computes it from the
+   * allocations the money actually went to.
+   *
+   * The customer portal's §7 requires outstanding principal and outstanding
+   * interest as two separate figures, because a borrower asking "how much of
+   * this is interest" is asking a question a single balance cannot answer.
+   */
+  readonly principalRemaining: UgxAmount;
+  readonly interestRemaining: UgxAmount;
   readonly penaltyAssessed: UgxAmount;
   readonly penaltyPaid: UgxAmount;
   readonly penaltyRemaining: UgxAmount;
@@ -501,7 +517,8 @@ const PORTFOLIO_ROW_COLUMNS = `
   contractual_interest, total_expected_repayment, grace_period_days_applied,
   penalty_rate_bps_applied, disbursed_at, cleared_at, cancelled_at,
   scheduled_total, total_paid, principal_paid, interest_paid,
-  contractual_outstanding, penalty_assessed, penalty_paid, penalty_remaining,
+  contractual_outstanding, principal_remaining, interest_remaining,
+  penalty_assessed, penalty_paid, penalty_remaining,
   total_outstanding, total_collected, posted_payment_count, reversed_payment_count,
   last_payment_at, scheduled_completion_date, installment_count, first_due_date,
   arrears_amount, due_today_amount, current_due, missed_installment_count,
@@ -540,6 +557,8 @@ function toPortfolioRow(row: Raw): PortfolioRow {
     principalPaid: money(row.principal_paid),
     interestPaid: money(row.interest_paid),
     contractualOutstanding: money(row.contractual_outstanding),
+    principalRemaining: money(row.principal_remaining),
+    interestRemaining: money(row.interest_remaining),
     penaltyAssessed: money(row.penalty_assessed),
     penaltyPaid: money(row.penalty_paid),
     penaltyRemaining: money(row.penalty_remaining),

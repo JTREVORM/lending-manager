@@ -123,6 +123,10 @@ const PORTFOLIO_BASE: PortfolioRow = {
   principalPaid: ugx(700_000),
   interestPaid: ugx(200_000),
   contractualOutstanding: ugx(1_400_000),
+  // 2,000,000 lent less 700,000 collected; 300,000 of interest less 200,000.
+  // The two sum to `contractualOutstanding`.
+  principalRemaining: ugx(1_300_000),
+  interestRemaining: ugx(100_000),
   penaltyAssessed: ugx(70_000),
   penaltyPaid: ugx(0),
   penaltyRemaining: ugx(70_000),

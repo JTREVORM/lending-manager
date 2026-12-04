@@ -14,6 +14,7 @@ import {
   NOTIFICATIONS_ITEM,
   PORTAL_NAV_ITEMS,
   activeNavGroupIds,
+  NO_PORTAL_FEATURE_FLAGS,
   canReachNavItem,
   currentNavItem,
   currentNavModuleId,
@@ -21,12 +22,14 @@ import {
   moduleItems,
   splitForBottomBar,
   visibleNavModules,
+  visiblePortalNavItems,
   withAgencyNavData,
   type AgencyNavData,
   type NavGroup,
   type NavItem,
   type NavModule,
   type NavModuleId,
+  type PortalFeatureFlags,
 } from './nav-items';
 
 export interface PrimaryNavProps {
@@ -54,6 +57,16 @@ export interface PrimaryNavProps {
    * the navigation knows about destinations and nothing about the session.
    */
   readonly sheetFooter?: ReactNode;
+  /**
+   * Polytos Phase 3. What the signed-in customer's own records say applies to
+   * them, resolved server-side by `getPortalFeatures()`.
+   *
+   * Portal only, and plain booleans — the same constraint `agency` records
+   * below: anything crossing into a Client Component has to be serialisable.
+   * Omitted means no membership section is offered, which is the safe
+   * direction: see `NO_PORTAL_FEATURE_FLAGS`.
+   */
+  readonly portalFeatures?: PortalFeatureFlags;
   /**
    * The banks, Mobile Money networks and agent accounts the Agency branch
    * shows, resolved server-side.
@@ -119,14 +132,16 @@ export function PrimaryNav({
   menu,
   permissions,
   sheetFooter,
+  portalFeatures,
   agency,
 }: PrimaryNavProps) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const features = portalFeatures ?? NO_PORTAL_FEATURE_FLAGS;
 
   if (variant === 'bottom-bar') {
     const items = menu === 'portal' ? PORTAL_NAV_ITEMS : [DASHBOARD_ITEM];
-    const { bar, overflow } = splitForBottomBar(items, permissions);
+    const { bar, overflow } = splitForBottomBar(items, permissions, features);
 
     return (
       <>
@@ -143,11 +158,9 @@ export function PrimaryNav({
   if (menu === 'portal') {
     return (
       <div className="scroll-area scroll-y flex min-h-0 flex-1 flex-col gap-1 px-2.5 py-2 text-xs">
-        {PORTAL_NAV_ITEMS.filter((item) => canReachNavItem(item, permissions)).map(
-          (item) => (
-            <SidebarTopLink key={item.href} item={item} pathname={pathname} />
-          ),
-        )}
+        {visiblePortalNavItems(PORTAL_NAV_ITEMS, permissions, features).map((item) => (
+          <SidebarTopLink key={item.href} item={item} pathname={pathname} />
+        ))}
       </div>
     );
   }

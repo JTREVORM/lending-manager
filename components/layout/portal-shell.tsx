@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { CompanyLogo } from '@/components/brand/company-logo';
 import type { AuthContext } from '@/lib/auth/context';
 import { getPortalBranding } from '@/lib/data/company';
+import { getPortalFeatures } from '@/lib/data/portal';
 import { SignOutButton } from './sign-out-button';
 import { PortalTopNav } from './portal-top-nav';
 import { PrimaryNav } from './primary-nav';
@@ -24,7 +25,9 @@ import { PrimaryNav } from './primary-nav';
  * it.
  *
  *   - **< 768px** — the compact layout it always had: a sticky header and a
- *     bottom bar in thumb reach.
+ *     bottom bar in thumb reach. Polytos Phase 3's nine sections do not need
+ *     new bar mechanics: four sit in the bar and the rest behind *More*,
+ *     which `splitForBottomBar` already handled.
  *   - **≥ 768px** — a horizontal top navigation in the header, a wider
  *     content column, and no bottom bar at all. The page is laid out for the
  *     screen it is on.
@@ -36,7 +39,26 @@ export async function PortalShell({
   readonly context: AuthContext;
   readonly children: ReactNode;
 }) {
-  const branding = await getPortalBranding();
+  // Polytos Phase 3. Two reads, in parallel, both request-scoped through
+  // `cache()` — so the pages inside `children` resolve the same two values
+  // without issuing the queries a second time. Which is the point: every
+  // section below needs to know whether this customer is a member, and
+  // without the memoisation the shell and the page would each ask.
+  const [branding, features] = await Promise.all([
+    getPortalBranding(),
+    getPortalFeatures(),
+  ]);
+
+  // The three membership entries, as plain booleans for the client
+  // components. `PortalFeatures` carries two more facts the menu does not
+  // need — whether a client record is linked at all, and whether the
+  // membership is live — and passing the whole object would send a shape
+  // across the boundary that the navigation has no business reading.
+  const navFeatures = {
+    membership: features.membership,
+    savings: features.savings,
+    benefits: features.benefits,
+  };
 
   return (
     // The same `.app-shell` tint the staff side stands on, so a borrower and
@@ -74,8 +96,8 @@ export async function PortalShell({
 
           {/* Desktop: the two destinations sit in the header, so the bottom
               bar can be dropped entirely rather than floated over content. */}
-          <div className="hidden md:block">
-            <PortalTopNav permissions={context.permissions} />
+          <div className="hidden min-w-0 md:block">
+            <PortalTopNav permissions={context.permissions} features={navFeatures} />
           </div>
 
           <div className="shrink-0">
@@ -104,6 +126,7 @@ export async function PortalShell({
           variant="bottom-bar"
           menu="portal"
           permissions={context.permissions}
+          portalFeatures={navFeatures}
           sheetFooter={<SignOutButton />}
         />
       </nav>

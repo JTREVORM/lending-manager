@@ -1,311 +1,297 @@
-import { Construction, UserCircle } from 'lucide-react';
+import { LayoutDashboard } from 'lucide-react';
 
+import Link from 'next/link';
+
+import { Alert } from '@/components/ui/alert';
 import { Card } from '@/components/ui/card';
-import { ClientStatusBadge } from '@/components/clients/client-status-badge';
-import { PortalPaymentHistory } from '@/components/payments/portal-payment-history';
-import { PortalLoanCard } from '@/components/portal/portal-loan-card';
-import { PortalClaimsPanel } from '@/components/benefits/portal-claims-panel';
-import { PortalSavingsPanel } from '@/components/savings/portal-savings-panel';
-import { listPortalClaims } from '@/lib/data/benefits';
-import { listClientDelinquency } from '@/lib/data/delinquency';
+import { EmptyState } from '@/components/ui/states';
+import { Money, MoneyStat } from '@/components/ui/money';
+import { PageHeader } from '@/components/ui/page-header';
+import { DateValue } from '@/components/ui/data-value';
+import { DelinquencyBadge } from '@/components/delinquency/delinquency-badge';
 import { ROUTES } from '@/config/app';
 import { guardPermission } from '@/lib/auth/guard';
-import { getOwnClientRecord } from '@/lib/data/clients';
-import { getPortalBranding } from '@/lib/data/company';
-import { listClientPayments } from '@/lib/data/payments';
-import {
-  getSavingsAccountForClient,
-  getSavingsQualification,
-  getSavingsStatement,
-  listContributionMonths,
-} from '@/lib/data/savings';
-import { listClientLoans } from '@/lib/data/reports';
-import { signedDocumentUrl } from '@/lib/storage/documents';
-import { formatRecordedDate } from '@/lib/domain/client';
-import { PhoneValue } from '@/components/ui/data-value';
-import { PageHeader } from '@/components/ui/page-header';
+import { listClientDelinquency } from '@/lib/data/delinquency';
+import { getPortalFeatures } from '@/lib/data/portal';
+import { getSavingsAccountForClient } from '@/lib/data/savings';
+import { sumUgx } from '@/lib/domain/money';
 
-export const metadata = { title: 'My account' };
+export const metadata = { title: 'Dashboard' };
 
 /**
- * The client portal landing page.
+ * The customer portal's dashboard — Polytos Phase 3, §7.
  *
- * As of Phase 3 a borrower whose login is linked to a client record sees that
- * record's basic details. Resolved through the identity clause in the policy on
- * `public.clients` — `profile_id = current_profile_id()` — so it returns
- * exactly one row and the row is theirs. No capability is involved, and none
- * could be: `clients:view` means "read the directory" everywhere else.
+ * ## What it leads with, and why that changed
  *
- * ## What Phase 8 adds
+ * Before this phase `/portal` was one long page that opened with a profile
+ * card: the customer's own name, phone and address, which they already know.
+ * The authorization's §7 asks for a dashboard, and a dashboard's job is to
+ * answer the question the person came with. For a borrower that question is
+ * *what do I owe and when*, so the page now opens with the next payment due
+ * and the total owed across every loan, and the profile card has moved to My
+ * Profile where somebody looking for it would go.
  *
- * The agreement beside the position — amount borrowed, total interest, total to
- * repay, amount paid — and a link to a printable statement with the full
- * payment plan and every receipt. Phase 7 gave a borrower their position
- * (what is due, what was missed, what remains); what it could not tell them
- * was what they had agreed to in the first place, which is the question
- * somebody asks before they ask anything else.
+ * ## It summarises; it does not duplicate
  *
- * Loans still being repaid and loans finished are separated. A settled loan
- * shown among current ones invites a borrower to think they still owe
- * something on it; removed entirely, it looks as though the business has
- * forgotten they ever paid. §74.
+ * Each figure here is a headline with a link to the section that explains it.
+ * The alternative — repeating each section's content on the dashboard — is
+ * what the old single page was, and it is why a customer could not find
+ * anything: nine subjects on one page is not navigation.
  *
- * ## What is deliberately absent
+ * ## The totals across loans go through the money helpers
  *
- * No National Identification Number, and that is not an oversight. The
- * policy on `client_identities` has no self-clause: the borrower already knows
- * their own number, the portal gains nothing by reproducing it, and a page that
- * never displays one cannot leak one.
+ * `listClientDelinquency` returns one authoritative position per loan, each
+ * figure derived in the database. The dashboard needs one figure across all of
+ * them, so the only arithmetic on this page is `sumUgx` over those positions —
+ * the project's own helper, which adds in a checked integer domain and returns
+ * the branded `UgxAmount` rather than a bare number.
  *
- * No remarks. Those are the notes staff write *about* the borrower, and the
- * policy keeps them out of reach here — asserted by a regression test rather
- * than assumed, because a note written for internal use appearing in a
- * borrower's own account would be the single worst leak this system could
- * have.
+ * Nothing is *derived* here: no rate is applied, nothing is multiplied, and no
+ * balance is recomputed from a contract. A customer with one loan sees that
+ * loan's own figure, unchanged, which is the property that matters — a
+ * dashboard total that disagreed with the loan it came from would be worse
+ * than no total.
  *
- * No guarantor details either, beyond what Phase 3 already approved. A
- * guarantor's phone number and identity belong to the guarantor.
+ * ## What a borrower is never shown
  *
- * No staff attribution anywhere: who recorded a payment is internal
- * information about the business's own people.
- *
- * A signed-in borrower with no linked client record is a normal state — staff
- * created their login before attaching it, or they are staff with no client
- * record of their own. The page handles it without an error.
+ * No staff attribution, no internal remarks, no National Identification
+ * Number, no other customer's anything. Those exclusions are the portal's
+ * standing rules and are asserted by the regression suite rather than assumed.
  */
-export default async function PortalPage() {
+export default async function PortalDashboardPage() {
   const context = await guardPermission(ROUTES.portal, 'portal:view');
-  const client = await getOwnClientRecord(context.profileId);
-
-  const photoUrl = await signedDocumentUrl('clients', client?.photoPath ?? null);
+  const features = await getPortalFeatures();
   const firstName = context.fullName.split(' ')[0] ?? context.fullName;
 
-  // Phase 6. A borrower's own payments, through the ownership clause in the
-  // policy on `loan_payments` — no capability is involved and none could be:
-  // `payments:view` means "read the register" everywhere else.
-  //
-  // Phase 7 adds the position. Phase 6 deliberately withheld a balance here,
-  // because a single figure in a self-service portal reads as a settlement
-  // quote. That worry is answered by showing the *position* rather than a
-  // number — what was missed, what is due today, what remains, and when the
-  // loan ends — which is information a borrower who is behind needs and
-  // should not have to learn from a phone call.
-  // `getPortalBranding`, not `getCompanyBranding`. The two differ in which
-  // relation they read, and for a borrower that decides whether they read
-  // anything at all: `company_settings` is behind `settings:view`, which a
-  // borrower does not hold, so the staff version's query was filtered to
-  // nothing on every portal load — a round trip that could only fail, a
-  // spurious "row 1 is missing" warning in the log, and a timezone that came
-  // from `config/defaults.ts` rather than from the business's own settings.
-  //
-  // `company_identity` is the view Phase 12 published for exactly this: the
-  // name, locale, timezone and logo, with the registration and tax numbers
-  // left out. The portal shell above already reads it, so with the
-  // request-scoped memoisation on that function this costs nothing here.
-  const [payments, branding, positions, loans, savingsAccount, benefitClaims] =
-    await Promise.all([
-      client === null ? Promise.resolve([]) : listClientPayments(client.id),
-      getPortalBranding(),
-      client === null ? Promise.resolve([]) : listClientDelinquency(client.id),
-      client === null ? Promise.resolve([]) : listClientLoans(client.id),
-      // Polytos Phase 2. Through the identity clause on `clients.profile_id`,
-      // so a member reads their own and nothing else — the panel contains no
-      // check about members, because the policy already is one.
-      client === null ? Promise.resolve(null) : getSavingsAccountForClient(client.id),
-      // Polytos Phase 4. Through the same identity clause, and through the view
-      // whose column list is the disclosure policy — so an assessor's note
-      // cannot reach this page even if a later edit asked for every column.
-      client === null ? Promise.resolve([]) : listPortalClaims(),
-    ]);
-
-  // The second round of savings reads, which need the account id from the
-  // first. Sequential by necessity rather than by choice, and skipped
-  // entirely for a client with no savings account — which is every borrower
-  // who is not also a member.
-  const [savingsQualification, savingsMonths, savingsRecent] =
-    savingsAccount === null
-      ? [null, [], []]
-      : await Promise.all([
-          getSavingsQualification(savingsAccount.id),
-          listContributionMonths(savingsAccount.id),
-          getSavingsStatement({ savingsAccountId: savingsAccount.id }),
-        ]);
-
-  // Matched by loan id, so a position and a contract on the same card are
-  // always the same loan. One pass, not a find() per row.
-  const contracts = new Map(loans.map((loan) => [loan.loanId, loan]));
+  const [positions, savingsAccount] = await Promise.all([
+    features.clientId === null
+      ? Promise.resolve([])
+      : listClientDelinquency(features.clientId),
+    features.clientId === null || !features.savings
+      ? Promise.resolve(null)
+      : getSavingsAccountForClient(features.clientId),
+  ]);
 
   const current = positions.filter((position) => position.state !== 'cleared');
   const finished = positions.filter((position) => position.state === 'cleared');
 
+  // The aggregate across loans, through the money helper rather than by hand.
+  const totalOwed = sumUgx(current.map((position) => position.totalOutstanding));
+  const dueNow = sumUgx(current.map((position) => position.currentDue));
+
+  // A count of installments, not an amount — plain integer addition is right
+  // here and `sumUgx` would be wrong, because it brands its result as money.
+  const missedCount = current.reduce(
+    (running, position) => running + position.missedInstallmentCount,
+    0,
+  );
+
+  // The earliest unpaid due date across every running loan — "when is my next
+  // payment". A plain lexicographic minimum, because a business date is an
+  // ISO `YYYY-MM-DD` string and sorts correctly as text.
+  const nextDue = current
+    .map((position) => position.oldestUnpaidDueDate)
+    .filter((date): date is NonNullable<typeof date> => date !== null)
+    .toSorted()[0];
+
   return (
     <div className="min-w-0 space-y-5">
       <PageHeader
-        eyebrow="My Account"
-        icon={UserCircle}
+        eyebrow="Dashboard"
+        icon={LayoutDashboard}
         title={`Welcome, ${firstName}`}
-        description="Your loans with us, and what you owe on each."
+        description="Where your account stands today."
       />
 
-      {client !== null ? (
+      {!features.hasClientRecord ? (
+        <EmptyState
+          title="Your account is not linked yet"
+          description="You can sign in, but your customer record has not been attached to this login. Please speak to our staff and they will connect it."
+        />
+      ) : null}
+
+      {features.hasClientRecord && current.length === 0 && finished.length === 0 ? (
+        <EmptyState
+          title="You have no loans with us yet"
+          description="When a loan is approved and paid out to you, it will appear here with everything you owe on it and when each payment falls due."
+        />
+      ) : null}
+
+      {current.length > 0 ? (
         <Card className="min-w-0">
-          <div className="flex flex-col gap-4 sm:flex-row">
-            {photoUrl !== null ? (
-              /* eslint-disable-next-line @next/next/no-img-element --
-                 A one-minute signed URL; see components/clients/document-panel.tsx. */
-              <img
-                src={photoUrl}
-                alt="Your photograph"
-                className="border-border size-24 shrink-0 rounded-lg border object-cover"
-              />
-            ) : null}
-
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="min-w-0 text-base break-words">{client.fullName}</h2>
-                <ClientStatusBadge status={client.status} />
-              </div>
-
-              <dl className="mt-3 grid min-w-0 gap-3 sm:grid-cols-2">
-                <div className="min-w-0">
-                  <dt className="text-text-muted text-sm">Client number</dt>
-                  <dd className="font-mono break-words">{client.clientNumber}</dd>
-                </div>
-                <div className="min-w-0">
-                  <dt className="text-text-muted text-sm">Phone</dt>
-                  <dd className="break-words">
-                    <PhoneValue value={client.phone} />
-                  </dd>
-                </div>
-                <div className="min-w-0">
-                  <dt className="text-text-muted text-sm">Occupation</dt>
-                  <dd className="break-words">{client.occupation}</dd>
-                </div>
-                <div className="min-w-0">
-                  <dt className="text-text-muted text-sm">Location</dt>
-                  <dd className="break-words">
-                    {client.villageArea}, {client.district}
-                  </dd>
-                </div>
-                <div className="min-w-0">
-                  <dt className="text-text-muted text-sm">Registered</dt>
-                  <dd className="break-words">
-                    {formatRecordedDate(client.registeredAt)}
-                  </dd>
-                </div>
-              </dl>
-
-              <p className="text-text-muted mt-4 text-sm">
-                If any of this is wrong, please tell our staff and they will correct it.
+          <h2 className="text-text text-base font-semibold">What you owe</h2>
+          <dl className="mt-3 grid min-w-0 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <MoneyStat
+              label="Please pay now"
+              amount={dueNow}
+              note={
+                missedCount > 0
+                  ? 'Includes payments already missed'
+                  : 'Your payment due today'
+              }
+            />
+            <MoneyStat
+              label="Total still owed"
+              amount={totalOwed}
+              note={
+                current.length === 1
+                  ? 'The whole remaining balance, not a settlement offer'
+                  : `Across ${String(current.length)} loans. Not a settlement offer`
+              }
+            />
+            <div className="min-w-0">
+              <p className="text-text-muted text-sm">Next payment date</p>
+              <p className="text-text text-lg font-semibold">
+                {nextDue === undefined ? (
+                  'Nothing outstanding'
+                ) : (
+                  <DateValue value={nextDue} />
+                )}
+              </p>
+              <p className="text-text-muted mt-0.5 text-xs">
+                <Link
+                  href={ROUTES.portalRepayments}
+                  className="text-brand-700 hover:underline"
+                >
+                  See your repayment schedule
+                </Link>
               </p>
             </div>
-          </div>
+          </dl>
+
+          {missedCount > 0 ? (
+            <Alert tone="warning" className="mt-4">
+              <span className="font-medium">
+                {missedCount === 1
+                  ? '1 payment has been missed'
+                  : `${String(missedCount)} payments have been missed`}
+                .
+              </span>{' '}
+              Missed payments are added to what you owe now. They do not add extra
+              interest. Please speak to our staff if you cannot pay on time.
+            </Alert>
+          ) : null}
         </Card>
       ) : null}
 
-      {/* Savings above the loans, deliberately. A member's savings are theirs
-          and are the thing they came to check; a loan is a debt and reads
-          better second. A borrower who is not a member has no savings
-          account, so this is absent for them rather than empty. */}
-      {savingsAccount === null ? null : (
-        <PortalSavingsPanel
-          account={savingsAccount}
-          qualification={savingsQualification}
-          months={savingsMonths}
-          /* The ten most recent movements, newest first. The statement
-             function returns the account in date order, so the tail is the
-             recent end of it. */
-          recent={[...savingsRecent].reverse().slice(0, 10)}
-        />
-      )}
+      {current.length > 0 ? (
+        <section aria-labelledby="dashboard-loans-heading" className="min-w-0 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 id="dashboard-loans-heading" className="text-base">
+              Your loans
+            </h2>
+            <Link
+              href={ROUTES.portalLoans}
+              className="text-brand-700 text-sm hover:underline"
+            >
+              See all your loans
+            </Link>
+          </div>
 
-      {/* Benefit claims after savings and before loans, for the same reason
-          savings come first: a claim is money the business owes the member,
-          and a loan is money they owe it. Absent rather than empty for
-          somebody who has never claimed. */}
-      <PortalClaimsPanel claims={benefitClaims} />
-
-      {client !== null && current.length > 0 ? (
-        <section aria-labelledby="my-loans-heading" className="min-w-0 space-y-4">
-          <h2 id="my-loans-heading" className="text-base">
-            Your loans
-          </h2>
-
-          {current.map((position) => (
-            <PortalLoanCard
-              key={position.loanId}
-              position={position}
-              loan={contracts.get(position.loanId)}
-            />
-          ))}
-
-          <p className="text-text-muted text-sm">
-            These figures are what our records show today. If anything looks wrong, please
-            speak to our staff — bring your receipts and we will check it with you.
-          </p>
+          <ul className="min-w-0 space-y-2">
+            {current.map((position) => (
+              <li key={position.loanId}>
+                <Card className="min-w-0">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-text min-w-0 text-sm font-semibold">
+                      Loan <span className="font-mono">{position.loanNumber}</span>
+                    </span>
+                    <DelinquencyBadge state={position.state} />
+                  </div>
+                  <dl className="mt-3 grid min-w-0 gap-3 sm:grid-cols-3">
+                    <div className="min-w-0">
+                      <dt className="text-text-muted text-sm">Still to pay</dt>
+                      <dd className="text-text tabular-nums">
+                        <Money amount={position.totalOutstanding} />
+                      </dd>
+                    </div>
+                    <div className="min-w-0">
+                      <dt className="text-text-muted text-sm">Due now</dt>
+                      <dd className="text-text tabular-nums">
+                        <Money amount={position.currentDue} />
+                      </dd>
+                    </div>
+                    <div className="min-w-0">
+                      <dt className="text-text-muted text-sm">Next payment</dt>
+                      <dd className="text-text">
+                        {position.oldestUnpaidDueDate === null ? (
+                          '—'
+                        ) : (
+                          <DateValue value={position.oldestUnpaidDueDate} />
+                        )}
+                      </dd>
+                    </div>
+                  </dl>
+                  <Link
+                    href={`${ROUTES.portalLoans}/${position.loanId}`}
+                    className="text-brand-700 mt-3 inline-block text-sm hover:underline"
+                  >
+                    See this loan&rsquo;s statement and payment plan
+                  </Link>
+                </Card>
+              </li>
+            ))}
+          </ul>
         </section>
       ) : null}
 
-      {client !== null && finished.length > 0 ? (
-        <section aria-labelledby="finished-loans-heading" className="min-w-0 space-y-4">
-          <h2 id="finished-loans-heading" className="text-base">
-            Loans you have finished paying
-          </h2>
-
-          {finished.map((position) => (
-            <PortalLoanCard
-              key={position.loanId}
-              position={position}
-              loan={contracts.get(position.loanId)}
-            />
-          ))}
-        </section>
+      {finished.length > 0 ? (
+        <Card className="min-w-0">
+          <h2 className="text-text text-base font-semibold">Loans you have finished</h2>
+          <p className="text-text-muted mt-1 text-sm">
+            {finished.length === 1
+              ? 'You have fully repaid 1 loan with us. Thank you.'
+              : `You have fully repaid ${String(finished.length)} loans with us. Thank you.`}{' '}
+            <Link href={ROUTES.portalLoans} className="text-brand-700 hover:underline">
+              See them under My Loans
+            </Link>
+            .
+          </p>
+        </Card>
       ) : null}
 
-      {client !== null && payments.length > 0 ? (
-        <section aria-labelledby="my-payments-heading" className="min-w-0 space-y-3">
-          <h2 id="my-payments-heading" className="text-base">
-            Payments you have made
-          </h2>
-
-          <PortalPaymentHistory payments={payments} timeZone={branding.timezone} />
-
-          <p className="text-text-muted text-sm">
-            Quote the receipt number if you ever need to ask about a payment. For your
-            current balance or what is due next, please speak to our staff.
-          </p>
-        </section>
-      ) : (
-        <Card>
-          <div className="flex gap-3">
-            <span className="bg-info-surface flex size-10 shrink-0 items-center justify-center rounded-lg">
-              <Construction aria-hidden="true" className="text-info size-5" />
-            </span>
-            <div className="min-w-0 space-y-3">
-              <div>
-                <h2 className="text-base">
-                  {client === null
-                    ? 'Your account is not linked yet'
-                    : 'No payments recorded yet'}
-                </h2>
-                <p className="text-text-muted mt-1 text-sm">
-                  {client === null
-                    ? 'Your account is set up and you can sign in. Your client record is not linked to this login yet — please speak to our staff.'
-                    : 'Once you make a payment it will appear here with its receipt number. Please speak to our staff about your balance and what is due next.'}
-                </p>
-              </div>
-
-              <div>
-                <h3 className="text-sm font-semibold">What you will see here</h3>
-                <ul className="text-text-muted mt-1.5 list-disc space-y-1 pl-5 text-sm">
-                  <li>Every payment you have made, with its receipt number</li>
-                  <li>How much of each payment went to interest and to principal</li>
-                </ul>
-              </div>
+      {/* The member's own summary, present only for a member — §8's rule that
+          unavailable functionality is not displayed. An ordinary borrower sees
+          nothing here rather than an empty savings card. */}
+      {savingsAccount !== null ? (
+        <Card className="min-w-0">
+          <h2 className="text-text text-base font-semibold">Your savings</h2>
+          <dl className="mt-3 grid min-w-0 gap-4 sm:grid-cols-2">
+            <MoneyStat
+              label="Savings balance"
+              amount={savingsAccount.balance}
+              note="What you have saved with us"
+            />
+            <div className="min-w-0">
+              <p className="text-text-muted text-sm">Savings account</p>
+              <p className="text-text font-mono text-sm">
+                {savingsAccount.accountNumber}
+              </p>
+              <p className="text-text-muted mt-0.5 text-xs">
+                <Link
+                  href={ROUTES.portalSavings}
+                  className="text-brand-700 hover:underline"
+                >
+                  See your deposits and withdrawals
+                </Link>
+              </p>
             </div>
-          </div>
+          </dl>
         </Card>
-      )}
+      ) : null}
+
+      <Card className="min-w-0">
+        <h2 className="text-text text-base font-semibold">If something looks wrong</h2>
+        <p className="text-text-muted mt-1 text-sm">
+          These figures are what our records show today. If anything does not look right,
+          please speak to our staff — bring your receipts and we will check it with you.
+          You can find every receipt under{' '}
+          <Link href={ROUTES.portalStatements} className="text-brand-700 hover:underline">
+            Statements and Receipts
+          </Link>
+          .
+        </p>
+      </Card>
     </div>
   );
 }

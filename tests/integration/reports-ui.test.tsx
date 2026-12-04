@@ -156,6 +156,11 @@ const portfolioRow = (overrides: Partial<PortfolioRow> = {}): PortfolioRow => ({
   principalPaid: toUgx(160_000),
   interestPaid: toUgx(40_000),
   contractualOutstanding: toUgx(400_000),
+  // 500,000 lent less 160,000 of principal collected; 100,000 of interest
+  // less 40,000 collected. The two sum to `contractualOutstanding`, as the
+  // database's own `loan_balances` guarantees they do.
+  principalRemaining: toUgx(340_000),
+  interestRemaining: toUgx(60_000),
   penaltyAssessed: ZERO,
   penaltyPaid: ZERO,
   penaltyRemaining: ZERO,
