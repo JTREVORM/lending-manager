@@ -954,12 +954,19 @@ test.describe('Phase 5 — capital and opening financial setup', () => {
       );
       expect(second.profile_id).not.toBe('');
 
-      // `browser.newContext()` inherits nothing from the project's `use`, so
-      // the options the rest of the suite relies on are passed explicitly.
-      // Without `baseURL` a relative `goto` resolves nowhere and the sign-in
-      // form never arrives; without the timezone the dates on screen are
-      // UTC's rather than the business's.
+      // `storageState: undefined` is the whole point of this call.
+      //
+      // Playwright Test patches `browser.newContext()` to inherit the test's
+      // own context options, which is usually a convenience — it is where
+      // `baseURL`, the timezone and the locale come from — but this describe
+      // sets `storageState: stateFile('owner')`, so an inherited context
+      // arrives already signed in as the Owner. `/login` then redirects
+      // straight to the dashboard and the sign-in form never appears, which
+      // is exactly how this test failed twice: not on the application, on the
+      // fixture. `baseURL` is passed too, so the inheritance this depends on
+      // is visible here rather than assumed.
       const context = await browser.newContext({
+        storageState: undefined,
         baseURL,
         ignoreHTTPSErrors: true,
         timezoneId: 'Africa/Kampala',
