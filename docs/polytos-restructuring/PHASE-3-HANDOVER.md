@@ -1,19 +1,33 @@
-# POLYTOS — Phase 3 Interim Report
+# POLYTOS — Phase 3 Handover
 
 **Client and member login accounts.**
 
-**Status: PARTIAL — four of eight work items complete, verified and pushed. Work stopped
-at the client's instruction when their Claude usage limit was reached, not at a natural
-end of the phase.**
+**The sign-off report is §11 to §15, at the foot of this document.** Sections 1 to 10 are
+the interim report written when the phase was PARTIAL, preserved verbatim because the
+client's standing instruction is that handover history is not overwritten. Where the
+interim report and the sign-off disagree — §2 in particular, which lists work that has
+since been completed — **the sign-off is current**. §2 now carries a pointer to each
+section that superseded it.
+
+| | Interim report (§1–§10) | Sign-off (§11–§15) |
+| --- | --- | --- |
+| Written | 3 December 2026 | 4 December 2026 |
+| Branch | `ccr-128be40c-1h8ogb` | `polytos-customer-lending` (Track A) |
+| Status recorded | PARTIAL — four of eight work items | see §15 |
+
+**`main`** untouched. Nothing merged. Nothing deployed. No migration applied to production.
+True of both halves of this document.
+
+---
+
+# Part one — the interim report, 3 December 2026
+
+**Status at the time: PARTIAL — four of eight work items complete, verified and pushed.
+Work stopped at the client's instruction when their Claude usage limit was reached, not at
+a natural end of the phase.**
 
 **Branch** `ccr-128be40c-1h8ogb`
 **Latest commit** see §9 — the table lists every commit and what it contains
-**`main`** untouched. Nothing merged. Nothing deployed. No migration applied to production.
-
-This is not the §15 sign-off report. Phase 3 is **not** complete and must not be accepted
-on this document. It exists because the client's standing instruction is that unfinished
-work and its verification status be recorded in the repository clearly enough for another
-Claude account, with no conversation history, to resume. §10 is that resumption brief.
 
 ---
 
@@ -47,6 +61,10 @@ screens**. Not: rebuild authentication.
 ---
 
 ## 2. What the client asked that is **not** done
+
+> **Superseded.** Every row in the table below was completed in Track A on branch
+> `polytos-customer-lending` and is reported in §11 to §15. The table is kept as written
+> because it is the record of where the phase stood on 3 December 2026.
 
 Stated first, because it is the part that matters for acceptance.
 
@@ -345,6 +363,10 @@ upgrade-from-current-state migration path.
 ---
 
 ## 10. Resuming — the brief for the next session
+
+> **Carried out.** This brief was followed in Track A; §11 to §15 report the result. Item 4
+> — *"Do not build portal notifications until the client has answered D7"* — was released
+> by the client's Track A work order §4.1 and §4.3; see `DECISION-LOG.md` D7.
 
 Read `SESSION-HANDOVER.md` first; it is kept current and names the branch. Then:
 

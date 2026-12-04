@@ -298,8 +298,8 @@ convenience and buys the thing §6 asks for: the capability check is real, and
 
 ## D7 — Portal notifications are derived from the customer's own records
 
-**Proposed** 3 December 2026. **Phase** 3. **Status** **OPEN — awaiting the client.**
-Nothing has been built on it.
+**Proposed** 3 December 2026. **Answered by the client** 4 December 2026. **Phase** 3.
+**Status** In force — the derived reading was authorized and is built.
 
 The client's §7 asks the customer dashboard to show *"relevant notifications"*, and §9
 lists a Notifications entry in the portal menu. The repository has a notifications system,
@@ -316,7 +316,24 @@ staff-addressed notification reaching a borrower, and nothing fabricated.
 written by the existing posting paths. That is more faithful to "notifications" as a
 feature and is a larger piece of work than the rest of §7 combined.
 
-**Until this is answered, the Notifications entry should not be built.**
+**How it was answered.** The client's Track A work order, §4.1, lists *"notifications"*
+among the things an ordinary customer's portal must show, and §4.3 lists **Notifications**
+as the eighth of the nine required menu entries — while §10 continues to forbid weakening
+RLS and §5 forbids widening shared permissions definitions. Taken together that is the
+proposed answer and not the alternative: build the entry, derive it from the customer's own
+authorized records, and leave the staff notifications system and `notifications:view`
+untouched.
+
+**What was therefore built.** `/portal/notifications`, reading only rows the borrower's own
+RLS self-clauses already return: overdue instalments, the next instalment falling due,
+payments newly recorded against their loans, and a temporary password still in force. No
+new table, no new migration, no new capability, and no staff-addressed notification
+reachable by a borrower. Verified in a browser as scenario **P3-13** at all three
+viewports.
+
+**The alternative remains available.** If the client later wants a borrower-addressed
+notification table written by the posting paths, nothing built here stands in its way: the
+derived view would become one source among two rather than being replaced.
 
 ---
 
@@ -367,7 +384,7 @@ choices; they are the operating conditions of the whole programme.
 | Q3 | **Please re-supply the original restructuring specification** so it can be committed verbatim. Phases 3–10 in `MASTER-ROADMAP.md` are reconstructed from the audit's citations, not quoted. | Phases 3–10 | This commit |
 | Q4 | **Please re-supply the definitions of acceptance Scenarios A–G.** They are referenced by the audit and enumerated nowhere in the repository. | Phase 10 | This commit |
 | Q5 | **Phase 8 policy architecture design** must be brought for approval before implementation, as the specification requires. Not yet drafted. | Phase 8 | Phase 1 audit §10 |
-| Q6 | **Confirm D7:** should portal notifications be derived from the customer's own records, or should a borrower-addressed notification table be built? | Phase 3 §7's notifications section | Phase 3 audit |
+| ~~Q6~~ | ~~**Confirm D7:** should portal notifications be derived from the customer's own records, or should a borrower-addressed notification table be built?~~ **Answered 4 December 2026** by the Track A work order §4.1 and §4.3: derived from the customer's own records. See D7. | — | Phase 3 audit |
 
 ---
 

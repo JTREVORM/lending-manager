@@ -4,16 +4,23 @@
 pick the project up from here.
 
 **Last updated** 4 December 2026
-**Updated at commit** `faadc84`, the last commit that changes code, with **all four CI
-gates green**; later commits on this branch are documentation only —
-**Phase 2 is approved. Phase 3 is
-authorized and is PARTIALLY complete: four of its eight work items are done, verified and
-pushed.** Work stopped because the client's Claude usage limit was reached, not at a
-natural end of the phase.
+**Updated at commit** `f6695fe` on `polytos-customer-lending` —
+**Phase 2 is approved. Phase 3 is implemented and verified in a browser, and awaits the
+client's acceptance.**
 
-**Read `PHASE-3-HANDOVER.md` next.** Its §2 lists exactly what Phase 3 still owes, and its
-§10 is the resumption brief — including the groundwork already read for the portal split,
-recorded so the next session does not read it twice.
+**The project is now in parallel development on two branches.** Read
+`PARALLEL-DEVELOPMENT-PLAN.md` to learn which track owns what, then the handover for the
+track you are resuming:
+
+| Track | Branch | Phases | Handover |
+| --- | --- | --- | --- |
+| **A** — Claude 1 | `polytos-customer-lending` | 3, 4, 8 | `CUSTOMER-LENDING-HANDOVER.md` |
+| **B** — Claude 2 | `polytos-finance-agency` | 5, 6, 7 | Claude 2's own |
+| Integration | `polytos-integration` | after authorization | `PARALLEL-DEVELOPMENT-PLAN.md` §8 |
+
+**Read `PHASE-3-HANDOVER.md` next** — §11 to §15 are the sign-off report, including the
+individually accounted-for result for every one of the 24 acceptance scenarios. §1 to §10
+of that document are the earlier interim report, preserved.
 
 ---
 
@@ -45,11 +52,11 @@ recorded so the next session does not read it twice.
 
 | | |
 | --- | --- |
-| **Working branch** | `ccr-128be40c-1h8ogb` |
+| **Working branch** | `polytos-customer-lending` (Track A). Created from `3751574f9206748198d7225118a867573fcf787d` on `ccr-128be40c-1h8ogb`, which is where Phases 1–3's earlier work was done |
 | **Continues** | `ccr-0c30cbdc-1gvsu9`, which continues `ccr-ee7bf0a8-jume7z` |
-| **Latest implementation commit** | `faadc84` — all four CI gates green. Later commits are documentation only |
+| **Latest implementation commit** | `f6695fe` on `polytos-customer-lending`. The last commit with all four CI gates recorded green is `3751574`, the common starting point of both tracks |
 | **Phase 2 commits** | `fb31a81`, `12fe7f9`, `f53b3af`, `2d26b9d`, `9df75ba`, `cd00e67`, `61a13e8`, `cc6bdaf`, `e8b8f0a` |
-| **Phase 3 commits** | `565b621`, `8a2f330`, `08ee6b9`, `e580e8c`, `7b84b16`, `faadc84` |
+| **Phase 3 commits** | on `ccr-128be40c-1h8ogb`: `565b621`, `8a2f330`, `08ee6b9`, `e580e8c`, `7b84b16`, `faadc84`. On `polytos-customer-lending`: `74df1d3`, `fc82f65`, `1381639`, `f6695fe` |
 | **`main`** | Untouched. Nothing merged. Nothing deployed. |
 
 ### The branch transition, recorded as the client requires
@@ -101,13 +108,35 @@ git log --oneline -5 origin/ccr-0c30cbdc-1gvsu9
 | Full role-permission matrix, all five roles, every verb | `ROLE-PERMISSION-MATRIX.md` | Done |
 | **Phase 2 — user roles, permissions and registration** | `PHASE-2-HANDOVER.md`, commits `fb31a81` … `e8b8f0a` | **Approved** by the client |
 | Phase 3 audit — the four-layer refusal behind F5, decisions D5–D8 | `PHASE-3-AUDIT.md`, commit `565b621` | Done |
-| **Phase 3 — client and member login accounts** | `PHASE-3-HANDOVER.md`, commits `8a2f330` … `7b84b16` | **PARTIAL.** The provisioning layer, the counter's screens and §5 are done and verified; §7 to §9 and §13 are not started |
+| **Phase 3 — client and member login accounts** | `PHASE-3-HANDOVER.md` §1–§10, commits `8a2f330` … `7b84b16` | The provisioning layer, the counter's screens and §5 |
+| **Phase 3 — the customer and membership portal, and its acceptance suite** | `PHASE-3-HANDOVER.md` §11–§15, `CUSTOMER-LENDING-HANDOVER.md`, commits `fc82f65` … `f6695fe` | **Verified in a browser. Awaiting the client's acceptance** |
+| The contract between the two parallel tracks | `PARALLEL-DEVELOPMENT-PLAN.md`, commit `74df1d3` | In force |
 
 ---
 
 ## 3. Current task
 
-**Phase 3, partially complete.** What is done:
+**Phase 3 is complete and verified; it awaits the client's acceptance. No other work is
+authorized.**
+
+Track A delivered, on `polytos-customer-lending`:
+
+- the nine navigable portal sections of the customer's own portal and the member's, with
+  every figure read from the authoritative records;
+- the nine-entry portal navigation, with the three membership entries shown only when the
+  data says the customer is a member, at desktop, tablet and phone widths;
+- all thirteen account-provisioning checks and all **24** acceptance scenarios exercised
+  through real forms and real sessions in a real browser — `ACCEPTANCE-TEST-MATRIX.md` §1A
+  accounts for each one individually;
+- four product defects found by those scenarios and corrected (`CUSTOMER-LENDING-HANDOVER.md` §8);
+- **no new migration.** None was needed; the repository still stands at 243.
+
+Decision **D7** (portal notifications) was answered by the client and is built — derived
+from the customer's own authorized records, with no staff capability granted to borrowers.
+
+### The earlier half of Phase 3, for context
+
+What was already done when the phase was PARTIAL:
 
 - the two narrow capabilities and the four database functions behind a customer login
   (migrations `20261203001000` and `20261203002000`);
@@ -118,16 +147,12 @@ git log --oneline -5 origin/ccr-0c30cbdc-1gvsu9
 - the Online Account section on a customer's own record;
 - the three form-state defects `PROGRESS-TRACKER.md` §5/§5b assigned to this phase.
 
-What is **not** done, and is the next engineering work: §7 and §9 (the portal split and
-its navigation), §8 (the member sections), §13 (the 24 browser acceptance scenarios), the
-upgrade migration path, and the §15 sign-off. `PHASE-3-HANDOVER.md` §10 is the brief.
-
-One decision is **waiting on the client**: **D7**, portal notifications. Nothing has been
-built on it and nothing should be until it is answered.
-
 **Do not begin Phase 4.** The client's instruction is explicit:
 
-> Complete Phase 3 only. Stop for my approval before beginning Phase 4.
+> Complete Phase 3 ONLY. Do not begin Phase 4 until I approve Phase 3.
+
+**Do not merge Track B.** Integration needs the client's explicit authorization, and when
+it comes it targets `polytos-integration`, never `main`.
 
 ---
 
@@ -185,24 +210,15 @@ docs/polytos-restructuring/evidence/phase-2/                   48 screenshots + 
 
 ## 5. Exact next steps
 
-**Phase 3 is in progress and is the only authorized work.** The brief is
-`PHASE-3-HANDOVER.md` §10, which carries the groundwork already read for the next item so
-it is not read twice. In short:
+**Phase 3 is finished and nothing else is authorized.** Track A's own brief is
+`CUSTOMER-LENDING-HANDOVER.md` §10. In short:
 
-1. Confirm the branch head and that all four CI gates are green on it.
-2. **§7 and §9** — split the portal into the nine sections the client specified, and give
-   it the navigation to match. Every `/portal/...` route is already guarded by the prefix
-   map, and most of the content already exists on one long page; the three member-only
-   entries must be filtered by what the data says, not by capability.
-3. **§8** — the member sections. Savings and benefit claims already render; membership
-   information does not, and the staff panel is not a borrower-facing one.
-4. **§13** — the 24 acceptance scenarios, three viewports, real sessions and real form
-   submissions. Three seed additions are needed; `PHASE-3-AUDIT.md` names them.
-5. **§14** — run the upgrade-from-current-state migration path the way Phase 2 did, and
-   commit the log.
-6. **§15** — replace `PHASE-3-HANDOVER.md` with the real sign-off report.
-7. **Do not** build portal notifications until the client answers decision **D7**.
-8. **Do not** begin Phase 4.
+1. Read `PHASE-3-HANDOVER.md` §15 for the acceptance decision and anything it leaves open.
+2. If §15 leaves a verification row open, finish that row. Nothing else in Phase 3 remains.
+3. **Wait for the client.** Phase 4 needs their approval of Phase 3; integration with
+   Track B needs their explicit authorization and targets `polytos-integration`.
+4. Phase 8's design must be approved before it is implemented (open question Q5).
+5. Push every verified milestone as its own commit. Do not accumulate a phase.
 
 ---
 
@@ -329,9 +345,9 @@ function, `notify pgrst, 'reload schema'` — PostgREST caches the schema and wi
 **None running.** Every suite named in §7 was run to completion, and no run was abandoned
 part way.
 
-**Left unfinished for Phase 3**, as its own report records: the money audit, the full
-browser regression suite against Phase 3's screens, the 24 §13 acceptance scenarios (no
-spec for them exists yet), and the upgrade-from-current-state migration path.
+**Phase 3's outstanding runs were completed in Track A.** The money audit, the 24 acceptance
+scenarios at their viewports, the full browser regression suite and the upgrade migration
+path are all reported in `PHASE-3-HANDOVER.md` §14 and §15, with their actual figures.
 
 Two things worth knowing before the next browser run:
 
@@ -404,7 +420,12 @@ Full text in `DECISION-LOG.md`. In brief:
 | B | The 15 field-marking actions are corrected phase by phase | Approved, 0 of 15 done |
 | C | Provider terms must be configurable through the interface | Approved, not started |
 | E | GitHub is the single source of truth | ✅ In force |
-| F | Phase 2 authorized; stop before Phase 3 | In force |
+| F | Phase 2 authorized; stop before Phase 3 | Superseded by G |
+| G | Phase 2 approved; Phase 3 authorized; Phase 4 waits | In force |
+| D5 | Password recovery for a customer is staff-assisted | ✅ In force, implemented |
+| D6 | The counter gets two narrow capabilities, not staff administration | ✅ In force, implemented |
+| D7 | Portal notifications are derived from the customer's own records | ✅ **Answered by the client 4 Dec 2026.** Built and verified |
+| D8 | `clients:manage_login` goes to the counter, not only to the Owner | ✅ In force, implemented |
 
 ---
 

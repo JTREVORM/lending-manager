@@ -27,12 +27,12 @@ because 2,584 passing tests coexisted with a system nobody could use.
 | 1 — Operational audit | **Approved** | 18 findings, F1–F18. Client acknowledged 3 Dec 2026. |
 | Hotfix — Capital and form validation | **Approved** | Commit `efb9a8c`. 539 passed / 24 skipped / 0 failed. Client accepted 3 Dec 2026. |
 | 2 — User roles, permissions and registration | **Approved** | Authorized 3 Dec 2026, accepted 3 Dec 2026. All 15 acceptance scenarios verified in a browser at three viewports; 5 forward-only migrations; both migration paths proven. See `PHASE-2-HANDOVER.md`. |
-| 3 — Client and member login accounts | **In progress** | Authorized 3 Dec 2026. Provisioning layer, counter screens and §5 **Verified**; §7–§9, §13, the upgrade migration path and the §15 sign-off **Not started**. Work stopped when the client's usage limit was reached. See `PHASE-3-HANDOVER.md`. |
-| 4 — Loan applications and member lending | **Not started** | — |
+| 3 — Client and member login accounts | **Verified — awaiting the client's acceptance** | Authorized 3 Dec 2026. Completed in Track A on `polytos-customer-lending`. Nine portal sections, the member sections, the nine-entry navigation, thirteen provisioning checks and all **24** acceptance scenarios verified in a browser at the viewports each requires. Four product defects found and corrected. No new migration was needed. See `PHASE-3-HANDOVER.md` §11–§15 and `CUSTOMER-LENDING-HANDOVER.md`. |
+| 4 — Loan applications and member lending | **Not started** | Track A's next phase. Waits for the client's approval of Phase 3. |
 | 5 — Capital and opening financial setup | **In progress** | F1/F2/F7/F18 delivered by hotfix. Decision A outstanding. |
 | 6 — Agency restructuring | **Not started** | Blocked on open question Q1 (Decision D4). |
 | 7 — Dynamic providers and services | **Not started** | — |
-| 8 — Simplified membership settings | **Blocked** | Design must be approved by the client before implementation. |
+| 8 — Simplified membership settings | **Blocked** | Track A. Design must be approved by the client before implementation (Q5). |
 | 9 — Professional usability and navigation | **Not started** | — |
 | 10 — Real-world operational acceptance testing | **Blocked** | Scenario A–G definitions missing from the repository (Q4). |
 
@@ -51,7 +51,7 @@ because 2,584 passing tests coexisted with a system nobody could use.
 | F7 | Capital form never shows field errors and wipes valid input | Critical | 5 | **Verified** (hotfix) |
 | F8 | Draft application screen has no way to submit, continue or cancel | Critical | 4 | **Not started** |
 | F9 | Membership ships as an unapproved draft — lending/savings/benefits closed | Critical | 4, 8 | **Not started** |
-| F10 | Customer portal covers a fraction of the required information | High | 3 | **In progress** — §7 to §9 are the remaining Phase 3 work. What the portal already shows is listed in `PHASE-3-HANDOVER.md` §6 |
+| F10 | Customer portal covers a fraction of the required information | High | 3 | **Verified** (Phase 3, Track A). Nine navigable sections covering §4.1 and §4.2 of the Track A work order in full, every figure read from the authoritative records. See `PHASE-3-HANDOVER.md` §12 |
 | F11 | Agency navigation: 3 top-level groups, 12 items where 3 are wanted | High | 6 | **Not started** |
 | F12 | Mobile Money has no "Record Transaction" or "Register Line" entry | High | 6 | **Not started** |
 | F13 | Cash contributions require a bank reference that does not exist | Medium | 5 | **Not started** — Decision A approved |
@@ -171,7 +171,7 @@ place with their corrected permissions. For the five above:
 
 | Path | Database | Result |
 | --- | --- | --- |
-| Built from zero | `lending_fresh` | 241 migrations into an empty database, clean. Phase 3's two were later applied to a database built from zero as well: 243, clean |
+| Built from zero | `lending_fresh` | 241 migrations into an empty database, clean. Phase 3's two were later applied to a database built from zero as well: 243, clean. Track A's Phase 3 work added **no** migration, so the count still stands at 243 |
 | Upgraded | `lending_upgrade236` | 236, then a Secretary account seeded, then the 5 on top. The account’s whole row hash is **identical** before and after; capabilities on the role 54 → 60 |
 
 Logs: `evidence/phase-2/migration-fresh-database.log`,
@@ -279,10 +279,10 @@ that lose nothing recorded as such rather than quietly dropped.
 
 | Defect | Where | Note |
 | --- | --- | --- |
-| Receipt document is not retrievable | Portal | Receipt numbers appear in payment history; no document. Phase 3.2. |
-| Notifications absent from the portal | Portal | Phase 3.2. |
-| Membership information absent from the portal | Portal | Phase 3.2. |
-| Savings transaction list absent from the portal | Portal | Summary panel only. Phase 3.2. |
+| ~~Receipt document is not retrievable~~ | Portal | **Fixed** (Phase 3, Track A). `/portal/statements` carries statements and per-payment receipts. |
+| ~~Notifications absent from the portal~~ | Portal | **Fixed** (Phase 3, Track A). `/portal/notifications`, derived from the customer's own records — D7. |
+| ~~Membership information absent from the portal~~ | Portal | **Fixed** (Phase 3, Track A). `/portal/membership`. |
+| ~~Savings transaction list absent from the portal~~ | Portal | **Fixed** (Phase 3, Track A). `/portal/savings` carries the full movement history and a statement. |
 | Nine seeded providers are all provisional and inactive | Agency | Not a defect by itself; means the module is unusable out of the box. Phase 7. |
 
 ---

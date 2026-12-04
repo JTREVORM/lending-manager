@@ -1,0 +1,308 @@
+# POLYTOS — Track A handover: Customer, Lending and Membership
+
+**Track A — Claude 1.** Customer management, authentication, lending and membership, plus
+integration coordination.
+
+This document is the resumable state of Track A. It is written so that a different Claude
+account, with no access to the conversation that produced the work, can pick the track up
+from the repository alone. The contract between the two tracks is in
+`PARALLEL-DEVELOPMENT-PLAN.md`; Phase 3's acceptance decision and its evidence are in
+`PHASE-3-HANDOVER.md`; the consolidated programme state is in `PROGRESS-TRACKER.md`,
+`ACCEPTANCE-TEST-MATRIX.md` and `DECISION-LOG.md`.
+
+> **If you are resuming Track A, read §10 first.** It is the only section that tells you
+> what to do next, and it is kept short deliberately.
+
+---
+
+## 1. Identity of this track
+
+| | |
+| --- | --- |
+| Track | **A** |
+| Developer | Claude 1 |
+| Assigned phases | **3** (client/member login accounts), **4** (loan applications and member lending), **8** (simplified membership settings) |
+| Authorized right now | **Phase 3 only.** Phase 4 waits for the client's approval of Phase 3. |
+| Development branch | `polytos-customer-lending` |
+| Integration branch | `polytos-integration` — created, reserved, **not yet used** |
+| Common starting commit | `3751574f9206748198d7225118a867573fcf787d` |
+| Migration range reserved | `20261204010000`–`20261204095959` |
+| Migrations created so far | **none** (see §6) |
+| Other track | Track B — Claude 2, branch `polytos-finance-agency`, phases 5, 6, 7 |
+
+### Not this track's work
+
+Phases 5, 6 and 7 — finance, agency and reporting — belong to Claude 2. Nothing in them has
+been implemented here, and nothing in them should be. Phases 9 and 10 come after
+integration and belong to neither track alone.
+
+---
+
+## 2. Branch ancestry, as verified
+
+Both Track A branches were created from the verified starting commit and neither existed
+before:
+
+```
+3751574  Say which commit the green gates belong to      <- common starting point
+├── polytos-integration            (at 3751574, untouched)
+└── polytos-customer-lending
+    ├── 74df1d3  Record the contract between the two parallel tracks
+    ├── fc82f65  Split the portal into the sections a customer can navigate to
+    ├── 1381639  Give the member their own sections, and the customer their own profile
+    └── f6695fe  Polytos Phase 3: the twenty-four acceptance scenarios, in a browser
+```
+
+All four CI gates were green on `3751574` before any of this work began. No existing branch
+was overwritten and nothing has been force-pushed. `main` has not been touched, and no
+deployment has been made.
+
+**Latest implementation commit:** `f6695fe` — *"Polytos Phase 3: the twenty-four acceptance
+scenarios, in a browser"*, pushed to `origin/polytos-customer-lending`.
+
+---
+
+## 3. What Phase 3 required, and what was built
+
+The client's §4 asked for three things on top of the partial Phase 3 inherited from
+`PHASE-3-HANDOVER.md`: an ordinary customer portal, a membership portal, and nine
+navigation entries — then verification of account provisioning and of all twenty-four
+acceptance scenarios in a real browser.
+
+### 3.1 The ordinary customer's portal (§4.1)
+
+| Required | Where it lives |
+| --- | --- |
+| Dashboard | `app/(portal)/portal/page.tsx` |
+| Active and completed loans | `app/(portal)/portal/loans/page.tsx` |
+| Original principal, contractual interest, outstanding principal and interest, penalties, total outstanding | `components/portal/portal-loan-figures.tsx` |
+| Repayment schedules, next repayment date, overdue instalments | `components/portal/portal-repayment-schedule.tsx`, `app/(portal)/portal/repayments/page.tsx` |
+| Repayment history | `app/(portal)/portal/repayments/page.tsx` |
+| Statements and receipts | `app/(portal)/portal/statements/page.tsx` |
+| Notifications | `app/(portal)/portal/notifications/page.tsx`, `lib/domain/portal-notices.ts` |
+| Personal profile and password management | `app/(portal)/portal/profile/page.tsx`, existing `/account/password` |
+
+Every figure on these pages is read from the authoritative records — the loan schedule,
+`loan_payments`, `loan_delinquency`, `savings_account_register` — through
+`lib/data/portal.ts`, and rendered through the branded `UgxAmount` money helpers. Nothing is
+recomputed in a component and nothing is derived from a display string. The money arithmetic
+audit (§7) covers this.
+
+### 3.2 The membership portal (§4.2)
+
+`app/(portal)/portal/membership/page.tsx`, `.../savings/page.tsx`, `.../benefits/page.tsx`,
+with `components/portal/portal-membership-panel.tsx` and `lib/data/member-loans.ts`:
+membership information and number, membership status, registration fee, savings balance,
+deposits and withdrawals, savings transaction history, savings statements, member loans,
+member lending eligibility, benefits and benefit claims with their status.
+
+**One identity, before and after membership.** A client who becomes a member keeps the same
+profile, the same sign-in number and the same password; membership is data on the client
+record, not a second role and not a second login. This is **D7's companion decision**,
+already recorded in `DECISION-LOG.md` as *"No second identity for a member"*, and it is what
+scenario **P3-11** and **P3-12** prove in a browser.
+
+**Ordinary clients cannot reach membership-only data.** Two independent filters, deliberately
+not one: the navigation hides the three membership entries unless the customer is a member
+(`portalFeature` on `NavItem`), and each membership page refuses on its own when the
+underlying membership record is absent. Underneath both, RLS returns no membership rows to a
+profile with no membership. Scenarios **P3-14**, **P3-15** and **P3-16** test this from the
+customer's side.
+
+### 3.3 Navigation (§4.3)
+
+Nine entries, in `components/layout/nav-items.ts` under `menu: 'portal'`: Dashboard, My
+Loans, Repayments, Statements and Receipts, My Savings, Membership, Benefits, Notifications,
+My Profile. My Savings, Membership and Benefits carry a `portalFeature` and appear only when
+applicable.
+
+Customer navigation is structurally separate from staff navigation: `components/layout/portal-shell.tsx`
+is its own shell, not a variant of `app-shell.tsx`, so a new staff menu entry cannot leak
+into a borrower's view.
+
+Three layouts, all verified: desktop (1440×900) and tablet (768×1024) use the header's
+`PortalTopNav`; below 768px the bottom tab bar holds four entries and the remaining five sit
+behind **More**. **That More sheet is the finding worth remembering**: a test that counts
+visible links in the mobile nav sees four, not nine, until the sheet is opened. The helper
+`portalDestinations()` in `tests/e2e/specs/phase3-portal.spec.ts` opens it.
+
+---
+
+## 4. Account provisioning, verified through the interface (§4.4)
+
+All thirteen checks were exercised through real forms in a real browser, not through SQL or
+RPC. They are scenarios **P3-01**…**P3-06** and **P3-17**…**P3-21** in
+`tests/e2e/specs/phase3-account-provisioning.write.spec.ts`, and each is accounted for
+individually in `ACCEPTANCE-TEST-MATRIX.md` §1A.
+
+The five that matter most, and what was found:
+
+- **Duplicate identity prevention** — a second login on a sign-in number already in use is
+  refused, and the customer record is still created. That is by design (§6 of the Phase 3
+  specification): registration must not be lost because provisioning failed.
+- **Partial provisioning failure recovery** — the staff member is now *told*. See defect
+  **F-P3-1** in §8: a refused login used to be silent.
+- **Session revocation after deactivation** — an open session stops working at the next
+  request, not at the next sign-in. Defect **F-P3-2** was found here.
+- **Correct audit attribution** — the provisioning functions run as the officer, not as
+  `service_role`, so `audit_profile_change()` names the person. Unchanged from Phase 3's
+  earlier work, re-verified.
+- **No escalation into staff permissions** — provisioning grants the `client` role and
+  nothing else; `user_roles` was read back after each provisioning to confirm it.
+
+---
+
+## 5. Shared areas touched, and how narrowly (§5)
+
+This is the section Claude 2 needs. Everything here is a shared area under the client's §5
+list; everything else Track A changed is its own.
+
+| Shared area | Changed? | What exactly |
+| --- | --- | --- |
+| Global staff navigation | **Yes** | `components/layout/app-shell.tsx`: the desktop header's `/clients` and `/overdue` links, and the phone header's `/overdue` link, are now gated on `clients:view` and `delinquency:view`. Defect **F-P3-3**. `components/layout/nav-items.ts`: added the nine `menu: 'portal'` entries and the `portalFeature` field; **no staff entry was altered**. `components/layout/primary-nav.tsx`: passes `portalFeatures` through. |
+| Shared permissions definitions | **No** | `lib/permissions/permissions.ts` is untouched. No new capability was created and no role's capability set changed. |
+| Generated database types | **No** | No schema change, so no regeneration. |
+| Shared validation utilities | **No** | — |
+| Shared financial posting functions | **No** | The portal only reads. |
+| Global UI components | **No** | `components/portal/*` are new and portal-only. `components/ui/*` untouched. |
+| Database migration tooling | **No** | — |
+| CI workflows | **No** | `.github/workflows/*` untouched. |
+| Shared test fixtures | **Yes** | `tests/e2e/harness/seed.mjs`: a new `portalPhase3` block, additive — no existing fixture was changed. `tests/e2e/specs/fixtures.ts`: added `portalCustomers` and a `signInAs()` helper. `tests/e2e/specs/evidence.ts`: added a Phase 3 evidence directory. `playwright.config.ts`: added `phase3-portal.spec.ts` to the tablet project's `testMatch`. |
+
+Two more files are worth naming even though they are not on the §5 list, because they are
+shared surfaces rather than portal code:
+
+- **`lib/supabase/proxy.ts`** — the signed-in→dashboard bounce now stands down when the
+  sign-in page carries a guard-refusal reason, which is what fixed the redirect loop in
+  defect **F-P3-2**. A three-line change, guarded by a new
+  `isGuardRefusalReason()` in `lib/auth/routing.ts`.
+- **`app/(app)/account/password/page.tsx`** — the forced-password-change screen now decides
+  "is this a customer?" from `context.roles`, not from `context.permissions`. It had to:
+  `resolveAuthContext` empties `permissions` while `must_change_password` is true, so the
+  permission test was always false on exactly the screen that needed it. Defect **F-P3-4**.
+
+**Nothing of Claude 2's was replaced, and nothing of Claude 2's was read into Track A.** If
+any of the above collides at integration, the resolution rule is in
+`PARALLEL-DEVELOPMENT-PLAN.md` §8: keep both implementations, never choose one by discarding
+the other.
+
+---
+
+## 6. Migrations
+
+**None.** The reserved Track A range `20261204010000`–`20261204095959` is entirely unused;
+the repository still stands at **243** migrations, the same number as at `3751574`.
+
+This is not an oversight. Phase 3's audit found the portal's isolation model already
+complete — the `profile_id = current_profile_id()` self-clauses are in place across twenty
+existing migrations — and the nine portal sections read through those existing policies.
+There was nothing to add and nothing to relax.
+
+Two consequences for integration:
+
+1. Track A contributes no migration ordering constraint. The combined sequence is whatever
+   Track B's range produces.
+2. The upgrade-path verification for Track A is therefore a verification that the *existing*
+   sequence still applies cleanly from the approved baseline, not of anything new. See §7.
+
+If Phase 4 needs a migration — it probably will, for member lending — it takes the next free
+version **inside** the reserved range. A version outside the range requires coordination with
+the client first.
+
+---
+
+## 7. Verification state
+
+Everything below was run on commit `f6695fe` or on the working tree at that commit.
+
+| Check | Result |
+| --- | --- |
+| `npx tsc --noEmit` | Clean |
+| `npx eslint .` | Clean |
+| `npx prettier --check .` | Clean |
+| `npm run test:run` (unit + integration) | **2,919 passed**, 99 files |
+| `node scripts/audit-financial-arithmetic.mjs` | **No hazard.** 291 financial files scanned; all five engines reach only integer/BigInt money helpers; 6 acknowledged non-money exemptions, each verified present; scanner verified against a positive control |
+| Phase 3 browser acceptance — desktop 1440×900 | **32 / 32 passed** |
+| Phase 3 browser acceptance — tablet 768×1024 | **17 / 17 passed** |
+| Phase 3 browser acceptance — mobile 390×844 | **17 / 17 passed** |
+| Browser evidence captured | **58 screenshots**, `docs/polytos-restructuring/evidence/phase-3/` |
+| Credential exposure scan of the diff and the evidence | Only the pre-existing synthetic convention (`Screenshot#Demo2026`) and this suite's per-run composed test literals. No real credential, token or customer record. |
+| Cross-customer isolation | Covered by **P3-14**, **P3-15**, **P3-16** and the existing `security.spec.ts` |
+| Authorization / privilege escalation | Covered by **P3-17** and the existing `phase2-authorization.spec.ts` |
+| Full browser regression suite | **See `PHASE-3-HANDOVER.md` §15** for the run and its result |
+| Upgrade migration verification (`scripts/verify-membership-upgrade.mjs`) | **See `PHASE-3-HANDOVER.md` §15** |
+| Four GitHub Actions CI gates | **See `PHASE-3-HANDOVER.md` §15** |
+
+> `npx vitest run` with no project argument reports five failures. They are not real: the
+> `db` project needs `DATABASE_URL` and a live PostgreSQL. The project's own gate is
+> `npm run test:run`.
+
+### How to reproduce the browser runs
+
+```bash
+bash tests/e2e/harness/stack.sh up                  # real PostgreSQL 16 + PostgREST + prod build
+source <(bash tests/e2e/harness/stack.sh env)
+npx playwright test phase3 --trace off --reporter=list
+bash tests/e2e/harness/stack.sh down
+```
+
+`stack.sh up` always rebuilds, so it takes several minutes. Run `down` and `up` as **two
+separate commands** — the `down` step kills the process group, and chaining them means `up`
+never runs.
+
+---
+
+## 8. Defects found and corrected
+
+All four were found by the browser scenarios, in the product rather than in the tests, and
+all four are fixed on `f6695fe`. They are tabulated in `ACCEPTANCE-TEST-MATRIX.md` §1A.
+
+| | Defect | Correction |
+| --- | --- | --- |
+| **F-P3-1** | A customer login that failed to provision was refused silently; the staff member saw the customer's page as though everything had worked. | `lib/clients/actions.ts` reports `loginRequestedButNotCreated`; the customer's page shows a warning naming the customer and saying what to do. |
+| **F-P3-2** | A deactivated customer with an open session hit `ERR_TOO_MANY_REDIRECTS` instead of being told their account is not active. | `lib/supabase/proxy.ts` no longer bounces a signed-in caller away from the sign-in page when that page carries a guard-refusal reason. |
+| **F-P3-3** | The staff header offered `/clients` and `/overdue` to staff who hold neither capability — the same class of finding as **F6** in Phase 2. | Both links, in both the desktop and the phone header, are now gated. |
+| **F-P3-4** | The forced-password-change screen treated a customer as staff, because it tested a permission that is empty by design on that screen. | It tests `context.roles` instead. |
+
+None of the four is architectural and none weakens a control, so all four were corrected
+immediately rather than brought for approval.
+
+---
+
+## 9. Decisions
+
+| | Decision | Status |
+| --- | --- | --- |
+| **D7** | Portal notifications are derived from the customer's own authorized records; no borrower-addressed notification table, no staff capability granted to borrowers. | **Answered by the client** in the Track A work order §4.1 and §4.3. Built and verified. Recorded in `DECISION-LOG.md`. |
+| **D8** | `clients:manage_login` goes to the counter, not only to the Owner. | In force, from earlier Phase 3 work. Unchanged. |
+| — | One identity for a member: the same profile and sign-in before and after enrolment. | In force. Verified by **P3-11**, **P3-12**. |
+
+**Nothing is awaiting approval from Track A.** No architectural or security decision was
+taken that the client has not already answered. The one judgement call the client should
+simply be aware of is in §4: a login refused for duplicate identity still registers the
+customer, which is the specification's own §6 behaviour and is now surfaced to the staff
+member rather than hidden.
+
+---
+
+## 10. Exact next steps
+
+**For whoever resumes Track A:**
+
+1. **Do not start Phase 4.** The client's instruction is explicit: *"Complete Phase 3 ONLY.
+   Do not begin Phase 4 until I approve Phase 3."* Phase 4's scope is in
+   `MASTER-ROADMAP.md`; leave it there.
+2. Read `PHASE-3-HANDOVER.md` §15 — the completion report — for Phase 3's PASS/PARTIAL/FAIL
+   decision and whatever remained open in §7's last three rows.
+3. If anything in §7 is still open, finish it. Nothing else in Phase 3 is outstanding.
+4. **Do not merge Claude 2's branch.** Integration needs the client's explicit
+   authorization, and when it comes it targets `polytos-integration`, never `main`. The
+   procedure is `PARALLEL-DEVELOPMENT-PLAN.md` §8.
+5. Push every verified milestone as its own commit. Do not accumulate a phase.
+
+**Standing restrictions, in force for both tracks** (the client's §10, verbatim in
+`PARALLEL-DEVELOPMENT-PLAN.md` §9): no production Supabase, no old testing database, no
+change to production staff accounts, no demo data in production, no modification of
+historical migrations, no weakening of financial controls or RLS, no paid services, no
+backup development, no merge into `main`, no Vercel deployment. Automatic production
+deployment remains enabled on `main`, which is why the last two matter most.

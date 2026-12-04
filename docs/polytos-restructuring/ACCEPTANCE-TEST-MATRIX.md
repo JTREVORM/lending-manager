@@ -102,63 +102,110 @@ reachability walk — which is where a layout decision can hide a control.
 ## 1A. Phase 3 — mandatory acceptance scenarios
 
 The twenty-four scenarios the client requires for Phase 3, verbatim from the authorization
-of 3 December 2026 (§13). **None has been exercised in a browser.** No Phase 3 Playwright
-spec exists; the work stopped at the counter's screens. The statuses below say exactly what
-each scenario rests on today, and nothing stronger.
+of 3 December 2026 (§13). **All twenty-four have now been exercised in a browser**, at the
+viewports §4.3 names, against the production build, the real PostgREST and the real
+database authorization layer. Two specs carry them:
 
-Read `PHASE-3-HANDOVER.md` §2 first: §7, §8, §9 and §13 of the authorization are not done,
-so the portal half of this table is *Not started* by construction, not by oversight.
+- `tests/e2e/specs/phase3-portal.spec.ts` — the reads and the refusals, run at
+  1440×900, 768×1024 and 390×844.
+- `tests/e2e/specs/phase3-account-provisioning.write.spec.ts` — the writes, run once, on
+  desktop, because each provisions a real account, enrols a real member or posts real
+  money.
 
-Where a row says **Implemented, not verified**, the code path exists and is covered by unit,
-integration or database tests, and it has never been submitted through a real form in a real
-browser. Under this matrix's own Rule 1 that is not acceptance.
+### Reconciling the count
 
-| # | Scenario (verbatim) | What it rests on today | Test reference | Status |
+The interim handover reported *"Nine scenarios not started. Eleven implemented but not
+verified. Three verified through existing regression tests"* — which totals 23, and the
+client asked for the missing one to be found. It was never missing from the table. The
+prose summary was wrong twice:
+
+| Status in the interim table | Rows actually carrying it | Interim prose said |
+| --- | --- | --- |
+| **Not started** | 8 — P3-05, 07, 08, 09, 10, 12, 13, 14 | 9 |
+| **Implemented, not verified** | 11 — P3-01, 02, 03, 04, 06, 11, 17, 18, 19, 20, 21 | 11 |
+| **Verified** | 3 — P3-22, 23, 24 | 3 |
+| **Verified for Phase 2; not re-run** | 2 — P3-15, P3-16 | *omitted entirely* |
+| | **24** | 23 |
+
+So: *not started* was over-counted by one, and the fourth status — the two scenarios
+Phase 2 had proven for a different account — was dropped from the summary altogether.
+8 + 11 + 3 + 2 = 24. No scenario was ever absent, and none has been added.
+
+### The twenty-four
+
+Every row names the test that proves it and the viewports it ran at. `D` = desktop
+1440×900, `T` = tablet 768×1024, `M` = mobile 390×844.
+
+| # | Scenario (verbatim) | How it was proven in a browser | Viewports | Status |
 | --- | --- | --- | --- | --- |
-| P3-01 | Secretary registers a client without creating a login | The option is optional and defaults to off; registration is unchanged when it is left off. `P2-01` ran against the new form in the `browser E2E` gate on `faadc84` and passed, which proves registration still works — not that this scenario was asserted | `tests/unit/client-validation.test.ts`; `tests/integration/client-ui.test.tsx` | **Implemented, not verified** |
-| P3-02 | Secretary registers a client and creates a login | `createClientAction` step 0 and step 4 | `tests/integration/client-ui.test.tsx`; `tests/db/customer-online-accounts.test.ts` | **Implemented, not verified** |
-| P3-03 | Secretary creates a login for an existing client | The Online Account section on the customer's record, `createClientLoginAction` | `tests/integration/client-ui.test.tsx` | **Implemented, not verified** |
-| P3-04 | Manager and Owner can perform authorized account provisioning | `clients:create_login` is granted to secretary_treasurer, manager and owner_admin | `tests/unit/permissions.test.ts`; `tests/db/customer-online-accounts.test.ts` | **Implemented, not verified** |
-| P3-05 | Customer signs in successfully using the configured credentials | Phase 1/2 sign-in, unchanged. Never exercised against an account provisioned by this phase | — | **Not started** |
-| P3-06 | Temporary-password change is enforced | `must_change_password` is set at provisioning and `current_profile_id()` excludes a profile that still carries it | `tests/db/customer-online-accounts.test.ts` | **Implemented, not verified** |
-| P3-07 | Customer accesses their own dashboard | §7 is not built. `/portal` exists as one long page | — | **Not started** |
-| P3-08 | Customer views an actual loan and repayment schedule | §7 is not built | — | **Not started** |
-| P3-09 | Staff records a repayment and the updated balance appears in the customer portal | §7 is not built; the staff half is Phase 2 behaviour | — | **Not started** |
-| P3-10 | Customer can access authorized receipts and statements | §7 is not built | — | **Not started** |
-| P3-11 | Existing client becomes a member without receiving a duplicate account | `enrolMemberAction` reuses the existing identity; `provisionPortalAccount` refuses when `hasAccount && hasLogin` | `tests/integration/membership-ui.test.tsx`; `tests/db/customer-online-accounts.test.ts` | **Implemented, not verified** |
-| P3-12 | Member signs in using the existing credentials | Follows from P3-11; never exercised | — | **Not started** |
-| P3-13 | Member accesses membership information and savings | §8 is not built. Savings and benefit claims already render on `/portal`; membership information does not | — | **Not started** |
-| P3-14 | Customer without membership cannot access restricted membership information | §8 is not built, so there is no restricted membership section to refuse yet | — | **Not started** |
-| P3-15 | Customer A cannot access Customer B's records | The RLS identity clause, proven in Phase 2 as `P2-12`. Phase 3 added no policy that widens it; the security certification passes | `tests/e2e/specs/phase2-authorization.spec.ts` › *P2-12*; `tests/db/security.test.ts` | **Verified for Phase 2; not re-run for an account this phase provisioned** |
-| P3-16 | Customer cannot access administrative routes or APIs | Proven in Phase 2 as `P2-11`. Phase 3 granted the `client` role no new capability | `tests/e2e/specs/phase2-authorization.spec.ts` › *P2-11* | **Verified for Phase 2; not re-run** |
-| P3-17 | Secretary cannot create an administrative account through customer provisioning | `provision_client_portal_account` writes a `client`-role profile only and cannot reach `user_roles` or `role_permissions`; the counter still holds no `users:*` capability | `tests/db/customer-online-accounts.test.ts`; `tests/unit/permissions.test.ts` | **Implemented, not verified** |
-| P3-18 | Duplicate account creation is prevented | `pg_advisory_xact_lock` on the phone, the unique profile phone, the `hasAccount && hasLogin` refusal, and `alreadyRegistered()` on the Auth side | `tests/db/customer-online-accounts.test.ts` | **Implemented, not verified** |
-| P3-19 | Failed provisioning is recoverable without duplicating customer records | `client_portal_account_state.has_login` makes the half-provisioned state visible, and provisioning resumes from it. A link failure deletes the Auth user it just created | `tests/db/customer-online-accounts.test.ts` | **Implemented, not verified** |
-| P3-20 | Authorized password recovery works | `resetPortalPassword` — the officer's own `require_client_portal_password_change` first, then the privileged password write for that one profile | `tests/integration/client-ui.test.tsx` | **Implemented, not verified** |
-| P3-21 | Deactivated customers cannot access restricted portal functionality | `set_client_portal_access` sets `profiles.status`; `current_profile_id()` requires `status = 'active'` | `tests/db/customer-online-accounts.test.ts` | **Implemented, not verified** |
-| P3-22 | Existing staff authentication and authorization remain functional | The `browser E2E` gate passed on `faadc84`, which is the whole Phase 2 suite against the Phase 3 code | the `browser E2E (production build, fresh seed)` gate on `faadc84` — all four gates green | **Verified** |
-| P3-23 | Phase 2 registration workflows remain functional | Same gate — `P2-01` to `P2-07` ran against the amended registration and enrolment forms | same gate | **Verified** |
-| P3-24 | The capital hotfix remains functional | Same gate — `P2-14a`, `P2-14b` and `capital.write.spec.ts` | same gate | **Verified** |
+| P3-01 | Secretary registers a client without creating a login | *P3-01 — registers a customer without creating a login*: the box left alone, the customer registered, `clients.profile_id` null in the database, and the record says "has no online account" and offers to create one | D | **Verified** |
+| P3-02 | Secretary registers a client and creates a login | *P3-02 — registers a customer and creates a login*: the box ticked, a temporary password typed; one profile, `status = active`, `must_change_password = true`, and the password rendered nowhere on the resulting screen | D | **Verified** |
+| P3-03 | Secretary creates a login for an existing client | *P3-03 — creates a login for an existing customer*: the Online Account panel on the record of the customer P3-01 registered; polled to `logins = 1`, and the customer record untouched | D | **Verified** |
+| P3-04 | Manager and Owner can perform authorized account provisioning | *P3-04 — a Manager registers a customer with an online account* (and the audit trail names the Manager) and *P3-04 — the Owner is offered the same controls* | D | **Verified** |
+| P3-05 | Customer signs in successfully using the configured credentials | *P3-05 — the configured credentials work*: signed in on the account P3-02 provisioned, with the password the officer typed | D | **Verified** |
+| P3-06 | Temporary-password change is enforced | *P3-06 — the temporary password must be changed before anything else*: `/portal`, `/portal/loans` and `/portal/profile` all land on `/account/password`; the change is made through the form and `must_change_password` goes false; the portal then opens | D | **Verified** |
+| P3-07 | Customer accesses their own dashboard | *P3-07 — the customer reaches their own dashboard*: "What you owe", the next payment date, and the dashboard total compared shilling-for-shilling against `loan_delinquency` | D, T, M | **Verified** |
+| P3-08 | Customer views an actual loan and repayment schedule | *P3-08 — the customer views a loan and its repayment schedule*: the nine figures §4.1 lists, outstanding principal and outstanding interest as separate values, the payment plan, the history, and the missed instalments | D, T, M | **Verified** |
+| P3-09 | Staff records a repayment and the updated balance appears in the customer portal | *P3-09 — a repayment recorded at the counter appears in the portal*: two browsers. The Owner takes the smallest payment the form will accept; the customer's balance falls, their screen changes, the new receipt number is on their own list, and the figure on the dashboard is the figure in the record | D | **Verified** |
+| P3-10 | Customer can access authorized receipts and statements | *P3-10 — the customer reaches their statements and receipts*: the receipt number read from `loan_payments` is on the screen, and the statement opens with a print control | D, T, M | **Verified** |
+| P3-11 | Existing client becomes a member without receiving a duplicate account | *enrolment adds a membership and not a second login*: the customer provisioned in P3-02, who has already chosen their own password, enrolled through `/membership/enrol`. One membership, one savings account, one login, the **same** `profile_id`, `password_set_at` unchanged, and `must_change_password` still false | D | **Verified** |
+| P3-12 | Member signs in using the existing credentials | *the password they chose still works, and membership has appeared* (the newly enrolled customer) and *the same identity before and after enrolment* (the seeded member, whose client row carries exactly one `profile_id`, and it is the number they were already using) | D (new member), D+T+M (seeded member) | **Verified** |
+| P3-13 | Member accesses membership information and savings | *P3-13 — the member reaches membership information and savings*: the membership number from the register, the status in the business's own words, the registration fee, member lending, member loans; the savings balance compared against `savings_account_register`; the benefits page. No staff attribution anywhere on it | D, T, M | **Verified** |
+| P3-14 | Customer without membership cannot access restricted membership information | *P3-14 — membership-only data is neither offered nor reachable*: as an ordinary borrower, the three membership entries are absent from the navigation at every viewport, and typing each address yields "You are not a member", "You do not have a savings account", "Benefits are for members" — with no other member's number, no registration fee and not one money figure on the savings page | D, T, M | **Verified** |
+| P3-15 | Customer A cannot access Customer B's records | *P3-15 — one customer cannot reach another customer's records*: the second borrower opens their own loan (200) and the other customer's (404, with the loan number absent from the document), and the staff loan register refuses them. Re-run for an account **this** phase provisioned, which is what the Phase 2 row did not cover | D, T, M | **Verified** |
+| P3-16 | Customer cannot access administrative routes or APIs | *P3-16 — the customer cannot reach administrative routes*: thirteen staff paths, each landing on `/no-access`, the portal or sign-in — never on itself | D, T, M | **Verified** |
+| P3-17 | Secretary cannot create an administrative account through customer provisioning | *P3-17 — customer provisioning cannot create a staff account*: the form offers no role, capability or staff field at all; `/users` refuses the counter with an explanation; and the account P3-02 produced holds `['client']` and nothing else, read from `user_roles` | D | **Verified** |
+| P3-18 | Duplicate account creation is prevented | *P3-18 — duplicate account creation is prevented*: a customer who has an account is offered no second creation form, and registering somebody else onto the same sign-in number leaves that number with exactly one account. The officer is told so on the record — see the defect below | D | **Verified** |
+| P3-19 | Failed provisioning is recoverable without duplicating customer records | *P3-19 — failed provisioning is recoverable without duplication*: the refused attempt registers the customer once and no account; the officer then finishes it from the customer's own page, on a free number, without touching the registration form again. One client row throughout | D | **Verified** |
+| P3-20 | Authorized password recovery works | *P3-20 — authorized password recovery issues a temporary password*: issued through the Forgotten-password form; `must_change_password` back to true, and the credential rendered nowhere | D | **Verified** |
+| P3-21 | Deactivated customers cannot access restricted portal functionality | Two scenarios, because there are two cases. *P3-21 — turning access off ends a session already open*: the customer is signed in, the Owner turns access off in another browser, and the open session no longer reaches the portal. *cannot sign in, and is told why*: the customer deactivated before the suite ran is refused at the form and told the reason | D (open session), D+T+M (fresh sign-in) | **Verified** |
+| P3-22 | Existing staff authentication and authorization remain functional | The whole Phase 2 browser suite, re-run on this branch against this code — `phase2-authorization.spec.ts` at three viewports and `phase2-secretary-registration.write.spec.ts` on desktop — plus `auth.spec.ts`, `security.spec.ts` and `navigation.spec.ts` | D, T, M | **Verified** |
+| P3-23 | Phase 2 registration workflows remain functional | Same run: `P2-01` to `P2-07` against the amended registration and enrolment forms, which now also carry the online-account block | D | **Verified** |
+| P3-24 | The capital hotfix remains functional | Same run: `P2-14a`, `P2-14b` and `capital.write.spec.ts` | D, T, M | **Verified** |
+
+### What the browser found that nothing else had
+
+Four defects, all of them invisible to 2,919 unit and integration tests, and each corrected
+in the same commit as the scenario that found it:
+
+| Found by | Defect | Correction |
+| --- | --- | --- |
+| P3-18 | A registration whose online account was refused reported **success** and redirected to the customer's record, so the warning went back to a form nobody was looking at. The officer, having just typed a temporary password, read "this customer has no online account" with nothing to say the request had been refused | `createClientAndRedirect` carries a fixed token in the address; the client page renders a sentence of its own. Nothing from the URL is displayed |
+| P3-21 | A customer deactivated while holding a valid token went round an **infinite redirect** — guard to sign-in, proxy to dashboard, guard to sign-in — and `ERR_TOO_MANY_REDIRECTS` was all they ever saw. Any deactivated account, staff included, was affected | The proxy no longer bounces a request the guard itself sent, identified by `isGuardRefusalReason` |
+| P3-06 | The staff shell's header offered a search of the borrower register and the arrears list **unconditionally** — and a customer forced onto the password screen lives in that shell, so they were offered two destinations their own route guard refuses | Both gated on the capability the destination's guard reads |
+| P3-06 | The password screen's back link was decided by `portal:view`, which `resolveAuthContext` suppresses while a temporary password is in force — so a customer was offered the staff account page they cannot open | It reads the role, which the temporary password does not suppress |
 
 ### Viewport coverage — Phase 3
 
 | Viewport | What ran there | Status |
 | --- | --- | --- |
-| Desktop 1440×900 | nothing of Phase 3's own | **Not started** |
-| Tablet 768×1024 | nothing of Phase 3's own | **Not started** |
-| Mobile 390×844 | nothing of Phase 3's own | **Not started** |
+| Desktop 1440×900 | both Phase 3 specs — all 24 scenarios | **Verified** |
+| Tablet 768×1024 | `phase3-portal.spec.ts` — the reads, the refusals and the navigation | **Verified** |
+| Mobile 390×844 | `phase3-portal.spec.ts` — same, with the bottom bar and its **More** sheet | **Verified** |
 
-The Phase 2 suite ran across all three on `faadc84` and passed, which is what rows P3-22 to
-P3-24 rest on. The new counter screens — the registration checkbox block, the enrolment
-block and the Online Account section — have never been looked at on a narrow viewport.
+The write scenarios are asserted once, on desktop, by the same rule Phase 2 used: running
+them three times would provision the same customer three times. What a viewport can change
+— what the navigation offers, whether a refusal holds, whether the page scrolls sideways —
+is covered at all three.
 
-### Credential handling in this suite, when it is written
+One finding from the mobile run is worth recording because it nearly became a false
+failure. Below `md` the portal bar holds four cells and a **More** button, and the other
+five sections are in the sheet it opens. A walk that read the bar alone would report that a
+customer on a phone is offered four destinations; the helper opens the sheet, and what is
+inside it counts as offered.
+
+### Credential handling in this suite
 
 The authorization forbids exposing passwords, tokens or confidential information in logs,
-workflows, screenshots or evidence. The Phase 3 spec must therefore generate its temporary
-passwords in the test process, never print them, and mask the password fields before any
-screenshot. Phase 2's evidence convention — `evidence/phase-3/<scenario>--<viewport>.png` —
-carries over unchanged.
+workflows, screenshots or evidence. Every temporary password in the Phase 3 suite is
+composed in the test process from that run's timestamp, typed into a `type="password"`
+field — so the characters are never rendered — and never printed, never written to the
+fixture manifest and never asserted on. Two scenarios assert the opposite direction
+explicitly: that the screen which has just accepted a password does not contain it.
+
+The 58 screenshots are at `docs/polytos-restructuring/evidence/phase-3/`, named
+`<scenario>--<viewport>.png`, which is Phase 2's convention unchanged. Every name, phone
+number and figure in them is invented; there is no customer in any of them.
 
 ---
 
