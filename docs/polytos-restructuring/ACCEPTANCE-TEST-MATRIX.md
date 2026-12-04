@@ -115,7 +115,7 @@ browser. Under this matrix's own Rule 1 that is not acceptance.
 
 | # | Scenario (verbatim) | What it rests on today | Test reference | Status |
 | --- | --- | --- | --- | --- |
-| P3-01 | Secretary registers a client without creating a login | The option is optional and defaults to off; registration is unchanged when it is left off. `P2-01` ran against the new form in the `browser E2E` gate on `7b84b16` and passed, which proves registration still works — not that this scenario was asserted | `tests/unit/client-validation.test.ts`; `tests/integration/client-ui.test.tsx` | **Implemented, not verified** |
+| P3-01 | Secretary registers a client without creating a login | The option is optional and defaults to off; registration is unchanged when it is left off. `P2-01` ran against the new form in the `browser E2E` gate on `faadc84` and passed, which proves registration still works — not that this scenario was asserted | `tests/unit/client-validation.test.ts`; `tests/integration/client-ui.test.tsx` | **Implemented, not verified** |
 | P3-02 | Secretary registers a client and creates a login | `createClientAction` step 0 and step 4 | `tests/integration/client-ui.test.tsx`; `tests/db/customer-online-accounts.test.ts` | **Implemented, not verified** |
 | P3-03 | Secretary creates a login for an existing client | The Online Account section on the customer's record, `createClientLoginAction` | `tests/integration/client-ui.test.tsx` | **Implemented, not verified** |
 | P3-04 | Manager and Owner can perform authorized account provisioning | `clients:create_login` is granted to secretary_treasurer, manager and owner_admin | `tests/unit/permissions.test.ts`; `tests/db/customer-online-accounts.test.ts` | **Implemented, not verified** |
@@ -136,7 +136,7 @@ browser. Under this matrix's own Rule 1 that is not acceptance.
 | P3-19 | Failed provisioning is recoverable without duplicating customer records | `client_portal_account_state.has_login` makes the half-provisioned state visible, and provisioning resumes from it. A link failure deletes the Auth user it just created | `tests/db/customer-online-accounts.test.ts` | **Implemented, not verified** |
 | P3-20 | Authorized password recovery works | `resetPortalPassword` — the officer's own `require_client_portal_password_change` first, then the privileged password write for that one profile | `tests/integration/client-ui.test.tsx` | **Implemented, not verified** |
 | P3-21 | Deactivated customers cannot access restricted portal functionality | `set_client_portal_access` sets `profiles.status`; `current_profile_id()` requires `status = 'active'` | `tests/db/customer-online-accounts.test.ts` | **Implemented, not verified** |
-| P3-22 | Existing staff authentication and authorization remain functional | The `browser E2E` gate passed on `7b84b16`, which is the whole Phase 2 suite against the Phase 3 code | the `browser E2E (production build, fresh seed)` gate on `7b84b16` | **Verified** |
+| P3-22 | Existing staff authentication and authorization remain functional | The `browser E2E` gate passed on `faadc84`, which is the whole Phase 2 suite against the Phase 3 code | the `browser E2E (production build, fresh seed)` gate on `faadc84` — all four gates green | **Verified** |
 | P3-23 | Phase 2 registration workflows remain functional | Same gate — `P2-01` to `P2-07` ran against the amended registration and enrolment forms | same gate | **Verified** |
 | P3-24 | The capital hotfix remains functional | Same gate — `P2-14a`, `P2-14b` and `capital.write.spec.ts` | same gate | **Verified** |
 
@@ -148,7 +148,7 @@ browser. Under this matrix's own Rule 1 that is not acceptance.
 | Tablet 768×1024 | nothing of Phase 3's own | **Not started** |
 | Mobile 390×844 | nothing of Phase 3's own | **Not started** |
 
-The Phase 2 suite ran across all three on `7b84b16` and passed, which is what rows P3-22 to
+The Phase 2 suite ran across all three on `faadc84` and passed, which is what rows P3-22 to
 P3-24 rest on. The new counter screens — the registration checkbox block, the enrolment
 block and the Online Account section — have never been looked at on a narrow viewport.
 

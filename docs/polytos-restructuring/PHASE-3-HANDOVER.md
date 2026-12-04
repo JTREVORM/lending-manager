@@ -285,7 +285,7 @@ tests/integration/membership-ui.test.tsx       the three states enrolment can fi
 
 ## 8. Verification — actual results, not intentions
 
-Run on the code at commit `7b84b16`, locally:
+Run locally on the code at the branch head `faadc84`:
 
 ```
 typecheck                 clean
@@ -300,20 +300,26 @@ migrations, from zero     243 into an empty database, clean
 The six skipped tests are the environmental guards `SESSION-HANDOVER.md` §7 documents;
 none is a product assertion that has been abandoned.
 
-### CI gates on commit `7b84b16`
+### CI gates on commit `faadc84` — the branch head
 
 | Gate | Result |
 | --- | --- |
 | `database (real PostgreSQL)` | **pass** |
 | `security release rehearsal (PostgreSQL 17, real Auth)` | **pass** |
 | `browser E2E (production build, fresh seed)` | **pass** |
-| `checks, unit/integration, build` | **fail** — `tests/integration/bundle.test.ts`: 734 KB gzipped against a 718 KB budget |
+| `checks, unit/integration, build` | **pass** |
 
-That failure is a **size budget, not a defect**: the build succeeds, every other assertion
-in the file passes, and the largest single chunk is unchanged. It is addressed in the
-commit named in §9's last row. A reviewer should read the budget's own comment in that
-test file — the project holds a raise to a documented argument, and that argument is in
-the commit message.
+**All four gates are green**, run 4 December 2026, 25 minutes wall clock.
+
+On the previous head `7b84b16` the fourth gate failed, and only there: the gzipped
+first-load budget in `tests/integration/bundle.test.ts` runs after `npm run build`, so no
+local test run can see it. That was a **size budget, not a defect** — the build succeeded
+and every other assertion in the file passed. `faadc84` trimmed two of the three kilobytes
+(734 → 731) by moving the password primitives into `lib/validation/common.ts` and making
+the Online Account panel a Server Component again, then raised the budget 718 → 736 with
+the argument the test file's own comment requires. A reviewer should read that comment and
+the commit message together; the project's convention is that this budget is raised to a
+written argument, never silently.
 
 ### Not yet run
 
@@ -332,7 +338,7 @@ upgrade-from-current-state migration path.
 | `08ee6b9` | Migration `20261203002000`, `portal-accounts.ts`, the three actions, the optional login in registration |
 | `e580e8c` | The shared block at the foot of registration and enrolment; `useFormValues` restores checkboxes |
 | `7b84b16` | The §5 Online Account panel, the client page section, the three form-state defects |
-| *(this commit)* | The bundle budget, this report, and the continuity documents |
+| `faadc84` | The bundle budget, this report, the §13 scenario matrix, and the continuity documents |
 
 ---
 

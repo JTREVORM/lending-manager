@@ -4,7 +4,8 @@
 pick the project up from here.
 
 **Last updated** 4 December 2026
-**Updated at commit** `7b84b16` + this commit — **Phase 2 is approved. Phase 3 is
+**Updated at commit** `faadc84`, the branch head, with **all four CI gates green** —
+**Phase 2 is approved. Phase 3 is
 authorized and is PARTIALLY complete: four of its eight work items are done, verified and
 pushed.** Work stopped because the client's Claude usage limit was reached, not at a
 natural end of the phase.
@@ -45,9 +46,9 @@ recorded so the next session does not read it twice.
 | --- | --- |
 | **Working branch** | `ccr-128be40c-1h8ogb` |
 | **Continues** | `ccr-0c30cbdc-1gvsu9`, which continues `ccr-ee7bf0a8-jume7z` |
-| **Latest implementation commit** | `7b84b16`, plus the commit that carries this document |
+| **Latest implementation commit** | `faadc84` — the branch head, all four CI gates green |
 | **Phase 2 commits** | `fb31a81`, `12fe7f9`, `f53b3af`, `2d26b9d`, `9df75ba`, `cd00e67`, `61a13e8`, `cc6bdaf`, `e8b8f0a` |
-| **Phase 3 commits** | `565b621`, `8a2f330`, `08ee6b9`, `e580e8c`, `7b84b16` |
+| **Phase 3 commits** | `565b621`, `8a2f330`, `08ee6b9`, `e580e8c`, `7b84b16`, `faadc84` |
 | **`main`** | Untouched. Nothing merged. Nothing deployed. |
 
 ### The branch transition, recorded as the client requires
@@ -242,7 +243,7 @@ Both paths the client requires were run, and the logs are committed:
 
 ## 7. Tests executed, and the actual results
 
-### Phase 3, so far — 3–4 December 2026, commit `7b84b16` and this commit
+### Phase 3, so far — 3–4 December 2026, branch head `faadc84`
 
 ```
 typecheck                 clean
@@ -255,11 +256,17 @@ production build          clean
 migrations, from zero     243 into an empty database, clean
 ```
 
-CI on `7b84b16`: `database`, `security release rehearsal` and `browser E2E` all **pass**;
-`checks, unit/integration, build` **failed** on the bundle-size budget — 734 KB gzipped
-against 718 — which this commit addresses by trimming three imports (734 → 731) and
-raising the budget to 736 with the argument the test file requires. The money audit, the
-24 acceptance scenarios and the upgrade migration path have **not** been run.
+CI on `faadc84`: **all four gates pass** — `database (real PostgreSQL)`,
+`security release rehearsal (PostgreSQL 17, real Auth)`,
+`browser E2E (production build, fresh seed)` and `checks, unit/integration, build`.
+
+On the earlier head `7b84b16` the fourth gate failed on the gzipped first-load budget —
+734 KB against 718 — which only CI can see, because that assertion runs after
+`npm run build`. `faadc84` trimmed two kilobytes (734 → 731) and raised the budget to 736
+with the argument the test file requires.
+
+The money audit, the 24 acceptance scenarios and the upgrade-from-current-state migration
+path have **not** been run.
 
 ### Phase 2 verification run — 3 December 2026, commit `cc6bdaf`
 
