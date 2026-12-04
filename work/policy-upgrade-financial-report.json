@@ -94,163 +94,171 @@
     "20261121000300_agency_bank_agent_accounts.sql",
     "20261121000400_capital_funding.sql",
     "20261121000500_agency_provider_activation.sql",
-    "20261122000100_agency_threshold_manager_or_owner.sql"
+    "20261122000100_agency_threshold_manager_or_owner.sql",
+    "20261129000100_blocked_reason_existence_oracle.sql",
+    "20261203000100_secretary_registration_capabilities.sql",
+    "20261203000200_enrolment_completes_without_status_management.sql",
+    "20261203000300_draft_abandonment_in_the_loan_guard.sql",
+    "20261203000400_witness_candidates_without_the_staff_directory.sql",
+    "20261203000500_reading_a_benefit_figure_takes_the_read_capability.sql",
+    "20261203001000_customer_online_accounts.sql",
+    "20261203002000_customer_account_login_state.sql"
   ],
   "comparisons": [
     {
       "table": "clients",
-      "before": "adfe360980ecfc5c8f09b9ae4cbef9f679cb79df9b358eba08714091e79d4250",
-      "after": "adfe360980ecfc5c8f09b9ae4cbef9f679cb79df9b358eba08714091e79d4250",
+      "before": "ba8107e110ac1d140105c312f0d04c8bd04e9d7afb59eb7eebb602cc02feb92e",
+      "after": "ba8107e110ac1d140105c312f0d04c8bd04e9d7afb59eb7eebb602cc02feb92e",
       "matches": true
     },
     {
       "table": "client_identities",
-      "before": "181489c207c2a148cacfaf74dc6dde087e0cfb4deed351758f4df81b008979c3",
-      "after": "181489c207c2a148cacfaf74dc6dde087e0cfb4deed351758f4df81b008979c3",
+      "before": "f3801e70d38eabdcba308e4f434e07377307fbf27ab67b9977b964ceddf8baeb",
+      "after": "f3801e70d38eabdcba308e4f434e07377307fbf27ab67b9977b964ceddf8baeb",
       "matches": true
     },
     {
       "table": "memberships",
-      "before": "c26f2f13004f9825948dc471f452afd75fd7f46105061c1e2c3d87e847f610c9",
-      "after": "c26f2f13004f9825948dc471f452afd75fd7f46105061c1e2c3d87e847f610c9",
+      "before": "ce11eedcd23c377c1802d61d8f45d2c3d5f467b23a4e95f9c92269c6bf995043",
+      "after": "ce11eedcd23c377c1802d61d8f45d2c3d5f467b23a4e95f9c92269c6bf995043",
       "matches": true
     },
     {
       "table": "membership_terms_acceptances",
-      "before": "d74a7edbee7557240d2f511d1fe58d7295dbec84ac334111a7cb870033985632",
-      "after": "d74a7edbee7557240d2f511d1fe58d7295dbec84ac334111a7cb870033985632",
+      "before": "4e29d5c8312ad04785180ca4db4be0bbcec5f2d1a63b5b15cb5e4dfb52d3e6cd",
+      "after": "4e29d5c8312ad04785180ca4db4be0bbcec5f2d1a63b5b15cb5e4dfb52d3e6cd",
       "matches": true
     },
     {
       "table": "membership_fee_receipts",
-      "before": "d51830addef56903ef683ab2569094d24fd05f966263e6b5f4b337f94e361b0a",
-      "after": "d51830addef56903ef683ab2569094d24fd05f966263e6b5f4b337f94e361b0a",
+      "before": "d2b315b60fef918ec49533730d53248132b2a3e9305a2f523dbd3b209e2ae32b",
+      "after": "d2b315b60fef918ec49533730d53248132b2a3e9305a2f523dbd3b209e2ae32b",
       "matches": true
     },
     {
       "table": "membership_cards",
-      "before": "f949df1b2b140ef1eb621ffe0cc58b6c1376abe8bbedd75ef3b0df1d7665f467",
-      "after": "f949df1b2b140ef1eb621ffe0cc58b6c1376abe8bbedd75ef3b0df1d7665f467",
+      "before": "57cf3298aadeac9816a0360e7b5ff67088267c336c3d71d008b2676b142c67bf",
+      "after": "57cf3298aadeac9816a0360e7b5ff67088267c336c3d71d008b2676b142c67bf",
       "matches": true
     },
     {
       "table": "savings_accounts",
-      "before": "af6316fd96ee830049fac237dee81e5ffd2beb50244d1966714b34a187b56467",
-      "after": "af6316fd96ee830049fac237dee81e5ffd2beb50244d1966714b34a187b56467",
+      "before": "170665abc96f948567ff74f59521cee1360b877407e47d2f4f1f3b5e1f26d1e3",
+      "after": "170665abc96f948567ff74f59521cee1360b877407e47d2f4f1f3b5e1f26d1e3",
       "matches": true
     },
     {
       "table": "savings_transactions",
-      "before": "2893ee294433be8d88ada70f316528094d9a0755fe1219846df13ec25a5e61f3",
-      "after": "2893ee294433be8d88ada70f316528094d9a0755fe1219846df13ec25a5e61f3",
+      "before": "89d20734bbd6d3ed4b232a1e04b694ac1ccaae260e53ae39f4167b29227f162a",
+      "after": "89d20734bbd6d3ed4b232a1e04b694ac1ccaae260e53ae39f4167b29227f162a",
       "matches": true
     },
     {
       "table": "savings_withdrawal_requests",
-      "before": "ef0a9ac4be75e180c14266884d5a849e570dcce2402ee050cb419971521acaad",
-      "after": "ef0a9ac4be75e180c14266884d5a849e570dcce2402ee050cb419971521acaad",
+      "before": "2d01efc53e602d50f33e9e83231f03d2c029c07028667c43bc13f469307ee149",
+      "after": "2d01efc53e602d50f33e9e83231f03d2c029c07028667c43bc13f469307ee149",
       "matches": true
     },
     {
       "table": "loans",
-      "before": "3443d9dfcd07459d1dfa8e2f4a0a91fa54021b2f250742e7425bee4cbbc52bd0",
-      "after": "3443d9dfcd07459d1dfa8e2f4a0a91fa54021b2f250742e7425bee4cbbc52bd0",
+      "before": "3a3a7e2130e575d2bc18a21e067f8a2bed2bf12fa26645edfc5ac7a389322bc8",
+      "after": "3a3a7e2130e575d2bc18a21e067f8a2bed2bf12fa26645edfc5ac7a389322bc8",
       "matches": true
     },
     {
       "table": "loan_periods",
-      "before": "823e29e78974ca51d4f9f447a4138e905cba1af2ec986e02660ca65372a3f148",
-      "after": "823e29e78974ca51d4f9f447a4138e905cba1af2ec986e02660ca65372a3f148",
+      "before": "b47fe637f28c8370ab1b7f57e4c966dfc73d9d7150f1c9cfb9c2a2c876098a28",
+      "after": "b47fe637f28c8370ab1b7f57e4c966dfc73d9d7150f1c9cfb9c2a2c876098a28",
       "matches": true
     },
     {
       "table": "loan_schedules",
-      "before": "dfda793f9b6ccec3bec8e64a669140090ae21251dc06025bbcca948594e0c86d",
-      "after": "dfda793f9b6ccec3bec8e64a669140090ae21251dc06025bbcca948594e0c86d",
+      "before": "c2477a2a343f536da0de9394198dce72c48a887f378b7dc79710a05565d779d4",
+      "after": "c2477a2a343f536da0de9394198dce72c48a887f378b7dc79710a05565d779d4",
       "matches": true
     },
     {
       "table": "loan_installments",
-      "before": "90d779e606f1e212399c7a715feb9a83023940a4829c788f86ec09af30710d83",
-      "after": "90d779e606f1e212399c7a715feb9a83023940a4829c788f86ec09af30710d83",
+      "before": "68e2266a6d7a52767ae14d95708e0d7602db92f142075b293921ae15468d5388",
+      "after": "68e2266a6d7a52767ae14d95708e0d7602db92f142075b293921ae15468d5388",
       "matches": true
     },
     {
       "table": "loan_payments",
-      "before": "811433a159a943006570e4de89b360a0252fef70521a36a4ca3388e765a79781",
-      "after": "811433a159a943006570e4de89b360a0252fef70521a36a4ca3388e765a79781",
+      "before": "4b119e807858ee4629da2cdf0dc2ad3fde72a3ebf22246eda01507309ba0fa28",
+      "after": "4b119e807858ee4629da2cdf0dc2ad3fde72a3ebf22246eda01507309ba0fa28",
       "matches": true
     },
     {
       "table": "payment_allocations",
-      "before": "b0db31ac007f6d8f4a3771361a4f2e20663231e463abcff3d9de583b08bdeba0",
-      "after": "b0db31ac007f6d8f4a3771361a4f2e20663231e463abcff3d9de583b08bdeba0",
+      "before": "827ce0b3765fb3ca86af38cdc05b8e4a0619137b8e111dabd2da39d6f690e128",
+      "after": "827ce0b3765fb3ca86af38cdc05b8e4a0619137b8e111dabd2da39d6f690e128",
       "matches": true
     },
     {
       "table": "loan_penalties",
-      "before": "13080b6eb25c4413577f060d3a0eb7f58616fe6a1c76f8f894a182728ea530a7",
-      "after": "13080b6eb25c4413577f060d3a0eb7f58616fe6a1c76f8f894a182728ea530a7",
+      "before": "96663f12ba7256f99f64a700449c1a45ed44fa3892606a9ceee2b0cf0c9e5d7c",
+      "after": "96663f12ba7256f99f64a700449c1a45ed44fa3892606a9ceee2b0cf0c9e5d7c",
       "matches": true
     },
     {
       "table": "member_loan_eligibility_snapshots",
-      "before": "250e3c1310bfea60cb2a6308e7470117ed483a348c463da0db429a1c48358124",
-      "after": "250e3c1310bfea60cb2a6308e7470117ed483a348c463da0db429a1c48358124",
+      "before": "486a5e1fae51aedfe01d2468d86fa8f1ffc708029f8adc66d62f33e0e78537d6",
+      "after": "486a5e1fae51aedfe01d2468d86fa8f1ffc708029f8adc66d62f33e0e78537d6",
       "matches": true
     },
     {
       "table": "member_loan_savings_pledges",
-      "before": "85738a9e1dd4c8082e97c5d3f14e90bbc5cb242db2243c85d7002752b43623d7",
-      "after": "85738a9e1dd4c8082e97c5d3f14e90bbc5cb242db2243c85d7002752b43623d7",
+      "before": "254c8967493c96ffd16a76204e38f227fdf43f2428ca406e9091ba8d4159c80d",
+      "after": "254c8967493c96ffd16a76204e38f227fdf43f2428ca406e9091ba8d4159c80d",
       "matches": true
     },
     {
       "table": "member_beneficiaries",
-      "before": "1a22e0b3b95bb9114618195c2853dd56f52378a527e66178b2ce4365998ca888",
-      "after": "1a22e0b3b95bb9114618195c2853dd56f52378a527e66178b2ce4365998ca888",
+      "before": "8fc8361b1158bd1e5b31024ec7c793fc537b01695c794fef3fd2e0809e0f2f22",
+      "after": "8fc8361b1158bd1e5b31024ec7c793fc537b01695c794fef3fd2e0809e0f2f22",
       "matches": true
     },
     {
       "table": "benefit_claims",
-      "before": "e1ebc22a6629dcddbdf9ee26cf6fa39f387db98e9385f2520359a4de3bc5778c",
-      "after": "e1ebc22a6629dcddbdf9ee26cf6fa39f387db98e9385f2520359a4de3bc5778c",
+      "before": "d1c7bb6972cb2452e4104b424a06d28a20ad209824736f7d3ab7b4e06f008a1c",
+      "after": "d1c7bb6972cb2452e4104b424a06d28a20ad209824736f7d3ab7b4e06f008a1c",
       "matches": true
     },
     {
       "table": "benefit_claim_documents",
-      "before": "9372b0fec0e441cbfd3524e1fd04729931f8a9ea7447f482ab52b0ee57939af4",
-      "after": "9372b0fec0e441cbfd3524e1fd04729931f8a9ea7447f482ab52b0ee57939af4",
+      "before": "a8a41b0401d63bfcc6d469a370f6801bed5892a458cea531219d59ef37d80b57",
+      "after": "a8a41b0401d63bfcc6d469a370f6801bed5892a458cea531219d59ef37d80b57",
       "matches": true
     },
     {
       "table": "benefit_assessment_snapshots",
-      "before": "d88127c32da7dec56bb568b2ef5af2a2abc099986e191bdb22de6d2384830135",
-      "after": "d88127c32da7dec56bb568b2ef5af2a2abc099986e191bdb22de6d2384830135",
+      "before": "2e04ec5d3bd0f755925fd04074784ebd57aca02fb741d3db8424286b4aca7994",
+      "after": "2e04ec5d3bd0f755925fd04074784ebd57aca02fb741d3db8424286b4aca7994",
       "matches": true
     },
     {
       "table": "benefit_payments",
-      "before": "563fd9c283869a3bee01a0b3cb4c9aa8da3206696c9c39473eab3449f2070f2b",
-      "after": "563fd9c283869a3bee01a0b3cb4c9aa8da3206696c9c39473eab3449f2070f2b",
+      "before": "f8775cf733e3a520eb95df6ec03514526349e49723c06364f004de030ffdf652",
+      "after": "f8775cf733e3a520eb95df6ec03514526349e49723c06364f004de030ffdf652",
       "matches": true
     },
     {
       "table": "journal_entries",
-      "before": "950010fd26fc4937a57418bedf501da0a4b6a8162215d98548084cdba4774966",
-      "after": "950010fd26fc4937a57418bedf501da0a4b6a8162215d98548084cdba4774966",
+      "before": "fe428d4b02ee213614c645f4dcf5582e629915a77350969be0263eea5e803808",
+      "after": "fe428d4b02ee213614c645f4dcf5582e629915a77350969be0263eea5e803808",
       "matches": true
     },
     {
       "table": "journal_lines",
-      "before": "0dbe047502bfd19128c2cedbd5873ef86233606210b54eef399712de0abbd853",
-      "after": "0dbe047502bfd19128c2cedbd5873ef86233606210b54eef399712de0abbd853",
+      "before": "602ff5165034fb5b4886eb33b2f971765720a3f1df1cb6b36ead96f3b64018b8",
+      "after": "602ff5165034fb5b4886eb33b2f971765720a3f1df1cb6b36ead96f3b64018b8",
       "matches": true
     },
     {
       "table": "reference_sequences",
-      "before": "bbf2c65ec057105bc3b3de115660945f9a7a1e2ca99d54badcf854b8427c25fe",
-      "after": "bbf2c65ec057105bc3b3de115660945f9a7a1e2ca99d54badcf854b8427c25fe",
+      "before": "f3f093787f2e191d537a737bada8e07fd658ab3c08aab4218c7267345d801449",
+      "after": "f3f093787f2e191d537a737bada8e07fd658ab3c08aab4218c7267345d801449",
       "matches": true
     }
   ],
@@ -259,30 +267,30 @@
     "loan_principal": "9600000",
     "loan_interest": "1290000",
     "scheduled_repayment": "8015000",
-    "loan_payments": "168",
+    "loan_payments": "167",
     "memberships": "8",
     "acceptances": "7",
     "savings_subledger": "1790000",
     "liability_2100": "1790000",
     "benefit_payments": "1",
     "historical_benefit_payments": "20000",
-    "ledger_debits": "17839187",
-    "ledger_credits": "17839187"
+    "ledger_debits": "17867171",
+    "ledger_credits": "17867171"
   },
   "after": {
     "loans": "17",
     "loan_principal": "9600000",
     "loan_interest": "1290000",
     "scheduled_repayment": "8015000",
-    "loan_payments": "168",
+    "loan_payments": "167",
     "memberships": "8",
     "acceptances": "7",
     "savings_subledger": "1790000",
     "liability_2100": "1790000",
     "benefit_payments": "1",
     "historical_benefit_payments": "20000",
-    "ledger_debits": "17839187",
-    "ledger_credits": "17839187"
+    "ledger_debits": "17867171",
+    "ledger_credits": "17867171"
   },
   "passed": true
 }

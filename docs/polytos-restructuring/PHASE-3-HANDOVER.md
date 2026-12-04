@@ -595,9 +595,12 @@ through those existing policies. There was nothing to add and nothing to relax.
 
 | Project | Result |
 | --- | --- |
-| desktop 1440×900 | **32 / 32 passed** |
-| tablet 768×1024 | **17 / 17 passed** |
-| mobile 390×844 | **17 / 17 passed** |
+| desktop 1440×900 | **26 / 26 passed** — `phase3-portal.spec.ts` and `phase3-account-provisioning.write.spec.ts` |
+| tablet 768×1024 | **11 / 11 passed** — `phase3-portal.spec.ts` |
+| mobile 390×844 | **11 / 11 passed** — `phase3-portal.spec.ts` |
+
+48 Phase 3 test cases in all, every one of them passing inside the full regression run
+reported in §15 — not in a run of their own.
 
 **Evidence:** 58 screenshots at `docs/polytos-restructuring/evidence/phase-3/`, named
 `<scenario>--<viewport>.png`. Every name, phone number and figure in them is invented;
@@ -620,3 +623,128 @@ path was touched. The money arithmetic audit passes with no hazard, and the upgr
 verification below re-proves that the whole Polytos migration set still applies to a real
 book without moving a figure.
 
+### The full browser regression suite
+
+Everything the repository already guaranteed, re-run against the rebuilt portal on a freshly
+built production stack with a fresh seed:
+
+```
+1228 passed, 53 skipped, 0 failed (20.8m)
+```
+
+The 53 skipped are the project-scoped specs the configuration excludes by design — the
+phone-layout checks under the desktop project, the drawer specs, and
+`real-auth.release.spec.ts`, which belongs to the release-rehearsal gate. None is a Phase 3
+test.
+
+An earlier run of this suite is what found defects **5** and **6** in §13. That run reported
+seven failures across two viewports; this one, with both corrected, reports none.
+
+### The upgrade path, from the approved database state
+
+`node scripts/verify-membership-upgrade.mjs`, against an **isolated** test database
+(`lending_upgrade`, port 5433) — never production and never the old testing database:
+
+```
+Upgrade verified: 99 existing migrations, a seeded book, then 144 new migrations.
+Every one of 28 financial figures is identical, the 22 membership, savings, member loan,
+benefit and meeting tables exist and are empty, and 2100 Member Savings is zero.
+
+verified: six existing borrowers enrolled, non-members retained, loan book untouched,
+full financial fixed point on runs 2 and 3, liability reconciled
+
+Verified 26 existing financial/identity tables; all records, balances and historical
+approvals preserved.
+```
+
+Reconciliation at the end of the upgrade: 17 loans, 9,600,000 principal, 1,290,000
+interest, 8,015,000 scheduled, 167 payments, 8 memberships, 1,790,000 savings sub-ledger
+equal to the 2100 liability, and ledger debits equal to credits at 17,867,171.
+
+The fresh-install path is the `database (real PostgreSQL)` CI gate, which rebuilds from
+every migration before it runs.
+
+---
+
+## 15. The acceptance decision
+
+### 15.1 Scope, as delivered
+
+Everything the client's §4 asked of Phase 3: §4.1 the ordinary customer's portal, §4.2 the
+membership portal, §4.3 the nine-entry navigation at three widths, §4.4 account
+provisioning verified through actual browser interfaces, §4.5 all 24 acceptance scenarios
+individually accounted for, §4.6 the outstanding technical verification.
+
+**Phase 4 has not been started**, as instructed. No work was done in Claude 2's modules.
+
+### 15.2 Evidence
+
+| | |
+| --- | --- |
+| Acceptance scenarios | **24 of 24 verified in a browser.** §12 |
+| Browser evidence | 58 screenshots, `evidence/phase-3/` |
+| Defects found | **6**, all corrected on this branch. §13 |
+| Migrations created | **none.** Repository stands at 243 |
+| Full regression suite | 1,228 passed, 53 skipped, **0 failed** |
+| Upgrade path | **verified**, 28 of 28 financial figures identical |
+| Money arithmetic audit | **no hazard**, 291 files |
+| Unit and integration | **2,919 passed** |
+| Static checks | typecheck, lint and formatting clean |
+| Security | cross-customer isolation, privilege escalation, session revocation and credential exposure all checked. §14 |
+
+### 15.3 Remaining defects
+
+**None known in Phase 3's scope.** The six found were corrected rather than carried. The
+repository's standing defect lists are `PROGRESS-TRACKER.md` §2, §5, §5b and §6; Phase 3
+closed four entries in §6 and left the rest, which belong to other phases.
+
+Two matters are open but are not Phase 3 defects:
+
+1. **Q5 — Phase 8's policy architecture** must be designed and approved before it is
+   implemented. Track A's next phase after Phase 4.
+2. **Integration with Track B** has not been attempted and must not be until the client
+   authorizes it. `PARALLEL-DEVELOPMENT-PLAN.md` §8 is the procedure.
+
+### 15.4 The four CI gates
+
+The client's instruction is explicit, and it cuts both ways: *"Do not classify Phase 3 as
+PASS merely because CI is green."* The decision below rests on §15.2 — the scenarios, the
+regression suite, the upgrade path and the security checks — and CI is the last
+confirmation rather than the argument.
+
+| Gate | Result |
+| --- | --- |
+| `database (real PostgreSQL)` | see below |
+| `security release rehearsal (PostgreSQL 17, real Auth)` | see below |
+| `browser E2E (production build, fresh seed)` | see below |
+| `checks, unit/integration, build` | see below |
+
+**At the time of writing this section the run is in flight.** The result is recorded in
+§15.5, against the commit it ran on; a gate that fails there reopens this decision.
+
+### 15.5 Decision
+
+**PARTIAL — pending the four CI gates.** Everything §4 asked for is implemented and
+verified locally, with the evidence in §15.2 and nothing known outstanding. This becomes
+**PASS** when the four gates report green on the commit named below, and the line below is
+rewritten to say so. It does not become PASS on CI alone, and it would not have become PASS
+on local evidence alone either.
+
+| | |
+| --- | --- |
+| Branch | `polytos-customer-lending` |
+| Latest commit at this writing | see §15.6 |
+| `main` | untouched, nothing merged, nothing deployed |
+
+### 15.6 For the client
+
+Phase 3 is ready for your review. Nothing is waiting on a decision from you except the
+acceptance itself, and two things that are not Phase 3:
+
+- **Phase 4** — loan applications and member lending — needs your approval before it
+  begins. It is Track A's next phase.
+- **Integration with Track B** needs your explicit authorization, and will target
+  `polytos-integration`, never `main`.
+
+Track A's own resumable state, for any Claude account that picks this up without the
+conversation, is `CUSTOMER-LENDING-HANDOVER.md`.

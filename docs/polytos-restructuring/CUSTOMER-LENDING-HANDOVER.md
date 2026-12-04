@@ -222,15 +222,15 @@ Everything below was run on commit `f6695fe` or on the working tree at that comm
 | `npx prettier --check .` | Clean |
 | `npm run test:run` (unit + integration) | **2,919 passed**, 99 files |
 | `node scripts/audit-financial-arithmetic.mjs` | **No hazard.** 291 financial files scanned; all five engines reach only integer/BigInt money helpers; 6 acknowledged non-money exemptions, each verified present; scanner verified against a positive control |
-| Phase 3 browser acceptance — desktop 1440×900 | **32 / 32 passed** |
-| Phase 3 browser acceptance — tablet 768×1024 | **17 / 17 passed** |
-| Phase 3 browser acceptance — mobile 390×844 | **17 / 17 passed** |
+| Phase 3 browser acceptance — desktop 1440×900 | **26 / 26 passed** (both Phase 3 specs) |
+| Phase 3 browser acceptance — tablet 768×1024 | **11 / 11 passed** (`phase3-portal.spec.ts`) |
+| Phase 3 browser acceptance — mobile 390×844 | **11 / 11 passed** (`phase3-portal.spec.ts`) |
 | Browser evidence captured | **58 screenshots**, `docs/polytos-restructuring/evidence/phase-3/` |
 | Credential exposure scan of the diff and the evidence | Only the pre-existing synthetic convention (`Screenshot#Demo2026`) and this suite's per-run composed test literals. No real credential, token or customer record. |
 | Cross-customer isolation | Covered by **P3-14**, **P3-15**, **P3-16** and the existing `security.spec.ts` |
 | Authorization / privilege escalation | Covered by **P3-17** and the existing `phase2-authorization.spec.ts` |
-| Full browser regression suite | **See `PHASE-3-HANDOVER.md` §15** for the run and its result |
-| Upgrade migration verification (`scripts/verify-membership-upgrade.mjs`) | **See `PHASE-3-HANDOVER.md` §15** |
+| Full browser regression suite | **1,228 passed, 53 skipped, 0 failed** (20.8 min), against a freshly built stack and a fresh seed |
+| Upgrade migration verification (`scripts/verify-membership-upgrade.mjs`) | **Passed.** 99 released migrations, a seeded book, then 144 Polytos migrations on top; all 28 financial figures identical |
 | Four GitHub Actions CI gates | **See `PHASE-3-HANDOVER.md` §15** |
 
 > `npx vitest run` with no project argument reports five failures. They are not real: the
