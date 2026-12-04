@@ -99,6 +99,7 @@ export default async function CapitalPage() {
         otherVerifierCount={otherVerifierCount}
         canVerify={contextCan(context, 'capital:verify')}
         canReverse={contextCan(context, 'capital:reverse')}
+        viewerProfileId={context.profileId}
         className="mt-6"
       />
     </>

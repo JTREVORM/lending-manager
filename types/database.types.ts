@@ -6224,6 +6224,14 @@ export type Database = {
           journal_entry_number: string | null;
           journal_entry_date: string | null;
           reversal_entry_id: string | null;
+
+          // Phase 5. The officers by profile id as well as by label, so a
+          // screen can tell whether the signed-in person is the one who did
+          // it. 20261204130000_capital_register_names_its_officers.sql.
+          recorded_by: string | null;
+          verified_by: string | null;
+          rejected_by: string | null;
+          reversed_by: string | null;
         };
         Relationships: [];
       };

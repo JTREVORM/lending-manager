@@ -596,8 +596,20 @@ export interface CapitalFundingRow {
   readonly capitalAccountCode: string;
   readonly capitalAccountName: string;
   readonly recordedByLabel: string;
+  /**
+   * Who recorded it, by profile id.
+   *
+   * A label is not an identity: two members of staff may share a name, and
+   * it is free text written at the moment of the act. The id is here so the
+   * register can compare the signed-in person against the officer and
+   * withhold an action the separation of duties would refuse, rather than
+   * offering a button that always fails. Phase 5.
+   */
+  readonly recordedBy: string | null;
   readonly recordedAt: string | null;
   readonly verifiedByLabel: string | null;
+  /** Who verified it, by profile id. See `recordedBy`. */
+  readonly verifiedBy: string | null;
   readonly verifiedAt: string | null;
   readonly verificationNote: string | null;
   readonly rejectedByLabel: string | null;

@@ -737,6 +737,86 @@ describeDb('capital introduced into the business', () => {
         expect(row.description).toMatch(/^(Capital contributed by|Borrowing from) /);
       }
     });
+
+    // =======================================================================
+    // Phase 5 — the register carries each officer's identity, not just a name
+    //
+    // The defect this closes was not in the database. The separation of
+    // duties worked: the officer who recorded an entry could not verify it
+    // and the officer who verified one could not reverse it, as CHECK
+    // constraints and as function raises. The *screen* could not tell whose
+    // entry a row was, because the register view carried labels and no ids,
+    // so it offered every officer every control and the database refused
+    // them one by one.
+    //
+    // In a business with one Owner that made reversal unreachable: the only
+    // holder of `capital:reverse` had verified every posted entry, so every
+    // "Reverse" button on the screen was certain to fail. The client's
+    // requirement 8 forbids exactly that.
+    //
+    // The remedy is these four columns, and these tests are what hold them
+    // in place — including that adding them widened nobody's access.
+    // =======================================================================
+    it('carries the recorder and the verifier by profile id, not only by name', async () => {
+      const id = await record({ kind: 'equity', amount: 4_000_000 });
+
+      const submitted = await queryOne<{
+        recorded_by: string;
+        recorded_by_label: string;
+        verified_by: string | null;
+      }>(
+        `select recorded_by::text, recorded_by_label, verified_by::text
+           from public.capital_funding_register where funding_id = $1`,
+        [id],
+      );
+      // The id is the recorder's own, so a screen can compare it against the
+      // signed-in person instead of comparing names.
+      expect(submitted.recorded_by).toBe(recorder.profileId);
+      expect(submitted.recorded_by_label).not.toBe('');
+      expect(submitted.verified_by).toBeNull();
+
+      await asUserCommitted(verifier, [
+        { sql: `select public.verify_capital_funding($1, 'checked')`, params: [id] },
+      ]);
+
+      const verified = await queryOne<{
+        recorded_by: string;
+        verified_by: string;
+        rejected_by: string | null;
+        reversed_by: string | null;
+      }>(
+        `select recorded_by::text, verified_by::text,
+                rejected_by::text, reversed_by::text
+           from public.capital_funding_register where funding_id = $1`,
+        [id],
+      );
+      expect(verified.verified_by).toBe(verifier.profileId);
+      // Which is the whole point: the two are different people, and the
+      // register now says so in a form a comparison can use.
+      expect(verified.verified_by).not.toBe(verified.recorded_by);
+      expect(verified.rejected_by).toBeNull();
+      expect(verified.reversed_by).toBeNull();
+    });
+
+    it('still shows a reader only the rows their own policy allows', async () => {
+      // The view is `security_invoker`, so the four new columns are governed
+      // by the reader's RLS on `capital_fundings` exactly as the rest of the
+      // row is. A clerk holding no `capital:view` sees nothing — which is
+      // what makes adding the ids a convenience for the screen rather than a
+      // disclosure.
+      const options = await queryOne<{ reloptions: string }>(
+        `select array_to_string(reloptions, ',') as reloptions
+           from pg_class where relname = 'capital_funding_register'`,
+      );
+      expect(options.reloptions).toContain('security_invoker=true');
+
+      const seen = await asUser(
+        clerk,
+        `select count(*)::text as total from public.capital_funding_register`,
+      );
+      expect(seen.ok).toBe(true);
+      expect(seen.rows[0]?.total).toBe('0');
+    });
   });
 
   // =========================================================================
