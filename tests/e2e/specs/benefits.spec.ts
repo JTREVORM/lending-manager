@@ -490,7 +490,10 @@ test.describe('who may reach what', () => {
     test('sees their own claim in the portal, with the reason and not the reasoning', async ({
       page,
     }) => {
-      await page.goto('/portal');
+      // Polytos Phase 3 §4.3 gave benefits a section of its own; the claims
+      // panel this test was written against moved there from the single long
+      // page, unchanged. Everything below is the assertion it always made.
+      await page.goto('/portal/benefits');
       await expectNoErrorBoundary(page);
 
       // The portal reads the view whose column list is the disclosure policy.

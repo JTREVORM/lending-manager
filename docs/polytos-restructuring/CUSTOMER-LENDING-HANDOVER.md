@@ -164,10 +164,10 @@ list; everything else Track A changed is its own.
 | Generated database types | **No** | No schema change, so no regeneration. |
 | Shared validation utilities | **No** | — |
 | Shared financial posting functions | **No** | The portal only reads. |
-| Global UI components | **No** | `components/portal/*` are new and portal-only. `components/ui/*` untouched. |
+| Global UI components | **No** | `components/portal/*` are new and portal-only. `components/ui/*` untouched — including `MoneyStat`, which F-P3-5 was tempting to change and which the dashboard now simply stops wrapping in a `<dl>`. |
 | Database migration tooling | **No** | — |
 | CI workflows | **No** | `.github/workflows/*` untouched. |
-| Shared test fixtures | **Yes** | `tests/e2e/harness/seed.mjs`: a new `portalPhase3` block, additive — no existing fixture was changed. `tests/e2e/specs/fixtures.ts`: added `portalCustomers` and a `signInAs()` helper. `tests/e2e/specs/evidence.ts`: added a Phase 3 evidence directory. `playwright.config.ts`: added `phase3-portal.spec.ts` to the tablet project's `testMatch`. |
+| Shared test fixtures | **Yes** | `tests/e2e/harness/seed.mjs`: a new `portalPhase3` block, additive — no existing fixture was changed. `tests/e2e/specs/fixtures.ts`: added `portalCustomers` and a `signInAs()` helper. `tests/e2e/specs/evidence.ts`: added a Phase 3 evidence directory. `playwright.config.ts`: added `phase3-portal.spec.ts` to the tablet project's `testMatch`. `tests/e2e/specs/benefits.spec.ts` and `tests/e2e/specs/savings.spec.ts`: one `page.goto` each, repointed at the section the panel they read now lives in. No assertion changed. |
 
 Two more files are worth naming even though they are not on the §5 list, because they are
 shared surfaces rather than portal code:
@@ -263,8 +263,20 @@ all four are fixed on `f6695fe`. They are tabulated in `ACCEPTANCE-TEST-MATRIX.m
 | **F-P3-2** | A deactivated customer with an open session hit `ERR_TOO_MANY_REDIRECTS` instead of being told their account is not active. | `lib/supabase/proxy.ts` no longer bounces a signed-in caller away from the sign-in page when that page carries a guard-refusal reason. |
 | **F-P3-3** | The staff header offered `/clients` and `/overdue` to staff who hold neither capability — the same class of finding as **F6** in Phase 2. | Both links, in both the desktop and the phone header, are now gated. |
 | **F-P3-4** | The forced-password-change screen treated a customer as staff, because it tested a permission that is empty by design on that screen. | It tests `context.roles` instead. |
+| **F-P3-5** | Two WCAG failures on the new dashboard: figure grids marked up as `<dl>` whose children are paragraphs, and two in-sentence links distinguished by colour alone. | The figure grids become `<div>` grids; the in-sentence links are underlined always rather than on hover. |
+| **F-P3-6** | The lender's name vanished from the portal header at every width from 768px up: nine navigation entries sharing the brand's flex row left the company name, the flexible cell, laid out at zero width. | The navigation takes a full-width row of its own beneath the brand. |
 
-None of the four is architectural and none weakens a control, so all four were corrected
+F-P3-1 to F-P3-4 were found by the 24 scenarios. **F-P3-5 and F-P3-6 were found by the
+full browser regression suite**, not by them — which is the argument for running it: the
+scenarios ask whether the right information is on the page, and these two were about how it
+was marked up and whether it was laid out at all.
+
+Two regression tests were **updated rather than fixed**: `benefits.spec.ts` and
+`savings.spec.ts` each read a panel on `/portal` that §4.3 has since given a section of its
+own, so they now open `/portal/benefits` and `/portal/savings`. Every assertion in them is
+unchanged, and the panels were reused without modification.
+
+None of the six is architectural and none weakens a control, so all six were corrected
 immediately rather than brought for approval.
 
 ---

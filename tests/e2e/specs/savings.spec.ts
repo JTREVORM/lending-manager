@@ -347,10 +347,19 @@ test.describe('who may reach what', () => {
     test('sees their own savings in the portal, and no control to move money', async ({
       page,
     }) => {
-      await page.goto('/portal');
+      // Polytos Phase 3 §4.3 gave savings a section of its own — My Savings —
+      // and the panel this test was written against moved there from the
+      // single long page, unchanged. The dashboard keeps a balance summary
+      // that links to it. Everything below is the assertion it always made.
+      await page.goto('/portal/savings');
       await expectNoErrorBoundary(page);
 
-      await expect(page.getByText('Your savings')).toBeVisible();
+      // The heading, exactly: the dedicated page also carries "Your savings
+      // statement" and a sentence mentioning the phrase, so a plain text
+      // locator is plural here where it was singular on the dashboard.
+      await expect(
+        page.getByRole('heading', { name: 'Your savings', exact: true }),
+      ).toBeVisible();
       await expect(page.getByText('What we hold for you')).toBeVisible();
 
       // A member cannot pay into their own account: the money has to arrive at

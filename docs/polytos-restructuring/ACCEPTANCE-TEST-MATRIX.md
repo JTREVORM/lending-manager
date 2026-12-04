@@ -166,7 +166,8 @@ Every row names the test that proves it and the viewports it ran at. `D` = deskt
 ### What the browser found that nothing else had
 
 Four defects, all of them invisible to 2,919 unit and integration tests, and each corrected
-in the same commit as the scenario that found it:
+in the same commit as the scenario that found it. Two more came out of the full regression
+suite afterwards, and are tabulated below this one:
 
 | Found by | Defect | Correction |
 | --- | --- | --- |
@@ -174,6 +175,25 @@ in the same commit as the scenario that found it:
 | P3-21 | A customer deactivated while holding a valid token went round an **infinite redirect** — guard to sign-in, proxy to dashboard, guard to sign-in — and `ERR_TOO_MANY_REDIRECTS` was all they ever saw. Any deactivated account, staff included, was affected | The proxy no longer bounces a request the guard itself sent, identified by `isGuardRefusalReason` |
 | P3-06 | The staff shell's header offered a search of the borrower register and the arrears list **unconditionally** — and a customer forced onto the password screen lives in that shell, so they were offered two destinations their own route guard refuses | Both gated on the capability the destination's guard reads |
 | P3-06 | The password screen's back link was decided by `portal:view`, which `resolveAuthContext` suppresses while a temporary password is in force — so a customer was offered the staff account page they cannot open | It reads the role, which the temporary password does not suppress |
+
+### What the full regression suite then found
+
+The 24 scenarios test what Phase 3 built. The 1,281-test regression suite tests everything
+the repository already guaranteed, and running it against the rebuilt portal found two more
+defects — both in the new dashboard, both at desktop and phone, neither reachable by a
+scenario that only asks whether the right information is on the page.
+
+| Found by | Defect | Correction |
+| --- | --- | --- |
+| `accessibility.spec.ts` — *the borrower portal meets WCAG AA → /portal* | Two WCAG failures on the new dashboard. The figure grids were marked up as `<dl>` **description lists** whose children are paragraphs, because `MoneyStat` renders a label and an amount as `<p>` elements — axe's `definition-list` rule. And two links inside running sentences were distinguished from the text around them **by colour alone**, underlined only on hover — axe's `link-in-text-block` rule, a WCAG 1.4.1 failure for anyone who cannot see the hue | The two figure grids become `<div>` grids; the markup that does carry real `<dt>`/`<dd>` pairs keeps its `<dl>`. The two in-sentence links are underlined always, not on hover |
+| `portal.spec.ts` — *the portal carries the lender's identity, not a generic shell* | **The lender's name vanished from the portal header at every width from 768px up.** Nine navigation entries sharing the brand's flex row consumed the whole 64rem column; the company name is the flexible cell in that row, and a flexible cell with nothing left to give is laid out at zero width. The borrower saw a logo, a sign-out button and no indication of whose system they were in | The navigation takes a full-width row of its own beneath the brand. Nothing competes with the company name for space, and nine entries have the column to themselves |
+
+Two tests in that suite were **updated rather than fixed**, because what they assert moved
+rather than broke. `benefits.spec.ts` and `savings.spec.ts` each opened `/portal` and read
+a panel that §4.3 has since given a section of its own; both now open `/portal/benefits`
+and `/portal/savings`. Every assertion in them is unchanged — the panels themselves were
+reused without modification — and the dashboard still carries the savings summary that
+links to the section.
 
 ### Viewport coverage — Phase 3
 

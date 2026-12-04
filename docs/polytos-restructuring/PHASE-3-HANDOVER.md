@@ -410,3 +410,213 @@ Read `SESSION-HANDOVER.md` first; it is kept current and names the branch. Then:
 
 **Do not** begin Phase 4. The client's instruction is explicit: *"Complete Phase 3 only.
 Stop for my approval before beginning Phase 4."*
+
+---
+
+# Part two — the sign-off report, 4 December 2026
+
+**Phase 3 — client and member login accounts, the customer and membership portal, and its
+acceptance suite.**
+
+**Branch** `polytos-customer-lending` (Track A)
+**Common starting commit** `3751574f9206748198d7225118a867573fcf787d`, all four CI gates green
+**Latest implementation commit** see §15
+**`main`** untouched. Nothing merged. Nothing deployed. No migration applied to production.
+
+---
+
+## 11. What was completed
+
+### 11.1 The ordinary customer's portal
+
+Nine navigable sections replace the single long page §6 describes. Each is a route under
+`/portal`, each guarded by the existing prefix map, and each reads only through the
+borrower's own `profile_id = current_profile_id()` policies.
+
+| Section | Route | What it carries |
+| --- | --- | --- |
+| Dashboard | `/portal` | What is owed now, the total still owed, the next payment date, each live loan with its position, finished loans, and the member's savings summary when there is one |
+| My Loans | `/portal/loans` | Active and completed loans, each with original principal, contractual interest, outstanding principal and interest, penalties and total outstanding |
+| Repayments | `/portal/repayments` | The repayment schedule, the next repayment date, overdue instalments and the full repayment history |
+| Statements and Receipts | `/portal/statements` | A loan statement per loan and a receipt per recorded payment |
+| Notifications | `/portal/notifications` | Overdue instalments, the next instalment falling due, payments newly recorded, and a temporary password still in force — decision **D7** |
+| My Profile | `/portal/profile` | The customer's own particulars and the route to change their password |
+
+Every figure comes from the authoritative records — the loan schedule, `loan_payments`,
+`loan_delinquency` and `savings_account_register` — through `lib/data/portal.ts`, and is
+rendered through the branded `UgxAmount` helpers. Nothing is recomputed in a component.
+
+### 11.2 The membership portal
+
+| Section | Route | What it carries |
+| --- | --- | --- |
+| My Savings | `/portal/savings` | The savings balance, this month's contribution against the saving rule, every deposit and withdrawal, the withdrawal requests, and a savings statement |
+| Membership | `/portal/membership` | Membership number and status, the registration fee, the member's own loans and their lending eligibility |
+| Benefits | `/portal/benefits` | What the membership entitles the member to claim, and where each claim of theirs stands, with the reason for a refusal and not the assessor's reasoning |
+
+**One identity.** A client who becomes a member keeps the same profile, the same sign-in
+number and the same password. Membership is data on the client record, not a second role
+and not a second login — scenarios **P3-11** and **P3-12**.
+
+**Ordinary clients cannot reach membership-only data.** Three independent layers, in this
+order: the navigation does not offer the three membership entries, each page refuses on its
+own, and RLS returns no membership rows to a profile with no membership — scenarios
+**P3-14**, **P3-15**, **P3-16**.
+
+### 11.3 Navigation
+
+The nine entries the client specified, in `components/layout/nav-items.ts`: Dashboard, My
+Loans, Repayments, Statements and Receipts, My Savings, Membership, Benefits,
+Notifications, My Profile. The three membership entries carry a `portalFeature` and appear
+only when the customer's own record says they apply.
+
+Customer navigation is structurally separate from staff navigation — `PortalShell` is its
+own shell, not a variant of `AppShell` — so a staff menu entry cannot leak into a
+borrower's view through a shared component gaining an item.
+
+Three layouts: below 768px a bottom bar of four cells with the other five behind **More**;
+at 768px and above a horizontal row of its own beneath the brand, and no bottom bar at all.
+
+### 11.4 Account provisioning, verified through the interface
+
+All thirteen checks §4.4 lists were exercised through real forms in a real browser — never
+through SQL or an RPC call. They are scenarios **P3-01**…**P3-06** and **P3-17**…**P3-21**.
+Duplicate identity is refused while the customer record survives; a refused login is now
+reported to the officer; a session is revoked at the next request after deactivation; the
+audit names the officer rather than the application; and provisioning grants the `client`
+role and nothing else.
+
+---
+
+## 12. The 24 acceptance scenarios — individually accounted for
+
+The client's §4.5 noted that the previous handover's figures totalled 23 rather than 24.
+**The reconciliation:** the prose said *nine not started* where the table held eight, and
+dropped a fourth status altogether — two scenarios verified for Phase 2 and not re-run for
+Phase 3. 8 + 11 + 3 + 2 = 24.
+
+| Previous status | Count |
+| --- | --- |
+| Not started | 8 |
+| Implemented but not verified | 11 |
+| Verified through existing regression tests | 3 |
+| Verified for Phase 2, not re-run for Phase 3 | 2 |
+| **Total** | **24** |
+
+All 24 are now **browser-verified**. `ACCEPTANCE-TEST-MATRIX.md` §1A carries the full table —
+what each scenario required, how it was proven in a browser, and at which viewports.
+
+| # | Scenario | Viewports | Result |
+| --- | --- | --- | --- |
+| P3-01 | Secretary registers a client without creating a login | D | **PASS** |
+| P3-02 | Secretary registers a client and creates a login | D | **PASS** |
+| P3-03 | Secretary creates a login for an existing client | D | **PASS** |
+| P3-04 | Manager and Owner can perform authorized account provisioning | D | **PASS** |
+| P3-05 | Customer signs in successfully using the configured credentials | D | **PASS** |
+| P3-06 | Temporary-password change is enforced | D | **PASS** |
+| P3-07 | Customer accesses their own dashboard | D, T, M | **PASS** |
+| P3-08 | Customer views an actual loan and repayment schedule | D, T, M | **PASS** |
+| P3-09 | Staff records a repayment and the updated balance appears in the portal | D | **PASS** |
+| P3-10 | Customer can access authorized receipts and statements | D, T, M | **PASS** |
+| P3-11 | Existing client becomes a member without receiving a duplicate account | D | **PASS** |
+| P3-12 | Member signs in using the existing credentials | D (new member), D, T, M (seeded member) | **PASS** |
+| P3-13 | Member accesses membership information and savings | D, T, M | **PASS** |
+| P3-14 | Customer without membership cannot access restricted membership information | D, T, M | **PASS** |
+| P3-15 | Customer A cannot access Customer B's records | D, T, M | **PASS** |
+| P3-16 | Customer cannot access administrative routes or APIs | D, T, M | **PASS** |
+| P3-17 | Secretary cannot create an administrative account through customer provisioning | D | **PASS** |
+| P3-18 | Duplicate account creation is prevented | D | **PASS** |
+| P3-19 | Failed provisioning is recoverable without duplicating customer records | D | **PASS** |
+| P3-20 | Authorized password recovery works | D | **PASS** |
+| P3-21 | Deactivated customers cannot access restricted portal functionality | D (open session), D, T, M (fresh sign-in) | **PASS** |
+| P3-22 | Existing staff authentication and authorization remain functional | D, T, M | **PASS** |
+| P3-23 | Phase 2 registration workflows remain functional | D | **PASS** |
+| P3-24 | The capital hotfix remains functional | D, T, M | **PASS** |
+
+D = desktop 1440×900, T = tablet 768×1024, M = mobile 390×844.
+
+The write scenarios are asserted once, on desktop, by the rule Phase 2 used: running them
+three times would provision the same customer three times. What a viewport can change —
+what the navigation offers, whether a refusal holds, whether a page scrolls sideways — is
+covered at all three.
+
+### Real sessions, real authorization
+
+Every scenario signs in through `/login` as a real Owner, Manager, Secretary, Client or
+Member and is authorized by the database. No test asserts a workflow through SQL or a
+direct RPC call, and no test uses a service-role credential to reach past a staff
+authorization check.
+
+---
+
+## 13. Defects found, and corrected
+
+Six, all corrected on this branch. Four were found by the 24 scenarios and two by the full
+regression suite afterwards. None is architectural; none weakens a control; so each was
+corrected immediately rather than brought for approval.
+
+| | Found by | Defect | Correction |
+| --- | --- | --- | --- |
+| 1 | P3-18 | A registration whose online account was refused reported **success**, so the warning went back to a form nobody was looking at. The officer, having just typed a temporary password, read "this customer has no online account" with nothing to say the request had been refused | `createClientAndRedirect` carries a fixed token in the address; the customer's page renders a sentence of its own. Nothing from the URL is displayed |
+| 2 | P3-21 | A customer deactivated while holding a valid token went round an **infinite redirect** and saw only `ERR_TOO_MANY_REDIRECTS`. Any deactivated account, staff included, was affected | The proxy no longer bounces a request the guard itself sent, identified by `isGuardRefusalReason` |
+| 3 | P3-06 | The staff shell's header offered the borrower register and the arrears list **unconditionally**, and a customer forced onto the password screen lives in that shell | Both gated on the capability the destination's own guard reads |
+| 4 | P3-06 | The password screen's back link was decided by `portal:view`, which is suppressed while a temporary password is in force, so a customer was offered a staff page | It reads the role, which the temporary password does not suppress |
+| 5 | `accessibility.spec.ts` | Two WCAG failures on the new dashboard: figure grids marked up as `<dl>` whose children are paragraphs, and two in-sentence links distinguished **by colour alone** | The figure grids become `<div>` grids, and the markup that carries real `<dt>`/`<dd>` pairs keeps its `<dl>`. The in-sentence links are underlined always |
+| 6 | `portal.spec.ts` | **The lender's name vanished from the portal header at every width from 768px up.** Nine navigation entries sharing the brand's flex row consumed the whole column, and the company name is the flexible cell in that row | The navigation takes a full-width row of its own beneath the brand |
+
+Two regression tests were **updated rather than fixed**: `benefits.spec.ts` and
+`savings.spec.ts` each read a panel on `/portal` that §4.3 has since given a section of its
+own, so they now open `/portal/benefits` and `/portal/savings`. Every assertion in them is
+unchanged, and the panels themselves were reused without modification.
+
+---
+
+## 14. Verification — actual results
+
+### Migrations
+
+**None were created.** The reserved Track A range `20261204010000`–`20261204095959` is
+unused and the repository still stands at **243**, the same as at the common starting
+commit. Phase 3's audit found the portal's isolation model already complete — the
+self-clauses are in place across twenty existing migrations — and the nine sections read
+through those existing policies. There was nothing to add and nothing to relax.
+
+### Static checks and the offline suites
+
+| Check | Result |
+| --- | --- |
+| `npx tsc --noEmit` | Clean |
+| `npx eslint .` | Clean |
+| `npx prettier --check .` | Clean |
+| `npm run test:run` (unit + integration) | **2,919 passed**, 99 files, 0 failed |
+| `node scripts/audit-financial-arithmetic.mjs` | **No hazard.** 291 financial files scanned; all five engines reach only integer/BigInt money helpers; 6 acknowledged non-money exemptions, each verified present; scanner verified against a positive control |
+
+### Browser acceptance — the Phase 3 specs
+
+| Project | Result |
+| --- | --- |
+| desktop 1440×900 | **32 / 32 passed** |
+| tablet 768×1024 | **17 / 17 passed** |
+| mobile 390×844 | **17 / 17 passed** |
+
+**Evidence:** 58 screenshots at `docs/polytos-restructuring/evidence/phase-3/`, named
+`<scenario>--<viewport>.png`. Every name, phone number and figure in them is invented;
+there is no customer in any of them.
+
+### Security verification
+
+| What | How | Result |
+| --- | --- | --- |
+| Cross-customer isolation | **P3-15** opens another customer's loan, statement and receipt by id as a signed-in borrower, at all three viewports; `security.spec.ts` covers the same ground from the staff side | Refused every time |
+| Authorization and privilege escalation | **P3-16** walks the staff routes as a customer; **P3-17** reads `user_roles` back after each provisioning; `phase2-authorization.spec.ts` covers the staff matrix | No escalation. Provisioning grants `client` and nothing else |
+| Session revocation | **P3-21** deactivates an account with a session already open, and again from a fresh sign-in | Refused at the next request, with a sentence rather than a redirect loop |
+| Credential exposure | The whole diff and all 58 screenshots scanned | Only the repository's pre-existing synthetic convention and this suite's per-run composed literals. No real credential, token or customer record. Every temporary password is composed in the test process, typed into a `type="password"` field, never printed and never written to the fixture manifest |
+| RLS and financial controls | No migration, no policy change, no change to a posting function | Unchanged |
+
+### Financial verification
+
+The portal **only reads.** No posting function, no financial control and no money-moving
+path was touched. The money arithmetic audit passes with no hazard, and the upgrade
+verification below re-proves that the whole Polytos migration set still applies to a real
+book without moving a figure.
+

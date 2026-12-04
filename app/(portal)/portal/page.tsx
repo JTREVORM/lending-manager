@@ -120,7 +120,13 @@ export default async function PortalDashboardPage() {
       {current.length > 0 ? (
         <Card className="min-w-0">
           <h2 className="text-text text-base font-semibold">What you owe</h2>
-          <dl className="mt-3 grid min-w-0 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {/* A grid of figures, not a description list. `MoneyStat` renders its
+              label and amount as paragraphs, and a `<dl>` whose children are
+              paragraphs is a WCAG failure — axe's `definition-list` rule, which
+              the borrower-portal accessibility test runs. Where the markup does
+              carry real `<dt>`/`<dd>` pairs, as the per-loan figures below do,
+              the `<dl>` stays. */}
+          <div className="mt-3 grid min-w-0 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <MoneyStat
               label="Please pay now"
               amount={dueNow}
@@ -157,7 +163,7 @@ export default async function PortalDashboardPage() {
                 </Link>
               </p>
             </div>
-          </dl>
+          </div>
 
           {missedCount > 0 ? (
             <Alert tone="warning" className="mt-4">
@@ -242,7 +248,7 @@ export default async function PortalDashboardPage() {
             {finished.length === 1
               ? 'You have fully repaid 1 loan with us. Thank you.'
               : `You have fully repaid ${String(finished.length)} loans with us. Thank you.`}{' '}
-            <Link href={ROUTES.portalLoans} className="text-brand-700 hover:underline">
+            <Link href={ROUTES.portalLoans} className="text-brand-700 underline">
               See them under My Loans
             </Link>
             .
@@ -256,7 +262,7 @@ export default async function PortalDashboardPage() {
       {savingsAccount !== null ? (
         <Card className="min-w-0">
           <h2 className="text-text text-base font-semibold">Your savings</h2>
-          <dl className="mt-3 grid min-w-0 gap-4 sm:grid-cols-2">
+          <div className="mt-3 grid min-w-0 gap-4 sm:grid-cols-2">
             <MoneyStat
               label="Savings balance"
               amount={savingsAccount.balance}
@@ -276,7 +282,7 @@ export default async function PortalDashboardPage() {
                 </Link>
               </p>
             </div>
-          </dl>
+          </div>
         </Card>
       ) : null}
 
@@ -286,7 +292,7 @@ export default async function PortalDashboardPage() {
           These figures are what our records show today. If anything does not look right,
           please speak to our staff — bring your receipts and we will check it with you.
           You can find every receipt under{' '}
-          <Link href={ROUTES.portalStatements} className="text-brand-700 hover:underline">
+          <Link href={ROUTES.portalStatements} className="text-brand-700 underline">
             Statements and Receipts
           </Link>
           .

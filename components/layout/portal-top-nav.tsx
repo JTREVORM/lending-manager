@@ -18,19 +18,24 @@ import {
 /**
  * The borrower's navigation on a screen wide enough for it.
  *
- * Horizontal, in the header, beside the company name — so the desktop portal
- * has real navigation rather than a phone bar floating over its content. The
- * same entries, the same two filters, the same active rule as the bottom bar;
- * only the shape differs.
+ * Horizontal, on its own row in the header — so the desktop portal has real
+ * navigation rather than a phone bar floating over its content. The same
+ * entries, the same two filters, the same active rule as the bottom bar; only
+ * the shape differs.
  *
- * ## Nine entries, and what the tablet width does with them
+ * ## Nine entries, and the row they sit on
  *
- * Polytos Phase 3 took this from two entries to nine. At 768px nine labels do
- * not fit on one row beside the brand block, so the list wraps rather than
- * overflowing or scrolling sideways: `flex-wrap` with `justify-end`, which
- * gives a tablet two tidy rows of navigation and a desktop one. A horizontal
- * scroller was the alternative and is worse — a destination you have to
- * discover by dragging is a destination most people never find.
+ * Polytos Phase 3 took this from two entries to nine, and nine do not fit
+ * beside the brand block at any width the portal supports. `PortalShell` gives
+ * this navigation a full-width row of its own beneath the brand; sharing the
+ * brand's row collapsed the company name to nothing, because the name is the
+ * flexible cell and nine entries leave it no room.
+ *
+ * On its own row the list still wraps rather than overflowing or scrolling
+ * sideways: `flex-wrap`, left-aligned, which gives a tablet two tidy rows of
+ * navigation and a desktop one. A horizontal scroller was the alternative and
+ * is worse — a destination you have to discover by dragging is a destination
+ * most people never find.
  *
  * Client-side for the same reason `PrimaryNav` is: `usePathname` decides which
  * entry is current, and the Lucide icons cannot cross the server boundary.
@@ -58,7 +63,7 @@ export function PortalTopNav({
 
   return (
     <nav aria-label="Main navigation">
-      <ul className="flex flex-wrap items-center justify-end gap-1">
+      <ul className="flex flex-wrap items-center gap-1">
         {items.map((item) => {
           const Icon = item.icon ?? Banknote;
           const isActive = isNavItemActive(item.href, pathname);

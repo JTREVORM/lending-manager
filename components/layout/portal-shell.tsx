@@ -28,9 +28,9 @@ import { PrimaryNav } from './primary-nav';
  *     bottom bar in thumb reach. Polytos Phase 3's nine sections do not need
  *     new bar mechanics: four sit in the bar and the rest behind *More*,
  *     which `splitForBottomBar` already handled.
- *   - **≥ 768px** — a horizontal top navigation in the header, a wider
- *     content column, and no bottom bar at all. The page is laid out for the
- *     screen it is on.
+ *   - **≥ 768px** — a horizontal navigation on its own row beneath the brand,
+ *     a wider content column, and no bottom bar at all. The page is laid out
+ *     for the screen it is on.
  */
 export async function PortalShell({
   context,
@@ -94,14 +94,28 @@ export async function PortalShell({
             </span>
           </span>
 
-          {/* Desktop: the two destinations sit in the header, so the bottom
-              bar can be dropped entirely rather than floated over content. */}
-          <div className="hidden min-w-0 md:block">
-            <PortalTopNav permissions={context.permissions} features={navFeatures} />
-          </div>
-
           <div className="shrink-0">
             <SignOutButton className="w-auto px-2" />
+          </div>
+        </div>
+
+        {/* Desktop and tablet: the destinations get a row of their own beneath
+            the brand, so the bottom bar can be dropped entirely rather than
+            floated over content.
+
+            They used to sit in the brand row itself, and with nine of them that
+            row no longer worked: the navigation's natural width consumed the
+            whole 64rem column, the company name beside it is the flexible cell,
+            and a flexible cell with nothing left to give collapses to zero.
+            The lender's name disappeared at every width from 768px up — caught
+            by `portal.spec.ts`, *'carries the lender's identity, not a generic
+            shell'*, which is exactly the failure that test exists to notice.
+            Giving the navigation its own full-width row fixes the cause rather
+            than the symptom: nothing competes with the brand for space, and
+            nine entries have the column to themselves. */}
+        <div className="border-border/60 hidden border-t md:block">
+          <div className="mx-auto w-full max-w-5xl px-4 py-1.5 sm:px-6">
+            <PortalTopNav permissions={context.permissions} features={navFeatures} />
           </div>
         </div>
       </header>
