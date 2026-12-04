@@ -118,9 +118,12 @@ export default defineConfig({
       // Narrow on purpose: 768px is the width where a two-column layout has to
       // decide, and running the whole suite a third time would buy very little
       // for a lot of minutes. `phase2-authorization` is here because Polytos
-      // Phase 2 §4 asks for the acceptance scenarios at all three widths.
+      // Phase 2 §4 asks for the acceptance scenarios at all three widths, and
+      // `phase5-capital` because Phase 5 §6 asks the same of the capital
+      // workflow. Both are the read-only halves of their suites: the write
+      // halves own the ledger and run once, on desktop.
       testMatch:
-        /(?:policy-update|certification-responsive|phase2-authorization)\.spec\.ts$/,
+        /(?:policy-update|certification-responsive|phase2-authorization|phase5-capital)\.spec\.ts$/,
       use: {
         ...devices['Desktop Chrome'],
         ...browser,

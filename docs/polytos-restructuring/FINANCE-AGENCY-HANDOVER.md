@@ -86,11 +86,17 @@ Recorded here so that nothing below is mistaken for a rebuild of working code.
   requires, and the Secretary already has no capital approval capability.
 - RLS: `select` only, gated on `capital:view` and branch isolation. All writes go
   through SECURITY DEFINER RPCs.
-- The dead-end warning asked for in requirement 8 already exists:
+- The dead-end warning asked for in requirement 8 is **written**:
   `countOtherCapitalVerifiers()` counts active staff other than the viewer who hold
   `capital:verify`, and the record form shows a warning plus a required acknowledgement
   when that count is zero. A Manager recording with one Owner present sees no warning,
   which is correct.
+
+  **Correction, 4 December 2026.** The static audit read this as working. It was not: the
+  count failed with PGRST201 on every render and the warning never appeared. See **D8**
+  below. This is recorded as a correction rather than edited away, because the lesson is
+  the method — a data function that degrades to "could not tell" cannot be audited by
+  reading it, only by running it in a browser.
 
 ### 2.3 The exact remaining Phase 5 deficiencies
 
@@ -102,6 +108,8 @@ Recorded here so that nothing below is mistaken for a rebuild of working code.
 | **D4** | `expense-form.tsx`, `income-form.tsx`, `reconciliation-form.tsx`, `transfer-form.tsx` hold their controls with `defaultValue`, so React 19 empties them when the Server Action settles. | High | Decision B §5b items 6–9 |
 | **D5** | The capital form asks for an interest rate "in basis points: 1200 is 12%". Basis points is trade jargon, not language for the staff of a one-Owner lending business, and requirement 10 forbids exposing it. | Medium | Requirement 10 |
 | **D6** | The evidence vocabulary (`bank_transfer`, `cash_deposit`, `cheque`, `mobile_money`, `other`) names no internal document, so even after D1 there would be nothing for an operator to choose. | Medium | Decision A |
+| **D7** | *Found during Phase 5.* The capital register offered every officer every control, because `capital_funding_register` carried the officers' names and not their ids — the component said so in a comment of its own. With one Owner holding `capital:reverse`, every posted entry had been verified by the only person who could reverse it, so the "Reverse" button on a posted entry was certain to fail. A dead-end action, which requirement 8 forbids. | High | Requirement 8 |
+| **D8** | *Found during Phase 5, by the browser suite, and by nothing else.* `countOtherCapitalVerifiers()` embedded `profiles!inner(...)` on `user_roles`, which holds two foreign keys to `profiles` (`profile_id` and `granted_by`). PostgREST refused the whole request with **PGRST201** on every render of the capital screen. The function returns `null` on error, `null` means "could not tell", and "could not tell" withholds the warning — so the dead-end warning recorded as working in §2.2 **never once appeared**. | High | Requirement 8 |
 
 **Not a deficiency, recorded so it is not "fixed" twice:** requirement 6 names *initial
 owner capital* and *additional owner contributions* separately. Both are equity
@@ -113,9 +121,27 @@ made to cover both. See `PHASE-5-HANDOVER.md`.
 
 ## 3. Migrations written by Track B
 
-| Version | Purpose | Phase | Status |
-| --- | --- | --- | --- |
-| *(none yet)* | | | |
+| Version | File | Purpose | Phase | Status |
+| --- | --- | --- | --- | --- |
+| `20261204120000` | `capital_cash_vouchers.sql` | Decision A. Admits `internal_voucher` to the evidence vocabulary (forward-only `drop constraint` + `add constraint`); adds the `capital_voucher` reference scope so `next_reference()` issues `CV2600001`; adds a partial unique index on a voucher's reference and a CHECK requiring its description; `create or replace` of `capital_funding_accounts_guard()` to refuse a bank destination for a voucher; `create or replace` of `record_capital_funding()` with its **12-parameter signature unchanged**. Does **not** weaken `capital_fundings_evidence_not_blank`. | 5 | Applied, fresh + upgrade verified |
+| `20261204130000` | `capital_register_names_its_officers.sql` | D7. `create or replace` of the `capital_funding_register` view, adding `recorded_by`, `verified_by`, `rejected_by`, `reversed_by` — profile ids already on the table — so the screen can withhold an action the separation of duties would refuse instead of offering a button that always fails. Same name, same `security_invoker`, same grants, every existing column in place. | 5 | Applied, fresh + upgrade verified |
+
+**Objects modified:** `public.capital_fundings` (two CHECK constraints replaced, one
+added, one partial unique index added), `public.reference_formats` (one row),
+`public.capital_funding_accounts_guard()`, `public.record_capital_funding(...)`,
+`public.capital_funding_register`.
+
+**Dependencies:** both depend on `20261121000400_capital_funding.sql`;
+`20261204120000` also on `20261010000100_branches_and_ledger.sql` for
+`reference_formats` and `next_reference`. Apply in version order — both touch
+`capital_fundings`.
+
+**Paths verified:** fresh install from zero on `lending_trackb_test`, clean; upgrade from
+the development baseline on `lending_trackb`, clean.
+`config/database-security-baseline.json` is unchanged, because
+`record_capital_funding`'s signature did not move;
+`scripts/check-database-security.mjs` reports "No unreviewed privileged exposure".
+
 
 ---
 
@@ -126,7 +152,23 @@ functions touched, the overlap risk and what integration needs.
 
 | File | Reason | Functions / definitions | Overlap with Track A | Integration note |
 | --- | --- | --- | --- | --- |
-| *(none yet)* | | | | |
+| `lib/validation/common.ts` | D5 needs a reader for a rate typed as a percentage. `basisPointsFromText` deliberately refuses `12.5` — its own comment explains that such input is "somebody thinking in percent" — so the fix was to change the question the form asks, not that function. | **Added** `percentageRateFromText`. Nothing existing was touched, `optionalField` included. | Low — additive only | None. Track A may use it or ignore it. |
+| `types/database.types.ts` | The generated types must match the view `20261204130000` replaces. | Four nullable `string` fields added to `capital_funding_register.Row`. Nothing else in the file moved. | Low — one view's `Row` block, additive | If Track A regenerates from a database carrying both tracks' migrations, the regenerated file already holds these. |
+| `playwright.config.ts` | Phase 5 §6 requires the capital workflow at three widths, and the `tablet` project runs a named list rather than the whole suite. | One alternative, `phase5-capital`, added to the `tablet` project's `testMatch` regex. | Low — one regex, one token | Both tracks adding a spec to this list conflicts textually. The resolution is to keep both alternatives. |
+| `tests/e2e/harness/fixtures.json` | **Deliberately not committed.** `tests/e2e/harness/seed.mjs` regenerates it on every seed, so committing a local run's copy would be a gratuitous conflict with Track A over a generated file. | — | None | Left as the generator writes it. |
+
+**Not changed, and the reason recorded:** `optionalField` in `lib/validation/common.ts`
+discards the inner schema's message (see `PHASE-5-HANDOVER.md` §10.1). It is a real,
+pre-existing defect affecting every optional field in the application. Track B did not
+fix it, because it is shared and the fix would alter validation messages on screens Track
+B does not own. It needs a coordinated fix after the tracks merge.
+
+**`components/ui/button.tsx` was not changed either.** A Phase 5 responsive test
+initially asserted a 44px tap target at every width and failed on desktop at 36px. The
+application is right: `min-h-touch md:min-h-9` gives a 44px thumb target below the `md`
+breakpoint and relaxes to 36px for a mouse. The test was corrected to the standard the
+application actually sets. Restyling every button in the product is not Phase 5's to
+do.
 
 ---
 

@@ -948,7 +948,16 @@ export async function countOtherCapitalVerifiers(
 
   const { data, error } = await supabase
     .from('user_roles')
-    .select('profile_id, profiles!inner(status)')
+    // The foreign key is named on purpose. `user_roles` has two references
+    // to `profiles` — `profile_id` and `granted_by` — so an unqualified
+    // embed is ambiguous and PostgREST refuses the whole request with
+    // PGRST201. It did, on every render of this screen, and the only visible
+    // symptom was the dead-end warning below never appearing: the failure
+    // returns null, null means "could not tell", and "could not tell" is not
+    // a reason to warn anybody. Found by the browser suite, which is the only
+    // thing that could have found it. `lib/data/payments.ts` already names
+    // its constraint for the same reason.
+    .select('profile_id, profiles!user_roles_profile_id_fkey!inner(status)')
     .in('role_key', verifyingRoles)
     .eq('profiles.status', 'active')
     .neq('profile_id', excludeProfileId);
