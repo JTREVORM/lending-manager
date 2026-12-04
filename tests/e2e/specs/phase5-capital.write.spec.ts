@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path';
 import {
   expect,
   expectNoErrorBoundary,
+  fixtures,
   PASSWORD,
   queryHarness,
   queryHarnessOne,
@@ -738,18 +739,48 @@ test.describe('Phase 5 — capital and opening financial setup', () => {
       // the refusal is the database's, surfaced in words on the screen.
       await page.goto('/finance/capital');
 
-      // With one Owner, an entry the Owner records can be verified by nobody.
-      // The screen says so before a keystroke is spent, and makes the operator
-      // acknowledge it — which is the dead-end explanation §8 asks for.
-      await expect(page.getByText(/Nobody could verify this entry yet/i)).toBeVisible();
-      await expect(
-        page.getByText(/the only person who can verify capital/i),
-      ).toBeVisible();
-      await expect(
-        page.getByText(/for a Manager to record the capital and for you to verify it/i),
-      ).toBeVisible();
+      // How many *other* active people could verify what this Owner records.
+      //
+      // The client's business has exactly one Owner, so the answer there is
+      // zero and the screen must say so before a keystroke is spent — the
+      // dead-end explanation requirement 8 asks for. But this file also runs
+      // inside the full regression suite, where `forced-password-api.spec.ts`
+      // creates an active `owner_admin` of its own to test a security
+      // boundary. A second verifier then exists, the warning correctly does
+      // not appear, and a test that assumed otherwise would report the
+      // application as broken for being right.
+      //
+      // So the premise is established rather than assumed, and both branches
+      // are asserted. The part of this scenario the client actually asked for
+      // — that an officer cannot verify their own entry — is asserted below
+      // either way.
+      const verifiers = await queryHarnessOne<{ others: string }>(
+        `select count(distinct ur.profile_id)::text as others
+           from public.user_roles ur
+           join public.profiles p on p.id = ur.profile_id
+           join public.role_permissions rp on rp.role_key = ur.role_key
+          where rp.permission_key = 'capital:verify'
+            and p.status = 'active'
+            and p.id <> (select id from public.profiles where phone = $1)`,
+        [fixtures.staff.owner],
+      );
+      const aloneInTheBusiness = Number(verifiers.others) === 0;
 
-      await evidence(page, '15-owner-dead-end-explained', 'phase-5');
+      if (aloneInTheBusiness) {
+        await expect(page.getByText(/Nobody could verify this entry yet/i)).toBeVisible();
+        await expect(
+          page.getByText(/the only person who can verify capital/i),
+        ).toBeVisible();
+        await expect(
+          page.getByText(/for a Manager to record the capital and for you to verify it/i),
+        ).toBeVisible();
+        await evidence(page, '15-owner-dead-end-explained', 'phase-5');
+      } else {
+        // Somebody else can verify, so warning of a dead end would be a lie.
+        await expect(page.getByText(/Nobody could verify this entry yet/i)).toHaveCount(
+          0,
+        );
+      }
 
       await page.selectOption('select[name="fundingKind"]', 'equity');
       await page.fill('input[name="amount"]', '500000');
@@ -761,10 +792,13 @@ test.describe('Phase 5 — capital and opening financial setup', () => {
       await page.fill('input[name="evidenceReference"]', ref('OWN'));
 
       // The button is disabled until the warning is acknowledged, so the
-      // dead end cannot be walked into without being told.
+      // dead end cannot be walked into without being told. Where there is no
+      // dead end there is nothing to acknowledge and the button is live.
       const submit = page.getByRole('button', { name: /^Record capital$/ });
-      await expect(submit).toBeDisabled();
-      await page.getByRole('checkbox').check();
+      if (aloneInTheBusiness) {
+        await expect(submit).toBeDisabled();
+        await page.getByRole('checkbox').check();
+      }
       await expect(submit).toBeEnabled();
 
       await submit.click();
