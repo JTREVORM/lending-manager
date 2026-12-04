@@ -1,11 +1,12 @@
 'use client';
 
-import { useActionState, useMemo, useState } from 'react';
+import { useActionState, useMemo } from 'react';
 
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { Field } from '@/components/ui/field';
+import { Field, SelectField } from '@/components/ui/field';
+import { useFormValues } from '@/components/ui/form-values';
 import { Money } from '@/components/ui/money';
 import { recordExpenseAction, type FinanceActionResult } from '@/lib/finance/actions';
 import type { UgxAmount } from '@/lib/domain/money';
@@ -19,6 +20,17 @@ export interface ExpenseFormProps {
   readonly today: BusinessDate;
   readonly approvalThreshold: UgxAmount | null;
   readonly allowNegativeCash: boolean;
+}
+
+/** Everything the form collects, as the controls hold it. */
+interface ExpenseFormValues {
+  expenseAccountId: string;
+  paymentAccountId: string;
+  amount: string;
+  expenseDate: string;
+  payee: string;
+  externalReference: string;
+  description: string;
 }
 
 /**
@@ -42,15 +54,31 @@ export function ExpenseForm({
     FormData
   >(recordExpenseAction, undefined);
 
-  const [paymentId, setPaymentId] = useState<string>(cashAccounts[0]?.accountId ?? '');
-  const [amountText, setAmountText] = useState('');
-
-  const payment = useMemo(
-    () => cashAccounts.find((a) => a.accountId === paymentId),
-    [cashAccounts, paymentId],
+  // Decision B §5b, item 6. Two of this form's answers were already held in
+  // React state, because the overdraft and approval warnings below are derived
+  // from them live. The other five were not, and React 19 empties an
+  // uncontrolled Server Action form when the action settles — so a refusal
+  // kept the amount and the account and discarded the category, the date, the
+  // payee, the reference and the description.
+  const { values, set, formRef } = useFormValues<ExpenseFormValues>(
+    {
+      expenseAccountId: categories[0]?.accountId ?? '',
+      paymentAccountId: cashAccounts[0]?.accountId ?? '',
+      amount: '',
+      expenseDate: today,
+      payee: '',
+      externalReference: '',
+      description: '',
+    },
+    result,
   );
 
-  const amount = Number(amountText.replace(/[,\s]/g, ''));
+  const payment = useMemo(
+    () => cashAccounts.find((a) => a.accountId === values.paymentAccountId),
+    [cashAccounts, values.paymentAccountId],
+  );
+
+  const amount = Number(values.amount.replace(/[,\s]/g, ''));
   const validAmount = Number.isSafeInteger(amount) && amount > 0;
   const wouldOverdraw =
     !allowNegativeCash &&
@@ -70,56 +98,37 @@ export function ExpenseForm({
   }
 
   return (
-    <form action={submit} className="min-w-0 space-y-4">
+    <form ref={formRef} action={submit} className="min-w-0 space-y-4">
       {result?.ok === false ? <Alert tone="danger">{result.message}</Alert> : null}
 
       <Card>
         <div className="grid min-w-0 gap-4 sm:grid-cols-2">
-          <div className="min-w-0">
-            <label
-              htmlFor="expenseAccountId"
-              className="text-text mb-1.5 block text-sm font-medium"
-            >
-              Category
-            </label>
-            <select
-              id="expenseAccountId"
-              name="expenseAccountId"
-              required
-              defaultValue={categories[0]?.accountId ?? ''}
-              className="border-border bg-surface text-text focus:outline-accent min-h-11 w-full rounded-lg border px-3 text-sm focus:outline-2 focus:outline-offset-2"
-            >
-              {categories.map((category) => (
-                <option key={category.accountId} value={category.accountId}>
-                  {category.name}
-                </option>
-              ))}
-            </select>
-          </div>
+          <SelectField
+            label="Category"
+            name="expenseAccountId"
+            required
+            value={values.expenseAccountId}
+            error={result?.fieldErrors?.expenseAccountId?.[0]}
+            onChange={(event) => set('expenseAccountId', event.target.value)}
+            options={categories.map((category) => ({
+              value: category.accountId,
+              label: category.name,
+            }))}
+          />
 
           <div className="min-w-0">
-            <label
-              htmlFor="paymentAccountId"
-              className="text-text mb-1.5 block text-sm font-medium"
-            >
-              Paid from
-            </label>
-            <select
-              id="paymentAccountId"
+            <SelectField
+              label="Paid from"
               name="paymentAccountId"
               required
-              value={paymentId}
-              onChange={(event) => {
-                setPaymentId(event.target.value);
-              }}
-              className="border-border bg-surface text-text focus:outline-accent min-h-11 w-full rounded-lg border px-3 text-sm focus:outline-2 focus:outline-offset-2"
-            >
-              {cashAccounts.map((account) => (
-                <option key={account.accountId} value={account.accountId}>
-                  {account.name}
-                </option>
-              ))}
-            </select>
+              value={values.paymentAccountId}
+              error={result?.fieldErrors?.paymentAccountId?.[0]}
+              onChange={(event) => set('paymentAccountId', event.target.value)}
+              options={cashAccounts.map((account) => ({
+                value: account.accountId,
+                label: account.name,
+              }))}
+            />
             {payment !== undefined ? (
               <p className="text-text-muted mt-1 text-xs">
                 Holds <Money amount={payment.balance} />
@@ -133,10 +142,8 @@ export function ExpenseForm({
             inputMode="numeric"
             autoComplete="off"
             required
-            value={amountText}
-            onChange={(event) => {
-              setAmountText(event.target.value);
-            }}
+            value={values.amount}
+            onChange={(event) => set('amount', event.target.value)}
             error={result?.fieldErrors?.amount?.[0]}
             hint="Whole shillings."
           />
@@ -146,7 +153,8 @@ export function ExpenseForm({
             name="expenseDate"
             type="date"
             required
-            defaultValue={today}
+            value={values.expenseDate}
+            onChange={(event) => set('expenseDate', event.target.value)}
             max={today}
             error={result?.fieldErrors?.expenseDate?.[0]}
           />
@@ -155,6 +163,8 @@ export function ExpenseForm({
             label="Paid to (optional)"
             name="payee"
             autoComplete="off"
+            value={values.payee}
+            onChange={(event) => set('payee', event.target.value)}
             error={result?.fieldErrors?.payee?.[0]}
             hint="The supplier or person who received the money."
           />
@@ -163,6 +173,8 @@ export function ExpenseForm({
             label="Reference (optional)"
             name="externalReference"
             autoComplete="off"
+            value={values.externalReference}
+            onChange={(event) => set('externalReference', event.target.value)}
             error={result?.fieldErrors?.externalReference?.[0]}
           />
 
@@ -171,6 +183,8 @@ export function ExpenseForm({
               label="Description"
               name="description"
               required
+              value={values.description}
+              onChange={(event) => set('description', event.target.value)}
               error={result?.fieldErrors?.description?.[0]}
               hint="What it was for."
             />

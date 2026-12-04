@@ -412,7 +412,7 @@ export const percentageRateFromText = (messages: {
    * what it returns for a blank field would change behaviour well outside
    * this phase.
    */
-  readonly blank: string | 'optional';
+  readonly blank: { readonly optional: true } | { readonly refuse: string };
   /** Shown when the text is not a percentage this will accept. */
   readonly malformed: string;
   /** The largest percentage allowed, and the message for exceeding it. */
@@ -420,8 +420,8 @@ export const percentageRateFromText = (messages: {
 }) =>
   z.unknown().transform((value, ctx): number | null => {
     if (value === undefined || value === null) {
-      if (messages.blank === 'optional') return null;
-      ctx.addIssue({ code: 'custom', message: messages.blank });
+      if ('optional' in messages.blank) return null;
+      ctx.addIssue({ code: 'custom', message: messages.blank.refuse });
       return z.NEVER;
     }
 
@@ -433,8 +433,8 @@ export const percentageRateFromText = (messages: {
     const text = typeof value === 'number' ? String(value) : value.trim();
 
     if (text === '') {
-      if (messages.blank === 'optional') return null;
-      ctx.addIssue({ code: 'custom', message: messages.blank });
+      if ('optional' in messages.blank) return null;
+      ctx.addIssue({ code: 'custom', message: messages.blank.refuse });
       return z.NEVER;
     }
 

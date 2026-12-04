@@ -59,6 +59,10 @@ export function ReceiptConfirmation({
     .filter((r) => chosen.has(r.id))
     .reduce((sum, r) => sum + r.amount, 0);
 
+  // What the server said about the selection itself, rather than about any one
+  // receipt: too many at once, or none at all.
+  const selectionError = result?.fieldErrors?.confirmationIds?.[0];
+
   return (
     <section
       aria-labelledby="pending-receipts-heading"
@@ -74,6 +78,19 @@ export function ReceiptConfirmation({
         </Alert>
       ) : null}
 
+      {/* Decision B, item 6. The action returns `fieldErrors` and this screen
+          discarded them, so a batch refused for its size said only "check the
+          highlighted fields" over a list that highlights nothing. The
+          selection itself survives a refusal already — it is React state, not
+          a `defaultValue`, so React 19 does not empty it when the action
+          settles — which is why this correction is the marker and not the
+          retention. */}
+      {selectionError === undefined ? null : (
+        <p id="receipt-selection-error" role="alert" className="text-danger mt-2 text-xs">
+          {selectionError}
+        </p>
+      )}
+
       {receipts.length === 0 ? (
         <Card className="mt-3 p-4">
           <p className="text-text-muted text-sm">
@@ -83,7 +100,14 @@ export function ReceiptConfirmation({
         </Card>
       ) : (
         <form action={submit} className="mt-3 space-y-3">
-          <Card className="divide-border min-w-0 divide-y p-0">
+          <Card
+            role="group"
+            aria-label="Receipts awaiting confirmation"
+            aria-describedby={
+              selectionError === undefined ? undefined : 'receipt-selection-error'
+            }
+            className="divide-border min-w-0 divide-y p-0"
+          >
             {receipts.map((receipt) => (
               <label
                 key={receipt.id}

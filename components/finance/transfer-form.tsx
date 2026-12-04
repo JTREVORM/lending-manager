@@ -1,12 +1,13 @@
 'use client';
 
-import { useActionState, useMemo, useState } from 'react';
+import { useActionState, useMemo } from 'react';
 import { ArrowRight } from 'lucide-react';
 
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { Field } from '@/components/ui/field';
+import { Field, SelectField } from '@/components/ui/field';
+import { useFormValues } from '@/components/ui/form-values';
 import { Money } from '@/components/ui/money';
 import { recordTransferAction, type FinanceActionResult } from '@/lib/finance/actions';
 import { toUgx, type UgxAmount } from '@/lib/domain/money';
@@ -23,6 +24,16 @@ export interface TransferFormProps {
    */
   readonly approvalThreshold: UgxAmount | null;
   readonly allowNegativeCash: boolean;
+}
+
+/** Everything the form collects, as the controls hold it. */
+interface TransferFormValues {
+  fromAccountId: string;
+  toAccountId: string;
+  amount: string;
+  transferDate: string;
+  externalReference: string;
+  description: string;
 }
 
 /**
@@ -52,20 +63,38 @@ export function TransferForm({
     FormData
   >(recordTransferAction, undefined);
 
-  const [fromId, setFromId] = useState<string>(accounts[0]?.accountId ?? '');
-  const [toId, setToId] = useState<string>(accounts[1]?.accountId ?? '');
-  const [amountText, setAmountText] = useState('');
+  // Decision B §5b, item 9. The two account pickers and the amount were
+  // already React state, because the preview, the shortfall hint and the
+  // same-account refusal are derived from them live. The date, the reference
+  // and the description were not, and React 19 empties an uncontrolled Server
+  // Action form when the action settles — so a refusal kept half the answers
+  // and silently dropped the sentence explaining why the money moved.
+  const { values, set, formRef } = useFormValues<TransferFormValues>(
+    {
+      fromAccountId: accounts[0]?.accountId ?? '',
+      toAccountId: accounts[1]?.accountId ?? '',
+      amount: '',
+      transferDate: today,
+      externalReference: '',
+      description: '',
+    },
+    result,
+  );
 
   const from = useMemo(
-    () => accounts.find((a) => a.accountId === fromId),
-    [accounts, fromId],
+    () => accounts.find((a) => a.accountId === values.fromAccountId),
+    [accounts, values.fromAccountId],
   );
-  const to = useMemo(() => accounts.find((a) => a.accountId === toId), [accounts, toId]);
+  const to = useMemo(
+    () => accounts.find((a) => a.accountId === values.toAccountId),
+    [accounts, values.toAccountId],
+  );
 
-  const amount = Number(amountText.replace(/[,\s]/g, ''));
+  const amount = Number(values.amount.replace(/[,\s]/g, ''));
   const validAmount = Number.isSafeInteger(amount) && amount > 0;
 
-  const sameAccount = fromId !== '' && fromId === toId;
+  const sameAccount =
+    values.fromAccountId !== '' && values.fromAccountId === values.toAccountId;
   const wouldOverdraw =
     !allowNegativeCash && from !== undefined && validAmount && amount > from.balance;
   const needsApproval =
@@ -81,34 +110,24 @@ export function TransferForm({
   }
 
   return (
-    <form action={submit} className="min-w-0 space-y-4">
+    <form ref={formRef} action={submit} className="min-w-0 space-y-4">
       {result?.ok === false ? <Alert tone="danger">{result.message}</Alert> : null}
 
       <Card>
         <div className="grid min-w-0 gap-4 sm:grid-cols-2">
           <div className="min-w-0">
-            <label
-              htmlFor="fromAccountId"
-              className="text-text mb-1.5 block text-sm font-medium"
-            >
-              Out of
-            </label>
-            <select
-              id="fromAccountId"
+            <SelectField
+              label="Out of"
               name="fromAccountId"
               required
-              value={fromId}
-              onChange={(event) => {
-                setFromId(event.target.value);
-              }}
-              className="border-border bg-surface text-text focus:outline-accent min-h-11 w-full rounded-lg border px-3 text-sm focus:outline-2 focus:outline-offset-2"
-            >
-              {accounts.map((account) => (
-                <option key={account.accountId} value={account.accountId}>
-                  {account.name}
-                </option>
-              ))}
-            </select>
+              value={values.fromAccountId}
+              error={result?.fieldErrors?.fromAccountId?.[0]}
+              onChange={(event) => set('fromAccountId', event.target.value)}
+              options={accounts.map((account) => ({
+                value: account.accountId,
+                label: account.name,
+              }))}
+            />
             {from !== undefined ? (
               <p className="text-text-muted mt-1 text-xs">
                 Holds <Money amount={from.balance} />
@@ -117,34 +136,26 @@ export function TransferForm({
           </div>
 
           <div className="min-w-0">
-            <label
-              htmlFor="toAccountId"
-              className="text-text mb-1.5 block text-sm font-medium"
-            >
-              Into
-            </label>
-            <select
-              id="toAccountId"
+            {/* The same-account refusal goes through `error`, so it marks the
+                control and is announced, rather than being a loose paragraph
+                beneath it that `aria-describedby` never pointed at. */}
+            <SelectField
+              label="Into"
               name="toAccountId"
               required
-              value={toId}
-              onChange={(event) => {
-                setToId(event.target.value);
-              }}
-              aria-invalid={sameAccount}
-              className="border-border bg-surface text-text focus:outline-accent min-h-11 w-full rounded-lg border px-3 text-sm focus:outline-2 focus:outline-offset-2"
-            >
-              {accounts.map((account) => (
-                <option key={account.accountId} value={account.accountId}>
-                  {account.name}
-                </option>
-              ))}
-            </select>
-            {sameAccount ? (
-              <p role="alert" className="text-danger mt-1 text-xs">
-                Choose two different accounts.
-              </p>
-            ) : to !== undefined ? (
+              value={values.toAccountId}
+              error={
+                sameAccount
+                  ? 'Choose two different accounts.'
+                  : result?.fieldErrors?.toAccountId?.[0]
+              }
+              onChange={(event) => set('toAccountId', event.target.value)}
+              options={accounts.map((account) => ({
+                value: account.accountId,
+                label: account.name,
+              }))}
+            />
+            {!sameAccount && to !== undefined ? (
               <p className="text-text-muted mt-1 text-xs">
                 Holds <Money amount={to.balance} />
               </p>
@@ -157,10 +168,8 @@ export function TransferForm({
             inputMode="numeric"
             autoComplete="off"
             required
-            value={amountText}
-            onChange={(event) => {
-              setAmountText(event.target.value);
-            }}
+            value={values.amount}
+            onChange={(event) => set('amount', event.target.value)}
             error={result?.fieldErrors?.amount?.[0]}
             hint="Whole shillings."
           />
@@ -170,7 +179,8 @@ export function TransferForm({
             name="transferDate"
             type="date"
             required
-            defaultValue={today}
+            value={values.transferDate}
+            onChange={(event) => set('transferDate', event.target.value)}
             max={today}
             error={result?.fieldErrors?.transferDate?.[0]}
           />
@@ -179,6 +189,8 @@ export function TransferForm({
             label="Reference (optional)"
             name="externalReference"
             autoComplete="off"
+            value={values.externalReference}
+            onChange={(event) => set('externalReference', event.target.value)}
             error={result?.fieldErrors?.externalReference?.[0]}
             hint="The deposit slip or wallet transaction number, if there is one."
           />
@@ -187,6 +199,8 @@ export function TransferForm({
             label="Description"
             name="description"
             required
+            value={values.description}
+            onChange={(event) => set('description', event.target.value)}
             error={result?.fieldErrors?.description?.[0]}
             hint="Why the money moved."
           />

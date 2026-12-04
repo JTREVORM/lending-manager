@@ -44,7 +44,7 @@ import {
 const capitalInterestRateSchema = percentageRateFromText({
   // Optional: a loan to the business on which no interest was agreed is
   // ordinary, and the equity form does not render this control at all.
-  blank: 'optional',
+  blank: { optional: true },
   malformed:
     'Enter the rate as a percentage, for example 12 or 12.5. Two decimal places at most.',
   // The column's own CHECK is `interest_rate_bps <= 100000`, which is 1,000%.
