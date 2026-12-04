@@ -273,6 +273,35 @@ export function isSignedOutOnlyPath(pathname: string): boolean {
 }
 
 /**
+ * The reasons `guardPage` sends a caller who *has* a session to sign-in.
+ *
+ * Polytos Phase 3, Track A — found in a browser, and it was an infinite
+ * redirect.
+ *
+ * A token can be valid while the account behind it is not: a customer or a
+ * member of staff whose profile has just been deactivated holds a signed JWT
+ * for an hour afterwards. The guard resolves no profile, so it redirects to
+ * `/login?reason=no_active_profile`; the proxy sees a request that carries a
+ * session heading for a signed-out-only path and sends it to the dashboard;
+ * the dashboard's guard resolves no profile either. Round it went, until the
+ * browser gave up with `ERR_TOO_MANY_REDIRECTS` — and the sentence explaining
+ * what had happened was never shown.
+ *
+ * The proxy cannot settle this by asking who the caller is: it reads the token
+ * and nothing else, by design, and a database call on every asset request is
+ * what that design exists to avoid. What it can do is leave alone a request
+ * that the guard itself sent, which is what these two tokens mark.
+ *
+ * Nothing is granted by them. A crafted `?reason=` on a signed-in, *active*
+ * account shows that person the sign-in form and a sentence that does not
+ * apply to them, and they can go anywhere from there; no page, record or
+ * capability is reachable that was not reachable before.
+ */
+export function isGuardRefusalReason(value: string | null): boolean {
+  return value === 'no_active_profile' || value === 'no_roles';
+}
+
+/**
  * The capability a path requires, or `null` if it is public.
  *
  * An unrecognised path returns `dashboard:view` rather than `null`: an

@@ -34,7 +34,11 @@ import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 
 import { ROUTES } from '@/config/app';
-import { isPublicPath, isSignedOutOnlyPath } from '@/lib/auth/routing';
+import {
+  isGuardRefusalReason,
+  isPublicPath,
+  isSignedOutOnlyPath,
+} from '@/lib/auth/routing';
 import { getPublicEnv, isProduction } from '@/lib/env.public';
 import { hardenSessionCookie } from '@/lib/security/session-cookie';
 import {
@@ -164,7 +168,20 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
   // and must answer a caller who happens to hold a session, and the offline
   // page is more use to a signed-in person with no network than a dashboard
   // that cannot load.
-  if (hasSession && isSignedOutOnlyPath(pathname)) {
+  //
+  // Except when the guard is the one that sent them. A token outlives the
+  // account it was issued for — deactivate a profile and the browser still
+  // holds a signed JWT for the rest of the hour — so `guardPage` resolves no
+  // profile and redirects here with `reason=no_active_profile`. Bouncing that
+  // request to the dashboard produced an infinite redirect, because the
+  // dashboard's own guard resolves no profile either, and the person never
+  // saw the sentence saying their account had been turned off. See
+  // `isGuardRefusalReason`.
+  if (
+    hasSession &&
+    isSignedOutOnlyPath(pathname) &&
+    !isGuardRefusalReason(request.nextUrl.searchParams.get('reason'))
+  ) {
     const url = request.nextUrl.clone();
     url.pathname = ROUTES.dashboard;
     url.search = '';

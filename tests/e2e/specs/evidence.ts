@@ -14,6 +14,12 @@ import { test } from './fixtures';
  */
 const EVIDENCE = join(process.cwd(), 'docs/polytos-restructuring/evidence/phase-2');
 
+/** Polytos Phase 3, Track A. Its own directory, beside Phase 2's. */
+const EVIDENCE_PHASE_3 = join(
+  process.cwd(),
+  'docs/polytos-restructuring/evidence/phase-3',
+);
+
 /**
  * Save a screenshot a person can look at, named for the viewport it was taken
  * at.
@@ -32,12 +38,35 @@ const EVIDENCE = join(process.cwd(), 'docs/polytos-restructuring/evidence/phase-
  * viewports of one scenario belong together when somebody is looking at them.
  */
 export async function evidence(page: Page, name: string): Promise<void> {
+  await saveEvidence(page, name, EVIDENCE);
+}
+
+/**
+ * The same, written to Phase 3's own directory.
+ *
+ * Polytos Phase 3 §11 asks for browser evidence of the phase's own screens.
+ * A separate function rather than an argument on `evidence`, so that no Phase
+ * 2 call site can silently start writing somewhere else.
+ *
+ * ## Passwords
+ *
+ * The authorization forbids a credential reaching a screenshot. The Phase 3
+ * spec types its temporary passwords into `PasswordInput`, which is a
+ * `type="password"` field — the characters are never rendered — and it never
+ * prints one. This helper takes a full-page screenshot like Phase 2's, so the
+ * masking is the input's, not a step this function performs.
+ */
+export async function evidencePhase3(page: Page, name: string): Promise<void> {
+  await saveEvidence(page, name, EVIDENCE_PHASE_3);
+}
+
+async function saveEvidence(page: Page, name: string, directory: string): Promise<void> {
   const project = test.info().project.name;
 
-  mkdirSync(EVIDENCE, { recursive: true });
+  mkdirSync(directory, { recursive: true });
 
   await page.screenshot({
-    path: join(EVIDENCE, `${name}--${project}.png`),
+    path: join(directory, `${name}--${project}.png`),
     fullPage: true,
   });
 }

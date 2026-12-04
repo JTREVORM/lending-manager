@@ -33,3 +33,25 @@ export interface PortalAccountState {
   readonly lastSignInAt: string | null;
   readonly createdAt: string | null;
 }
+
+/**
+ * The one thing a redirect has to carry away from a registration.
+ *
+ * Polytos Phase 3, Track A. `createClientAndRedirect` sends the officer to
+ * the customer's page on success, and a registration whose online account was
+ * refused *is* a success — §6 requires the customer record and the client
+ * number to stand. The warning it composed is therefore returned to a form
+ * nobody is looking at any more, and the officer reads "has no online
+ * account" with nothing to say their request was refused.
+ *
+ * So the fact travels in the address as this fixed token, matched exactly,
+ * and the client page renders a sentence of its own. Nothing from the URL is
+ * displayed: text carried through a redirect is text whoever wrote the link
+ * chose.
+ *
+ * It lives here rather than beside the action because `lib/clients/actions.ts`
+ * is a `'use server'` module, every export of which must be an async
+ * function — a `const` there silently empties the module's export list and
+ * breaks every form that imports from it.
+ */
+export const CLIENT_NOTICE_LOGIN_FAILED = 'login-not-created';

@@ -38,6 +38,7 @@ import { requirePermission } from '@/lib/auth/context';
 import { mapDatabaseError } from '@/lib/db-errors';
 import { toPublicError } from '@/lib/errors';
 import { logger } from '@/lib/logger';
+import { CLIENT_NOTICE_LOGIN_FAILED } from '@/lib/clients/portal-account-state';
 import { provisionPortalAccount } from '@/lib/clients/portal-accounts';
 import { checkActorRateLimit } from '@/lib/security/rate-limit';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
@@ -60,6 +61,23 @@ import type { ActionResult } from '@/lib/auth/actions';
 /** A created client's id, so the caller can be sent to its page. */
 export interface ClientActionResult extends ActionResult {
   readonly clientId?: string;
+  /**
+   * Polytos Phase 3, Track A. True when the officer asked for an online
+   * account and it was not created.
+   *
+   * It exists because the registration *succeeds* in that case — §6 requires
+   * the customer record and the client number to stand — and because
+   * `createClientAndRedirect` then sends the officer to the customer's page,
+   * where a success-toned message about the whole submission has nowhere to
+   * be shown. Without this flag the officer is handed a record that quietly
+   * says "has no online account", having just typed a password for one. The
+   * browser acceptance run found exactly that.
+   *
+   * A boolean rather than the warning text, because the destination is
+   * reached through a redirect and text carried in a URL is text an attacker
+   * can choose. The page maps this to a fixed sentence of its own.
+   */
+  readonly loginRequestedButNotCreated?: boolean;
 }
 
 /**
@@ -209,6 +227,7 @@ export async function createClientAction(
 
   const clientId = created.id;
   const warnings: string[] = [];
+  let loginFailed = false;
 
   // --- 2. The identity row -----------------------------------------------
   if (input.nin !== null) {
@@ -286,6 +305,7 @@ export async function createClientAction(
       // than duplicates. The outcome's own message says which of those is the
       // next step.
       warnings.push(outcome.message);
+      loginFailed = true;
     }
   }
 
@@ -296,6 +316,7 @@ export async function createClientAction(
   return {
     ok: true,
     clientId,
+    loginRequestedButNotCreated: loginFailed,
     message:
       warnings.length > 0
         ? `${input.fullName} is registered as ${created.client_number}, but: ${warnings.join(' ')}`
@@ -733,7 +754,25 @@ export async function retractRemarkAction(
   return { ok: true, message: 'The remark has been withdrawn.' };
 }
 
-/** Register a client and go straight to their page. */
+/**
+ * Register a client and go straight to their page.
+ *
+ * ## The notice
+ *
+ * Polytos Phase 3, Track A. A registration whose online account could not be
+ * created is still a success — the customer exists and holds a client number,
+ * which §6 requires — so this redirects, and the message `createClientAction`
+ * composed is lost with the form state it was returned to. The officer then
+ * reads "this customer has no online account" on a record they have just
+ * asked for one on, with nothing to say the request was refused.
+ *
+ * So the one fact that cannot be re-derived from the record travels in the
+ * address as `CLIENT_NOTICE_LOGIN_FAILED`, and the client page maps it to a
+ * sentence of its own. The token is matched exactly and nothing from the URL
+ * is rendered: text carried through a redirect is text whoever wrote the link
+ * chose. It is declared in `portal-account-state.ts` because this module is
+ * `'use server'` and may export nothing but async functions.
+ */
 export async function createClientAndRedirect(
   previous: ClientActionResult | undefined,
   formData: FormData,
@@ -741,7 +780,11 @@ export async function createClientAndRedirect(
   const result = await createClientAction(previous, formData);
 
   if (result.ok && result.clientId !== undefined) {
-    redirect(`${ROUTES.clients}/${result.clientId}`);
+    const notice =
+      result.loginRequestedButNotCreated === true
+        ? `?notice=${CLIENT_NOTICE_LOGIN_FAILED}`
+        : '';
+    redirect(`${ROUTES.clients}/${result.clientId}${notice}`);
   }
 
   return result;

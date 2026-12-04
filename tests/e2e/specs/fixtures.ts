@@ -260,6 +260,36 @@ export interface Fixtures {
       readonly openFloatStatement: string;
     };
   };
+  /**
+   * Polytos Phase 3, Track A. The three customers the Phase 3 acceptance
+   * suite needs, named by what each one *is*.
+   *
+   *   noLogin      a registered client with no online account, so the
+   *                provisioning scenarios have somebody to provision through
+   *                the Online Account section on an existing record
+   *   second       a second linked borrower, with a loan, a schedule, posted
+   *                payments and a balance — the B in "Customer A cannot read
+   *                Customer B". Deliberately **not** a member, which is what
+   *                makes the membership-only refusal provable
+   *   deactivated  a customer whose profile was turned off after the account
+   *                was provisioned, so the refusal can be shown without the
+   *                suite first having to deactivate somebody
+   */
+  readonly portalCustomers: {
+    readonly noLoginClientId: string;
+    readonly noLoginClientNumber: string;
+    readonly noLoginName: string;
+    readonly noLoginPhone: string;
+    readonly secondClientId: string;
+    readonly secondClientNumber: string;
+    readonly secondPhone: string;
+    readonly secondLoanId: string;
+    readonly secondLoanNumber: string;
+    readonly deactivatedClientId: string;
+    readonly deactivatedClientNumber: string;
+    readonly deactivatedPhone: string;
+    readonly deactivatedProfileId: string;
+  };
   readonly memberLending: {
     readonly multiplierBps: number;
     readonly interestBasis: string;
@@ -434,6 +464,39 @@ export async function signIn(page: Page, who: Who): Promise<void> {
   await page.waitForURL((url) => !url.pathname.startsWith('/login'), {
     timeout: 20_000,
   });
+}
+
+/**
+ * Sign in as somebody the four storage states do not cover.
+ *
+ * Polytos Phase 3, Track A. `signIn` covers the four accounts `auth.setup.ts`
+ * saves a session for; the Phase 3 acceptance scenarios also need a second
+ * borrower, a deactivated customer and accounts the suite has only just
+ * provisioned, none of which exist when the setup project runs.
+ *
+ * Returns where the browser came to rest rather than asserting it, because
+ * several of the scenarios are about exactly that: a deactivated account is
+ * refused, and an account still owing a password change lands on the change
+ * screen rather than on the portal.
+ */
+export async function signInAs(
+  page: Page,
+  phone: string,
+  password: string = PASSWORD,
+): Promise<string> {
+  await page.goto('/login');
+  await page.getByLabel('Phone number').fill(phone);
+  await page.getByLabel('Password').fill(password);
+  await page.getByRole('button', { name: /sign in/i }).click();
+
+  // Either the sign-in succeeded and the browser moved, or it was refused and
+  // the page says so. Waiting for one specific outcome would turn the other
+  // into a timeout, and a timeout says nothing about which happened.
+  await page
+    .waitForURL((url) => !url.pathname.startsWith('/login'), { timeout: 20_000 })
+    .catch(() => undefined);
+
+  return new URL(page.url()).pathname;
 }
 
 export async function signOut(page: Page): Promise<void> {

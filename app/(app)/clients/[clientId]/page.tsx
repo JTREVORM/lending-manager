@@ -18,6 +18,7 @@ import { SectionTabs } from '@/components/ui/section-tabs';
 import { ROUTES } from '@/config/app';
 import { contextCan } from '@/lib/auth/context';
 import { guardPermission } from '@/lib/auth/guard';
+import { CLIENT_NOTICE_LOGIN_FAILED } from '@/lib/clients/portal-account-state';
 import { readPortalAccountState } from '@/lib/clients/portal-accounts';
 import { getClient, getClientIdentity, listClientRemarks } from '@/lib/data/clients';
 import { listClientGuarantors } from '@/lib/data/guarantors';
@@ -63,10 +64,21 @@ export const metadata = { title: 'Client' };
  */
 export default async function ClientDetailPage({
   params,
+  searchParams,
 }: {
   readonly params: Promise<{ readonly clientId: string }>;
+  readonly searchParams?: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { clientId } = await params;
+
+  // Polytos Phase 3, Track A. One token, matched exactly, and the sentence
+  // below is this page's own: nothing from the address is rendered. The
+  // registration form redirects here on success, so a request for an online
+  // account that was refused has no other way to reach the officer who made
+  // it — and the panel's "has no online account" reads like a statement of
+  // fact rather than like a refusal. See `createClientAndRedirect`.
+  const query = (await searchParams) ?? {};
+  const loginNotCreated = query.notice === CLIENT_NOTICE_LOGIN_FAILED;
   const context = await guardPermission(`${ROUTES.clients}/${clientId}`, 'clients:view');
 
   const client = await getClient(clientId);
@@ -230,6 +242,16 @@ export default async function ClientDetailPage({
         <h2 id="online-account-heading" className="text-text text-lg font-semibold">
           Online account
         </h2>
+
+        {loginNotCreated ? (
+          <Alert tone="warning" title="The online account was not created">
+            {client.fullName} is registered and holds client number {client.clientNumber},
+            but the online account asked for on the registration form could not be created
+            — most often because the sign-in number is already in use by another account.
+            Nothing needs registering again: create the account below, with a number that
+            is free.
+          </Alert>
+        ) : null}
 
         <OnlineAccountPanel
           clientId={client.id}

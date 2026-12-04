@@ -980,6 +980,208 @@ console.log('remarks seeded');
 }
 
 // ---------------------------------------------------------------------------
+// Polytos Phase 3: the three customers the acceptance suite needs
+//
+// Three new client records rather than three existing ones repurposed. Every
+// one of the sixteen above is already the subject of a spec's assertion — one
+// is inactive so the directory shows the range, one is blacklisted, one holds
+// the approved-but-undisbursed loan, three are member borrowers — and taking
+// one over would break whichever spec asserts what it currently is.
+//
+//   noLogin       a registered customer with no online account at all. What
+//                 P3-03 provisions a login *for*, through the form on their
+//                 own record, which is the §5 workflow the counter uses for
+//                 somebody who declined one at registration.
+//
+//   second        a second customer whose login is linked, with a loan of
+//                 their own. P3-15's A-against-B case needs two real
+//                 borrowers: asserting isolation with one proves nothing,
+//                 because a query returning only your own row and a query
+//                 returning every row look identical when there is one row.
+//
+//   deactivated   a customer whose profile has been turned off. P3-21 needs
+//                 one that was deactivated *before* the suite ran, because
+//                 the scenario is about whether an existing session and a
+//                 fresh sign-in are both refused — not about the button that
+//                 does the deactivating, which is P3-04's.
+//
+// None of the three is given a membership. That is deliberate: `second` is
+// how P3-14 proves an ordinary client cannot reach membership-only data, and
+// a member would prove the opposite.
+// ---------------------------------------------------------------------------
+const portalPhase3 = await (async () => {
+  /** A client record, and nothing else. */
+  const registerClient = async (fullName, occupation, village, district, sex) => {
+    const phone = nextClientPhone();
+    const client = await one(
+      `insert into public.clients
+         (full_name, sex, date_of_birth, phone, occupation, business_type,
+          village_area, district, status, registered_at)
+       values ($1, $2, '1988-04-12', $3, $4, 'Retail', $5, $6, 'active',
+               now() - interval '40 days')
+       returning id, client_number`,
+      [fullName, sex, phone, occupation, village, district],
+    );
+    await q(`insert into public.client_identities (client_id, nin) values ($1, $2)`, [
+      client.id,
+      nextNin(sex === 'female' ? 'CF' : 'CM'),
+    ]);
+
+    // A backer on the register, complete enough to pass approval.
+    //
+    // `validate_loan_for_approval` refuses an application with fewer signed
+    // undertakings than the product requires, and refuses a guarantor whose
+    // phone, occupation, location or identity record is missing. The main
+    // client loop above gives every client one for that reason; a client
+    // created here needs the same, or `openLoan` fails inside `approve_loan`
+    // with `insufficient_guarantors` rather than opening a loan.
+    const guarantor = await one(
+      `insert into public.guarantors
+         (full_name, sex, date_of_birth, phone, occupation, location, photo_path)
+       values ($1, $2, '1981-07-09', $3, 'Civil servant', $4,
+               'guarantors/' || gen_random_uuid()::text || '/photo/a.jpg')
+       returning id`,
+      [`${fullName.split(' ')[0] ?? 'Mukasa'} Backer`, sex === 'female' ? 'male' : 'female', nextClientPhone(), village],
+    );
+    await q(
+      `insert into public.guarantor_identities (guarantor_id, nin) values ($1, $2)`,
+      [guarantor.id, nextNin('CM')],
+    );
+    await q(
+      `insert into public.client_guarantors (client_id, guarantor_id, relationship_to_client)
+       values ($1, $2, 'Business associate')`,
+      [client.id, guarantor.id],
+    );
+
+    return { ...client, fullName, phone };
+  };
+
+  /**
+   * Give a client an online account, the way the application does.
+   *
+   * `link_client_profile` is `service_role`-only — the application reaches it
+   * through the privileged client for exactly that reason — so this switches
+   * into that role rather than pretending to be the Owner, which is what the
+   * portal borrower above does too.
+   */
+  const giveLogin = async (client, { active = true } = {}) => {
+    const authEmail = `${client.phone.slice(1)}@phone.lending.invalid`;
+    const user = await one(
+      `insert into auth.users (email, encrypted_password) values ($1, $2) returning id`,
+      [authEmail, hashPassword(DEMO_PASSWORD)],
+    );
+    // Created active even when the fixture wants it deactivated, because
+    // `link_client_profile` refuses an account that is not active ("That
+    // account is not active.") — and so it should: a link is provisioning,
+    // and provisioning an account somebody has already turned off would be a
+    // defect. The real workflow is the same order: an officer provisions the
+    // account, and a deactivation comes later, as its own decision.
+    const profile = await one(
+      `insert into public.profiles (auth_user_id, full_name, phone, status)
+       values ($1, $2, $3, 'active') returning id`,
+      [user.id, client.fullName, client.phone],
+    );
+    await q(
+      `insert into public.user_roles (profile_id, role_key) values ($1, 'client')`,
+      [profile.id],
+    );
+    await db.query('begin');
+    await db.query('set local role service_role');
+    await db.query(`select public.link_client_profile($1, $2)`, [client.id, profile.id]);
+    await db.query('reset role');
+    await db.query('commit');
+
+    if (!active) {
+      // Exactly what `setUserStatusAction` writes when an administrator
+      // deactivates an account: the status, and `archived_at` cleared.
+      await q(
+        `update public.profiles set status = 'inactive', archived_at = null where id = $1`,
+        [profile.id],
+      );
+    }
+
+    return profile.id;
+  };
+
+  const noLogin = await registerClient(
+    'Ssempijja Robert Kayongo',
+    'Boda rider',
+    'Kyebando',
+    'Kampala',
+    'male',
+  );
+
+  const second = await registerClient(
+    'Namusoke Grace Nalwoga',
+    'Tailor',
+    'Bweyogerere',
+    'Wakiso',
+    'female',
+  );
+  await giveLogin(second);
+
+  // A real loan of their own, so P3-15 compares two borrowers who each have
+  // something to see. Every third day over two months, disbursed six weeks
+  // ago, and paid up to a fortnight ago — so it has a schedule, posted
+  // payments, a balance and a position in arrears, rather than being an empty
+  // shell that would make an isolation assertion pass for want of anything to
+  // leak.
+  //
+  // The cadence is `every_3_days` rather than a weekly one because the
+  // product the seed's settings offer — Individual Loans — does not permit a
+  // weekly cadence, and `approve_loan` refuses the application outright:
+  // "Individual Loans does not offer the weekly repayment cadence." Every
+  // other loan in this seed is daily, every two days or every three days for
+  // the same reason.
+  const secondLoan = await openLoan({
+    client: second,
+    principal: 700_000,
+    termMonths: 2,
+    frequency: 'every_3_days',
+    daysAgo: 42,
+    notes: 'Stock for the tailoring shop.',
+  });
+  await payOnSchedule(secondLoan, {
+    frequency: 'every_3_days',
+    throughDaysAgo: 14,
+    method: 'cash',
+    referencePrefix: 'P3SECOND',
+  });
+
+  const deactivated = await registerClient(
+    'Lubega Patrick Ssentongo',
+    'Carpenter',
+    'Namugongo',
+    'Wakiso',
+    'male',
+  );
+  const deactivatedProfile = await giveLogin(deactivated, { active: false });
+
+  console.log(
+    `phase 3 portal fixtures: no-login ${noLogin.client_number}, ` +
+      `second ${second.client_number}, deactivated ${deactivated.client_number}`,
+  );
+
+  return {
+    portalCustomers: {
+      noLoginClientId: noLogin.id,
+      noLoginClientNumber: noLogin.client_number,
+      noLoginName: noLogin.fullName,
+      noLoginPhone: noLogin.phone,
+      secondClientId: second.id,
+      secondClientNumber: second.client_number,
+      secondPhone: second.phone,
+      secondLoanId: secondLoan.loanId,
+      secondLoanNumber: secondLoan.loan_number,
+      deactivatedClientId: deactivated.id,
+      deactivatedClientNumber: deactivated.client_number,
+      deactivatedPhone: deactivated.phone,
+      deactivatedProfileId: deactivatedProfile,
+    },
+  };
+})();
+
+// ---------------------------------------------------------------------------
 // Phase 9 fixtures: the two states the screenshot pass could not reach
 // ---------------------------------------------------------------------------
 {
@@ -2878,6 +3080,9 @@ const agency = agencyPresent.present
     // Polytos Phase 4D. Named the same way, and absent entirely where the
     // agency schema was not there to seed.
     ...(agency ?? {}),
+    // Polytos Phase 3. The three customers the acceptance suite needs, named
+    // by what each one *is*.
+    ...portalPhase3,
   };
 
   writeFileSync(

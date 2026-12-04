@@ -118,9 +118,13 @@ export default defineConfig({
       // Narrow on purpose: 768px is the width where a two-column layout has to
       // decide, and running the whole suite a third time would buy very little
       // for a lot of minutes. `phase2-authorization` is here because Polytos
-      // Phase 2 §4 asks for the acceptance scenarios at all three widths.
+      // Phase 2 §4 asks for the acceptance scenarios at all three widths, and
+      // `phase3-portal` because Phase 3 §4.3 asks the same of the customer
+      // portal — *"Ensure desktop, tablet and mobile usability"* — and the
+      // tablet is the width at which the portal's two-column figures and its
+      // nine-entry navigation have to choose between the bar and the drawer.
       testMatch:
-        /(?:policy-update|certification-responsive|phase2-authorization)\.spec\.ts$/,
+        /(?:policy-update|certification-responsive|phase2-authorization|phase3-portal)\.spec\.ts$/,
       use: {
         ...devices['Desktop Chrome'],
         ...browser,

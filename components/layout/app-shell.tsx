@@ -61,6 +61,17 @@ export async function AppShell({
   readonly children: ReactNode;
 }) {
   const canSeeNotifications = contextCan(context, 'notifications:view');
+  // Polytos Phase 3, Track A. The two quick actions in the header were
+  // rendered unconditionally, and this shell is not staff-only: `/account`
+  // and `/account/password` live in it, and a customer forced onto the
+  // password screen by `must_change_password` was therefore offered a search
+  // of the borrower register and the arrears list — two destinations the
+  // route guard refuses them. §4.3 asks for customer navigation kept separate
+  // from staff navigation, and an icon that bounces the person who follows it
+  // is the §2.4 defect Phase 2 existed to remove. Gated on the capability the
+  // destination's own guard reads, so the two can never disagree.
+  const canSearchClients = contextCan(context, 'clients:view');
+  const canSeeOverdue = contextCan(context, 'delinquency:view');
 
   // Phase 15. One aggregate over the feed, read in the shell because the bell
   // is in the shell. Not read at all for somebody who cannot open it — the
@@ -253,24 +264,29 @@ export async function AppShell({
               </span>
             </Link>
 
-            {/* Actions — only the symbols this system actually has. */}
-            <Link
-              href={ROUTES.clients}
-              title="Search clients and loans"
-              className="text-text-muted hover:bg-surface-hover hover:text-text shrink-0 rounded-lg p-1.5 transition-colors"
-            >
-              <Search aria-hidden="true" className="size-5" />
-              <span className="sr-only">Search clients and loans</span>
-            </Link>
+            {/* Actions — only the symbols this system actually has, and only
+                the ones this account may follow. */}
+            {canSearchClients ? (
+              <Link
+                href={ROUTES.clients}
+                title="Search clients and loans"
+                className="text-text-muted hover:bg-surface-hover hover:text-text shrink-0 rounded-lg p-1.5 transition-colors"
+              >
+                <Search aria-hidden="true" className="size-5" />
+                <span className="sr-only">Search clients and loans</span>
+              </Link>
+            ) : null}
 
-            <Link
-              href={ROUTES.overdue}
-              title="Overdue loans"
-              className="text-danger hover:bg-danger-surface shrink-0 rounded-full p-1 transition-colors"
-            >
-              <RefreshCw aria-hidden="true" className="size-5" strokeWidth={2.5} />
-              <span className="sr-only">Overdue loans</span>
-            </Link>
+            {canSeeOverdue ? (
+              <Link
+                href={ROUTES.overdue}
+                title="Overdue loans"
+                className="text-danger hover:bg-danger-surface shrink-0 rounded-full p-1 transition-colors"
+              >
+                <RefreshCw aria-hidden="true" className="size-5" strokeWidth={2.5} />
+                <span className="sr-only">Overdue loans</span>
+              </Link>
+            ) : null}
 
             {/* Phase 15. Beside arrears rather than in place of it: the two
                 answer different questions, and the bell is the one that says
@@ -314,14 +330,16 @@ export async function AppShell({
                 <UserCircle aria-hidden="true" className="size-6" />
                 <span className="sr-only">My account</span>
               </Link>
-              <Link
-                href={ROUTES.overdue}
-                className="text-danger p-1"
-                title="Overdue loans"
-              >
-                <RefreshCw aria-hidden="true" className="size-6" />
-                <span className="sr-only">Overdue loans</span>
-              </Link>
+              {canSeeOverdue ? (
+                <Link
+                  href={ROUTES.overdue}
+                  className="text-danger p-1"
+                  title="Overdue loans"
+                >
+                  <RefreshCw aria-hidden="true" className="size-6" />
+                  <span className="sr-only">Overdue loans</span>
+                </Link>
+              ) : null}
               {canSeeNotifications ? (
                 <NotificationBadge
                   unread={notifications.unread}

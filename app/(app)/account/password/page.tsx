@@ -26,7 +26,15 @@ export default async function ChangePasswordPage() {
   // a customer belongs in their portal, and staff on their account page.
   // Sending a customer to `/account` would drop them into the staff frame,
   // which for them has no navigation in it at all.
-  const isCustomer = context.permissions.includes('portal:view');
+  //
+  // Read off the role rather than off `portal:view`, and that is not a
+  // stylistic choice: `resolveAuthContext` hands out **no** capabilities while
+  // a temporary password is in force, so a customer arriving here under the
+  // forced-change guard — which is most of the arrivals on this screen — holds
+  // `portal:view` nowhere, and a capability test would offer them the staff
+  // page they cannot open. The role is the one fact about them that the
+  // temporary password does not suppress.
+  const isCustomer = context.roles.includes('client');
 
   return (
     <div className="mx-auto max-w-lg space-y-5">
