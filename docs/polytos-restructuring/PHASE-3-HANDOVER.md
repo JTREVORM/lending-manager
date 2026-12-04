@@ -285,7 +285,7 @@ tests/integration/membership-ui.test.tsx       the three states enrolment can fi
 
 ## 8. Verification — actual results, not intentions
 
-Run locally on the code at the branch head `faadc84`:
+Run locally on the code at `faadc84`, the last commit that changes code:
 
 ```
 typecheck                 clean
@@ -300,7 +300,7 @@ migrations, from zero     243 into an empty database, clean
 The six skipped tests are the environmental guards `SESSION-HANDOVER.md` §7 documents;
 none is a product assertion that has been abandoned.
 
-### CI gates on commit `faadc84` — the branch head
+### CI gates on commit `faadc84` — the last commit that changes code
 
 | Gate | Result |
 | --- | --- |
@@ -309,7 +309,9 @@ none is a product assertion that has been abandoned.
 | `browser E2E (production build, fresh seed)` | **pass** |
 | `checks, unit/integration, build` | **pass** |
 
-**All four gates are green**, run 4 December 2026, 25 minutes wall clock.
+**All four gates are green**, run 4 December 2026, 25 minutes wall clock. Anything pushed
+after `faadc84` on this branch is documentation only and changes no code path these gates
+cover; `git diff faadc84..HEAD --stat` is the check.
 
 On the previous head `7b84b16` the fourth gate failed, and only there: the gzipped
 first-load budget in `tests/integration/bundle.test.ts` runs after `npm run build`, so no

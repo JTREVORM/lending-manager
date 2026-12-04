@@ -4,7 +4,8 @@
 pick the project up from here.
 
 **Last updated** 4 December 2026
-**Updated at commit** `faadc84`, the branch head, with **all four CI gates green** —
+**Updated at commit** `faadc84`, the last commit that changes code, with **all four CI
+gates green**; later commits on this branch are documentation only —
 **Phase 2 is approved. Phase 3 is
 authorized and is PARTIALLY complete: four of its eight work items are done, verified and
 pushed.** Work stopped because the client's Claude usage limit was reached, not at a
@@ -46,7 +47,7 @@ recorded so the next session does not read it twice.
 | --- | --- |
 | **Working branch** | `ccr-128be40c-1h8ogb` |
 | **Continues** | `ccr-0c30cbdc-1gvsu9`, which continues `ccr-ee7bf0a8-jume7z` |
-| **Latest implementation commit** | `faadc84` — the branch head, all four CI gates green |
+| **Latest implementation commit** | `faadc84` — all four CI gates green. Later commits are documentation only |
 | **Phase 2 commits** | `fb31a81`, `12fe7f9`, `f53b3af`, `2d26b9d`, `9df75ba`, `cd00e67`, `61a13e8`, `cc6bdaf`, `e8b8f0a` |
 | **Phase 3 commits** | `565b621`, `8a2f330`, `08ee6b9`, `e580e8c`, `7b84b16`, `faadc84` |
 | **`main`** | Untouched. Nothing merged. Nothing deployed. |
