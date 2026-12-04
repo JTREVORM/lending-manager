@@ -139,15 +139,85 @@ describe('recording capital, as the capital form submits it', () => {
   });
 
   it('accepts borrowed money carrying a rate typed into the form', () => {
+    // Phase 5. The form asks for a percentage now, not basis points — the
+    // rate the agreement with the lender is actually written in. Storage is
+    // unchanged: 12% is still stored as 1200 basis points.
     const result = recordCapitalFundingSchema.safeParse({
       ...submitted,
       fundingKind: 'borrowing',
-      interestRateBps: '1200',
+      interestRateBps: '12',
+      repaymentDueOn: '2027-11-01',
+    });
+
+    expect(result.error?.flatten().fieldErrors).toBeUndefined();
+    expect(result.success).toBe(true);
+    if (result.success) expect(result.data.interestRateBps).toBe(1200);
+  });
+
+  it('accepts a rate with a fraction of a percent in it', () => {
+    // `basisPointsFromText` refuses `12.5` on purpose, and was right to while
+    // the field asked for basis points. The field asks for a percentage, so a
+    // lender who charges twelve and a half per cent can now be recorded —
+    // before this, that agreement could not be entered at all.
+    const result = recordCapitalFundingSchema.safeParse({
+      ...submitted,
+      fundingKind: 'borrowing',
+      interestRateBps: '12.5',
       repaymentDueOn: '2027-11-01',
     });
 
     expect(result.success).toBe(true);
-    if (result.success) expect(result.data.interestRateBps).toBe(1200);
+    if (result.success) expect(result.data.interestRateBps).toBe(1250);
+  });
+
+  it('accepts a rate written with a percent sign or a decimal comma', () => {
+    for (const [typed, expected] of [
+      ['12%', 1200],
+      ['12,5', 1250],
+      [' 7.25 ', 725],
+      ['0', 0],
+    ] as const) {
+      const result = recordCapitalFundingSchema.safeParse({
+        ...submitted,
+        fundingKind: 'borrowing',
+        interestRateBps: typed,
+        repaymentDueOn: LEFT_EMPTY,
+      });
+
+      expect(result.success, `typed ${typed}`).toBe(true);
+      if (result.success) expect(result.data.interestRateBps).toBe(expected);
+    }
+  });
+
+  it('refuses a rate typed as basis points, rather than reading it as 1,200%', () => {
+    // The safety rail on the change above. Somebody who remembers the old
+    // field and types 1200 must be refused and told, not silently recorded as
+    // having borrowed at twelve hundred per cent.
+    const result = recordCapitalFundingSchema.safeParse({
+      ...submitted,
+      fundingKind: 'borrowing',
+      interestRateBps: '1200',
+      repaymentDueOn: LEFT_EMPTY,
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.error?.flatten().fieldErrors.interestRateBps?.[0]).toMatch(
+      /1,000% or less/,
+    );
+  });
+
+  it('refuses a rate with more precision than a basis point can hold', () => {
+    const result = recordCapitalFundingSchema.safeParse({
+      ...submitted,
+      fundingKind: 'borrowing',
+      interestRateBps: '12.345',
+      repaymentDueOn: LEFT_EMPTY,
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.error?.flatten().fieldErrors.interestRateBps?.[0]).toMatch(
+      /two decimal places/i,
+    );
   });
 
   it('accepts borrowed money on which no interest was agreed', () => {
@@ -174,6 +244,114 @@ describe('recording capital, as the capital form submits it', () => {
 
     expect(result.success).toBe(false);
     expect(result.error?.flatten().fieldErrors.interestRateBps).toBeDefined();
+  });
+
+  // =========================================================================
+  // Phase 5, Decision A — cash evidence and internal capital vouchers
+  // =========================================================================
+
+  it('accepts cash received in person with no external reference at all', () => {
+    // The defect this closes. Before Phase 5 this payload was refused, and
+    // the only way to record a legitimate cash contribution was to type an
+    // invented bank reference into a field labelled "the number on the slip,
+    // transfer or cheque".
+    const result = recordCapitalFundingSchema.safeParse({
+      ...submitted,
+      fundingKind: 'equity',
+      evidenceKind: 'internal_voucher',
+      evidenceReference: LEFT_EMPTY,
+      description:
+        'Cash handed over at the Head Office counter, counted by the Manager and witnessed by the Secretary.',
+      interestRateBps: NOT_RENDERED,
+      repaymentDueOn: NOT_RENDERED,
+    });
+
+    expect(result.error?.flatten().fieldErrors).toBeUndefined();
+    expect(result.success).toBe(true);
+  });
+
+  it('accepts a voucher number from a paper book when one is typed', () => {
+    const result = recordCapitalFundingSchema.safeParse({
+      ...submitted,
+      fundingKind: 'equity',
+      evidenceKind: 'internal_voucher',
+      evidenceReference: 'BOOK/0042',
+      description: 'Voucher 42 from the office book.',
+      interestRateBps: NOT_RENDERED,
+      repaymentDueOn: NOT_RENDERED,
+    });
+
+    expect(result.success).toBe(true);
+  });
+
+  it('refuses a voucher that does not say how the cash was received', () => {
+    // Stricter than any external kind, not looser: an external document is
+    // evidence somebody else produced, and a voucher's description is the
+    // only evidence the contribution will ever have.
+    const result = recordCapitalFundingSchema.safeParse({
+      ...submitted,
+      fundingKind: 'equity',
+      evidenceKind: 'internal_voucher',
+      evidenceReference: LEFT_EMPTY,
+      description: LEFT_EMPTY,
+      interestRateBps: NOT_RENDERED,
+      repaymentDueOn: NOT_RENDERED,
+    });
+
+    expect(result.success).toBe(false);
+    // Marked on the control the operator has to correct, not on the banner.
+    expect(result.error?.flatten().fieldErrors.description).toBeDefined();
+  });
+
+  it.each(['bank_transfer', 'cash_deposit', 'cheque', 'mobile_money', 'other'] as const)(
+    'still demands an external reference for %s — Decision A relaxes nothing here',
+    (evidenceKind) => {
+      const result = recordCapitalFundingSchema.safeParse({
+        ...submitted,
+        fundingKind: 'equity',
+        evidenceKind,
+        evidenceReference: LEFT_EMPTY,
+        description: 'Described, which does not substitute for the reference.',
+        interestRateBps: NOT_RENDERED,
+        repaymentDueOn: NOT_RENDERED,
+      });
+
+      expect(result.success).toBe(false);
+      expect(result.error?.flatten().fieldErrors.evidenceReference).toBeDefined();
+    },
+  );
+
+  it('refuses a one-character external reference, as it always did', () => {
+    const result = recordCapitalFundingSchema.safeParse({
+      ...submitted,
+      fundingKind: 'equity',
+      evidenceKind: 'bank_transfer',
+      evidenceReference: 'X',
+      interestRateBps: NOT_RENDERED,
+      repaymentDueOn: NOT_RENDERED,
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.error?.flatten().fieldErrors.evidenceReference).toBeDefined();
+  });
+
+  it('points a blank external reference at the voucher route', () => {
+    // The message has to tell the operator what to do instead, or they will
+    // go on inventing references. This is the whole business purpose of the
+    // decision, so it is asserted rather than assumed.
+    const result = recordCapitalFundingSchema.safeParse({
+      ...submitted,
+      fundingKind: 'equity',
+      evidenceKind: 'bank_transfer',
+      evidenceReference: LEFT_EMPTY,
+      interestRateBps: NOT_RENDERED,
+      repaymentDueOn: NOT_RENDERED,
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.error?.flatten().fieldErrors.evidenceReference?.[0]).toMatch(
+      /cash received in person/i,
+    );
   });
 
   it('still refuses a destination that is also the source', () => {

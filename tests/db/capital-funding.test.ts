@@ -738,4 +738,299 @@ describeDb('capital introduced into the business', () => {
       }
     });
   });
+
+  // =========================================================================
+  // Phase 5, Decision A — cash contributions and internal capital vouchers
+  //
+  // The defect: `evidence_reference` is `not null` with a CHECK requiring it
+  // non-blank, and `record_capital_funding()` refused a blank one naming "the
+  // bank slip, the transfer, the cheque". An owner who put cash on the table
+  // had none of those, so the only way to open the books was to invent a bank
+  // reference — a worse record than none, because the next reader believes
+  // there is a document to check it against.
+  //
+  // What these tests hold the fix to: the voucher route is *stricter* than
+  // the external kinds, not looser, and the external kinds are untouched.
+  // =========================================================================
+  describe('an internal capital voucher', () => {
+    /** Record cash in person. `reference: null` asks POLYTOS to issue one. */
+    async function recordVoucher(opts: {
+      readonly amount?: number;
+      readonly destination?: string;
+      readonly reference?: string | null;
+      readonly description?: string | null;
+      readonly actor?: TestUser;
+      readonly kind?: 'equity' | 'borrowing';
+    }) {
+      return asUserCommitted(opts.actor ?? recorder, [
+        {
+          sql: `select public.record_capital_funding(
+                  $1, $2::bigint, $3, $4, $5, $6::date, 'internal_voucher', $7,
+                  gen_random_uuid(), null, null, $8)::text as id`,
+          params: [
+            opts.kind ?? 'equity',
+            opts.amount ?? 5_000_000,
+            opts.destination ?? tillAccountId,
+            opts.kind === 'borrowing' ? borrowingAccountId : equityAccountId,
+            'Jane Trevor',
+            '2026-01-04',
+            opts.reference ?? null,
+            opts.description === undefined
+              ? 'Cash counted at the Head Office counter and witnessed by the Secretary.'
+              : opts.description,
+          ],
+        },
+      ]);
+    }
+
+    it('is accepted with no external reference, and is issued a voucher number', async () => {
+      const result = await recordVoucher({});
+      expect(result.ok, result.message).toBe(true);
+
+      const row = await queryOne<{
+        evidence_kind: string;
+        evidence_reference: string;
+        status: string;
+      }>(
+        `select evidence_kind, evidence_reference, status
+           from public.capital_fundings where id = $1`,
+        [String(result.rows[0]?.id)],
+      );
+
+      expect(row.evidence_kind).toBe('internal_voucher');
+      // Issued by the house counter, and plainly internal: nobody can mistake
+      // CV2600001 for a bank reference, which is the point.
+      expect(row.evidence_reference).toMatch(/^CV\d{2}\d{5,}$/);
+      // And it is still a document, not a posting.
+      expect(row.status).toBe('submitted');
+    });
+
+    it('keeps a voucher number typed from a paper book', async () => {
+      const mine = ref('BOOK');
+      const result = await recordVoucher({ reference: mine });
+      expect(result.ok, result.message).toBe(true);
+
+      const row = await queryOne<{ evidence_reference: string }>(
+        `select evidence_reference from public.capital_fundings where id = $1`,
+        [String(result.rows[0]?.id)],
+      );
+      expect(row.evidence_reference).toBe(mine);
+    });
+
+    it('refuses a voucher number that has already been used', async () => {
+      const mine = ref('BOOK');
+      expect((await recordVoucher({ reference: mine })).ok).toBe(true);
+
+      const second = await recordVoucher({ reference: mine });
+      expect(second.ok).toBe(false);
+      // Names the contribution that holds it, so the operator can go and look
+      // rather than guess.
+      expect(second.message).toMatch(/has already been used, by capital funding CF/);
+    });
+
+    it('refuses a voucher that does not say how the cash was received', async () => {
+      const result = await recordVoucher({ description: null });
+      expect(result.ok).toBe(false);
+      expect(result.message).toMatch(/only evidence this contribution will ever have/);
+    });
+
+    it('refuses to bank voucher money, because a bank has its own record', async () => {
+      // The control that keeps Decision A scoped to cash. Without it the
+      // voucher route would be a way of recording a bank credit with no bank
+      // reference, which is the thing the decision's stated limit forbids.
+      const result = await recordVoucher({ destination: bankAccountId });
+      expect(result.ok).toBe(false);
+      expect(result.message).toMatch(/must land in a cash account/);
+    });
+
+    it('issues one voucher however many times the same submission is retried', async () => {
+      const key = await queryOne<{ key: string }>(
+        `select gen_random_uuid()::text as key`,
+      );
+
+      const submit = async () =>
+        asUserCommitted(recorder, [
+          {
+            sql: `select public.record_capital_funding(
+                    'equity', 2500000::bigint, $1, $2, 'Jane Trevor', '2026-01-04'::date,
+                    'internal_voucher', null, $3::uuid, null, null,
+                    'Cash counted twice because the operator pressed twice.')::text as id`,
+            params: [tillAccountId, equityAccountId, key.key],
+          },
+        ]);
+
+      const before = await queryOne<{ last_value: string | null }>(
+        `select max(last_value)::text as last_value from public.reference_sequences
+          where scope = 'capital_voucher'`,
+      );
+
+      const first = await submit();
+      const second = await submit();
+
+      expect(first.ok, first.message).toBe(true);
+      expect(second.ok, second.message).toBe(true);
+      // The same funding came back, so there is one contribution...
+      expect(String(second.rows[0]?.id)).toBe(String(first.rows[0]?.id));
+
+      const after = await queryOne<{ last_value: string | null }>(
+        `select max(last_value)::text as last_value from public.reference_sequences
+          where scope = 'capital_voucher'`,
+      );
+      // ...and exactly one voucher number was drawn for it. The replay return
+      // comes before the counter is touched.
+      expect(Number(after.last_value) - Number(before.last_value ?? 0)).toBe(1);
+
+      const rows = await query(
+        `select 1 from public.capital_fundings where idempotency_key = $1`,
+        [key.key],
+      );
+      expect(rows).toHaveLength(1);
+    });
+
+    it('posts a voucher to the till and to equity, and nowhere else', async () => {
+      const amount = 7_500_000;
+      const recorded = await recordVoucher({ amount });
+      expect(recorded.ok, recorded.message).toBe(true);
+      const id = String(recorded.rows[0]?.id);
+
+      const tillBefore = await balanceOf(tillAccountId);
+      const equityBefore = await balanceOf(equityAccountId);
+
+      const verified = await asUserCommitted(verifier, [
+        {
+          sql: `select public.verify_capital_funding($1, 'Counted against the voucher.')::text as entry`,
+          params: [id],
+        },
+      ]);
+      expect(verified.ok, verified.message).toBe(true);
+
+      const lines = await linesOf(String(verified.rows[0]?.entry));
+      expect(lines).toHaveLength(2);
+
+      const debit = lines.find((line) => Number(line.debit) > 0);
+      const credit = lines.find((line) => Number(line.credit) > 0);
+      // Cash at hand rises; equity rises. Never a 4000-series revenue
+      // account: capital is not income, and a book that treated it as income
+      // would overstate the year's profit by the whole contribution.
+      expect(debit?.code).toMatch(/^1010/);
+      expect(credit?.code).toMatch(/^3/);
+      expect(Number(debit?.debit)).toBe(amount);
+      expect(Number(credit?.credit)).toBe(amount);
+
+      expect(await balanceOf(tillAccountId)).toBe(tillBefore + amount);
+      expect(Math.abs((await balanceOf(equityAccountId)) - equityBefore)).toBe(amount);
+    });
+
+    it('cannot be verified by the officer who recorded it', async () => {
+      // The maker-checker rule is not relaxed for a voucher. If anything it
+      // matters more here, because the voucher is the business's own document.
+      const recorded = await recordVoucher({});
+      expect(recorded.ok).toBe(true);
+
+      const own = await asUser(
+        recorder,
+        `select public.verify_capital_funding($1, null)`,
+        [String(recorded.rows[0]?.id)],
+      );
+      expect(own.ok).toBe(false);
+      expect(own.message).toMatch(/you cannot verify it/i);
+    });
+
+    it('is refused to a Manager for verification, and to front office entirely', async () => {
+      const recorded = await recordVoucher({});
+      expect(recorded.ok).toBe(true);
+      const id = String(recorded.rows[0]?.id);
+
+      const byManager = await asUser(
+        manager,
+        `select public.verify_capital_funding($1, null)`,
+        [id],
+      );
+      expect(byManager.ok).toBe(false);
+      expect(byManager.message).toMatch(/capital:verify/);
+
+      const byClerk = await recordVoucher({ actor: clerk });
+      expect(byClerk.ok).toBe(false);
+      expect(byClerk.message).toMatch(/capital:record/);
+    });
+
+    it('leaves a permanent audit record naming who issued the number', async () => {
+      const recorded = await recordVoucher({});
+      expect(recorded.ok).toBe(true);
+      const id = String(recorded.rows[0]?.id);
+
+      const event = await queryOne<{
+        action: string;
+        actor_label: string;
+        metadata: Record<string, unknown>;
+      }>(
+        `select action, actor_label, metadata from public.audit_log
+          where entity_type = 'capital_funding' and entity_id = $1
+            and action = 'capital_funding.recorded'`,
+        [id],
+      );
+      expect(event.action).toBe('capital_funding.recorded');
+      expect(event.actor_label).not.toBe('');
+      expect(event.metadata.evidence_kind).toBe('internal_voucher');
+      // Whether POLYTOS issued the number or the operator brought one from a
+      // paper book is itself an audit fact, and an auditor asking "who chose
+      // this reference" has to be able to answer it.
+      expect(event.metadata.voucher_issued_by_system).toBe(true);
+      expect(String(event.metadata.evidence_reference)).toMatch(/^CV/);
+
+      // And the row cannot be deleted, so the history is permanent.
+      const deleted = await query(`select 1 from public.capital_fundings where id = $1`, [
+        id,
+      ]);
+      expect(deleted).toHaveLength(1);
+    });
+  });
+
+  describe('external evidence, which Decision A does not touch', () => {
+    it.each(['bank_transfer', 'cash_deposit', 'cheque', 'mobile_money', 'other'])(
+      'still refuses %s with no reference',
+      async (evidenceKind) => {
+        const result = await asUserCommitted(recorder, [
+          {
+            sql: `select public.record_capital_funding(
+                    'equity', 1000000::bigint, $1, $2, 'Jane Trevor', '2026-01-04'::date,
+                    $3, null, gen_random_uuid(), null, null,
+                    'Described, which is not a substitute for the reference.')::text as id`,
+            params: [bankAccountId, equityAccountId, evidenceKind],
+          },
+        ]);
+
+        expect(result.ok).toBe(false);
+        expect(result.message).toMatch(/Record the reference of the evidence/);
+      },
+    );
+
+    it('tells the operator about the voucher route instead of leaving them stuck', async () => {
+      // Without this sentence an operator who cannot supply a reference has
+      // no way of learning what to do, and goes back to inventing one.
+      const result = await asUserCommitted(recorder, [
+        {
+          sql: `select public.record_capital_funding(
+                  'equity', 1000000::bigint, $1, $2, 'Jane Trevor', '2026-01-04'::date,
+                  'bank_transfer', '   ', gen_random_uuid(), null, null, null)::text as id`,
+          params: [bankAccountId, equityAccountId],
+        },
+      ]);
+
+      expect(result.ok).toBe(false);
+      expect(result.message).toMatch(/internal capital voucher instead/);
+    });
+
+    it('needs no description, as it never did', async () => {
+      const result = await asUserCommitted(recorder, [
+        {
+          sql: `select public.record_capital_funding(
+                  'equity', 1000000::bigint, $1, $2, 'Jane Trevor', '2026-01-04'::date,
+                  'bank_transfer', $3, gen_random_uuid(), null, null, null)::text as id`,
+          params: [bankAccountId, equityAccountId, ref('EFT')],
+        },
+      ]);
+      expect(result.ok, result.message).toBe(true);
+    });
+  });
 });

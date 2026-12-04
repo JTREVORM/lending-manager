@@ -73,6 +73,11 @@ export default async function CapitalPage() {
       id: account.accountId,
       code: account.code,
       name: account.name,
+      // Carried through so the form can narrow the picker to the till for an
+      // entry evidenced by an internal cash voucher, which the accounts guard
+      // requires. Phase 5, Decision A.
+      cashKind:
+        account.cashKind === 'bank' ? ('bank' as const) : ('cash_at_hand' as const),
     }));
 
   return (

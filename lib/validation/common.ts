@@ -359,6 +359,113 @@ export const basisPointsFromText = (messages: {
     return bps;
   });
 
+/**
+ * A rate as an ordinary person writes a percentage, converted to basis points.
+ *
+ * ## Why this exists beside `basisPointsFromText`
+ *
+ * `basisPointsFromText` is correct, and it is the right schema wherever a
+ * form genuinely asks for basis points. Its own comment, though, records the
+ * reason this one had to be written: it refuses `12.5` deliberately, because
+ * *"12.5 is somebody thinking in percent, and guessing which they meant is
+ * how a rate ends up off by two orders of magnitude"*.
+ *
+ * That is a correct decision about an incorrect question. The capital screen
+ * is filled in by the staff of a one-Owner lending business, and it asked
+ * them for "the interest rate in basis points: 1200 is 12%". Basis points are
+ * trade jargon. A Manager who has agreed 12% with a lender will type `12`,
+ * and a system that reads that as 0.12% has recorded the wrong loan — while a
+ * Manager who has agreed 12.5% cannot record it at all.
+ *
+ * So the capital form asks for a percentage, which is what the agreement with
+ * the lender is written in, and this schema converts. Storage does not change:
+ * the column is still integer basis points, for every reason
+ * `lib/domain/rate.ts` gives.
+ *
+ * ## What it accepts, and what it refuses
+ *
+ * `12`, `12.5`, `12.50`, `0`, ` 12 ` and `12,5` — the last because a decimal
+ * comma is how a great many people write it and, unlike a thousands
+ * separator on an amount, there is no competing reading of it in a rate under
+ * 1,000%. Two decimal places, because one hundredth of a percent is exactly
+ * the resolution a basis point has; a third would have to be rounded, and
+ * silently rounding somebody's rate is not this layer's business.
+ *
+ * A percent sign is removed rather than refused: a person told to enter a
+ * percentage may reasonably type one.
+ */
+export const percentageRateFromText = (messages: {
+  /**
+   * What a blank field means. A message refuses it; `'optional'` returns
+   * `null`.
+   *
+   * This schema handles its own blank rather than being wrapped in
+   * `optionalField`, and deliberately. `optionalField` is
+   * `z.union([schema, z.literal('')])`, and when a non-empty value fails the
+   * inner schema **both** branches of that union fail, so Zod reports the
+   * union's own "Invalid input" and discards the message the inner schema
+   * wrote. Every optional field in this application that is filled in wrongly
+   * therefore says "Invalid input" — which is the same class of defect as the
+   * hotfix's F5, one layer further in, and it is recorded as an outstanding
+   * defect in `PHASE-5-HANDOVER.md` rather than fixed here, because
+   * `optionalField` is shared with the other development track and changing
+   * what it returns for a blank field would change behaviour well outside
+   * this phase.
+   */
+  readonly blank: string | 'optional';
+  /** Shown when the text is not a percentage this will accept. */
+  readonly malformed: string;
+  /** The largest percentage allowed, and the message for exceeding it. */
+  readonly max: { readonly percent: number; readonly message: string };
+}) =>
+  z.unknown().transform((value, ctx): number | null => {
+    if (value === undefined || value === null) {
+      if (messages.blank === 'optional') return null;
+      ctx.addIssue({ code: 'custom', message: messages.blank });
+      return z.NEVER;
+    }
+
+    if (typeof value !== 'string' && typeof value !== 'number') {
+      ctx.addIssue({ code: 'custom', message: messages.malformed });
+      return z.NEVER;
+    }
+
+    const text = typeof value === 'number' ? String(value) : value.trim();
+
+    if (text === '') {
+      if (messages.blank === 'optional') return null;
+      ctx.addIssue({ code: 'custom', message: messages.blank });
+      return z.NEVER;
+    }
+
+    // A percent sign is formatting. A decimal comma is a decimal point.
+    // Spaces are neither.
+    const cleaned = text.replace(/\s/g, '').replace(/%$/, '').replace(',', '.');
+
+    if (!/^\d+(\.\d{1,2})?$/.test(cleaned)) {
+      ctx.addIssue({ code: 'custom', message: messages.malformed });
+      return z.NEVER;
+    }
+
+    if (Number(cleaned) > messages.max.percent) {
+      ctx.addIssue({ code: 'custom', message: messages.max.message });
+      return z.NEVER;
+    }
+
+    // Two decimal places times one hundred is a whole number of basis points,
+    // but `12.5 * 100` is not exactly 1250 in binary floating point. The
+    // digits are shifted as text and then read, so no rounding happens at all.
+    const [whole, fraction = ''] = cleaned.split('.');
+    const bps = Number(`${whole}${fraction.padEnd(2, '0')}`);
+
+    if (!Number.isSafeInteger(bps) || bps < 0) {
+      ctx.addIssue({ code: 'custom', message: messages.malformed });
+      return z.NEVER;
+    }
+
+    return bps;
+  });
+
 /** A calendar date as `YYYY-MM-DD`, interpreted in the business timezone. */
 export const businessDateSchema = z
   .string({ error: 'Date is required.' })
