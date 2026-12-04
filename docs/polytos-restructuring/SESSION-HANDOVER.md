@@ -4,9 +4,9 @@
 pick the project up from here.
 
 **Last updated** 4 December 2026
-**Updated at commit** `f6695fe` on `polytos-customer-lending` —
-**Phase 2 is approved. Phase 3 is implemented and verified in a browser, and awaits the
-client's acceptance.**
+**Updated at commit** `91cbcc2` on `polytos-customer-lending`, all four CI gates green —
+**Phase 2 is approved. Phase 3 is complete, signed off as PASS, and awaits the client's
+acceptance.**
 
 **The project is now in parallel development on two branches.** Read
 `PARALLEL-DEVELOPMENT-PLAN.md` to learn which track owns what, then the handover for the
@@ -116,8 +116,8 @@ git log --oneline -5 origin/ccr-0c30cbdc-1gvsu9
 
 ## 3. Current task
 
-**Phase 3 is complete and verified; it awaits the client's acceptance. No other work is
-authorized.**
+**Phase 3 is complete and signed off as PASS; it awaits the client's acceptance. No other
+work is authorized.**
 
 Track A delivered, on `polytos-customer-lending`:
 

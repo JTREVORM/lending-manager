@@ -419,8 +419,9 @@ Stop for my approval before beginning Phase 4."*
 acceptance suite.**
 
 **Branch** `polytos-customer-lending` (Track A)
+**Decision** **PASS** — §15
 **Common starting commit** `3751574f9206748198d7225118a867573fcf787d`, all four CI gates green
-**Latest implementation commit** see §15
+**Latest implementation commit** `91cbcc2` — all four CI gates green
 **`main`** untouched. Nothing merged. Nothing deployed. No migration applied to production.
 
 ---
@@ -712,12 +713,16 @@ PASS merely because CI is green."* The decision below rests on §15.2 — the sc
 regression suite, the upgrade path and the security checks — and CI is the last
 confirmation rather than the argument.
 
+Run **47408287667**, on commit `91cbcc2`:
+
 | Gate | Result |
 | --- | --- |
-| `database (real PostgreSQL)` | see below |
-| `security release rehearsal (PostgreSQL 17, real Auth)` | see below |
-| `browser E2E (production build, fresh seed)` | see below |
-| `checks, unit/integration, build` | see below |
+| `database (real PostgreSQL)` | **success** |
+| `security release rehearsal (PostgreSQL 17, real Auth)` | **success** |
+| `browser E2E (production build, fresh seed)` | **success** |
+| `checks, unit/integration, build` | **success** |
+
+All four, on one run, on the branch head.
 
 #### The first run of these gates failed, and what it caught
 
@@ -740,20 +745,31 @@ and a human reviewer should never have to. The other three gates were still runn
 failed, and the local evidence in §15.2 is unaffected.
 
 The file was reformatted, `prettier --check .` run across the whole repository, and
-`eslint` and `tsc` re-run. The result of the gates on the corrected commit is below.
+`eslint` and `tsc` re-run. On the corrected commit all four gates passed.
 
 ### 15.5 Decision
 
-**PARTIAL — pending the four CI gates.** Everything §4 asked for is implemented and
-verified locally, with the evidence in §15.2 and nothing known outstanding. This becomes
-**PASS** when the four gates report green on the commit named below, and the line below is
-rewritten to say so. It does not become PASS on CI alone, and it would not have become PASS
-on local evidence alone either.
+# PASS
+
+Everything the client's §4 asked of Phase 3 is implemented and verified: all 24 acceptance
+scenarios exercised in a real browser with real sessions and real database authorization,
+the full regression suite green on a freshly built stack, the upgrade path proven from the
+released schema against an isolated database with every financial figure unmoved, the money
+arithmetic audit clean, and all four CI gates green on the branch head.
+
+Six defects were found during the verification and all six were corrected, four of them by
+the acceptance scenarios and two by the regression suite. Nothing is carried.
+
+The decision does not rest on CI, as the client required. It rests on §15.2, and the gates
+confirm it. Nor does it rest on local evidence alone — the gate that failed first was
+caught by CI and not by me, which is recorded in §15.4 rather than smoothed over.
 
 | | |
 | --- | --- |
 | Branch | `polytos-customer-lending` |
-| Latest commit at this writing | see §15.6 |
+| Decision commit | `91cbcc2` — *Format the Phase 3 seed block, and say what the gate caught* |
+| CI run | 47408287667, all four gates **success** |
+| Migrations added | **none.** Repository stands at 243 |
 | `main` | untouched, nothing merged, nothing deployed |
 
 ### 15.6 For the client

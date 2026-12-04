@@ -22,7 +22,7 @@ from the repository alone. The contract between the two tracks is in
 | Track | **A** |
 | Developer | Claude 1 |
 | Assigned phases | **3** (client/member login accounts), **4** (loan applications and member lending), **8** (simplified membership settings) |
-| Authorized right now | **Phase 3 only.** Phase 4 waits for the client's approval of Phase 3. |
+| Authorized right now | **Phase 3 only** — complete, **PASS**, awaiting the client's acceptance. Phase 4 waits for their approval. |
 | Development branch | `polytos-customer-lending` |
 | Integration branch | `polytos-integration` — created, reserved, **not yet used** |
 | Common starting commit | `3751574f9206748198d7225118a867573fcf787d` |
@@ -50,15 +50,23 @@ before:
     ├── 74df1d3  Record the contract between the two parallel tracks
     ├── fc82f65  Split the portal into the sections a customer can navigate to
     ├── 1381639  Give the member their own sections, and the customer their own profile
-    └── f6695fe  Polytos Phase 3: the twenty-four acceptance scenarios, in a browser
+    ├── f6695fe  Polytos Phase 3: the twenty-four acceptance scenarios, in a browser
+    ├── d2d5bff  Account for all twenty-four scenarios, and hand Track A over
+    ├── 75008ea  Give the portal navigation its own row, and the dashboard clean markup
+    ├── dc56c1f  Say where Track A stands in the parallel-development plan
+    ├── 4262c75  Refresh the browser evidence and the seed manifest
+    ├── 3541867  Sign Phase 3 off, with the figures the runs actually produced
+    └── 91cbcc2  Format the Phase 3 seed block, and say what the gate caught
 ```
 
 All four CI gates were green on `3751574` before any of this work began. No existing branch
 was overwritten and nothing has been force-pushed. `main` has not been touched, and no
 deployment has been made.
 
-**Latest implementation commit:** `f6695fe` — *"Polytos Phase 3: the twenty-four acceptance
-scenarios, in a browser"*, pushed to `origin/polytos-customer-lending`.
+**Latest implementation commit:** `91cbcc2`, pushed to `origin/polytos-customer-lending`,
+with all four CI gates green (run 47408287667). `f6695fe` carried the acceptance suite;
+`75008ea` the two defects the regression suite then found; `91cbcc2` the formatting
+correction the CI gate caught.
 
 ---
 
@@ -231,7 +239,7 @@ Everything below was run on commit `f6695fe` or on the working tree at that comm
 | Authorization / privilege escalation | Covered by **P3-17** and the existing `phase2-authorization.spec.ts` |
 | Full browser regression suite | **1,228 passed, 53 skipped, 0 failed** (20.8 min), against a freshly built stack and a fresh seed |
 | Upgrade migration verification (`scripts/verify-membership-upgrade.mjs`) | **Passed.** 99 released migrations, a seeded book, then 144 Polytos migrations on top; all 28 financial figures identical |
-| Four GitHub Actions CI gates | **See `PHASE-3-HANDOVER.md` §15** |
+| Four GitHub Actions CI gates | **All four success** on `91cbcc2`, run 47408287667 |
 
 > `npx vitest run` with no project argument reports five failures. They are not real: the
 > `db` project needs `DATABASE_URL` and a live PostgreSQL. The project's own gate is
@@ -304,9 +312,9 @@ member rather than hidden.
 1. **Do not start Phase 4.** The client's instruction is explicit: *"Complete Phase 3 ONLY.
    Do not begin Phase 4 until I approve Phase 3."* Phase 4's scope is in
    `MASTER-ROADMAP.md`; leave it there.
-2. Read `PHASE-3-HANDOVER.md` §15 — the completion report — for Phase 3's PASS/PARTIAL/FAIL
-   decision and whatever remained open in §7's last three rows.
-3. If anything in §7 is still open, finish it. Nothing else in Phase 3 is outstanding.
+2. **Phase 3 is finished and signed off as PASS** — `PHASE-3-HANDOVER.md` §15. Nothing in
+   §7 is open. There is no Phase 3 work left to do, and no verification left to run.
+3. **Wait for the client's acceptance.** Until it comes, Track A has nothing authorized.
 4. **Do not merge Claude 2's branch.** Integration needs the client's explicit
    authorization, and when it comes it targets `polytos-integration`, never `main`. The
    procedure is `PARALLEL-DEVELOPMENT-PLAN.md` §8.

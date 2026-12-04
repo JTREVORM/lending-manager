@@ -240,7 +240,7 @@ Phases 9 and 10 run after integration, not before.
 | --- | --- | --- |
 | Branch | `polytos-customer-lending` | `polytos-finance-agency` |
 | Assigned phases | 3, 4, 8 | 5, 6, 7 |
-| Authorized now | **Phase 3 only** — implemented, verified in a browser, awaiting the client's acceptance | per the client's instruction to Claude 2 |
+| Authorized now | **Phase 3 only** — complete, signed off **PASS**, awaiting the client's acceptance | per the client's instruction to Claude 2 |
 | Migration range | `20261204010000`–`20261204095959` — **unused**; Phase 3 needed no migration | `20261204120000`–`20261204235959` |
 | Handover | `CUSTOMER-LENDING-HANDOVER.md` | Claude 2's own |
 
