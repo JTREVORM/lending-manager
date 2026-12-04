@@ -1,22 +1,12 @@
-'use client';
-
-import { useActionState } from 'react';
-
 import { Alert } from '@/components/ui/alert';
-import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { Field } from '@/components/ui/field';
-import { useFormValues } from '@/components/ui/form-values';
-import { PasswordInput } from '@/components/ui/password-input';
 import { PhoneValue } from '@/components/ui/data-value';
-import {
-  createClientLoginAction,
-  resetClientLoginPasswordAction,
-  setClientPortalAccessAction,
-} from '@/lib/clients/portal-account-actions';
 import { formatRecordedDate } from '@/lib/domain/client';
-import { MIN_PASSWORD_LENGTH } from '@/lib/validation/auth';
-import type { ActionResult } from '@/lib/auth/actions';
+import {
+  CreateOnlineAccountForm,
+  OnlineAccessForm,
+  ResetOnlineAccountPasswordForm,
+} from './online-account-forms';
 import type { PortalAccountState } from '@/lib/clients/portal-account-state';
 
 /**
@@ -48,6 +38,16 @@ import type { PortalAccountState } from '@/lib/clients/portal-account-state';
  * membership and history are untouched, and switching it back on restores
  * exactly what was there. The panel says so, because "deactivate" reads like
  * a delete to anybody who has not been told otherwise.
+ *
+ * ## This file ships no JavaScript
+ *
+ * The panel itself is a Server Component: the summary of the account's state,
+ * every explanation on it, and the two states that offer nothing are rendered
+ * on the server, so none of that text and none of `formatRecordedDate`
+ * reaches the browser. Only the three forms are client code, in
+ * `online-account-forms.tsx`, and they take primitives. The borrower
+ * register's chunk is already one of the larger ones and this section is on
+ * every client record.
  *
  * ## Three forms, three results
  *
@@ -95,7 +95,7 @@ export function OnlineAccountPanel({
 
         {canCreate ? (
           <div className="mt-4">
-            <CreateForm clientId={clientId} clientPhone={clientPhone} />
+            <CreateOnlineAccountForm clientId={clientId} clientPhone={clientPhone} />
           </div>
         ) : (
           <p className="text-text-muted mt-2 text-sm">
@@ -118,7 +118,7 @@ export function OnlineAccountPanel({
 
         {canCreate ? (
           <div className="mt-4">
-            <CreateForm
+            <CreateOnlineAccountForm
               clientId={clientId}
               clientPhone={account.phone ?? clientPhone}
               finishing
@@ -171,8 +171,8 @@ export function OnlineAccountPanel({
 
       {canManage ? (
         <div className="border-border mt-4 space-y-4 border-t pt-4">
-          <ResetForm clientId={clientId} clientName={clientName} />
-          <AccessForm
+          <ResetOnlineAccountPasswordForm clientId={clientId} clientName={clientName} />
+          <OnlineAccessForm
             clientId={clientId}
             active={active}
             locked={restorableOnlyByOwner}
@@ -184,185 +184,6 @@ export function OnlineAccountPanel({
         </p>
       )}
     </Card>
-  );
-}
-
-/** Create the account, or finish one whose password was never created. */
-function CreateForm({
-  clientId,
-  clientPhone,
-  finishing = false,
-}: {
-  readonly clientId: string;
-  readonly clientPhone: string;
-  readonly finishing?: boolean;
-}) {
-  const [state, formAction, pending] = useActionState<ActionResult | undefined, FormData>(
-    createClientLoginAction,
-    undefined,
-  );
-
-  const { values, merge, formRef } = useFormValues(
-    { loginPhone: clientPhone, temporaryPassword: '' },
-    state,
-  );
-
-  return (
-    <form ref={formRef} action={formAction} className="space-y-4" noValidate>
-      <input type="hidden" name="clientId" value={clientId} />
-
-      {state?.message !== undefined ? (
-        <Alert tone={state.ok ? 'success' : 'danger'}>{state.message}</Alert>
-      ) : null}
-
-      <div className="grid min-w-0 gap-4 sm:grid-cols-2">
-        <Field
-          label="Phone number for signing in"
-          name="loginPhone"
-          type="tel"
-          inputMode="tel"
-          autoComplete="off"
-          required
-          value={values.loginPhone}
-          onChange={(event) => {
-            merge({ loginPhone: event.target.value });
-          }}
-          hint={
-            finishing
-              ? 'The number this account was started with.'
-              : 'Usually the number they registered with.'
-          }
-          error={state?.fieldErrors?.loginPhone?.[0]}
-          disabled={pending}
-        />
-
-        <PasswordInput
-          label="Temporary password"
-          name="temporaryPassword"
-          autoComplete="new-password"
-          required
-          value={values.temporaryPassword}
-          onChange={(event) => {
-            merge({ temporaryPassword: event.target.value });
-          }}
-          hint={`At least ${String(MIN_PASSWORD_LENGTH)} characters. Give it to the customer in person — it is not shown again.`}
-          error={state?.fieldErrors?.temporaryPassword?.[0]}
-          disabled={pending}
-        />
-      </div>
-
-      <Button type="submit" disabled={pending}>
-        {pending
-          ? 'Creating…'
-          : finishing
-            ? 'Finish the online account'
-            : 'Create online account'}
-      </Button>
-    </form>
-  );
-}
-
-/** Issue a temporary password, for a customer who has forgotten theirs. */
-function ResetForm({
-  clientId,
-  clientName,
-}: {
-  readonly clientId: string;
-  readonly clientName: string;
-}) {
-  const [state, formAction, pending] = useActionState<ActionResult | undefined, FormData>(
-    resetClientLoginPasswordAction,
-    undefined,
-  );
-
-  const { values, merge, formRef } = useFormValues({ temporaryPassword: '' }, state);
-
-  return (
-    <form ref={formRef} action={formAction} className="space-y-3" noValidate>
-      <input type="hidden" name="clientId" value={clientId} />
-
-      <h3 className="text-text text-sm font-semibold">Forgotten password</h3>
-      <p className="text-text-muted text-sm">
-        There is no password to look up and no reset link to send — {clientName} signs in
-        with a phone number, not an email address. Type a new temporary password, hand it
-        over in person, and they will be asked to choose their own.
-      </p>
-
-      {state?.message !== undefined ? (
-        <Alert tone={state.ok ? 'success' : 'danger'}>{state.message}</Alert>
-      ) : null}
-
-      <PasswordInput
-        label="New temporary password"
-        name="temporaryPassword"
-        autoComplete="new-password"
-        required
-        value={values.temporaryPassword}
-        onChange={(event) => {
-          merge({ temporaryPassword: event.target.value });
-        }}
-        hint={`At least ${String(MIN_PASSWORD_LENGTH)} characters.`}
-        error={state?.fieldErrors?.temporaryPassword?.[0]}
-        disabled={pending}
-      />
-
-      <Button type="submit" variant="secondary" disabled={pending}>
-        {pending ? 'Resetting…' : 'Issue a temporary password'}
-      </Button>
-    </form>
-  );
-}
-
-/** Turn online access off, or on again. Never a delete. */
-function AccessForm({
-  clientId,
-  active,
-  locked,
-}: {
-  readonly clientId: string;
-  readonly active: boolean;
-  /** The account is suspended or archived: only the Owner can restore it. */
-  readonly locked: boolean;
-}) {
-  const [state, formAction, pending] = useActionState<ActionResult | undefined, FormData>(
-    setClientPortalAccessAction,
-    undefined,
-  );
-
-  return (
-    <form action={formAction} className="space-y-3" noValidate>
-      <input type="hidden" name="clientId" value={clientId} />
-      <input type="hidden" name="access" value={active ? 'disable' : 'enable'} />
-
-      <h3 className="text-text text-sm font-semibold">Online access</h3>
-      <p className="text-text-muted text-sm">
-        {active
-          ? 'Turning access off stops them signing in, including from a session already open. Their loans, repayments, savings, membership and history are not affected, and access can be turned back on.'
-          : 'They cannot sign in at the moment. Turning access back on restores exactly what was there — their password is unchanged.'}
-      </p>
-
-      {state?.message !== undefined ? (
-        <Alert tone={state.ok ? 'success' : 'danger'}>{state.message}</Alert>
-      ) : null}
-
-      {locked ? (
-        <Alert tone="warning">
-          This account is suspended. Only the Owner or Administrator can restore it.
-        </Alert>
-      ) : (
-        <Button
-          type="submit"
-          variant={active ? 'danger' : 'secondary'}
-          disabled={pending}
-        >
-          {pending
-            ? 'Saving…'
-            : active
-              ? 'Turn online access off'
-              : 'Turn online access on'}
-        </Button>
-      )}
-    </form>
   );
 }
 

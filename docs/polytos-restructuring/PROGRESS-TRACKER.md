@@ -2,7 +2,7 @@
 
 Status of every phase, task, defect, migration and outstanding requirement.
 
-**Last updated** 3 December 2026 · **Branch** `ccr-0c30cbdc-1gvsu9` · **Commit at last update** see `SESSION-HANDOVER.md`
+**Last updated** 4 December 2026 · **Branch** `ccr-128be40c-1h8ogb` · **Commit at last update** see `SESSION-HANDOVER.md`
 
 ## Status vocabulary
 
@@ -26,8 +26,8 @@ because 2,584 passing tests coexisted with a system nobody could use.
 | --- | --- | --- |
 | 1 — Operational audit | **Approved** | 18 findings, F1–F18. Client acknowledged 3 Dec 2026. |
 | Hotfix — Capital and form validation | **Approved** | Commit `efb9a8c`. 539 passed / 24 skipped / 0 failed. Client accepted 3 Dec 2026. |
-| 2 — User roles, permissions and registration | **Verified** | Authorized 3 Dec 2026. All 15 acceptance scenarios verified in a browser at three viewports; 5 forward-only migrations; both migration paths proven. Awaiting the client’s approval. See `PHASE-2-HANDOVER.md`. |
-| 3 — Client and member login accounts | **Not started** | Blocked on the client’s approval of Phase 2. The client’s instruction: *"Complete Phase 2 only, then stop for my approval before starting Phase 3."* |
+| 2 — User roles, permissions and registration | **Approved** | Authorized 3 Dec 2026, accepted 3 Dec 2026. All 15 acceptance scenarios verified in a browser at three viewports; 5 forward-only migrations; both migration paths proven. See `PHASE-2-HANDOVER.md`. |
+| 3 — Client and member login accounts | **In progress** | Authorized 3 Dec 2026. Provisioning layer, counter screens and §5 **Verified**; §7–§9, §13, the upgrade migration path and the §15 sign-off **Not started**. Work stopped when the client's usage limit was reached. See `PHASE-3-HANDOVER.md`. |
 | 4 — Loan applications and member lending | **Not started** | — |
 | 5 — Capital and opening financial setup | **In progress** | F1/F2/F7/F18 delivered by hotfix. Decision A outstanding. |
 | 6 — Agency restructuring | **Not started** | Blocked on open question Q1 (Decision D4). |
@@ -46,12 +46,12 @@ because 2,584 passing tests coexisted with a system nobody could use.
 | F2 | Borrowed capital with an interest rate can never be recorded — `z.number()` vs form string | Blocker | 5 | **Verified** (hotfix) |
 | F3 | A provider/bank with a commission rate can never be registered | Blocker | 6, 7 | **Verified** (hotfix) |
 | F4 | One Owner cannot activate any provider — approval deadlock | Blocker | 6 | **Blocked** — needs Q1 |
-| F5 | No interface exists to create or link a customer login | Blocker | 3 | **Not started** |
+| F5 | No interface exists to create or link a customer login | Blocker | 3 | **Verified** (Phase 3). Two narrow capabilities, four database functions, the optional block on registration and enrolment, and the Online Account panel on a customer's record |
 | F6 | Secretary/Treasurer cannot register clients, guarantors or members | Critical | 2 | **Verified** (Phase 2) |
 | F7 | Capital form never shows field errors and wipes valid input | Critical | 5 | **Verified** (hotfix) |
 | F8 | Draft application screen has no way to submit, continue or cancel | Critical | 4 | **Not started** |
 | F9 | Membership ships as an unapproved draft — lending/savings/benefits closed | Critical | 4, 8 | **Not started** |
-| F10 | Customer portal covers a fraction of the required information | High | 3 | **Not started** |
+| F10 | Customer portal covers a fraction of the required information | High | 3 | **In progress** — §7 to §9 are the remaining Phase 3 work. What the portal already shows is listed in `PHASE-3-HANDOVER.md` §6 |
 | F11 | Agency navigation: 3 top-level groups, 12 items where 3 are wanted | High | 6 | **Not started** |
 | F12 | Mobile Money has no "Record Transaction" or "Register Line" entry | High | 6 | **Not started** |
 | F13 | Cash contributions require a bank reference that does not exist | Medium | 5 | **Not started** — Decision A approved |
@@ -150,7 +150,7 @@ Must remain withheld after Phase 2, and must be proven withheld by negative brow
 
 ## 4. Migrations
 
-**Current count: 241.** All forward-only. No historical migration has been edited.
+**Current count: 243.** All forward-only. No historical migration has been edited.
 
 | Migration | Purpose | Phase | Status |
 | --- | --- | --- | --- |
@@ -159,6 +159,8 @@ Must remain withheld after Phase 2, and must be proven withheld by negative brow
 | `20261203000300_draft_abandonment_in_the_loan_guard.sql` | The loan transition guard learns the same rule as `cancel_loan()` | 2 | **Verified** |
 | `20261203000400_witness_candidates_without_the_staff_directory.sql` | `witness_candidates()`, so enrolment can list witnesses without opening the staff directory | 2 | **Verified** |
 | `20261203000500_reading_a_benefit_figure_takes_the_read_capability.sql` | `medical_benefit_consumed()` admits `benefits:view`; decision capabilities unchanged | 2 | **Verified** |
+| `20261203001000_customer_online_accounts.sql` | `clients:create_login` and `clients:manage_login`; `is_customer_login_profile()`; the four functions behind a customer's online account | 3 | **Verified** |
+| `20261203002000_customer_account_login_state.sql` | `client_portal_account_state()` gains `has_login`, so a half-finished provisioning is visible and retryable | 3 | **Verified** on the fresh path; the upgrade path is **not yet run** |
 | *(none yet)* | Cash capital voucher evidence (Decision A) | 5 | **Not started** |
 | *(none yet)* | Manager `agency:providers` grant (Decision D4) | 6 | **Blocked** on Q1 |
 | *(none yet)* | Settings-shaped read path over versioned policy tables | 8 | **Not started** |
@@ -169,7 +171,7 @@ place with their corrected permissions. For the five above:
 
 | Path | Database | Result |
 | --- | --- | --- |
-| Built from zero | `lending_fresh` | 241 migrations into an empty database, clean |
+| Built from zero | `lending_fresh` | 241 migrations into an empty database, clean. Phase 3's two were later applied to a database built from zero as well: 243, clean |
 | Upgraded | `lending_upgrade236` | 236, then a Secretary account seeded, then the 5 on top. The account’s whole row hash is **identical** before and after; capabilities on the role 54 → 60 |
 
 Logs: `evidence/phase-2/migration-fresh-database.log`,
@@ -202,7 +204,7 @@ is empty.**
 | 11 | `components/settings/product-controls.tsx` | `setLoanProductStatusAction` | 9 | **Not started** |
 | 12 | `components/notifications/notification-list.tsx` | `markNotificationsReadAction` | 9 | **Not started** |
 | 13 | `components/notifications/notification-list.tsx` | second action on the same list | 9 | **Not started** |
-| 14 | `components/clients/document-panel.tsx` | `replaceClientDocumentAction` | 3 | **Not started** |
+| 14 | `components/clients/document-panel.tsx` | `replaceClientDocumentAction` | 3 | **Done** (Phase 3). The one case where the answer cannot be kept — no browser lets a page refill a file input — so the refusal now says the file must be chosen again |
 | 15 | `components/membership/membership-card-panel.tsx` | `issueMembershipCardAction` | 8 | **Not started** |
 
 The shared tools these corrections use already exist and were built by the hotfix:
@@ -219,7 +221,12 @@ ten answers vanish. This is not the same list as §5: those fifteen actions rece
 `defaultValue`, which React 19 empties when a Server Action settles — so a refusal costs a
 re-entry rather than a correction.
 
-**23 remaining. 5 complete.** Corrected in Phase 2 because the phase owns their
+**21 remaining. 7 complete.** Phase 3 corrected the two assigned to it —
+`components/clients/client-remarks.tsx` (both the remark form and the retraction form) and
+`components/clients/client-status-panel.tsx` — and taught `useFormValues` to restore
+**checkboxes** as well as selects, which every later correction on this list now inherits.
+
+Corrected in Phase 2 because the phase owns their
 functionality: `components/clients/client-form.tsx`,
 `components/guarantors/guarantor-form.tsx`,
 `components/clients/client-identity-form.tsx`,
@@ -236,8 +243,8 @@ handover until it is empty.**
 | 1 | `components/agency/agent-line-forms.tsx` | 6 | Mobile Money line registration — F12 names this screen | **Not started** |
 | 2 | `components/agency/lifecycle-controls.tsx` | 6 | provider and account lifecycle | **Not started** |
 | 3 | `components/auth/own-details-form.tsx` | 9 | a member of staff correcting their own contact details | **Not started** |
-| 4 | `components/clients/client-remarks.tsx` | 3 | client records | **Not started** |
-| 5 | `components/clients/client-status-panel.tsx` | 3 | client records | **Not started** |
+| 4 | `components/clients/client-remarks.tsx` | 3 | client records | **Done** (Phase 3) — both forms |
+| 5 | `components/clients/client-status-panel.tsx` | 3 | client records | **Done** (Phase 3) |
 | 6 | `components/finance/expense-form.tsx` | 5 | opening financial setup | **Not started** |
 | 7 | `components/finance/income-form.tsx` | 5 | opening financial setup | **Not started** |
 | 8 | `components/finance/reconciliation-form.tsx` | 5 | cash and bank reconciliation | **Not started** |

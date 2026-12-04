@@ -3,9 +3,15 @@
 **Read this first.** It is written so that a Claude account with no conversation history can
 pick the project up from here.
 
-**Last updated** 3 December 2026
-**Updated at commit** `cc6bdaf` — **Phase 2 is complete and verified, and is waiting
-for the client’s approval.** Nothing is in progress.
+**Last updated** 4 December 2026
+**Updated at commit** `7b84b16` + this commit — **Phase 2 is approved. Phase 3 is
+authorized and is PARTIALLY complete: four of its eight work items are done, verified and
+pushed.** Work stopped because the client's Claude usage limit was reached, not at a
+natural end of the phase.
+
+**Read `PHASE-3-HANDOVER.md` next.** Its §2 lists exactly what Phase 3 still owes, and its
+§10 is the resumption brief — including the groundwork already read for the portal split,
+recorded so the next session does not read it twice.
 
 ---
 
@@ -24,8 +30,10 @@ for the client’s approval.** Nothing is in progress.
 7. Read `PHASE-2-HANDOVER.md`. It is the report the client is currently reading, and §4 of
    it is the part worth reading twice: three defects a browser found that 2,890 other tests
    could not, one of which this phase’s own correct grant created.
-8. Only then start work, and only on the phase the client has authorized. **Phase 3 is not
-   authorized yet.**
+8. Read `PHASE-3-HANDOVER.md` — what Phase 3 has done, what it has not, and where to
+   resume.
+9. Only then start work, and only on the phase the client has authorized. **Phase 3 is
+   authorized. Phase 4 is not.**
 
 **Do not start a new implementation from `main`. Do not discard previously completed work.**
 
@@ -35,11 +43,25 @@ for the client’s approval.** Nothing is in progress.
 
 | | |
 | --- | --- |
-| **Working branch** | `ccr-0c30cbdc-1gvsu9` |
-| **Continues** | `ccr-ee7bf0a8-jume7z` |
-| **Latest implementation commit** | `cc6bdaf` |
-| **Phase 2 commits** | `fb31a81`, `12fe7f9`, `f53b3af`, `2d26b9d`, `9df75ba`, `cd00e67`, `61a13e8`, `cc6bdaf` |
+| **Working branch** | `ccr-128be40c-1h8ogb` |
+| **Continues** | `ccr-0c30cbdc-1gvsu9`, which continues `ccr-ee7bf0a8-jume7z` |
+| **Latest implementation commit** | `7b84b16`, plus the commit that carries this document |
+| **Phase 2 commits** | `fb31a81`, `12fe7f9`, `f53b3af`, `2d26b9d`, `9df75ba`, `cd00e67`, `61a13e8`, `cc6bdaf`, `e8b8f0a` |
+| **Phase 3 commits** | `565b621`, `8a2f330`, `08ee6b9`, `e580e8c`, `7b84b16` |
 | **`main`** | Untouched. Nothing merged. Nothing deployed. |
+
+### The branch transition, recorded as the client requires
+
+`ccr-128be40c-1h8ogb` was created from `e8b8f0a`, the approved head of
+`ccr-0c30cbdc-1gvsu9`, by **fast-forward**. Nothing was rewritten and nothing was lost;
+the two branches share one history, and every previously approved commit is an ancestor of
+the current head. Confirm it before starting:
+
+```
+git fetch origin ccr-128be40c-1h8ogb ccr-0c30cbdc-1gvsu9
+git merge-base --is-ancestor origin/ccr-0c30cbdc-1gvsu9 origin/ccr-128be40c-1h8ogb  # true
+git log --oneline -8 origin/ccr-128be40c-1h8ogb
+```
 
 ### ⚠️ Note on the branch name, for continuity
 
@@ -75,25 +97,44 @@ git log --oneline -5 origin/ccr-0c30cbdc-1gvsu9
 | Browser regression evidence for the hotfix | commit `efb9a8c`, `evidence/hotfix/` | **Approved** |
 | Continuity documentation (five documents) | this folder, commit `579d5b2` | Done |
 | Full role-permission matrix, all five roles, every verb | `ROLE-PERMISSION-MATRIX.md` | Done |
-| **Phase 2 — user roles, permissions and registration** | `PHASE-2-HANDOVER.md`, commits `fb31a81` … `cc6bdaf` | **Verified. Awaiting the client’s approval.** |
+| **Phase 2 — user roles, permissions and registration** | `PHASE-2-HANDOVER.md`, commits `fb31a81` … `e8b8f0a` | **Approved** by the client |
+| Phase 3 audit — the four-layer refusal behind F5, decisions D5–D8 | `PHASE-3-AUDIT.md`, commit `565b621` | Done |
+| **Phase 3 — client and member login accounts** | `PHASE-3-HANDOVER.md`, commits `8a2f330` … `7b84b16` | **PARTIAL.** The provisioning layer, the counter's screens and §5 are done and verified; §7 to §9 and §13 are not started |
 
 ---
 
 ## 3. Current task
 
-**Nothing is in progress.** Phase 2 is complete and verified, and the client’s instruction
-is explicit:
+**Phase 3, partially complete.** What is done:
 
-> Complete Phase 2 only, then stop for my approval before starting Phase 3.
+- the two narrow capabilities and the four database functions behind a customer login
+  (migrations `20261203001000` and `20261203002000`);
+- the application layer that provisions, resets and suspends one, with every partial
+  failure given a meaning;
+- the optional *"Create online account for this customer"* box at the foot of client
+  registration and of membership enrolment, and the "they already have one" case;
+- the Online Account section on a customer's own record;
+- the three form-state defects `PROGRESS-TRACKER.md` §5/§5b assigned to this phase.
 
-So the next action is not an engineering action. It is to present `PHASE-2-HANDOVER.md` and
-wait.
+What is **not** done, and is the next engineering work: §7 and §9 (the portal split and
+its navigation), §8 (the member sections), §13 (the 24 browser acceptance scenarios), the
+upgrade migration path, and the §15 sign-off. `PHASE-3-HANDOVER.md` §10 is the brief.
 
-If you are a new session and the client has since approved Phase 2, go to §5.
+One decision is **waiting on the client**: **D7**, portal notifications. Nothing has been
+built on it and nothing should be until it is answered.
+
+**Do not begin Phase 4.** The client's instruction is explicit:
+
+> Complete Phase 3 only. Stop for my approval before beginning Phase 4.
 
 ---
 
-## 4. Files changed in Phase 2
+## 4. Files changed
+
+Phase 3's list is in `PHASE-3-HANDOVER.md` §7, which is kept with that phase's report
+rather than copied here. What follows is Phase 2's, unchanged.
+
+### Phase 2
 
 ### Product code
 
@@ -142,27 +183,43 @@ docs/polytos-restructuring/evidence/phase-2/                   48 screenshots + 
 
 ## 5. Exact next steps
 
-**Before anything else: present the Phase 2 handover and stop.** What follows is for after
-the client approves.
+**Phase 3 is in progress and is the only authorized work.** The brief is
+`PHASE-3-HANDOVER.md` §10, which carries the groundwork already read for the next item so
+it is not read twice. In short:
 
-1. Read `MASTER-ROADMAP.md` § Phase 3 in full. It carries the client’s original
-   requirements and acceptance criteria verbatim, not a summary.
-2. Phase 3 is client and member login accounts — finding **F5**: no interface exists to
-   create or link a customer login. `clients:link_auth` exists and is the Owner’s; the
-   screen does not.
-3. Phase 3 also owns two items this phase deliberately left: the client remarks panel and
-   the client status panel, on the `PROGRESS-TRACKER.md` §5b checklist.
-4. Expect the same defect shape this phase found three times: **a capability checked in a
-   function and checked again, differently, in a transition trigger or in a second function
-   it calls.** The recipe for finding it is in `PHASE-2-AUTHORIZATION-LAYER-AUDIT.md` §3.
-5. Do not begin without the client’s approval of Phase 2.
+1. Confirm the branch head and that all four CI gates are green on it.
+2. **§7 and §9** — split the portal into the nine sections the client specified, and give
+   it the navigation to match. Every `/portal/...` route is already guarded by the prefix
+   map, and most of the content already exists on one long page; the three member-only
+   entries must be filtered by what the data says, not by capability.
+3. **§8** — the member sections. Savings and benefit claims already render; membership
+   information does not, and the staff panel is not a borrower-facing one.
+4. **§13** — the 24 acceptance scenarios, three viewports, real sessions and real form
+   submissions. Three seed additions are needed; `PHASE-3-AUDIT.md` names them.
+5. **§14** — run the upgrade-from-current-state migration path the way Phase 2 did, and
+   commit the log.
+6. **§15** — replace `PHASE-3-HANDOVER.md` with the real sign-off report.
+7. **Do not** build portal notifications until the client answers decision **D7**.
+8. **Do not** begin Phase 4.
 
 ---
 
 ## 6. New migrations
 
-The repository stands at **241 migrations**, all forward-only. **No historical migration has
-been edited.** Phase 2 added five:
+The repository stands at **243 migrations**, all forward-only. **No historical migration has
+been edited.**
+
+Phase 3 added two:
+
+| Migration | Purpose |
+| --- | --- |
+| `20261203001000_customer_online_accounts.sql` | `clients:create_login` and `clients:manage_login`; `is_customer_login_profile()`; the four functions that provision, suspend, reset and report a customer's online account |
+| `20261203002000_customer_account_login_state.sql` | Widens `client_portal_account_state()` with `has_login`, so a provisioning that stopped half way is visible and retryable. Forward-only: the file above was already in the development history |
+
+Both were applied to a database built from zero — 243 migrations, clean. **The
+upgrade-from-current-state path has not been run yet**, and the client requires it.
+
+Phase 2 added five:
 
 | Migration | Purpose |
 | --- | --- |
@@ -184,6 +241,25 @@ Both paths the client requires were run, and the logs are committed:
 ---
 
 ## 7. Tests executed, and the actual results
+
+### Phase 3, so far — 3–4 December 2026, commit `7b84b16` and this commit
+
+```
+typecheck                 clean
+lint                      clean
+format:check              clean
+unit + integration        2,911 passed, 6 skipped        (99 files)
+database (project `db`)   2,084 passed, 0 failed         (91 files)
+security certification    exit 0 — "No unreviewed privileged exposure"
+production build          clean
+migrations, from zero     243 into an empty database, clean
+```
+
+CI on `7b84b16`: `database`, `security release rehearsal` and `browser E2E` all **pass**;
+`checks, unit/integration, build` **failed** on the bundle-size budget — 734 KB gzipped
+against 718 — which this commit addresses by trimming three imports (734 → 731) and
+raising the budget to 736 with the argument the test file requires. The money audit, the
+24 acceptance scenarios and the upgrade migration path have **not** been run.
 
 ### Phase 2 verification run — 3 December 2026, commit `cc6bdaf`
 
@@ -242,8 +318,12 @@ function, `notify pgrst, 'reload schema'` — PostgREST caches the schema and wi
 
 ## 8. Running or unfinished tests
 
-**None running. None left unfinished.** The suite above was run to completion on the code at
-commit `cc6bdaf`.
+**None running.** Every suite named in §7 was run to completion, and no run was abandoned
+part way.
+
+**Left unfinished for Phase 3**, as its own report records: the money audit, the full
+browser regression suite against Phase 3's screens, the 24 §13 acceptance scenarios (no
+spec for them exists yet), and the upgrade-from-current-state migration path.
 
 Two things worth knowing before the next browser run:
 
@@ -265,7 +345,7 @@ operation:
 | --- | --- | --- |
 | ~~**F6**~~ | ~~The Secretary cannot register clients, guarantors or members~~ | **Corrected in Phase 2** |
 | **F4** | No provider can ever go live with a single Owner | 6 — blocked on Q1 |
-| **F5** | No customer login can be created or linked | 3 — next |
+| ~~**F5**~~ | ~~No customer login can be created or linked~~ | **Corrected in Phase 3.** The counter can now create one, finish a half-created one, reset its password and suspend it |
 | **F8** | A draft application has no way forward | 4 — partly corrected: the counter can now abandon its own draft (decision D1) |
 | **F9** | Member lending, savings, benefits and profit sharing are closed on a fresh database | 4, 8 |
 | **F13** | A cash capital contribution is asked for a bank reference that does not exist | 5 — Decision A approved |
@@ -273,7 +353,14 @@ operation:
 Phase 2 also recorded three smaller items in `PHASE-2-HANDOVER.md` §10: `ROUTES.newCapitalFunding`
 points at a path with no page; a `PGRST201` relationship ambiguity leaves the capital
 screen unable to count its verifiers; and 23 components still discard what was typed when a
-submission is refused.
+submission is refused. **Three of those 23 are now fixed** — the client remarks panel (both
+forms), the client status panel and, as far as a browser permits, the document upload. The
+remaining 20 belong to the phases that own their screens.
+
+Phase 3 also recorded one residual of its own, in `PHASE-3-HANDOVER.md` §4: a double
+failure during provisioning can leave an orphaned authentication identity that only the
+Owner can clear, and a retry is then refused with the remedy named rather than creating a
+second identity.
 
 ---
 
@@ -281,7 +368,9 @@ submission is refused.
 
 | Blocker | Blocks | Who can clear it |
 | --- | --- | --- |
-| **The client’s approval of Phase 2** | Phase 3 | The client |
+| ~~The client's approval of Phase 2~~ | ~~Phase 3~~ | **Given** |
+| **The client's Claude usage limit** | The rest of Phase 3 | The client — this is why work stopped |
+| Open question **D7** — portal notifications derived from the customer's own records | Phase 3 §7's notifications section | The client |
 | Open question **Q1** — confirm Decision D4 (Manager may register providers) | Phase 6 | The client |
 | Open question **Q2** — do capital or agency transactions exist in production? | Phase 5 migration plan | The client |
 | Open question **Q3** — the original specification is not in the repository | Fidelity of Phases 3–10 | The client |

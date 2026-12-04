@@ -37,8 +37,7 @@ import {
   SEXES,
   normalizeNin,
 } from '@/lib/domain/client';
-import { passwordSchema } from './auth';
-import { fullNameSchema, ugandanPhoneSchema, uuidSchema } from './common';
+import { fullNameSchema, passwordSchema, ugandanPhoneSchema, uuidSchema } from './common';
 
 // ---------------------------------------------------------------------------
 // Pieces

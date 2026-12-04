@@ -11,6 +11,7 @@ import { z } from 'zod';
 import {
   fullNameSchema,
   optionalEmailSchema,
+  passwordSchema,
   profileStatusSchema,
   roleKeySchema,
   ugandanPhoneSchema,
@@ -18,36 +19,18 @@ import {
 } from './common';
 
 /**
- * Minimum password length.
+ * The password rules live in `./common`, with the other primitives shared
+ * between this module and `./client`.
  *
- * Supabase Auth enforces its own project-level policy and is the authority;
- * this is a client-side courtesy so a user learns the password is too short
- * before a round trip, and a floor in case the project policy is ever relaxed.
- *
- * Deliberately a length requirement and nothing else. Mandated mixes of
- * character classes push people towards `Password1!` and towards writing
- * passwords down — which, for staff sharing a counter, is the realistic
- * failure mode. Length is the requirement that actually resists guessing.
- * NIST SP 800-63B says the same thing, and deprecates composition rules.
- *
- * Raised from 10 to 12 during production hardening, and the project's own
- * Auth policy is set to the same 12 so the two cannot disagree. A server
- * minimum stricter than this one would reject passwords the form had already
- * accepted, which teaches users that the error messages are unreliable.
- *
- * The control that would genuinely add to this is refusing passwords found in
- * breach corpora. Supabase offers it, on the Pro plan only; see
- * docs/POLYTOS-PRODUCTION-CONFIGURATION.md.
+ * Re-exported here because this is where every caller has always found them,
+ * and because a staff password and a customer's temporary password are the
+ * same rule — moving them apart would be how the two drift. The move itself
+ * was a bundle decision: a Client Component that needs only the number should
+ * not pull the staff-administration schemas into its chunk, and
+ * `./client` importing `./auth` for one schema put them in the borrower
+ * register's chunk as well.
  */
-export const MIN_PASSWORD_LENGTH = 12;
-
-export const passwordSchema = z
-  .string({ error: 'Enter a password.' })
-  .min(
-    MIN_PASSWORD_LENGTH,
-    `Use at least ${String(MIN_PASSWORD_LENGTH)} characters. A short phrase you can remember works well.`,
-  )
-  .max(72, 'Passwords cannot be longer than 72 characters.');
+export { MIN_PASSWORD_LENGTH, passwordSchema } from './common';
 
 /**
  * The sign-in form.

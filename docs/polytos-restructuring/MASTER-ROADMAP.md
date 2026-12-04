@@ -1,9 +1,10 @@
 # POLYTOS — Master Restructuring Roadmap
 
 **Repository** JTREVORM/lending-manager
-**Current development branch** `ccr-0c30cbdc-1gvsu9` (continues `ccr-ee7bf0a8-jume7z`)
+**Current development branch** `ccr-128be40c-1h8ogb` (continues `ccr-0c30cbdc-1gvsu9`, which
+continues `ccr-ee7bf0a8-jume7z`; the transition is verified in `SESSION-HANDOVER.md`)
 **Document owner** The client (business owner). Claude maintains it; the client approves it.
-**Last updated** 3 December 2026
+**Last updated** 4 December 2026
 
 ---
 
@@ -273,9 +274,30 @@ broken. The report is `PHASE-2-HANDOVER.md`; the scenario-by-scenario record is
 
 ---
 
-## Phase 3 — Client and member login accounts  ·  ⚪ NOT STARTED
+## Phase 3 — Client and member login accounts  ·  🟡 IN PROGRESS, PARTIAL
 
-*Reconstructed from the Phase 1 audit's citations of specification §3.1–3.3 (F5, F10).*
+*The requirement text below was reconstructed from the Phase 1 audit's citations of
+specification §3.1–3.3 (F5, F10). The client's own authorization of 3 December 2026
+superseded it with fifteen numbered sections; where the two differ, the authorization
+governs, and `PHASE-3-HANDOVER.md` quotes it.*
+
+### Where Phase 3 stands — 4 December 2026
+
+**Four of the client's fifteen sections are delivered; four are not started.** Work stopped
+because the Claude weekly usage limit was reached, not because anything is blocked.
+
+| Delivered | Not started |
+| --- | --- |
+| §2 audit · §3 optional login at client registration · §4 optional login at membership enrolment, reusing one identity · §5 the Online Account section on a customer's record · §6 partial-failure safety and resumable provisioning · §10–§12 security and financial restraint | §7 the ordinary client portal as navigated sections · §8 the member portal sections · §9 the nine-entry portal navigation · §13 the 24 browser acceptance scenarios |
+
+Also outstanding: §14's upgrade-from-current-state migration run, and the money audit of
+§15. `ACCEPTANCE-TEST-MATRIX.md` §1A records all 24 scenarios with an honest status for
+each. The full sign-off report, the file-by-file record and the resumption brief are in
+**`PHASE-3-HANDOVER.md`** — read its §2 and §10 first.
+
+Two forward-only migrations were added (`20261203001000`, `20261203002000`); the repository
+stands at 243. No historical migration was touched, production was never contacted, and no
+staff account or authentication identity was altered.
 
 ### 3.1 Customer login creation and linkage
 
@@ -578,7 +600,7 @@ errors; and browser-based regression tests.
 | 1 — Operational audit | ✅ Complete, approved |
 | Hotfix — Capital and form validation | ✅ Complete, approved |
 | 2 — User roles, permissions and registration | ✅ Complete, verified — awaiting the client’s approval |
-| 3 — Client and member login accounts | ⚪ Not started |
+| 3 — Client and member login accounts | 🟡 In progress, partial — counter-side provisioning delivered; portal sections (§7–§9) and the 24 browser scenarios (§13) not started |
 | 4 — Loan applications and member lending | ⚪ Not started |
 | 5 — Capital and opening financial setup | 🟡 Partially delivered; Decision A outstanding |
 | 6 — Agency restructuring | ⚪ Not started |

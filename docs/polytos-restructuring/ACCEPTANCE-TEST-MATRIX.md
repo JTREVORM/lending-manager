@@ -2,7 +2,9 @@
 
 Every business workflow that must pass before the system is accepted.
 
-**Last updated** 3 December 2026 · **Branch** `ccr-0c30cbdc-1gvsu9`
+**Last updated** 4 December 2026 · **Branch** `ccr-128be40c-1h8ogb`
+(contains every commit of `ccr-0c30cbdc-1gvsu9`; the transition is recorded in
+`SESSION-HANDOVER.md`)
 
 ## Columns
 
@@ -94,6 +96,69 @@ reachability walk — which is where a layout decision can hide a control.
 | The forms discarding entered answers | *marks the field and keeps every answer when the form is refused* submits an invalid registration and reads the other ten answers back off the form. Against `defaultValue` they are empty | **Verified** |
 | The enrolment screen with no witness to offer | The enrolment test names a witness. Against the `profiles` table read as a Secretary the list is empty and the screen says there is nobody | **Verified** |
 | The membership record crashing for the counter | The enrolment test ends on the member's record and asserts no error boundary. Against the pre-`20261203000500` `medical_benefit_consumed()` the page is the error boundary | **Verified** |
+
+---
+
+## 1A. Phase 3 — mandatory acceptance scenarios
+
+The twenty-four scenarios the client requires for Phase 3, verbatim from the authorization
+of 3 December 2026 (§13). **None has been exercised in a browser.** No Phase 3 Playwright
+spec exists; the work stopped at the counter's screens. The statuses below say exactly what
+each scenario rests on today, and nothing stronger.
+
+Read `PHASE-3-HANDOVER.md` §2 first: §7, §8, §9 and §13 of the authorization are not done,
+so the portal half of this table is *Not started* by construction, not by oversight.
+
+Where a row says **Implemented, not verified**, the code path exists and is covered by unit,
+integration or database tests, and it has never been submitted through a real form in a real
+browser. Under this matrix's own Rule 1 that is not acceptance.
+
+| # | Scenario (verbatim) | What it rests on today | Test reference | Status |
+| --- | --- | --- | --- | --- |
+| P3-01 | Secretary registers a client without creating a login | The option is optional and defaults to off; registration is unchanged when it is left off. `P2-01` ran against the new form in the `browser E2E` gate on `7b84b16` and passed, which proves registration still works — not that this scenario was asserted | `tests/unit/client-validation.test.ts`; `tests/integration/client-ui.test.tsx` | **Implemented, not verified** |
+| P3-02 | Secretary registers a client and creates a login | `createClientAction` step 0 and step 4 | `tests/integration/client-ui.test.tsx`; `tests/db/customer-online-accounts.test.ts` | **Implemented, not verified** |
+| P3-03 | Secretary creates a login for an existing client | The Online Account section on the customer's record, `createClientLoginAction` | `tests/integration/client-ui.test.tsx` | **Implemented, not verified** |
+| P3-04 | Manager and Owner can perform authorized account provisioning | `clients:create_login` is granted to secretary_treasurer, manager and owner_admin | `tests/unit/permissions.test.ts`; `tests/db/customer-online-accounts.test.ts` | **Implemented, not verified** |
+| P3-05 | Customer signs in successfully using the configured credentials | Phase 1/2 sign-in, unchanged. Never exercised against an account provisioned by this phase | — | **Not started** |
+| P3-06 | Temporary-password change is enforced | `must_change_password` is set at provisioning and `current_profile_id()` excludes a profile that still carries it | `tests/db/customer-online-accounts.test.ts` | **Implemented, not verified** |
+| P3-07 | Customer accesses their own dashboard | §7 is not built. `/portal` exists as one long page | — | **Not started** |
+| P3-08 | Customer views an actual loan and repayment schedule | §7 is not built | — | **Not started** |
+| P3-09 | Staff records a repayment and the updated balance appears in the customer portal | §7 is not built; the staff half is Phase 2 behaviour | — | **Not started** |
+| P3-10 | Customer can access authorized receipts and statements | §7 is not built | — | **Not started** |
+| P3-11 | Existing client becomes a member without receiving a duplicate account | `enrolMemberAction` reuses the existing identity; `provisionPortalAccount` refuses when `hasAccount && hasLogin` | `tests/integration/membership-ui.test.tsx`; `tests/db/customer-online-accounts.test.ts` | **Implemented, not verified** |
+| P3-12 | Member signs in using the existing credentials | Follows from P3-11; never exercised | — | **Not started** |
+| P3-13 | Member accesses membership information and savings | §8 is not built. Savings and benefit claims already render on `/portal`; membership information does not | — | **Not started** |
+| P3-14 | Customer without membership cannot access restricted membership information | §8 is not built, so there is no restricted membership section to refuse yet | — | **Not started** |
+| P3-15 | Customer A cannot access Customer B's records | The RLS identity clause, proven in Phase 2 as `P2-12`. Phase 3 added no policy that widens it; the security certification passes | `tests/e2e/specs/phase2-authorization.spec.ts` › *P2-12*; `tests/db/security.test.ts` | **Verified for Phase 2; not re-run for an account this phase provisioned** |
+| P3-16 | Customer cannot access administrative routes or APIs | Proven in Phase 2 as `P2-11`. Phase 3 granted the `client` role no new capability | `tests/e2e/specs/phase2-authorization.spec.ts` › *P2-11* | **Verified for Phase 2; not re-run** |
+| P3-17 | Secretary cannot create an administrative account through customer provisioning | `provision_client_portal_account` writes a `client`-role profile only and cannot reach `user_roles` or `role_permissions`; the counter still holds no `users:*` capability | `tests/db/customer-online-accounts.test.ts`; `tests/unit/permissions.test.ts` | **Implemented, not verified** |
+| P3-18 | Duplicate account creation is prevented | `pg_advisory_xact_lock` on the phone, the unique profile phone, the `hasAccount && hasLogin` refusal, and `alreadyRegistered()` on the Auth side | `tests/db/customer-online-accounts.test.ts` | **Implemented, not verified** |
+| P3-19 | Failed provisioning is recoverable without duplicating customer records | `client_portal_account_state.has_login` makes the half-provisioned state visible, and provisioning resumes from it. A link failure deletes the Auth user it just created | `tests/db/customer-online-accounts.test.ts` | **Implemented, not verified** |
+| P3-20 | Authorized password recovery works | `resetPortalPassword` — the officer's own `require_client_portal_password_change` first, then the privileged password write for that one profile | `tests/integration/client-ui.test.tsx` | **Implemented, not verified** |
+| P3-21 | Deactivated customers cannot access restricted portal functionality | `set_client_portal_access` sets `profiles.status`; `current_profile_id()` requires `status = 'active'` | `tests/db/customer-online-accounts.test.ts` | **Implemented, not verified** |
+| P3-22 | Existing staff authentication and authorization remain functional | The `browser E2E` gate passed on `7b84b16`, which is the whole Phase 2 suite against the Phase 3 code | the `browser E2E (production build, fresh seed)` gate on `7b84b16` | **Verified** |
+| P3-23 | Phase 2 registration workflows remain functional | Same gate — `P2-01` to `P2-07` ran against the amended registration and enrolment forms | same gate | **Verified** |
+| P3-24 | The capital hotfix remains functional | Same gate — `P2-14a`, `P2-14b` and `capital.write.spec.ts` | same gate | **Verified** |
+
+### Viewport coverage — Phase 3
+
+| Viewport | What ran there | Status |
+| --- | --- | --- |
+| Desktop 1440×900 | nothing of Phase 3's own | **Not started** |
+| Tablet 768×1024 | nothing of Phase 3's own | **Not started** |
+| Mobile 390×844 | nothing of Phase 3's own | **Not started** |
+
+The Phase 2 suite ran across all three on `7b84b16` and passed, which is what rows P3-22 to
+P3-24 rest on. The new counter screens — the registration checkbox block, the enrolment
+block and the Online Account section — have never been looked at on a narrow viewport.
+
+### Credential handling in this suite, when it is written
+
+The authorization forbids exposing passwords, tokens or confidential information in logs,
+workflows, screenshots or evidence. The Phase 3 spec must therefore generate its temporary
+passwords in the test process, never print them, and mask the password fields before any
+screenshot. Phase 2's evidence convention — `evidence/phase-3/<scenario>--<viewport>.png` —
+carries over unchanged.
 
 ---
 

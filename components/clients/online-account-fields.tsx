@@ -3,7 +3,7 @@
 import { Field } from '@/components/ui/field';
 import { PasswordInput } from '@/components/ui/password-input';
 import { FormSection, FullWidth } from './form-section';
-import { MIN_PASSWORD_LENGTH } from '@/lib/validation/auth';
+import { MIN_PASSWORD_LENGTH } from '@/lib/validation/common';
 
 /** The three answers the online-account block collects. */
 export interface OnlineAccountValues {

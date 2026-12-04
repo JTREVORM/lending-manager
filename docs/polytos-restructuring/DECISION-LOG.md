@@ -237,6 +237,104 @@ Secretary registration workflow remains broken."*
 
 ---
 
+## Decision G — Phase 2 is approved; Phase 3 is authorized, Phase 4 waits
+
+**Approved** 3 December 2026. **Phase** 3. **Status** In force.
+
+Phase 2 was accepted on its implementation report and its browser evidence. Phase 3 —
+client and member login accounts — is authorized in full, with the gate that all four CI
+gates be confirmed green on `e8b8f0a` first. On completion, work **stops** for the
+client's approval before Phase 4 begins.
+
+**The exit bar, as stated by the client.** *"Phase 3 must not pass if any critical account
+provisioning, customer login or customer isolation workflow remains broken."*
+
+---
+
+## D5 — Password recovery for a customer is staff-assisted
+
+**Decided** 3 December 2026 by the implementation. **Phase** 3. **Status** In force.
+
+A customer's authentication address is derived from their phone number under `.invalid`
+(RFC 2606), which can never resolve or receive mail. There is therefore nothing to send a
+reset link to, and no self-service recovery is possible without changing the identity
+model — which would put a privileged credential on the login path or create an account
+enumeration oracle, the two things that model exists to avoid.
+
+So an officer holding `clients:manage_login` issues a temporary password in person, and
+the account is forced to change it at next sign-in. The forcing is a **database**
+boundary, not a redirect: `current_profile_id()` refuses a profile that still owes a
+change, so such a session resolves to no identity anywhere in the system.
+
+**What this costs.** A customer who cannot reach a branch cannot recover their password.
+Accepted, because the business is a counter business and the alternative weakens the
+login path for everybody.
+
+---
+
+## D6 — The counter gets two narrow capabilities, not staff administration
+
+**Decided** 3 December 2026 by the implementation. **Phase** 3. **Status** In force.
+
+The client's §3 is explicit: the Secretary/Treasurer, Manager and Owner must be able to
+create customer logins, and *"must not gain permission to create privileged staff accounts
+or assign administrative roles through this functionality."*
+
+The obvious route — granting `users:create` and `users:assign_role` — is exactly what that
+forbids. So `clients:create_login` and `clients:manage_login` were declared instead, and
+the work runs through `security definer` functions whose role insert is the **literal**
+`'client'`. A single predicate, `is_customer_login_profile()`, is consulted in three places
+so that no staff profile can ever be the target of either capability.
+
+`users:create`, `users:assign_role`, `users:reset_password`, `users:disable` and
+`clients:link_auth` are unchanged and remain the Owner's. A database test asserts that
+exhaustively.
+
+**Why the functions run as the officer rather than as `service_role`.** It costs a little
+convenience and buys the thing §6 asks for: the capability check is real, and
+`audit_profile_change()` names the person who acted rather than the application.
+
+---
+
+## D7 — Portal notifications are derived from the customer's own records
+
+**Proposed** 3 December 2026. **Phase** 3. **Status** **OPEN — awaiting the client.**
+Nothing has been built on it.
+
+The client's §7 asks the customer dashboard to show *"relevant notifications"*, and §9
+lists a Notifications entry in the portal menu. The repository has a notifications system,
+but every notification in it is addressed to staff, and `notifications:view` is a staff
+capability: granting it to the `client` role would open the staff `/notifications` route to
+borrowers, which is the opposite of what Phase 3 is for.
+
+**Proposed instead:** derive the customer's notices from records they are already
+authorized to read — an overdue instalment, a repayment falling due, a receipt newly
+recorded against their loan, a temporary password still in force. No new table, no
+staff-addressed notification reaching a borrower, and nothing fabricated.
+
+**The alternative, if the client prefers it:** a borrower-addressed notification table,
+written by the existing posting paths. That is more faithful to "notifications" as a
+feature and is a larger piece of work than the rest of §7 combined.
+
+**Until this is answered, the Notifications entry should not be built.**
+
+---
+
+## D8 — `clients:manage_login` goes to the counter, not only to the Owner
+
+**Decided** 3 December 2026 by the implementation. **Phase** 3. **Status** In force.
+
+Creating a customer login and *maintaining* one were considered separately. Withholding
+the maintenance half from the Secretary/Treasurer would reproduce finding **F6** in a new
+place: a customer who has forgotten their password is standing at the counter, and the
+person in front of them would have to fetch the Owner.
+
+So both capabilities go to the Secretary/Treasurer, the Manager and the Owner alike. The
+narrowing that makes this safe is not the role list; it is that neither capability can
+reach a profile which is not a customer login.
+
+---
+
 ## Standing production and safety decisions
 
 **In force since Phase 1. Reaffirmed 3 December 2026.** These are not negotiable per-phase
@@ -269,6 +367,7 @@ choices; they are the operating conditions of the whole programme.
 | Q3 | **Please re-supply the original restructuring specification** so it can be committed verbatim. Phases 3–10 in `MASTER-ROADMAP.md` are reconstructed from the audit's citations, not quoted. | Phases 3–10 | This commit |
 | Q4 | **Please re-supply the definitions of acceptance Scenarios A–G.** They are referenced by the audit and enumerated nowhere in the repository. | Phase 10 | This commit |
 | Q5 | **Phase 8 policy architecture design** must be brought for approval before implementation, as the specification requires. Not yet drafted. | Phase 8 | Phase 1 audit §10 |
+| Q6 | **Confirm D7:** should portal notifications be derived from the customer's own records, or should a borrower-addressed notification table be built? | Phase 3 §7's notifications section | Phase 3 audit |
 
 ---
 
@@ -285,5 +384,10 @@ Recorded so that a later session does not mistake silence for permission.
   where they are.
 - **No restructuring of the membership policy tables.** The versioning protects existing
   members' contractual terms (Phase 8).
-- **No weakening of the customer portal's isolation model.** It is sound; it needs extending,
-  not relaxing (Phase 3.3).
+- **No weakening of the customer portal's isolation model.** It is sound. Phase 3's audit
+  found it needs **no** extending either: the `profile_id = current_profile_id()`
+  self-clauses are already complete across twenty migrations, and Phase 3 added nothing to
+  them and relaxed nothing in them.
+- **No second identity for a member.** One person has one online account covering their
+  customer and membership activity. What a member sees comes from their membership record,
+  not from a second role or a second login (Phase 3 §4).

@@ -107,7 +107,7 @@ describeBundle('the browser bundle', () => {
     ).toBeLessThanOrEqual(120);
   });
 
-  it('keeps every chunk the application has under 702 KB gzipped in total', () => {
+  it('keeps every chunk the application has under 736 KB gzipped in total', () => {
     // The sum of every chunk, which is the ceiling on what the application
     // could *ever* ask a phone to download across a whole session. It was
     // 410 KB over forty chunks when this was written, and 506 KB over
@@ -436,9 +436,54 @@ describeBundle('the browser bundle', () => {
     //     `tests/e2e/specs/performance.spec.ts`, against the same unchanged
     //     ceilings. Raising a total without that would be raising it on trust —
     //     the rule the last five raises set.
+    //
+    // ## 718 → 736, for a customer's own online account
+    //
+    // Measured 731 across 121 chunks — six more than the 115 behind 718 — so
+    // 736 keeps the five kilobytes of headroom every raise before this one
+    // left.
+    //
+    // What the eighteen kilobytes bought: the counter can give a customer an
+    // online account. Before Phase 3 nothing in the application could, and
+    // the client's own demonstration found it — four independent database
+    // layers refused a customer login and no screen reached even the first of
+    // them.
+    //
+    // Held to the same arguments as the last six raises:
+    //
+    //   - **No new dependency.** `package.json` is unchanged. The largest
+    //     chunk is 71.6 KB against the 120 KB ceiling above, where the last
+    //     raise recorded 71.4 KB — which is the assertion that actually
+    //     catches a dependency sneaking in, and it has not moved.
+    //   - **No new client route.** Every screen this phase touched already
+    //     existed, so the per-page ceilings in
+    //     `tests/e2e/specs/performance.spec.ts` apply unchanged and no page
+    //     was added to them.
+    //   - **The panel ships no JavaScript.** `online-account-panel.tsx` is a
+    //     Server Component: the account's state summary and every explanation
+    //     on it — which is the bulk of that section's text, on every client
+    //     record — render on the server, and `formatRecordedDate` stays
+    //     there. Only the three forms are client code, in
+    //     `online-account-forms.tsx`, and they take primitives.
+    //   - **The shared primitives moved rather than multiplied.**
+    //     `MIN_PASSWORD_LENGTH` and `passwordSchema` were in
+    //     `lib/validation/auth.ts`; `lib/validation/client.ts` importing them
+    //     put the whole of the staff-administration schemas into the borrower
+    //     register's chunk. They now live in `lib/validation/common.ts`, which
+    //     those chunks already carried.
+    //   - **One block, not two.** The optional "create an online account"
+    //     fields at the foot of client registration and of membership
+    //     enrolment are one component used twice, not a copy on each screen.
+    //
+    // Those three splits together took the measurement from 734 to 731. What
+    // is left is what three interactive forms and a shared field block
+    // genuinely cost: each form carries its own `useActionState` so that a
+    // refused password reset does not clear the message from a successful
+    // activation, and the temporary-password fields are held in state through
+    // a refusal for the reason Phase 2 established.
     const total = chunks.reduce((sum, path) => sum + gzippedSize(path), 0);
 
-    expect(Math.round(total / 1024)).toBeLessThanOrEqual(718);
+    expect(Math.round(total / 1024)).toBeLessThanOrEqual(736);
   });
 
   it('emits no source map for the browser', () => {
