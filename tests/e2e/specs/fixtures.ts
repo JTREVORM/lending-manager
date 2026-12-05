@@ -541,6 +541,50 @@ export async function expectNoErrorBoundary(page: Page): Promise<void> {
   await expect(page.getByText(/unhandled runtime error/i)).toHaveCount(0);
 }
 
+/**
+ * Wait until React has taken over the control you are about to click.
+ *
+ * ## The failure this exists for
+ *
+ * Polytos Phase 8 added the first *controlled* checkbox in a settings form:
+ * the availability switch, whose `checked` comes from React state so that
+ * turning it off can reveal the explanation textarea and the confirmation
+ * box. Playwright waits for an element to be visible, enabled and stable
+ * before clicking it — all three of which are true of server-rendered HTML
+ * that no event handler is attached to yet.
+ *
+ * Click it in that window and the box unticks in the DOM, React never hears
+ * about it, and the component keeps rendering from the state it was hydrated
+ * with. The conditional fields never appear, and the test fails on the
+ * consequence rather than on the click — intermittently, because it is a
+ * race with the hydration of a 300 KB bundle on a loaded CI runner. It
+ * failed one run in two here.
+ *
+ * ## Why the marker is what it is
+ *
+ * React attaches `__reactFiber$…`, `__reactProps$…` and `__reactEvents$…` to
+ * a host DOM node when it hydrates it, and the suffix is per-render-root and
+ * not knowable in advance. So the probe is "does this node carry any key
+ * starting with `__react`", which is the narrowest honest question: not
+ * "has the page finished loading", which `networkidle` answers and which is
+ * neither sufficient nor necessary here.
+ *
+ * It is a wait and not an assertion: a timeout fails the test with
+ * Playwright's own message, and nothing is reported as hydrated that is not.
+ */
+export async function waitForHydration(page: Page, selector: string): Promise<void> {
+  await page.waitForFunction(
+    (target) => {
+      const element = document.querySelector(target);
+      if (element === null) return false;
+
+      return Object.keys(element).some((key) => key.startsWith('__react'));
+    },
+    selector,
+    { timeout: 15_000 },
+  );
+}
+
 /** Collects console errors and failed requests for a whole spec file. */
 export function watchForBrowserErrors(page: Page): { readonly errors: string[] } {
   const errors: string[] = [];

@@ -4,6 +4,7 @@ import { useActionState } from 'react';
 
 import { Alert } from '@/components/ui/alert';
 import { DataTable, TableCell, TableHead, TableRow } from '@/components/ui/data-table';
+import { DateValue } from '@/components/ui/data-value';
 import { Field, SelectField } from '@/components/ui/field';
 import { FormSection } from '@/components/clients/form-section';
 import { useSettingsFormValues } from '@/components/ui/form-values';
@@ -304,6 +305,12 @@ export function MemberLendingSettingsForm({
                     <TableCell header width="prose" wrap="wrap">
                       {example.situation}
                     </TableCell>
+                    {/* `DateValue`, not the stored string. The examples are
+                        held as ISO dates because that is what the database
+                        function takes and what the test recomputes them
+                        against; an Owner reading "2027-02-28" off a settings
+                        screen is being shown a column value, and §5 asks for
+                        the business's own words throughout. */}
                     <TableCell
                       width="date"
                       className={
@@ -312,7 +319,7 @@ export function MemberLendingSettingsForm({
                           : undefined
                       }
                     >
-                      {example.clampToMonthEnd}
+                      <DateValue value={example.clampToMonthEnd} />
                     </TableCell>
                     <TableCell
                       width="date"
@@ -322,7 +329,7 @@ export function MemberLendingSettingsForm({
                           : undefined
                       }
                     >
-                      {example.rollForwardToNextMonth}
+                      <DateValue value={example.rollForwardToNextMonth} />
                     </TableCell>
                   </TableRow>
                 ))}

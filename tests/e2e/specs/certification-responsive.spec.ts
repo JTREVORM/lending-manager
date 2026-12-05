@@ -13,7 +13,11 @@ test.describe('operational certification responsive routes', () => {
   const routes = [
     '/membership/enrol',
     '/membership/' + fixtures.memberships.borrowing,
-    '/membership/policies/transitions',
+    // Polytos Phase 8. Policy transition management is retired and this
+    // route now redirects, so the certification sweep reads the screen that
+    // replaced it: the largest form in the application, and the one whose
+    // layout at 390px is worth certifying.
+    '/membership/settings',
     '/savings/' + fixtures.savings.qualified,
     '/member-loans',
     '/loans/' + fixtures.memberLoans.active,

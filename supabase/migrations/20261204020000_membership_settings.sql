@@ -1642,7 +1642,14 @@ begin
 
     if v_members > 0 and not p_confirm_affects_existing_members then
       raise exception
-        '% membership % waiting. Closing enrolment stops it being completed; nobody already enrolled is affected. Confirm that you intend this.',
+        -- Corrected for the same reason the savings sentence above was: the
+        -- guard is on INSERT into `memberships`, so it stops an application
+        -- being *taken*. One already waiting is a person who has applied and
+        -- may have paid, and `record_membership_fee` asks the terms gate
+        -- rather than this switch — so they can still be completed, and §8
+        -- would not have it otherwise. An explanation that said their
+        -- application was stuck would be describing a system this is not.
+        '% membership % waiting. Closing enrolment stops a new application being taken; the ones already waiting can still be completed, and nobody already enrolled is affected. Confirm that you intend this.',
         v_members,
         case when v_members = 1 then 'application is' else 'applications are' end
         using errcode = 'P0001', detail = 'enrolmentOffered';

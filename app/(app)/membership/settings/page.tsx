@@ -17,6 +17,12 @@ import { contextCan } from '@/lib/auth/context';
 import { guardPermission } from '@/lib/auth/guard';
 import { getMembershipTermsBaseline } from '@/lib/data/membership';
 import {
+  MEMBER_INTEREST_BASIS_LABELS,
+  MEMBER_INTEREST_METHOD_LABELS,
+  PROFIT_DISTRIBUTION_BASIS_LABELS,
+  SAVINGS_WITHDRAWAL_RULE_LABELS,
+} from '@/lib/domain/membership';
+import {
   getMembershipActivityStates,
   getMembershipSettingsEffects,
   getMonthlyRepaymentConvention,
@@ -25,6 +31,7 @@ import {
   MEMBERSHIP_SETTINGS_SECTION_DESCRIPTIONS,
   MEMBERSHIP_SETTINGS_SECTION_LABELS,
   MEMBERSHIP_SETTINGS_SECTIONS,
+  MONTH_ANCHOR_LABELS,
   type MembershipSettingsSection,
 } from '@/lib/domain/membership-settings';
 import { bpsToPercent, toBps } from '@/lib/domain/rate';
@@ -298,7 +305,13 @@ export default async function MembershipSettingsPage({
                   />
                   <Reading
                     label="Withdrawing savings while a member loan is outstanding"
-                    value={terms.savingsWithdrawalWithActiveLoan ?? 'Not chosen yet'}
+                    value={
+                      terms.savingsWithdrawalWithActiveLoan === null
+                        ? 'Not chosen yet'
+                        : SAVINGS_WITHDRAWAL_RULE_LABELS[
+                            terms.savingsWithdrawalWithActiveLoan
+                          ]
+                    }
                   />
                 </dl>
               </Card>
@@ -347,11 +360,19 @@ export default async function MembershipSettingsPage({
                   />
                   <Reading
                     label="How often the rate is charged"
-                    value={terms.interestBasis ?? 'Not chosen yet'}
+                    value={
+                      terms.interestBasis === null
+                        ? 'Not chosen yet'
+                        : MEMBER_INTEREST_BASIS_LABELS[terms.interestBasis]
+                    }
                   />
                   <Reading
                     label="What the rate is charged on"
-                    value={terms.interestMethod ?? 'Not chosen yet'}
+                    value={
+                      terms.interestMethod === null
+                        ? 'Not chosen yet'
+                        : MEMBER_INTEREST_METHOD_LABELS[terms.interestMethod]
+                    }
                   />
                   <Reading
                     label="How much a member may borrow against their savings"
@@ -371,7 +392,11 @@ export default async function MembershipSettingsPage({
                   />
                   <Reading
                     label="Monthly repayment date convention"
-                    value={convention.anchor ?? 'Not chosen yet'}
+                    value={
+                      convention.anchor === null
+                        ? 'Not chosen yet'
+                        : MONTH_ANCHOR_LABELS[convention.anchor]
+                    }
                   />
                 </dl>
               </Card>
@@ -468,7 +493,11 @@ export default async function MembershipSettingsPage({
                   />
                   <Reading
                     label="How the share is worked out"
-                    value={terms.profitDistributionBasis ?? 'Not chosen yet'}
+                    value={
+                      terms.profitDistributionBasis === null
+                        ? 'Not chosen yet'
+                        : PROFIT_DISTRIBUTION_BASIS_LABELS[terms.profitDistributionBasis]
+                    }
                   />
                 </dl>
               </Card>

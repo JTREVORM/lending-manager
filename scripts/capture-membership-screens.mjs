@@ -70,7 +70,10 @@ const q = async (sql, params = []) => (await db.query(sql, params)).rows;
  */
 await q(`update public.membership_policy_versions
             set approved_at = pg_catalog.now(), status = 'active',
-                effective_from = public.business_date() - 1
+                effective_from = public.business_date() - 1,
+                -- Polytos Phase 8. An active version carries the moment it
+                -- came into force, or the status CHECK refuses the row.
+                in_force_from = (public.business_date() - 1)::timestamptz
           where version = '1.0' and status = 'draft'`);
 
 const clients = await q(

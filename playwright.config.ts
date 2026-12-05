@@ -105,7 +105,9 @@ export default defineConfig({
       // 1440×900 — the counter laptop.
       name: 'desktop',
       dependencies: ['setup'],
-      testIgnore: /auth\.setup\.ts$/,
+      // Polytos Phase 8. The fresh-installation suite is excluded from every
+      // ordinary project and has one of its own, below.
+      testIgnore: [/auth\.setup\.ts$/, /membership-fresh-install\.write\.spec\.ts$/],
       use: {
         ...devices['Desktop Chrome'],
         ...browser,
@@ -153,6 +155,38 @@ export default defineConfig({
       // project covers layout, navigation and reachability. Running every
       // write twice would double the money in the seeded database.
       testIgnore: [/\.write\.spec\.ts$/, /auth\.setup\.ts$/],
+    },
+    {
+      // Polytos Phase 8, §6 and §9.
+      //
+      // One suite that cannot run beside the others, because the decision it
+      // makes cannot be unmade. The monthly repayment convention is
+      // write-once by design — loans are scheduled against it, and §8 says a
+      // settings change must not move a collection date on an agreement
+      // already made — so the only honest way to assert an Owner choosing it
+      // in a browser is on an installation nobody else is using.
+      //
+      // Answering it on the shared stack would also retire the open decision
+      // that `member-loans.spec.ts` and `phase4-member-lending.write.spec.ts`
+      // exist to show: the harness leaves it open so the refusal of a
+      // three-month loan can be seen.
+      //
+      // So it runs against a stack of its own, on its own database:
+      //
+      //     bash tests/e2e/harness/stack.sh down
+      //     E2E_PG_DB=lending_e2e_fresh bash tests/e2e/harness/stack.sh up
+      //     npx playwright test --project=fresh-install
+      //
+      // It is a separate project rather than a separate config so that the
+      // fixtures, the sign-in setup and the reporters are the same ones.
+      name: 'fresh-install',
+      dependencies: ['setup'],
+      testMatch: /membership-fresh-install\.write\.spec\.ts$/,
+      use: {
+        ...devices['Desktop Chrome'],
+        ...browser,
+        viewport: { width: 1440, height: 900 },
+      },
     },
   ],
 });

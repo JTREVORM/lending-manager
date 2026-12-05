@@ -1384,7 +1384,7 @@ async function seedMembershipAndSavings() {
 
   const policyVersion = await one(
     `insert into public.membership_policy_versions
-     (version, title, effective_from, status, approved_at, approved_by_label,
+     (version, title, effective_from, in_force_from, status, approved_at, approved_by_label,
       approval_reference,
       registration_fee, monthly_savings_minimum, savings_qualifying_months,
       member_loan_interest_rate_bps, member_loan_max_term_months,
@@ -1399,7 +1399,12 @@ async function seedMembershipAndSavings() {
       meeting_absence_fine, notes)
    values
      ('998.2', 'Polytos membership terms (harness)',
-      (public.business_date() - 400), 'active',
+      (public.business_date() - 400),
+        -- Polytos Phase 8. An active version carries the moment it came
+        -- into force; the status CHECK refuses a row that claims to be
+        -- active without one. This is the first link in the in-force
+        -- chain, so it supersedes nothing and has no end.
+        (public.business_date() - 400)::timestamptz, 'active',
       now(), 'Harness', 'HARNESS-2026-01',
       5000, 50000, 6,
       500, 5, 2, 3,

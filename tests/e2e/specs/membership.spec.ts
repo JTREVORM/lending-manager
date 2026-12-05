@@ -251,13 +251,7 @@ test.describe('a Secretary enrols, and decides nothing', () => {
     // What is withheld is every control that would change them. This is the
     // layer-7 half of §2.3: the capability is absent, so the interface must
     // not offer a button the database would refuse.
-    for (const name of [
-      /^save/i,
-      /approve/i,
-      /publish/i,
-      /^edit$/i,
-      /supersede/i,
-    ]) {
+    for (const name of [/^save/i, /approve/i, /publish/i, /^edit$/i, /supersede/i]) {
       await expect(page.getByRole('button', { name }), String(name)).toHaveCount(0);
     }
 
@@ -289,7 +283,13 @@ test.describe('a Secretary enrols, and decides nothing', () => {
 });
 
 // ===========================================================================
-test.describe('the membership policy screen', () => {
+// Polytos Phase 8. What was the policy register is now Configuration
+// history: the same read-only record of every set of terms the business has
+// had, with the New-version button, the Approve/Activate controls and the
+// transition banner removed. The figures, the undecided markers and the
+// per-activity readiness table are unchanged, because none of those was the
+// workflow — they are how a reader tells which terms applied when.
+test.describe('the configuration history screen', () => {
   test.use({ storageState: stateFile('owner') });
 
   test('shows the confirmed figures the client’s documents state', async ({ page }) => {
@@ -522,7 +522,11 @@ test.describe('the membership screens at every width', () => {
   ] as const;
 
   for (const viewport of VIEWPORTS) {
-    for (const path of ['/membership', '/membership/policies']) {
+    // Polytos Phase 8 adds Membership Settings, which is the largest form in
+    // the application and carries a two-column comparison table of monthly
+    // collection dates — the two things most likely to push a document
+    // sideways on a 390px screen.
+    for (const path of ['/membership', '/membership/policies', '/membership/settings']) {
       test(`${path} does not scroll the page sideways at ${viewport.name}`, async ({
         page,
       }) => {
@@ -569,8 +573,10 @@ test.describe('the membership screens at every width', () => {
     await expect(page).toHaveURL(/\/membership/);
   });
 
-  test('breaks no word on the register or the policy screen', async ({ page }) => {
-    for (const path of ['/membership', '/membership/policies']) {
+  test('breaks no word on the register, the history or the settings', async ({
+    page,
+  }) => {
+    for (const path of ['/membership', '/membership/policies', '/membership/settings']) {
       await page.setViewportSize({ width: 390, height: 844 });
       await page.goto(path);
 

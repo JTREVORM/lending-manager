@@ -85,7 +85,7 @@ export function SavingsSettingsForm({
           reasonError={errorFor('savingsWithheldReason')}
           inUse={
             needsConfirmation
-              ? `${String(openAccounts)} member savings account${openAccounts === 1 ? '' : 's'} ${openAccounts === 1 ? 'is' : 'are'} open. Closing savings stops deposits and withdrawals on all of them. Balances and history are untouched.`
+              ? `${String(openAccounts)} member savings account${openAccounts === 1 ? '' : 's'} ${openAccounts === 1 ? 'is' : 'are'} open. Closing savings stops further deposits and stops a new account being opened. The balances stay owed to the members, a member can still ask for theirs, and the history is untouched.`
               : undefined
           }
         />
@@ -94,7 +94,7 @@ export function SavingsSettingsForm({
           <RetrospectiveConfirmation
             checked={values.confirmAffectsExistingMembers}
             onChange={(value) => set('confirmAffectsExistingMembers', value)}
-            what={`I understand that closing savings stops deposits and withdrawals on ${String(openAccounts)} open account${openAccounts === 1 ? '' : 's'} until it is reopened.`}
+            what={`I understand that closing savings stops further deposits on ${String(openAccounts)} open account${openAccounts === 1 ? '' : 's'} until it is reopened, and that the balances stay owed to the members.`}
           />
         ) : null}
       </FormSection>

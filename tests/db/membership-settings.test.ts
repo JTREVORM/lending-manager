@@ -773,6 +773,73 @@ describeDb('availability closes intake, and nothing else', () => {
     expect(noClaim?.message).toContain('between insurers');
   });
 
+  it('leaves an application already waiting able to be completed', async () => {
+    // The sentence the Owner is shown before they confirm says this, so it is
+    // asserted rather than trusted. Both the form and the database's own
+    // refusal once claimed that closing enrolment stopped a waiting
+    // application being completed; the guard is on INSERT into `memberships`,
+    // and `record_membership_fee` asks the terms gate rather than this
+    // switch, so it never did.
+    //
+    // That is the right behaviour and not a gap: somebody who has applied,
+    // and who may already have paid, is owed the rest of the process. §8
+    // preserves membership obligations, and an application frozen by a
+    // setting would be one the business could neither finish nor refund.
+    // Taken while the counter is open, which is the only time it could be:
+    // the test makes its own applicant rather than hoping the suite left one,
+    // so it asserts the same thing whatever ran before it.
+    await asUserCommitted(fx.owner, [
+      { sql: `select public.save_membership_availability(p_enrolment_offered := true)` },
+    ]);
+
+    const applicant = await queryOne<{ id: string }>(
+      `insert into public.clients
+         (full_name, sex, date_of_birth, phone, occupation, village_area, district)
+       values ('Applied Before The Pause', 'female', '1990-02-02', '+256700044917',
+               'Trader', 'Kalerwe', 'Kampala')
+       returning id`,
+    );
+
+    const waiting = await queryOne<{ id: string; policy_version_id: string }>(
+      `insert into public.memberships (client_id, applied_on)
+       values ($1, public.business_date())
+       returning id, policy_version_id`,
+      [applicant.id],
+    );
+
+    await asUserCommitted(fx.owner, [
+      {
+        sql: `select public.save_membership_availability(
+                p_enrolment_offered := false,
+                p_enrolment_withheld_reason := $1,
+                p_confirm_affects_existing_members := true)`,
+        params: ['Enrolment reopens when the new membership cards arrive.'],
+      },
+    ]);
+
+    const gates = await queryOne<{ intake: boolean; terms: boolean }>(
+      `select public.membership_intake_open($1, 'enrolment') as intake,
+              public.membership_policy_allows($1, 'enrolment') as terms`,
+      [waiting.policy_version_id],
+    );
+
+    // Closed to a new application, open to the one already in the book.
+    expect(gates.intake).toBe(false);
+    expect(gates.terms).toBe(true);
+
+    // And the act that completes it is not refused by the switch. The till
+    // this suite has no branch for may well refuse it for its own reasons —
+    // what is asserted is that the reason is never "the business is not
+    // enrolling members", which is the claim the explanation makes.
+    const fee = await expectError(
+      `select public.record_membership_fee($1, 5000, 'cash', null, null)`,
+      [waiting.id],
+    );
+    if (fee !== null) {
+      expect(fee.message).not.toMatch(/not enrolling members/i);
+    }
+  });
+
   it('switching an activity back on clears the reason with it', async () => {
     await asUserCommitted(fx.owner, [
       {

@@ -75,7 +75,7 @@ export function GeneralMembershipSettingsForm({
           reasonError={errorFor('enrolmentWithheldReason')}
           inUse={
             needsConfirmation
-              ? `${String(pendingApplications)} membership application${pendingApplications === 1 ? '' : 's'} ${pendingApplications === 1 ? 'is' : 'are'} waiting. Closing enrolment stops ${pendingApplications === 1 ? 'it' : 'them'} being completed.`
+              ? `${String(pendingApplications)} membership application${pendingApplications === 1 ? '' : 's'} ${pendingApplications === 1 ? 'is' : 'are'} waiting. Closing enrolment stops a new application being taken; ${pendingApplications === 1 ? 'the one' : 'the ones'} already waiting can still be completed.`
               : undefined
           }
         />
@@ -84,7 +84,7 @@ export function GeneralMembershipSettingsForm({
           <RetrospectiveConfirmation
             checked={values.confirmAffectsExistingMembers}
             onChange={(value) => set('confirmAffectsExistingMembers', value)}
-            what={`I understand that closing enrolment stops ${String(pendingApplications)} waiting application${pendingApplications === 1 ? '' : 's'} being completed until it is reopened.`}
+            what={`I understand that closing enrolment stops a new application being taken until it is reopened, and that the ${String(pendingApplications)} already waiting can still be completed.`}
           />
         ) : null}
       </FormSection>
