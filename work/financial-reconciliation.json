@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-02T04:30:13.970Z",
+  "checkedAt": "2026-12-05T08:41:52.156Z",
   "mode": "certification",
   "certified": true,
   "totals": {
@@ -186,7 +186,7 @@
     {
       "group": "cash sufficiency",
       "name": "every receipt restriction matches a real cash line",
-      "subjects": 209,
+      "subjects": 208,
       "status": "PASS",
       "detail": "each restriction names an entry, an account and an amount that exist",
       "left": null,
@@ -261,7 +261,7 @@
       "leftLabel": "principal + interest + penalty collected",
       "rightLabel": "dashboard_portfolio_summary.total_collected",
       "difference": "0",
-      "subjects": 161,
+      "subjects": 160,
       "status": "PASS",
       "reason": null
     },
@@ -273,7 +273,7 @@
       "leftLabel": "sum(payment_allocations.allocated_amount)",
       "rightLabel": "sum(loan_payments.amount) where not reversed",
       "difference": "0",
-      "subjects": 161,
+      "subjects": 160,
       "status": "PASS",
       "reason": null
     },
@@ -466,7 +466,7 @@
       "name": "every audit row names an actor",
       "subjects": null,
       "status": "PASS",
-      "detail": "711 audit row(s), 0 with neither a profile nor a label",
+      "detail": "709 audit row(s), 0 with neither a profile nor a label",
       "left": null,
       "right": null,
       "difference": null,
@@ -477,7 +477,7 @@
       "name": "the business time zone is Africa/Kampala",
       "subjects": null,
       "status": "PASS",
-      "detail": "business_timezone() = Africa/Kampala, session TimeZone = Etc/UTC, business_date() = 2026-12-02",
+      "detail": "business_timezone() = Africa/Kampala, session TimeZone = Etc/UTC, business_date() = 2026-12-05",
       "left": null,
       "right": null,
       "difference": null,

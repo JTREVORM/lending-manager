@@ -10,7 +10,7 @@
 7 (dynamic providers and service configuration).
 **Reserved migration range** `20261204120000` – `20261204235959`. Track A holds
 `20261204010000` – `20261204095959`; nothing is written into it from here.
-**Last updated** 4 December 2026
+**Last updated** 5 December 2026
 
 ---
 
@@ -156,6 +156,8 @@ functions touched, the overlap risk and what integration needs.
 | `types/database.types.ts` | The generated types must match the view `20261204130000` replaces. | Four nullable `string` fields added to `capital_funding_register.Row`. Nothing else in the file moved. | Low — one view's `Row` block, additive | If Track A regenerates from a database carrying both tracks' migrations, the regenerated file already holds these. |
 | `playwright.config.ts` | Phase 5 §6 requires the capital workflow at three widths, and the `tablet` project runs a named list rather than the whole suite. | One alternative, `phase5-capital`, added to the `tablet` project's `testMatch` regex. | Low — one regex, one token | Both tracks adding a spec to this list conflicts textually. The resolution is to keep both alternatives. |
 | `tests/e2e/harness/fixtures.json` | **Deliberately not committed.** `tests/e2e/harness/seed.mjs` regenerates it on every seed, so committing a local run's copy would be a gratuitous conflict with Track A over a generated file. | — | None | Left as the generator writes it. |
+| `scripts/lib/clean-slate.mjs` | Decision A adds the `capital_voucher` reference scope, and this file refuses to empty a database holding a counter neither of its two lists names. Leaving it unclassified failed the GitHub database gate (§4a). | **Added** `'capital_voucher'` to `RESET_SEQUENCES`, with the reason. `PRESERVE_SEQUENCES`, `TRUNCATE_TABLES`, `PRESERVE_WHOLE`, `PRESERVE_PARTIAL` and `classifySequences()` are untouched. | Low — one array entry | **Any migration either track writes that adds a reference scope must classify it here.** The scope is reset if the table it numbers is emptied by the clean slate, preserved if that table survives. `tests/unit/clean-slate-coverage.test.ts` now fails in the fast gate, by name, if a scope in `REFERENCE_SCOPES` is classified nowhere. |
+| `tests/e2e/specs/forced-password-api.spec.ts` | The PostgREST port was hardcoded to `3001`, so the spec could only run against the default stack. Each Polytos track requires an isolated stack; on one, all six tests failed with `ECONNREFUSED` and reported a security boundary as broken when it was simply listening on another port. | **Changed** one expression: `const api` now reads `process.env.E2E_POSTGREST_PORT ?? '3001'`. Nothing else in the file moved; no assertion, account or boundary changed. | Low — one line | The variable is the harness's existing convention: `tests/e2e/harness/stack.sh` exports it (line 197) and `tests/e2e/harness/shim.mjs` reads it (line 50). This spec was the only direct PostgREST consumer that did not. **Default unchanged at `3001`, so CI behaves exactly as before** — the CI browser gate passed with and without this change. Any further spec that talks to PostgREST directly should read the same variable rather than a literal. A textual conflict with Track A is possible; keep the environment-aware form. |
 
 **Not changed, and the reason recorded:** `optionalField` in `lib/validation/common.ts`
 discards the inner schema's message (see `PHASE-5-HANDOVER.md` §10.1). It is a real,
@@ -169,6 +171,50 @@ application is right: `min-h-touch md:min-h-9` gives a 44px thumb target below t
 breakpoint and relaxes to 36px for a mouse. The test was corrected to the standard the
 application actually sets. Restyling every button in the product is not Phase 5's to
 do.
+
+---
+
+## 4a. The GitHub database gate failure, and its resolution
+
+Recorded here because it is a Track B fact another account resuming this track needs,
+and because its cause is a standing hazard rather than a one-off. The full analysis,
+with the per-project arithmetic, is `PHASE-5-HANDOVER.md` §9.
+
+**What happened.** On commit `ece550f` three of the four gates were green and the
+`database (real PostgreSQL)` gate failed, in the last of the eighteen `&&`-chained
+vitest projects `npm run test:db` runs:
+
+```
+❯ clean-slate tests/db/clean-slate.test.ts (37 tests | 13 failed)
+AssertionError: counters in the database that no list names:
+  expected [ 'capital_voucher' ] to deeply equal []
+```
+
+**Cause.** One missing list entry. Migration `20261204120000` adds the
+`capital_voucher` reference scope and commit `470a60e` added it to `REFERENCE_SCOPES`,
+but neither list in `scripts/lib/clean-slate.mjs` was updated. The clean-slate procedure
+then refused to run at all — which is the behaviour it was built to have for an
+unclassified counter — and the twelve remaining tests that need a cleaned database failed
+downstream of that one refusal. The product was never wrong. This was the **second**
+occurrence of the same drift; commit `2684a7f` was the first, for `capital_funding`.
+
+**Why the local run passed.** Not PostgreSQL version, migration order, seed data,
+permissions or isolation — each checked and each ruled out, and the failure reproduces
+identically on PostgreSQL 16 in a container. The round's local report, *"2,084 database
+tests passed locally"*, is **exactly and only the first of the eighteen projects**: the
+whole chain is 2,741 tests, and the guard that failed is in the eighteenth. The local
+verification ran `vitest run --project db` and quoted its summary as the database result.
+
+**Resolution.** `capital_voucher` classified as a reset counter — the voucher *is* the
+`capital_fundings` row, which the clean slate empties, so the client's first voucher is
+`CV2600001` — plus the scope-to-table mapping in `tests/db/clean-slate.test.ts`. No test
+was disabled, skipped, weakened or re-scoped.
+
+**Standing rule for both tracks.** A claim that the database tests pass locally must come
+from `npm run test:db`, and the figure quoted must be the sum of all eighteen project
+summaries. A single project prints a clean summary and exits 0, and nothing in the tooling
+reports the shortfall. `tests/unit/clean-slate-coverage.test.ts` now catches this
+particular drift in the fast gate instead, in milliseconds and by name.
 
 ---
 
@@ -229,5 +275,37 @@ is merged to `main` or to `polytos-integration`, and nothing is deployed to Verc
 
 ## 7. Status
 
-**Phase 5 — in progress.** See `PHASE-5-HANDOVER.md` for the phase report, the
-acceptance results and the PASS / PARTIAL / FAIL verdict.
+**Phase 5 — the implementation and its corrections are complete and verified; the
+verdict is recorded in `PHASE-5-HANDOVER.md` §11.3 once the four gates have run on the
+final documentation commit.** The GitHub database gate that failed on `ece550f` is fixed
+and green (§4a). Nothing is in flight in the working tree.
+
+See `PHASE-5-HANDOVER.md` for the phase report, the acceptance results, the per-gate
+figures and the full analysis of the database-gate failure.
+
+### Where to resume
+
+**Phase 6 is not started and is not authorized.** The client stops Track B for approval
+at the end of Phase 5. §5 above records what Phases 6 and 7 require and the one
+architectural constraint that fixes their order — Phase 7's provider model has to be
+designed before Phase 6 builds the agency interfaces, or they are built twice.
+
+For another account picking this track up:
+
+- Branch `polytos-finance-agency`. Do not merge into `polytos-integration` or `main`,
+  and do not deploy. Track A owns `polytos-customer-lending`; Phase 3 there is approved
+  and Phase 4 is authorized for Track A's replacement account. **Do not modify Track A's
+  branch.**
+- Reserved migration range `20261204120000`–`20261204235959`, of which
+  `20261204120000` and `20261204130000` are used. The next Track B migration takes
+  `20261204140000` or later.
+- **Before writing any migration that adds a reference scope, read §4a.** A new scope
+  must be classified in `scripts/lib/clean-slate.mjs`. The fast guard
+  `tests/unit/clean-slate-coverage.test.ts` now catches it, but the decision — reset or
+  preserve — is still a judgement about whether the table it numbers is emptied.
+- **Verify with `npm run test:db`, never with a single project.** §4a explains why. The
+  full chain is eighteen projects and 2,744 tests at this commit.
+- The local harness can run everything in this repository except the security release
+  rehearsal, which needs PostgreSQL 17 and a pinned real Auth binary. That one is
+  verified on CI and was deliberately **not** refactored for a container with
+  PostgreSQL 16.
