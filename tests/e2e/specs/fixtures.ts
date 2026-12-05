@@ -74,6 +74,13 @@ export interface Fixtures {
      * "may borrow".
      */
     readonly approving: string;
+    /**
+     * Polytos Phase 4. A fourth, for the same reason and one step further on:
+     * the Phase 4 suite takes a member loan through its whole life, and a
+     * member who ends the run holding a cleared loan cannot also be the one
+     * whose eligibility panel another spec asserts about.
+     */
+    readonly preparing: string;
   };
   readonly membershipNumbers: {
     readonly qualified: string;
@@ -116,6 +123,8 @@ export interface Fixtures {
     readonly borrowing: string;
     readonly applying: string;
     readonly approving: string;
+    /** Polytos Phase 4. See `memberships.preparing`. */
+    readonly preparing: string;
   };
   readonly memberLoans: {
     readonly active: string;

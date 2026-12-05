@@ -20,6 +20,12 @@ const EVIDENCE_PHASE_3 = join(
   'docs/polytos-restructuring/evidence/phase-3',
 );
 
+/** Polytos Phase 4, Track A. Its own directory, beside Phase 3's. */
+const EVIDENCE_PHASE_4 = join(
+  process.cwd(),
+  'docs/polytos-restructuring/evidence/phase-4',
+);
+
 /**
  * Save a screenshot a person can look at, named for the viewport it was taken
  * at.
@@ -58,6 +64,19 @@ export async function evidence(page: Page, name: string): Promise<void> {
  */
 export async function evidencePhase3(page: Page, name: string): Promise<void> {
   await saveEvidence(page, name, EVIDENCE_PHASE_3);
+}
+
+/**
+ * The same, written to Phase 4's own directory.
+ *
+ * Polytos Phase 4 §11 asks for browser evidence of the twenty-eight
+ * acceptance scenarios, and §17 for the screenshots to be part of the
+ * handover. A third function rather than an argument, for the reason the
+ * second one exists: no earlier phase's call site can silently start writing
+ * into this phase's evidence.
+ */
+export async function evidencePhase4(page: Page, name: string): Promise<void> {
+  await saveEvidence(page, name, EVIDENCE_PHASE_4);
 }
 
 async function saveEvidence(page: Page, name: string, directory: string): Promise<void> {

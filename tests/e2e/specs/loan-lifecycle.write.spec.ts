@@ -212,8 +212,11 @@ test.describe('a new loan', () => {
 
     await page.getByRole('button', { name: /start application/i }).click();
 
-    await page.waitForURL(/\/loans\/[0-9a-f-]{36}/, { timeout: 20_000 });
-    const loanUrl = page.url();
+    // Polytos Phase 4 §5 landed a new draft on its application page rather
+    // than on the loan page: a new draft's one piece of outstanding work is
+    // finishing it. The loan's own URL is that address without the suffix.
+    await page.waitForURL(/\/loans\/[0-9a-f-]{36}\/application$/, { timeout: 20_000 });
+    const loanUrl = page.url().replace(/\/application$/, '');
     await expectNoErrorBoundary(page);
 
     // --- the guarantor, captured on the application ---------------------

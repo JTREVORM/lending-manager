@@ -204,7 +204,29 @@ export async function createLoanAction(
   };
 }
 
-/** Start a loan and go to it. */
+/**
+ * Start a loan and go to the screen it is worked on.
+ *
+ * ## Why the application page and not the loan page
+ *
+ * Polytos Phase 4 §5: *"The draft loan application page must be the main
+ * working screen"*, and *"do not force the Secretary to search unrelated
+ * pages for essential actions."*
+ *
+ * Until now this landed on `/loans/{id}`, which is the approver's screen —
+ * terms, balance, schedule, payments, history — and on a brand-new draft it
+ * is almost entirely empty states. The one thing the person who had just
+ * pressed *Start application* needed next, the application itself, was a
+ * secondary link in the header and a second one six hundred lines down
+ * beside the guarantors. That placement is half of defect **F8**.
+ *
+ * A new draft has exactly one piece of work outstanding — finishing it — so
+ * it opens where that is done. The loan page is one tap away from the
+ * application's own header, which carries it as the way back.
+ *
+ * Only *creation* moves. Editing a draft still returns to the loan, and a
+ * member loan's form does its own navigation.
+ */
 export async function createLoanAndRedirect(
   previous: LoanActionResult | undefined,
   formData: FormData,
@@ -212,7 +234,7 @@ export async function createLoanAndRedirect(
   const result = await createLoanAction(previous, formData);
 
   if (result.ok && result.loanId !== undefined) {
-    redirect(`${ROUTES.loans}/${result.loanId}`);
+    redirect(`${ROUTES.loans}/${result.loanId}/application`);
   }
 
   return result;

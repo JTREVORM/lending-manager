@@ -123,8 +123,13 @@ export default defineConfig({
       // portal — *"Ensure desktop, tablet and mobile usability"* — and the
       // tablet is the width at which the portal's two-column figures and its
       // nine-entry navigation have to choose between the bar and the drawer.
+      // `phase4-lending` joins them because Polytos Phase 4 §11 asks the same
+      // of the loan application workbench, which is the screen that phase
+      // rebuilt: its action panel, its outstanding requirements and its
+      // review all have to be reachable at the width where a two-column
+      // layout has to decide.
       testMatch:
-        /(?:policy-update|certification-responsive|phase2-authorization|phase3-portal)\.spec\.ts$/,
+        /(?:policy-update|certification-responsive|phase2-authorization|phase3-portal|phase4-lending)\.spec\.ts$/,
       use: {
         ...devices['Desktop Chrome'],
         ...browser,

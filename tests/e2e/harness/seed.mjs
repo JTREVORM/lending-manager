@@ -264,6 +264,14 @@ const PEOPLE = [
     'Kiwatule',
     'Kampala',
   ],
+  // Polytos Phase 4, Track A. A fourth member whose only loan would be a
+  // member loan, for the same reason index 15 exists and one step further on:
+  // the Phase 4 acceptance suite takes a member loan through its *whole*
+  // life — prepared by the Secretary, approved, disbursed, repaid, closed —
+  // and a member who ends the run holding a cleared loan cannot also be the
+  // member whose eligibility panel another spec asserts about. Index 16 is
+  // that person.
+  ['Kiggundu Patrick Lule', 'male', '1990-02-08', 'Carpenter', 'Namugongo', 'Wakiso'],
 ];
 
 const GUARANTOR_NAMES = [
@@ -1679,6 +1687,10 @@ async function seedMembershipAndSavings() {
   const memberBorrowing = await enrolBorrowingMember(clients[13]);
   const memberApplying = await enrolBorrowingMember(clients[14]);
   const memberApproving = await enrolBorrowingMember(clients[15]);
+  // Polytos Phase 4. Enrolled and saving, and deliberately given no loan of
+  // any kind here: the acceptance suite prepares one through the form, which
+  // is the scenario.
+  const memberPreparing = await enrolBorrowingMember(clients[16]);
 
   /**
    * Drive a member loan through the real path, as the real people.
@@ -2498,6 +2510,7 @@ async function seedMembershipAndSavings() {
       borrowing: memberBorrowing.membershipId,
       applying: memberApplying.membershipId,
       approving: memberApproving.membershipId,
+      preparing: memberPreparing.membershipId,
     },
     membershipNumbers: {
       qualified: memberQualified.membershipNumber,
@@ -2520,6 +2533,7 @@ async function seedMembershipAndSavings() {
       borrowing: clients[13].id,
       applying: clients[14].id,
       approving: clients[15].id,
+      preparing: clients[16].id,
     },
     memberLoans: {
       active: memberLoanActive.loanId,
