@@ -5,6 +5,7 @@ import {
   DeactivateForm,
   FacilityForm,
   RegisterProviderForm,
+  ReviseTermsForm,
   ThresholdForm,
   type CategoryOption,
   type FormOption,
@@ -72,8 +73,22 @@ export interface ProviderProvisioningProps {
   readonly agentAccounts: readonly AgencyAgentAccountRegisterRow[];
   readonly serviceTypes: readonly AgencyServiceTypeRow[];
   readonly branches: readonly OperatingBranchOption[];
-  /** Holds `agency:providers`: may register and configure. */
+  /**
+   * Holds `agency:providers`: may configure the things that are not a
+   * proposal — a service ceiling, a threshold, an agent account, a float
+   * model. The Owner's alone, both before Phase 6 and after it.
+   */
   readonly canConfigure: boolean;
+  /**
+   * Holds `agency:provider_registration` or `agency:providers`: may register a
+   * provider and revise the terms of one nobody has approved yet.
+   *
+   * Separate from `canConfigure` because decision D4 separated them. The
+   * Manager holds this and not that, which is the whole of the correction: a
+   * provider can be prepared by the staff a small business has, and approving
+   * it still takes somebody else.
+   */
+  readonly canPropose: boolean;
   /** Holds `agency:provider_approval`: may approve terms, the facility, go-live. */
   readonly canApprove: boolean;
   readonly className?: string;
@@ -134,6 +149,7 @@ export function ProviderProvisioning({
   serviceTypes,
   branches,
   canConfigure,
+  canPropose,
   canApprove,
   className,
 }: ProviderProvisioningProps) {
@@ -274,7 +290,7 @@ export function ProviderProvisioning({
         )}
       </Card>
 
-      {canConfigure ? (
+      {canPropose ? (
         <Card>
           <CardHeader
             title="Register a bank or other provider"
@@ -299,6 +315,45 @@ export function ProviderProvisioning({
             commissionModels={COMMISSION_MODELS}
             commissionSources={COMMISSION_SOURCES}
           />
+        </Card>
+      ) : null}
+
+      {/*
+        Decision C. The action this calls has existed since the operational
+        tasks and nothing called it, so a mistyped commission rate could only
+        be corrected by a migration. It sits next to registration because it
+        is the same act continued: correcting a proposal nobody has approved.
+      */}
+      {canPropose ? (
+        <Card>
+          <CardHeader
+            title="Revise a provider’s proposed terms"
+            description="Correct the commission, the agreement reference or how commission is computed — before anybody approves it."
+          />
+          <Alert tone="info" className="mb-3">
+            Only while the terms are still awaiting approval. Once they are approved they
+            are the terms every posting cites, and amending a live partner&rsquo;s
+            commission is a re-negotiation rather than an edit: it needs the provider
+            taken out of service and its new terms approved on their own merits.{' '}
+            <strong>
+              Nothing here touches commission already earned on a posted transaction
+            </strong>{' '}
+            — the rate in force is written onto each transaction when it posts.
+          </Alert>
+          {approveOptions.length === 0 ? (
+            <p className="text-text-muted text-sm">
+              No provider is awaiting approval, so there are no proposed terms to revise.
+              {confirmed.length === 0
+                ? ''
+                : ` ${String(confirmed.length)} ${confirmed.length === 1 ? 'provider has' : 'providers have'} approved terms, which are not edited here.`}
+            </p>
+          ) : (
+            <ReviseTermsForm
+              options={approveOptions}
+              commissionModels={COMMISSION_MODELS}
+              commissionSources={COMMISSION_SOURCES}
+            />
+          )}
         </Card>
       ) : null}
 

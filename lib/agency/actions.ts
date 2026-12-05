@@ -29,7 +29,7 @@
 import { revalidatePath } from 'next/cache';
 
 import { ROUTES } from '@/config/app';
-import { requirePermission } from '@/lib/auth/context';
+import { requireAnyPermission, requirePermission } from '@/lib/auth/context';
 import { mapDatabaseError } from '@/lib/db-errors';
 import { toPublicError } from '@/lib/errors';
 import { logger } from '@/lib/logger';
@@ -117,12 +117,20 @@ function revalidateAgency(): void {
 }
 
 async function authorize(
-  permission: Permission,
+  permission: Permission | readonly Permission[],
   bucket: RateLimitedAction,
 ): Promise<{ ok: true } | { ok: false; message: string }> {
   let actor;
   try {
-    actor = await requirePermission(permission);
+    // A list means "any of these". Phase 6 needs it for the two provider
+    // proposal actions, which `agency:provider_registration` and
+    // `agency:providers` both reach — the same pair of capabilities the
+    // functions themselves accept, so the screen and the database refuse the
+    // same people.
+    actor =
+      typeof permission === 'string'
+        ? await requirePermission(permission)
+        : await requireAnyPermission(permission);
   } catch (error) {
     return { ok: false, message: toPublicError(error).message };
   }
@@ -130,6 +138,21 @@ async function authorize(
   if (!limit.allowed) return { ok: false, message: limit.message };
   return { ok: true };
 }
+
+/**
+ * The capabilities that may *propose* a provider: register one, and correct
+ * the terms of one nobody has approved yet.
+ *
+ * Two rather than one because `20261204140000` widened the functions without
+ * narrowing them: `agency:provider_registration` is what the Manager holds,
+ * `agency:providers` is what the Owner held before the decision and still
+ * holds. Approving any of it stays `agency:provider_approval`, and is not
+ * here.
+ */
+const PROVIDER_PROPOSAL: readonly Permission[] = [
+  'agency:provider_registration',
+  'agency:providers',
+];
 
 /**
  * The shared tail: map the refusal, or revalidate and report.
@@ -1690,7 +1713,9 @@ export async function registerAgencyProviderAction(
   _previous: AgencyActionResult | undefined,
   formData: FormData,
 ): Promise<AgencyActionResult> {
-  const allowed = await authorize('agency:providers', 'agency.configure');
+  // Decision D4: the Manager proposes, the Owner approves. The pair mirrors
+  // `register_agency_provider()`'s own clause exactly.
+  const allowed = await authorize(PROVIDER_PROPOSAL, 'agency.configure');
   if (!allowed.ok) return { ok: false, message: allowed.message };
 
   const parsed = parseSafely(agencyProviderRegistrationSchema, {
@@ -1737,7 +1762,9 @@ export async function reviseAgencyProviderTermsAction(
   _previous: AgencyActionResult | undefined,
   formData: FormData,
 ): Promise<AgencyActionResult> {
-  const allowed = await authorize('agency:providers', 'agency.configure');
+  // Decision C's action, Decision D4's capability. Revising terms nobody has
+  // approved yet is part of the proposal, which is why it sits with it.
+  const allowed = await authorize(PROVIDER_PROPOSAL, 'agency.configure');
   if (!allowed.ok) return { ok: false, message: allowed.message };
 
   const parsed = parseSafely(agencyProviderTermsRevisionSchema, {

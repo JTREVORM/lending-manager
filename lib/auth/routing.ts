@@ -227,7 +227,16 @@ const ROUTE_PERMISSIONS: readonly {
   { prefix: ROUTES.agencyCashCount, permission: 'agency:reconcile' },
   { prefix: ROUTES.agencyFloatCount, permission: 'agency:reconcile' },
   { prefix: ROUTES.agencyReplenish, permission: 'agency:settlements' },
-  { prefix: ROUTES.agencyProviders, permission: 'agency:providers' },
+  // Phase 6, decision D4. The provider screen now guards the narrower
+  // `agency:provider_registration`, which the Manager and the Owner both
+  // hold, because the Manager has to reach the registration and terms forms
+  // on it. Every panel on that screen that is not a proposal still checks
+  // `agency:providers` before it renders, and the database checks it again.
+  //
+  // `/agency/lines` keeps `agency:providers`. Opening a till or a Mobile Money
+  // line creates a ledger account and is the Owner's; D4 did not move it, so
+  // the rail must not offer the Manager a screen that would refuse them.
+  { prefix: ROUTES.agencyProviders, permission: 'agency:provider_registration' },
   { prefix: ROUTES.agencyLines, permission: 'agency:providers' },
   { prefix: ROUTES.agencyMoney, permission: 'agency:reports' },
   { prefix: ROUTES.agencyPending, permission: 'agency:reports' },

@@ -424,8 +424,23 @@ describe('the Agency rail — authorization', () => {
     expect(hrefs).toContain(ROUTES.agencyPending);
     expect(hrefs).toContain(ROUTES.agencyReplenish);
     expect(hrefs).toContain(ROUTES.agencyTransfers);
-    // Configuration is still the Owner's.
-    expect(hrefs).not.toContain(ROUTES.agencyProviders);
+
+    // Phase 6, decision D4. This assertion used to read
+    // `expect(hrefs).not.toContain(ROUTES.agencyProviders)` and it encoded the
+    // deadlock: with `agency:providers` the Owner's alone and every approval
+    // function refusing the registrant, no combination of one Owner and one
+    // Manager could ever produce a live provider. The Manager now reaches the
+    // provider screen, because they hold `agency:provider_registration`.
+    expect(permissions).toContain('agency:provider_registration');
+    expect(hrefs).toContain(ROUTES.agencyProviders);
+
+    // What did *not* move. `agency:providers` still carries the service
+    // ceiling, the high-value threshold, the float model and agent-line
+    // administration, and it is still the Owner's — so `/agency/lines`, which
+    // opens a till and creates its ledger account, is not offered here.
+    expect(permissions).not.toContain('agency:providers');
+    expect(permissions).not.toContain('agency:provider_approval');
+    expect(hrefs).not.toContain(ROUTES.agencyLines);
   });
 
   it('hides a branch nobody in it can reach, rather than emptying it', () => {

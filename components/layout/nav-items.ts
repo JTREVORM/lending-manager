@@ -1129,12 +1129,15 @@ export const NAV_MODULES: readonly NavModule[] = [
                 phase: 4,
               },
               {
-                // Registering a bank is configuration, not counter work, and
-                // it is the Owner's: `agency:providers`. It sits here because
-                // this is where a reader discovers there is no bank yet.
+                // Registering a bank is configuration, not counter work. It
+                // was the Owner's alone, and Phase 6 decision D4 made the
+                // *proposal* half the Manager's as well: the screen guards
+                // `agency:provider_registration`, so this entry declares it.
+                // The panels on it that are not a proposal still check
+                // `agency:providers` one by one.
                 href: ROUTES.agencyProviders,
                 label: 'Register a bank',
-                permission: 'agency:providers',
+                permission: 'agency:provider_registration',
                 phase: 4,
               },
               {

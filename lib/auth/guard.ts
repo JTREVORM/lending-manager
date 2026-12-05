@@ -10,7 +10,7 @@ import {
   permissionForPath,
   signInRedirectPath,
 } from '@/lib/auth/routing';
-import { can, isStaff, type Permission } from '@/lib/permissions';
+import { can, canAny, isStaff, type Permission } from '@/lib/permissions';
 import { checkActorRateLimit } from '@/lib/security/rate-limit';
 
 /**
@@ -148,6 +148,39 @@ export async function guardPermission(
     // two: this is the guard `/clients/new`, `/guarantors/new` and
     // `/membership/enrol` run, so this line is what bounced the Secretary.
     redirect(refusalPathFor(context, pathname, permission));
+  }
+
+  return context;
+}
+
+/**
+ * Require *any* of a set of capabilities on a page.
+ *
+ * `guardPermission` takes one, and `guardReportPage` takes several but
+ * requires all of them. Phase 6 needs the third shape: the provider screen is
+ * reachable by the Manager, who holds `agency:provider_registration`, and by
+ * the Owner, who holds that and `agency:providers`. Requiring both would have
+ * locked the Manager out of the screen the migration exists to open, and
+ * requiring only the new one would be a quiet claim that nobody else may read
+ * it — which is not true and would break on the next capability that reaches
+ * here.
+ *
+ * The refusal names the first capability, because that is the one the reader
+ * is most likely meant to be granted.
+ */
+export async function guardAnyPermission(
+  pathname: string,
+  permissions: readonly Permission[],
+): Promise<AuthContext> {
+  const [first] = permissions;
+  if (first === undefined) {
+    throw new Error('guardAnyPermission needs at least one capability to check.');
+  }
+
+  const context = await guardPage(pathname);
+
+  if (!canAny(context.roles, permissions)) {
+    redirect(refusalPathFor(context, pathname, first));
   }
 
   return context;

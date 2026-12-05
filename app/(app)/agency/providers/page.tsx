@@ -14,7 +14,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import { EmptyTableRow } from '@/components/ui/states';
 import { ROUTES } from '@/config/app';
 import { contextCan } from '@/lib/auth/context';
-import { guardPermission } from '@/lib/auth/guard';
+import { guardAnyPermission } from '@/lib/auth/guard';
 import {
   getAgencyAgentAccountRegister,
   getAgencyProviderReadiness,
@@ -90,7 +90,13 @@ function ratePercent(bps: number): string {
 }
 
 export default async function AgencyProvidersPage() {
-  const context = await guardPermission(ROUTES.agencyProviders, 'agency:providers');
+  // Phase 6, decision D4. The Manager holds `agency:provider_registration`
+  // and the Owner holds that and `agency:providers`, so the screen admits
+  // either — and each panel below checks which of the two the reader has.
+  const context = await guardAnyPermission(ROUTES.agencyProviders, [
+    'agency:provider_registration',
+    'agency:providers',
+  ]);
 
   const [providers, types, liabilities, readiness, agentAccounts, branches] =
     await Promise.all([
@@ -317,44 +323,58 @@ export default async function AgencyProvidersPage() {
         serviceTypes={types.rows}
         branches={branches.ok ? branches.row.choices : []}
         canConfigure={contextCan(context, 'agency:providers')}
+        canPropose={
+          contextCan(context, 'agency:provider_registration') ||
+          contextCan(context, 'agency:providers')
+        }
         canApprove={contextCan(context, 'agency:provider_approval')}
       />
 
       {readiness.ok ? null : <AgencyReadError failure={readiness} />}
 
-      <Card>
-        <CardHeader
-          title="Correct a provisional provider's money model"
-          description="Whether the provider advances electronic float, or the company holds the customer's cash and owes it onward."
-        />
+      {/*
+        The Owner's, and not the Manager's. Decision D4 widened who may propose
+        a provider; where a provider's money sits is an accounting
+        classification that decides what gets posted next, and
+        `set_agency_provider_float_model()` still requires `agency:providers`.
+        A form rendered for somebody the database will refuse is the defect
+        Phase 1 found eighteen times over, so it is not rendered.
+      */}
+      {contextCan(context, 'agency:providers') ? (
+        <Card>
+          <CardHeader
+            title="Correct a provisional provider's money model"
+            description="Whether the provider advances electronic float, or the company holds the customer's cash and owes it onward."
+          />
 
-        <Alert tone="warning" className="mb-3">
-          <p>
-            <strong>This is a configuration correction, not a financial one.</strong> No
-            posted entry is altered, and the change is refused for any provider that holds
-            float, owes anything on its payable, or has a posted or in-flight transaction.
-            What it governs is what gets posted next.
-          </p>
-          <p className="mt-2">
-            The commercial detail each bank still owes us is separate and is not settled
-            by this control: the float facility&rsquo;s limit and terms, the commission
-            rate per transaction type, when commission is paid, and which bank account the
-            float is drawn against. A provider stays provisional until those are confirmed
-            and approved, and a provisional provider cannot be posted against.
-          </p>
-        </Alert>
+          <Alert tone="warning" className="mb-3">
+            <p>
+              <strong>This is a configuration correction, not a financial one.</strong> No
+              posted entry is altered, and the change is refused for any provider that
+              holds float, owes anything on its payable, or has a posted or in-flight
+              transaction. What it governs is what gets posted next.
+            </p>
+            <p className="mt-2">
+              The commercial detail each bank still owes us is separate and is not settled
+              by this control: the float facility&rsquo;s limit and terms, the commission
+              rate per transaction type, when commission is paid, and which bank account
+              the float is drawn against. A provider stays provisional until those are
+              confirmed and approved, and a provisional provider cannot be posted against.
+            </p>
+          </Alert>
 
-        {/*
+          {/*
           A failed liability read is not a reason to withhold the panel. Moving a
           provider *to* `cash_payable` needs a liability account named and would
           have nothing to offer; moving one to `provider_float` — the direction
           the Owner's decision 1 is actually about — needs no account at all.
         */}
-        <FloatModelCorrectionForm
-          providers={providers.rows}
-          liabilities={liabilities.ok ? liabilities.rows : []}
-        />
-      </Card>
+          <FloatModelCorrectionForm
+            providers={providers.rows}
+            liabilities={liabilities.ok ? liabilities.rows : []}
+          />
+        </Card>
+      ) : null}
     </div>
   );
 }
