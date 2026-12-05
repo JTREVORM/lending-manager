@@ -11,6 +11,7 @@ import {
   queryHarnessOne,
   stateFile,
   test,
+  visit,
 } from './fixtures';
 import { evidence } from './evidence';
 
@@ -174,7 +175,7 @@ test.describe('Phase 5 — capital and opening financial setup', () => {
       // on the slip, transfer or cheque".
       const before = await trialBalance();
 
-      await page.goto('/finance/capital');
+      await visit(page, '/finance/capital');
       await expectNoErrorBoundary(page);
 
       await page.selectOption('select[name="fundingKind"]', 'equity');
@@ -246,7 +247,7 @@ test.describe('Phase 5 — capital and opening financial setup', () => {
 
       const availableBefore = await availableCash();
 
-      await page.goto('/finance/capital');
+      await visit(page, '/finance/capital');
       await expectNoErrorBoundary(page);
       // The screen says so in words, not only in a status chip.
       await expect(page.getByText(/Awaiting verification/i).first()).toBeVisible();
@@ -267,7 +268,7 @@ test.describe('Phase 5 — capital and opening financial setup', () => {
     test('6 — a bank contribution is recorded with the bank’s own evidence', async ({
       page,
     }) => {
-      await page.goto('/finance/capital');
+      await visit(page, '/finance/capital');
 
       await page.selectOption('select[name="fundingKind"]', 'equity');
       await page.fill('input[name="amount"]', '15000000');
@@ -295,7 +296,7 @@ test.describe('Phase 5 — capital and opening financial setup', () => {
     });
 
     test('7 — borrowed money on which no interest was agreed', async ({ page }) => {
-      await page.goto('/finance/capital');
+      await visit(page, '/finance/capital');
 
       await page.selectOption('select[name="fundingKind"]', 'borrowing');
       await page.fill('input[name="amount"]', '3000000');
@@ -336,7 +337,7 @@ test.describe('Phase 5 — capital and opening financial setup', () => {
     test('8 — borrowed money carrying interest, entered as a percentage', async ({
       page,
     }) => {
-      await page.goto('/finance/capital');
+      await visit(page, '/finance/capital');
 
       await page.selectOption('select[name="fundingKind"]', 'borrowing');
       await page.fill('input[name="amount"]', '8000000');
@@ -366,7 +367,7 @@ test.describe('Phase 5 — capital and opening financial setup', () => {
       expect(row.repayment_due_on).toBe('2027-11-05');
 
       // And the screen reports it back as a percentage, not as 1250.
-      await page.goto('/finance/capital');
+      await visit(page, '/finance/capital');
       await expect(page.getByText(/Interest 12\.50%/).first()).toBeVisible();
 
       await evidence(page, '08-borrowed-capital-with-interest', 'phase-5');
@@ -375,7 +376,7 @@ test.describe('Phase 5 — capital and opening financial setup', () => {
     test('9 & 12 — an invalid amount is refused by the field, and every other answer survives', async ({
       page,
     }) => {
-      await page.goto('/finance/capital');
+      await visit(page, '/finance/capital');
 
       await page.selectOption('select[name="fundingKind"]', 'equity');
       // Ugandan shillings have no smaller unit, so this is a real mistake and
@@ -428,7 +429,7 @@ test.describe('Phase 5 — capital and opening financial setup', () => {
     test('10 — a bank contribution with no reference is refused, and told what to do instead', async ({
       page,
     }) => {
-      await page.goto('/finance/capital');
+      await visit(page, '/finance/capital');
 
       await page.selectOption('select[name="fundingKind"]', 'equity');
       await page.fill('input[name="amount"]', '1000000');
@@ -465,7 +466,7 @@ test.describe('Phase 5 — capital and opening financial setup', () => {
     }) => {
       // The voucher's standard is higher than an external document's, not
       // lower: it is the only evidence the contribution will ever have.
-      await page.goto('/finance/capital');
+      await visit(page, '/finance/capital');
 
       await page.selectOption('select[name="fundingKind"]', 'equity');
       await page.fill('input[name="amount"]', '1000000');
@@ -492,7 +493,7 @@ test.describe('Phase 5 — capital and opening financial setup', () => {
       // The control that keeps Decision A scoped to cash. Money that reached
       // a bank account has a bank record, and the voucher route is not a way
       // of avoiding having to produce one.
-      await page.goto('/finance/capital');
+      await visit(page, '/finance/capital');
 
       await page.selectOption('select[name="evidenceKind"]', 'bank_transfer');
       const everyAccount = await page
@@ -521,7 +522,7 @@ test.describe('Phase 5 — capital and opening financial setup', () => {
     });
 
     test('13 — pressing the button twice records one contribution', async ({ page }) => {
-      await page.goto('/finance/capital');
+      await visit(page, '/finance/capital');
 
       await page.selectOption('select[name="fundingKind"]', 'equity');
       await page.fill('input[name="amount"]', '1000000');
@@ -552,7 +553,7 @@ test.describe('Phase 5 — capital and opening financial setup', () => {
           where scope = 'capital_voucher'`,
       );
 
-      await page.goto('/finance/capital');
+      await visit(page, '/finance/capital');
       await page.selectOption('select[name="fundingKind"]', 'equity');
       await page.fill('input[name="amount"]', '2500000');
       await page.fill('input[name="funderName"]', 'Nalubega Sarah Kiwanuka');
@@ -585,7 +586,7 @@ test.describe('Phase 5 — capital and opening financial setup', () => {
     test('15a — the Manager is offered no way to verify, and the screen says why', async ({
       page,
     }) => {
-      await page.goto('/finance/capital');
+      await visit(page, '/finance/capital');
       await expectNoErrorBoundary(page);
 
       // The Manager holds capital:record and not capital:verify, so the
@@ -611,7 +612,7 @@ test.describe('Phase 5 — capital and opening financial setup', () => {
     test('16 — the capital screen is refused, and no capital can be recorded', async ({
       page,
     }) => {
-      await page.goto('/finance/capital');
+      await visit(page, '/finance/capital');
       await expectNoErrorBoundary(page);
 
       // No form, no register, and no silent landing on a screen that looks
@@ -655,7 +656,7 @@ test.describe('Phase 5 — capital and opening financial setup', () => {
       const tbBefore = await trialBalance();
       const availableBefore = await availableCash();
 
-      await page.goto('/finance/capital');
+      await visit(page, '/finance/capital');
       await expectNoErrorBoundary(page);
 
       // The voucher number is on the register, so the Owner checks the entry
@@ -725,10 +726,10 @@ test.describe('Phase 5 — capital and opening financial setup', () => {
       // And now — only now — the money is available to lend.
       expect(await availableCash()).toBe(availableBefore + amount);
 
-      await page.goto('/finance/capital');
+      await visit(page, '/finance/capital');
       await evidence(page, '02-owner-verifies-and-posts', 'phase-5');
 
-      await page.goto('/finance/trial-balance');
+      await visit(page, '/finance/trial-balance');
       await expectNoErrorBoundary(page);
       await evidence(page, '05-trial-balance-after-posting', 'phase-5');
     });
@@ -737,7 +738,7 @@ test.describe('Phase 5 — capital and opening financial setup', () => {
       // The Owner records one themselves, then tries to verify it. The
       // separation of duties is a CHECK constraint and a function raise, so
       // the refusal is the database's, surfaced in words on the screen.
-      await page.goto('/finance/capital');
+      await visit(page, '/finance/capital');
 
       // How many *other* active people could verify what this Owner records.
       //
@@ -832,7 +833,7 @@ test.describe('Phase 5 — capital and opening financial setup', () => {
 
       const own = await funding<{ funding_number: string }>('funding_number', ref('OWN'));
 
-      await page.goto('/finance/capital');
+      await visit(page, '/finance/capital');
       const article = page.locator('article').filter({ hasText: own.funding_number });
       await expect(article).toHaveCount(1);
 
@@ -896,7 +897,7 @@ test.describe('Phase 5 — capital and opening financial setup', () => {
       const cashBefore = await balanceOf('1010');
       const borrowingsBefore = await balanceOf('23');
 
-      await page.goto('/finance/capital');
+      await visit(page, '/finance/capital');
       const article = page.locator('article').filter({ hasText: target.funding_number });
       await expect(article).toHaveCount(1);
 
@@ -975,7 +976,7 @@ test.describe('Phase 5 — capital and opening financial setup', () => {
       const equityBefore = await balanceOf('30');
 
       // --- The officer who verified it is told why, and offered nothing ----
-      await page.goto('/finance/capital');
+      await visit(page, '/finance/capital');
       const ownRow = page.locator('article').filter({ hasText: posted.funding_number });
       await expect(ownRow).toHaveCount(1);
       await expect(
@@ -1035,7 +1036,7 @@ test.describe('Phase 5 — capital and opening financial setup', () => {
       });
       const secondPage = await context.newPage();
       try {
-        await secondPage.goto('/login');
+        await visit(secondPage, '/login');
         await secondPage.getByLabel('Phone number').fill(phone);
         await secondPage.getByLabel('Password').fill(PASSWORD);
         await secondPage.getByRole('button', { name: /sign in/i }).click();
@@ -1043,7 +1044,7 @@ test.describe('Phase 5 — capital and opening financial setup', () => {
           timeout: 20_000,
         });
 
-        await secondPage.goto('/finance/capital');
+        await visit(secondPage, '/finance/capital');
         await expectNoErrorBoundary(secondPage);
 
         const row = secondPage
@@ -1142,7 +1143,7 @@ test.describe('Phase 5 — capital and opening financial setup', () => {
       expect(await balanceOf('30')).toBe(equityBefore - Number(posted.amount));
 
       // And the register says so, in the words a staff member reads.
-      await page.goto('/finance/capital');
+      await visit(page, '/finance/capital');
       const reversedRow = page
         .locator('article')
         .filter({ hasText: posted.funding_number });

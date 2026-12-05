@@ -158,6 +158,9 @@ functions touched, the overlap risk and what integration needs.
 | `tests/e2e/harness/fixtures.json` | **Deliberately not committed.** `tests/e2e/harness/seed.mjs` regenerates it on every seed, so committing a local run's copy would be a gratuitous conflict with Track A over a generated file. | — | None | Left as the generator writes it. |
 | `scripts/lib/clean-slate.mjs` | Decision A adds the `capital_voucher` reference scope, and this file refuses to empty a database holding a counter neither of its two lists names. Leaving it unclassified failed the GitHub database gate (§4a). | **Added** `'capital_voucher'` to `RESET_SEQUENCES`, with the reason. `PRESERVE_SEQUENCES`, `TRUNCATE_TABLES`, `PRESERVE_WHOLE`, `PRESERVE_PARTIAL` and `classifySequences()` are untouched. | Low — one array entry | **Any migration either track writes that adds a reference scope must classify it here.** The scope is reset if the table it numbers is emptied by the clean slate, preserved if that table survives. `tests/unit/clean-slate-coverage.test.ts` now fails in the fast gate, by name, if a scope in `REFERENCE_SCOPES` is classified nowhere. |
 | `tests/e2e/specs/forced-password-api.spec.ts` | The PostgREST port was hardcoded to `3001`, so the spec could only run against the default stack. Each Polytos track requires an isolated stack; on one, all six tests failed with `ECONNREFUSED` and reported a security boundary as broken when it was simply listening on another port. | **Changed** one expression: `const api` now reads `process.env.E2E_POSTGREST_PORT ?? '3001'`. Nothing else in the file moved; no assertion, account or boundary changed. | Low — one line | The variable is the harness's existing convention: `tests/e2e/harness/stack.sh` exports it (line 197) and `tests/e2e/harness/shim.mjs` reads it (line 50). This spec was the only direct PostgREST consumer that did not. **Default unchanged at `3001`, so CI behaves exactly as before** — the CI browser gate passed with and without this change. Any further spec that talks to PostgREST directly should read the same variable rather than a literal. A textual conflict with Track A is possible; keep the environment-aware form. |
+| `tests/e2e/specs/fixtures.ts` | Every form in this product is a controlled React form, and the browser suite interacts the instant a navigation returns. An interaction dispatched before React hydrates reaches no handler and is then undone by React's first render — silently. Two tests lost that race in the local full regression of 5 December 2026. | **Added** `awaitHydration(page)` and `visit(page, path)`, and **extended** the exported `test` so the `page` fixture's `goto` waits for hydration. Nothing else touched. | Low — additive, plus one wrapper around `page.goto` | **Track A's specs gain the fix without changing.** Only a page a spec opens itself with `browser.newContext()` is left out; `visit` covers those, one line per call site, no coordination needed. |
+| `tests/e2e/specs/cash-sufficiency.write.spec.ts` | One of those two failures was here: `recordDeposit()` lost `fromAccountId` to the race, submitted a deposit with no source account, and waited thirty seconds for a row the server had rightly refused to write. | **Changed** 11 navigations to `visit(page, path)`, plus the import. No assertion, timeout, selector or boundary changed. | Low — mechanical, 11 lines | Keep the `visit` form on conflict. A `goto` returning from a merge is not broken, only racy again. |
+| `tests/e2e/specs/hydration-gate.spec.ts` | **New file.** The regression guard: it throttles the renderer 8× through the DevTools protocol so the race happens on demand, then asserts the first interaction survives — once after `visit`, once after a plain `page.goto`. Verified red with the gate disabled. | Two tests, desktop only, writing nothing — one per half of the fix. | None — new file | None. |
 
 **Not changed, and the reason recorded:** `optionalField` in `lib/validation/common.ts`
 discards the inner schema's message (see `PHASE-5-HANDOVER.md` §10.1). It is a real,
@@ -215,6 +218,48 @@ from `npm run test:db`, and the figure quoted must be the sum of all eighteen pr
 summaries. A single project prints a clean summary and exits 0, and nothing in the tooling
 reports the shortfall. `tests/unit/clean-slate-coverage.test.ts` now catches this
 particular drift in the fast gate instead, in milliseconds and by name.
+
+---
+
+## 4b. The browser suite's hydration race
+
+Recorded here for the same reason as §4a: it is a standing hazard in shared test
+infrastructure, not a one-off. `PHASE-5-HANDOVER.md` §9B has the full analysis,
+the reproduction and the measurements.
+
+**The fault.** Every form here is a controlled React form — the value on screen is
+component state and an `onChange` is the only thing that moves it. Before React hydrates,
+no handler is attached. A `selectOption` or `fill` dispatched in that window changes the
+DOM node, moves no state, and is overwritten by React's first render. The test does not
+fail there; it fails at whatever first depends on the field, which can be ten lines or one
+request later, and looks like an unrelated defect in the product.
+
+**How it showed.** The clean local full regression on `356d56c` finished 1,207 passed,
+53 skipped, **2 failed** — `phase5-capital.write.spec.ts:336` and
+`cash-sufficiency.write.spec.ts:622`. Both passed on GitHub Actions in the same order and
+both passed run alone, because on an unloaded machine hydration wins the race. It was
+reproduced on demand with `Emulation.setCPUThrottlingRate` at 8×: three runs out of three
+kept the default value and never rendered the dependent field. The run that verified the
+fix then produced a **third** instance in an untouched spec — `capital.write.spec.ts:188`,
+sixty seconds waiting for a field React had never been told to render — which is why the
+fix is not a list of call sites.
+
+**The fix.** Both halves live in `tests/e2e/specs/fixtures.ts`. The exported `test` is
+`base.extend` with `page.goto` wrapped, so **every spec taking `test` from that file is
+gated with no change of its own** — 514 navigations across the suite. A page a spec builds
+itself with `browser.newContext()` does not pass through that fixture, so for those there
+is `visit(page, path)`; the two specs that failed use it at all 35 of their navigations.
+The gate reads React's own `__reactFiber$…` marker, costs 46–114 ms unthrottled, and fails
+open — if the marker ever vanishes it gives up quietly and the tests behave exactly as
+they did before. `tests/e2e/specs/hydration-gate.spec.ts` is the alarm for that: two
+tests, one per half, both verified red with the gate disabled.
+
+**What a resuming account should do with it.** When a browser test fails on something
+that depends on a field set earlier — a conditional section missing, a submitted form the
+server refuses, a poll that returns zero — suspect this before suspecting the product.
+The symptom is that the *first* field set after a navigation still holds its default. The
+remedy is one line: `visit(page, path)` in place of `page.goto(path)`. No assertion needs
+relaxing, and none was relaxed.
 
 ---
 
@@ -305,6 +350,10 @@ For another account picking this track up:
   preserve — is still a judgement about whether the table it numbers is emptied.
 - **Verify with `npm run test:db`, never with a single project.** §4a explains why. The
   full chain is eighteen projects and 2,744 tests at this commit.
+- **A browser test that fails on a field set earlier in the test is probably the
+  hydration race, not a defect.** Read §4b. If the page is one the spec opened for itself
+  with `browser.newContext()`, replace that navigation with `visit` from
+  `tests/e2e/specs/fixtures.ts`; the `page` fixture is already gated.
 - The local harness can run everything in this repository except the security release
   rehearsal, which needs PostgreSQL 17 and a pinned real Auth binary. That one is
   verified on CI and was deliberately **not** refactored for a container with
