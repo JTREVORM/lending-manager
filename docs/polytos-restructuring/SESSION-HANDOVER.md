@@ -3,10 +3,10 @@
 **Read this first.** It is written so that a Claude account with no conversation history can
 pick the project up from here.
 
-**Last updated** 4 December 2026
-**Updated at commit** `91cbcc2` on `polytos-customer-lending`, all four CI gates green —
-**Phase 2 is approved. Phase 3 is complete, signed off as PASS, and awaits the client's
-acceptance.**
+**Last updated** 5 December 2026
+**Updated at commit** `db3b5e7` on `polytos-customer-lending`, all four CI gates green
+(run 47412966329) — **Phases 1, 2 and 3 are approved. Phase 4 is authorized and in
+progress. Phase 8 waits for the client's approval.**
 
 **The project is now in parallel development on two branches.** Read
 `PARALLEL-DEVELOPMENT-PLAN.md` to learn which track owns what, then the handover for the
@@ -18,9 +18,11 @@ track you are resuming:
 | **B** — Claude 2 | `polytos-finance-agency` | 5, 6, 7 | Claude 2's own |
 | Integration | `polytos-integration` | after authorization | `PARALLEL-DEVELOPMENT-PLAN.md` §8 |
 
-**Read `PHASE-3-HANDOVER.md` next** — §11 to §15 are the sign-off report, including the
-individually accounted-for result for every one of the 24 acceptance scenarios. §1 to §10
-of that document are the earlier interim report, preserved.
+**If you are resuming Track A, read `PHASE-4-HANDOVER.md` next** — it is the live phase.
+`PHASE-3-HANDOVER.md` §11–§15 is the approved sign-off behind it, and §1–§10 of that
+document are the earlier interim report, preserved. Phase 3's features are approved and
+must keep working; the client's Phase 4 §10 requires the customer portal to be re-verified
+once loans and repayments have been recorded through the staff interface.
 
 ---
 
@@ -39,10 +41,10 @@ of that document are the earlier interim report, preserved.
 7. Read `PHASE-2-HANDOVER.md`. It is the report the client is currently reading, and §4 of
    it is the part worth reading twice: three defects a browser found that 2,890 other tests
    could not, one of which this phase’s own correct grant created.
-8. Read `PHASE-3-HANDOVER.md` — what Phase 3 has done, what it has not, and where to
-   resume.
-9. Only then start work, and only on the phase the client has authorized. **Phase 3 is
-   authorized. Phase 4 is not.**
+8. Read `PHASE-4-HANDOVER.md` — the live phase: what it has done, what it has not, and
+   where to resume. `PHASE-3-HANDOVER.md` is the approved sign-off behind it.
+9. Only then start work, and only on the phase the client has authorized. **Phase 4 is
+   authorized. Phase 8 is not.**
 
 **Do not start a new implementation from `main`. Do not discard previously completed work.**
 
@@ -116,10 +118,11 @@ git log --oneline -5 origin/ccr-0c30cbdc-1gvsu9
 
 ## 3. Current task
 
-**Phase 3 is complete and signed off as PASS; it awaits the client's acceptance. No other
-work is authorized.**
+**Phase 4 — loan applications and member lending — is the authorized work, and the only
+authorized work.** The client approved Phase 3 and authorized Phase 4 on 5 December 2026
+(Decision H). Its live state is `PHASE-4-HANDOVER.md`.
 
-Track A delivered, on `polytos-customer-lending`:
+Phase 3, now approved, delivered on `polytos-customer-lending`:
 
 - the nine navigable portal sections of the customer's own portal and the member's, with
   every figure read from the authoritative records;
@@ -147,9 +150,13 @@ What was already done when the phase was PARTIAL:
 - the Online Account section on a customer's own record;
 - the three form-state defects `PROGRESS-TRACKER.md` §5/§5b assigned to this phase.
 
-**Do not begin Phase 4.** The client's instruction is explicit:
+**Do not begin Phase 8.** The client's instruction is explicit:
 
-> Complete Phase 3 ONLY. Do not begin Phase 4 until I approve Phase 3.
+> Complete Phase 4 only. Stop for my approval before beginning Phase 8.
+
+Phase 8 owns the replacement of the membership policy workflows with simple Membership
+Settings. Phase 4 must not pre-empt it — Decision D9 records the boundary, and why member
+lending can be proven now without it.
 
 **Do not merge Track B.** Integration needs the client's explicit authorization, and when
 it comes it targets `polytos-integration`, never `main`.
@@ -210,14 +217,19 @@ docs/polytos-restructuring/evidence/phase-2/                   48 screenshots + 
 
 ## 5. Exact next steps
 
-**Phase 3 is finished and nothing else is authorized.** Track A's own brief is
+**Phase 4 is the authorized work.** Track A's own brief is
 `CUSTOMER-LENDING-HANDOVER.md` §10. In short:
 
-1. Read `PHASE-3-HANDOVER.md` §15 for the acceptance decision and anything it leaves open.
-2. If §15 leaves a verification row open, finish that row. Nothing else in Phase 3 remains.
-3. **Wait for the client.** Phase 4 needs their approval of Phase 3; integration with
-   Track B needs their explicit authorization and targets `polytos-integration`.
-4. Phase 8's design must be approved before it is implemented (open question Q5).
+1. Read `PHASE-4-HANDOVER.md` §1 for where Phase 4 stands, scenario by scenario, and what
+   is left. Unfinished work is recorded there honestly rather than smoothed over.
+2. Do not rebuild a Phase 3 feature. It is approved; §3 and §4 of the Track A handover
+   record what exists. It must, however, stay working — the client's Phase 4 §10.
+3. **Do not merge Track B.** Integration needs the client's explicit authorization and
+   targets `polytos-integration`. Track B's one shared-harness change is recorded as
+   integration consideration **I-1** in `CUSTOMER-LENDING-HANDOVER.md` §5.1, deliberately
+   not reimplemented.
+4. Phase 8's design must be approved before it is implemented (open question Q5), and the
+   client must approve the start of Phase 8 itself (Decision H).
 5. Push every verified milestone as its own commit. Do not accumulate a phase.
 
 ---
@@ -421,7 +433,10 @@ Full text in `DECISION-LOG.md`. In brief:
 | C | Provider terms must be configurable through the interface | Approved, not started |
 | E | GitHub is the single source of truth | ✅ In force |
 | F | Phase 2 authorized; stop before Phase 3 | Superseded by G |
-| G | Phase 2 approved; Phase 3 authorized; Phase 4 waits | In force |
+| G | Phase 2 approved; Phase 3 authorized; Phase 4 waits | Superseded by H |
+| H | Phase 3 approved; Phase 4 authorized; Phase 8 waits | ✅ In force |
+| D9 | Phase 4 proves the member-lending workflow; Phase 8 owns fresh-install readiness | ✅ In force |
+| D10 | The Secretary/Treasurer may prepare a member loan application | ✅ In force |
 | D5 | Password recovery for a customer is staff-assisted | ✅ In force, implemented |
 | D6 | The counter gets two narrow capabilities, not staff administration | ✅ In force, implemented |
 | D7 | Portal notifications are derived from the customer's own records | ✅ **Answered by the client 4 Dec 2026.** Built and verified |

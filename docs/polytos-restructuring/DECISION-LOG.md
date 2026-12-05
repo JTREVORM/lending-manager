@@ -14,7 +14,10 @@ moved up when answered. Nothing is implemented on the strength of a recommendati
 ## D1 — Draft cancellation becomes its own capability
 
 **Approved** before the hotfix, with Phase 1's findings. **Phase** 2 (capability) / 4 (screen).
-**Status** Capability approved; not yet implemented.
+**Status** **In force and implemented.** The capability, its three role grants and the
+`cancel_loan()` / transition-guard split shipped in Phase 2 (`20261203000100`,
+`20261203000300`). Phase 4 put the control on the screen the draft's author is actually
+looking at — see `PHASE-4-HANDOVER.md`.
 
 A Secretary/Treasurer who prepares a draft loan application cannot cancel it, because
 `loans:cancel` is Owner-only. That is correct for cancelling an *approved* loan and wrong for
@@ -248,6 +251,87 @@ client's approval before Phase 4 begins.
 
 **The exit bar, as stated by the client.** *"Phase 3 must not pass if any critical account
 provisioning, customer login or customer isolation workflow remains broken."*
+
+---
+
+## Decision H — Phase 3 is approved; Phase 4 is authorized, Phase 8 waits
+
+**Approved** 5 December 2026. **Phase** 4. **Status** In force.
+
+Phase 3 was accepted on its implementation report, its 24 browser scenarios and its CI
+evidence — all four gates green on `db3b5e7`, run 47412966329. Phase 4 — loan applications
+and member lending — is authorized **in full and alone**. On completion, work **stops** for
+the client's approval before Phase 8 begins.
+
+**What the order adds to the reconstruction in `MASTER-ROADMAP.md`:**
+
+- The draft application page is to become *the main working screen*, not a report about one.
+- Every missing requirement must explain itself **and carry a resolving action**. The
+  client's words: *"Do not force the Secretary to search unrelated pages for essential
+  actions."*
+- The existing loan diagnostic machinery — the sixteen approval-failure codes — is to be
+  **kept**. The problem is placement and permissions, not analysis.
+- Phase 4 proves the member-lending *workflow* against a valid configuration in an isolated
+  fixture. **Fresh-install readiness through ordinary settings remains Phase 8's**, and the
+  two must be reported separately. See D9.
+
+**The exit bar, as stated by the client.** *"Do not classify a phase as PASS while its
+critical workflows remain unverified."*
+
+---
+
+## D9 — Phase 4 proves the member-lending workflow; Phase 8 owns fresh-install readiness
+
+**Decided** 5 December 2026, by the client's work order §9. **Phase** 4 / 8.
+**Status** In force.
+
+Member lending is closed on a database built from zero, because
+`20261028001300_official_policy_version.sql` inserts the official policy with
+`status = 'draft'` and `approved_at is null`, and `isActivityReady()` requires an active,
+approved version plus five specific decisions. That is the documented design, not a defect.
+
+**Decision.** Phase 4 does **not** rewrite the membership policy architecture. It verifies
+that member loan preparation, submission, approval, disbursement and repayment are correct
+*when a legitimate configuration is in force*, using a valid configuration in an isolated
+test fixture, and it documents precisely what Phase 8 must deliver so that a fresh
+production installation can open member lending through ordinary settings.
+
+**Rationale.** The client's order is explicit on both halves: *"Do not prematurely rewrite
+the entire membership policy architecture during Phase 4"* and *"Clearly distinguish Phase 4
+workflow readiness from final fresh-install member lending readiness, which depends on
+Phase 8."* Rewriting the architecture now would also discard the version-freezing that makes
+an approved member loan priceable against the policy it was written under.
+
+**What this explicitly does not do.** It does not bypass an eligibility rule, and it does
+not activate any financial term the business has not configured. No additional user-facing
+policy approval is introduced.
+
+---
+
+## D10 — The Secretary/Treasurer may prepare a member loan application
+
+**Decided** 5 December 2026, by the client's work order §6. **Phase** 4.
+**Status** In force.
+
+Phase 2 deliberately withheld `member_loans:create` from the counter, and said so: *"Member
+lending is Phase 4's module and is closed on any database until Phase 8 activates a
+membership policy, so granting it now would hand the counter a capability with nothing
+behind it and no way to test that it is correctly bounded."* Phase 4 is that phase, and the
+harness now carries a configuration the bound can be tested against.
+
+**Decision.** Grant `member_loans:create` to `secretary_treasurer`. The client's §6 names
+*"Prepare an eligible member loan application"* among the operations the Secretary must be
+able to perform.
+
+**What stays withheld.** `member_loans:approve` remains the Manager's and the Owner's, and
+so do `loans:approve`, `loans:disburse`, `loans:cancel`, `payments:reverse`,
+`savings:reverse` and the write-off capabilities. Preparing an application decides nothing.
+
+**Accounting and security impact.** None at the point of the grant. A member loan
+application posts no journal entry; `assess_member_loan_eligibility()` and
+`approve_member_loan()` are unchanged, so every eligibility rule — membership status, the
+qualifying period, the savings multiple, the active-loan limit — is enforced exactly as
+before, against the caller's own policies.
 
 ---
 

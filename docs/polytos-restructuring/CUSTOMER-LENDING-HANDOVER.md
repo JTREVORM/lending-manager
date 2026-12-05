@@ -22,12 +22,12 @@ from the repository alone. The contract between the two tracks is in
 | Track | **A** |
 | Developer | Claude 1 |
 | Assigned phases | **3** (client/member login accounts), **4** (loan applications and member lending), **8** (simplified membership settings) |
-| Authorized right now | **Phase 3 only** — complete, **PASS**, awaiting the client's acceptance. Phase 4 waits for their approval. |
+| Authorized right now | **Phase 4 only.** Phase 3 is **approved** (client, 5 Dec 2026). Phase 8 waits for the client's approval. |
 | Development branch | `polytos-customer-lending` |
 | Integration branch | `polytos-integration` — created, reserved, **not yet used** |
 | Common starting commit | `3751574f9206748198d7225118a867573fcf787d` |
 | Migration range reserved | `20261204010000`–`20261204095959` |
-| Migrations created so far | **none** (see §6) |
+| Migrations created so far | see §6 |
 | Other track | Track B — Claude 2, branch `polytos-finance-agency`, phases 5, 6, 7 |
 
 ### Not this track's work
@@ -194,6 +194,19 @@ any of the above collides at integration, the resolution rule is in
 `PARALLEL-DEVELOPMENT-PLAN.md` §8: keep both implementations, never choose one by discarding
 the other.
 
+### 5.1 Integration considerations recorded, not acted on
+
+The client's §13 is explicit that a change of Track B's in a shared file is to be
+**recorded rather than independently overwritten**. These are the ones known to Track A.
+
+| | Track B's change | Track A's position |
+| --- | --- | --- |
+| **I-1** | `tests/e2e/specs/forced-password-api.spec.ts` — the hardcoded PostgREST address `http://127.0.0.1:3001` becomes `http://127.0.0.1:${process.env.E2E_POSTGREST_PORT ?? '3001'}`, so the six forced-password boundary tests can run against an isolated stack instead of failing with `ECONNREFUSED` and reporting the boundary as broken. Commit range on `polytos-finance-agency`; the default is unchanged, so CI behaves as before. | **Left alone, and not reimplemented.** Track A has not touched this file at any commit — `git diff 3751574f..polytos-customer-lending -- tests/e2e/specs/forced-password-api.spec.ts` is empty — so at integration this merges as a clean one-sided change with no conflict. Track A agrees with the change on its merits and will adopt it as-is; it is named here so the coordinator does not mistake it for an unreviewed edit. |
+
+Verified on 5 December 2026 by reading `origin/polytos-finance-agency` without merging it.
+Nothing of Track B's was fetched into the working tree, and no Track B branch was modified.
+
+
 ---
 
 ## 6. Migrations
@@ -309,18 +322,24 @@ member rather than hidden.
 
 **For whoever resumes Track A:**
 
-1. **Do not start Phase 4.** The client's instruction is explicit: *"Complete Phase 3 ONLY.
-   Do not begin Phase 4 until I approve Phase 3."* Phase 4's scope is in
-   `MASTER-ROADMAP.md`; leave it there.
-2. **Phase 3 is finished and signed off as PASS** — `PHASE-3-HANDOVER.md` §15. Nothing in
-   §7 is open. There is no Phase 3 work left to do, and no verification left to run.
-3. **Wait for the client's acceptance.** Until it comes, Track A has nothing authorized.
+1. **Phase 4 is the authorized work, and it is the only authorized work.** The client
+   approved Phase 3 and authorized Phase 4 on 5 December 2026 (Decision H). Phase 8 waits
+   for a further approval — the client's instruction is explicit: *"Stop for my approval
+   before beginning Phase 8."*
+2. **Phase 4's live state is `PHASE-4-HANDOVER.md`.** Read its §1 for where the work
+   stands, scenario by scenario, and what is left. This section is not the place that
+   tracks it.
+3. **Phase 3 is approved and must stay working.** The client's §10 requires the customer
+   portal to be re-verified after loans and repayments are recorded through the staff
+   interface. Do not rebuild any Phase 3 feature; §3 and §4 above record what exists.
 4. **Do not merge Claude 2's branch.** Integration needs the client's explicit
    authorization, and when it comes it targets `polytos-integration`, never `main`. The
-   procedure is `PARALLEL-DEVELOPMENT-PLAN.md` §8.
+   procedure is `PARALLEL-DEVELOPMENT-PLAN.md` §8. Track B's change to the forced-password
+   API test harness is recorded in §5 as an integration consideration and has **not** been
+   overwritten.
 5. Push every verified milestone as its own commit. Do not accumulate a phase.
 
-**Standing restrictions, in force for both tracks** (the client's §10, verbatim in
+**Standing restrictions, in force for both tracks** (the client's §18, verbatim in
 `PARALLEL-DEVELOPMENT-PLAN.md` §9): no production Supabase, no old testing database, no
 change to production staff accounts, no demo data in production, no modification of
 historical migrations, no weakening of financial controls or RLS, no paid services, no

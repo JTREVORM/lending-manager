@@ -274,30 +274,37 @@ broken. The report is `PHASE-2-HANDOVER.md`; the scenario-by-scenario record is
 
 ---
 
-## Phase 3 — Client and member login accounts  ·  🟡 IN PROGRESS, PARTIAL
+## Phase 3 — Client and member login accounts  ·  ✅ APPROVED
 
 *The requirement text below was reconstructed from the Phase 1 audit's citations of
 specification §3.1–3.3 (F5, F10). The client's own authorization of 3 December 2026
 superseded it with fifteen numbered sections; where the two differ, the authorization
 governs, and `PHASE-3-HANDOVER.md` quotes it.*
 
-### Where Phase 3 stands — 4 December 2026
+### Where Phase 3 stands — 5 December 2026
 
-**Four of the client's fifteen sections are delivered; four are not started.** Work stopped
-because the Claude weekly usage limit was reached, not because anything is blocked.
+**Complete, signed off PASS, and accepted by the client on 5 December 2026.** All fifteen of
+the client's sections are delivered. The partial state recorded here on 4 December was
+closed by Track A on `polytos-customer-lending`.
 
-| Delivered | Not started |
+| | |
 | --- | --- |
-| §2 audit · §3 optional login at client registration · §4 optional login at membership enrolment, reusing one identity · §5 the Online Account section on a customer's record · §6 partial-failure safety and resumable provisioning · §10–§12 security and financial restraint | §7 the ordinary client portal as navigated sections · §8 the member portal sections · §9 the nine-entry portal navigation · §13 the 24 browser acceptance scenarios |
+| Portal sections | Nine, navigable, at desktop, tablet and mobile widths |
+| Account provisioning | Thirteen checks, through real forms in a real browser |
+| Acceptance scenarios | **24 of 24** verified in a browser |
+| Defects found and corrected | **6** — F-P3-1 … F-P3-6 |
+| Browser regression | 1,228 passed, 53 skipped, 0 failed |
+| Unit and integration | 2,919 passed |
+| Migrations added | **none.** The repository stands at 243 |
+| Upgrade path | verified, 28 of 28 financial figures identical |
+| CI | all four gates green on `db3b5e7`, run 47412966329 |
 
-Also outstanding: §14's upgrade-from-current-state migration run, and the money audit of
-§15. `ACCEPTANCE-TEST-MATRIX.md` §1A records all 24 scenarios with an honest status for
-each. The full sign-off report, the file-by-file record and the resumption brief are in
-**`PHASE-3-HANDOVER.md`** — read its §2 and §10 first.
+The full sign-off report, the file-by-file record and the evidence are in
+**`PHASE-3-HANDOVER.md`** §11–§15; Track A's resumable state is in
+`CUSTOMER-LENDING-HANDOVER.md`.
 
-Two forward-only migrations were added (`20261203001000`, `20261203002000`); the repository
-stands at 243. No historical migration was touched, production was never contacted, and no
-staff account or authentication identity was altered.
+The requirement text in §3.1–§3.3 below is kept as history, because it is what the phase was
+scoped against. It is no longer a statement of what is missing.
 
 ### 3.1 Customer login creation and linkage
 
@@ -341,9 +348,29 @@ impossible to create.**
 
 ---
 
-## Phase 4 — Loan applications and member lending  ·  ⚪ NOT STARTED
+## Phase 4 — Loan applications and member lending  ·  🟢 AUTHORIZED, IN PROGRESS
 
 *Reconstructed from the Phase 1 audit's citations of specification §4.1 (F8, F9).*
+
+> **Superseded in scope by the client's work order of 5 December 2026.** That order has
+> twelve numbered requirement sections (§4–§12 of the authorization, plus the
+> restrictions). Where it differs from the reconstruction below, **the order governs**, and
+> `PHASE-4-HANDOVER.md` quotes it. The reconstruction is kept because it is what the
+> Phase 1 audit actually found, and because F8's table below is the defect inventory the
+> order asks to be corrected.
+
+### What the client asked for, in their own order
+
+| § | Requirement |
+| --- | --- |
+| §5 | Complete the draft application workflow — the draft page becomes the main working screen, and every blocker carries an action |
+| §6 | Secretary/Treasurer loan permissions, including the separate `loans:cancel_draft`, with approval, disbursement, write-off and reversal still withheld |
+| §7 | Loan application usability — fourteen named facts on the screen, three viewports, value retention, field-level errors |
+| §8 | The approval and disbursement lifecycle, end to end, with no dead-end state |
+| §9 | Member lending against legitimate membership settings, **without** rewriting the policy architecture — that is Phase 8 |
+| §10 | The Phase 3 customer portal must stay correct once loans and repayments are recorded |
+| §11 | 28 mandatory browser acceptance scenarios |
+| §12 | Independent financial integrity verification |
 
 ### 4.1 The application screen must carry the actions
 

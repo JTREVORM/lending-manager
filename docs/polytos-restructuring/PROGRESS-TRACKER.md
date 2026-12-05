@@ -2,7 +2,7 @@
 
 Status of every phase, task, defect, migration and outstanding requirement.
 
-**Last updated** 4 December 2026 · **Branch** `ccr-128be40c-1h8ogb` · **Commit at last update** see `SESSION-HANDOVER.md`
+**Last updated** 5 December 2026 · **Branch** `polytos-customer-lending` · **Commit at last update** see `SESSION-HANDOVER.md`
 
 ## Status vocabulary
 
@@ -27,8 +27,8 @@ because 2,584 passing tests coexisted with a system nobody could use.
 | 1 — Operational audit | **Approved** | 18 findings, F1–F18. Client acknowledged 3 Dec 2026. |
 | Hotfix — Capital and form validation | **Approved** | Commit `efb9a8c`. 539 passed / 24 skipped / 0 failed. Client accepted 3 Dec 2026. |
 | 2 — User roles, permissions and registration | **Approved** | Authorized 3 Dec 2026, accepted 3 Dec 2026. All 15 acceptance scenarios verified in a browser at three viewports; 5 forward-only migrations; both migration paths proven. See `PHASE-2-HANDOVER.md`. |
-| 3 — Client and member login accounts | **PASS — awaiting the client's acceptance** | Authorized 3 Dec 2026. Completed in Track A on `polytos-customer-lending`. Nine portal sections, the member sections, the nine-entry navigation, thirteen provisioning checks and all **24** acceptance scenarios verified in a browser at the viewports each requires. Four product defects found and corrected. No new migration was needed. All four CI gates green on `91cbcc2`. See `PHASE-3-HANDOVER.md` §11–§15 and `CUSTOMER-LENDING-HANDOVER.md`. |
-| 4 — Loan applications and member lending | **Not started** | Track A's next phase. Waits for the client's approval of Phase 3. |
+| 3 — Client and member login accounts | **Approved** | Authorized 3 Dec 2026. Completed in Track A on `polytos-customer-lending`. Nine portal sections, the member sections, the nine-entry navigation, thirteen provisioning checks and all **24** acceptance scenarios verified in a browser at the viewports each requires. Four product defects found and corrected. No new migration was needed. All four CI gates green on `db3b5e7` (run 47412966329). **Accepted by the client 5 December 2026.** See `PHASE-3-HANDOVER.md` §11–§15 and `CUSTOMER-LENDING-HANDOVER.md`. |
+| 4 — Loan applications and member lending | **In progress** | Track A. **Authorized by the client 5 December 2026**, with Phase 3's acceptance. Scope: the client's §4–§12 work order — the draft application workflow, Secretary/Treasurer loan permissions, application usability, the approval and disbursement lifecycle, member lending, and the customer-portal regression. See `PHASE-4-HANDOVER.md`. |
 | 5 — Capital and opening financial setup | **In progress** | F1/F2/F7/F18 delivered by hotfix. Decision A outstanding. |
 | 6 — Agency restructuring | **Not started** | Blocked on open question Q1 (Decision D4). |
 | 7 — Dynamic providers and services | **Not started** | — |
@@ -49,8 +49,8 @@ because 2,584 passing tests coexisted with a system nobody could use.
 | F5 | No interface exists to create or link a customer login | Blocker | 3 | **Verified** (Phase 3). Two narrow capabilities, four database functions, the optional block on registration and enrolment, and the Online Account panel on a customer's record |
 | F6 | Secretary/Treasurer cannot register clients, guarantors or members | Critical | 2 | **Verified** (Phase 2) |
 | F7 | Capital form never shows field errors and wipes valid input | Critical | 5 | **Verified** (hotfix) |
-| F8 | Draft application screen has no way to submit, continue or cancel | Critical | 4 | **Not started** |
-| F9 | Membership ships as an unapproved draft — lending/savings/benefits closed | Critical | 4, 8 | **Not started** |
+| F8 | Draft application screen has no way to submit, continue or cancel | Critical | 4 | **In progress** (Phase 4) — reproduced in a browser as the Secretary/Treasurer on 5 Dec 2026 |
+| F9 | Membership ships as an unapproved draft — lending/savings/benefits closed | Critical | 4, 8 | **In progress** (Phase 4 proves the member-lending workflow against a valid configuration; Phase 8 owns fresh-install readiness) |
 | F10 | Customer portal covers a fraction of the required information | High | 3 | **Verified** (Phase 3, Track A). Nine navigable sections covering §4.1 and §4.2 of the Track A work order in full, every figure read from the authoritative records. See `PHASE-3-HANDOVER.md` §12 |
 | F11 | Agency navigation: 3 top-level groups, 12 items where 3 are wanted | High | 6 | **Not started** |
 | F12 | Mobile Money has no "Record Transaction" or "Register Line" entry | High | 6 | **Not started** |

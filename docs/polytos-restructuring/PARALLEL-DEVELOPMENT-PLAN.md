@@ -240,9 +240,18 @@ Phases 9 and 10 run after integration, not before.
 | --- | --- | --- |
 | Branch | `polytos-customer-lending` | `polytos-finance-agency` |
 | Assigned phases | 3, 4, 8 | 5, 6, 7 |
-| Authorized now | **Phase 3 only** — complete, signed off **PASS**, awaiting the client's acceptance | per the client's instruction to Claude 2 |
-| Migration range | `20261204010000`–`20261204095959` — **unused**; Phase 3 needed no migration | `20261204120000`–`20261204235959` |
+| Authorized now | **Phase 4 only** — Phase 3 approved by the client 5 Dec 2026 (Decision H); Phase 8 waits for a further approval | per the client's instruction to Claude 2 |
+| Migration range | `20261204010000`–`20261204095959` — Phase 3 needed no migration; Phase 4's are listed in `CUSTOMER-LENDING-HANDOVER.md` §6 | `20261204120000`–`20261204235959` |
 | Handover | `CUSTOMER-LENDING-HANDOVER.md` | Claude 2's own |
 
 Track A's live status, commit by commit, is in `CUSTOMER-LENDING-HANDOVER.md`. Phase 3's
-acceptance decision is in `PHASE-3-HANDOVER.md`.
+acceptance decision is in `PHASE-3-HANDOVER.md`; Phase 4's is in `PHASE-4-HANDOVER.md`.
+
+### Integration considerations already recorded
+
+Per §4's rule and the client's instruction that a shared change of the other track's is to
+be recorded rather than overwritten, the known ones are tabulated in
+`CUSTOMER-LENDING-HANDOVER.md` §5.1. At 5 December 2026 there is one, **I-1**: Track B's
+change to `tests/e2e/specs/forced-password-api.spec.ts`, which reads the PostgREST port
+from the environment so the six forced-password boundary tests can run against an isolated
+stack. Track A has never touched that file, so it merges one-sidedly.
