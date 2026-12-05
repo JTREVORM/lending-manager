@@ -351,6 +351,19 @@ export const RESET_SEQUENCES = [
   // Operational task 3. Likewise: the client's first recorded capital is
   // CF2600001.
   'capital_funding',
+  // Phase 5, Decision A. The internal cash voucher is not a second document
+  // in a second table: it *is* the `capital_fundings` row, identified by a
+  // voucher reference instead of a bank reference. So its counter numbers a
+  // table this procedure empties, and resets with it — the client's first
+  // voucher for cash handed over in person is CV2600001.
+  //
+  // Resetting it cannot collide with a voucher somebody holds.
+  // `capital_fundings_voucher_reference_unique` is a partial unique index on
+  // `capital_fundings`, and TRUNCATE leaves no row for a reissued number to
+  // conflict with. Preserving it instead would hand the client's first real
+  // voucher a demonstration number, which is the defect this list exists to
+  // prevent.
+  'capital_voucher',
   // membership, savings, benefits, meetings
   'membership',
   'membership_fee',
