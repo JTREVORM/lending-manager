@@ -4,9 +4,10 @@
 pick the project up from here.
 
 **Last updated** 5 December 2026
-**Updated at commit** the head of `polytos-customer-lending` — **Phases 1, 2 and 3 are
-approved. Phase 4 is complete and awaits the client's acceptance. Phase 8 waits for the
-client's approval and must not be started.**
+**Updated at commit** `21439c2` on `polytos-customer-lending`, all four CI gates green
+(run 47528175781) — **Phases 1, 2 and 3 are approved. Phase 4 is complete, signed off as
+PASS, and awaits the client's acceptance. Phase 8 waits for the client's approval and must
+not be started.**
 
 **The project is now in parallel development on two branches.** Read
 `PARALLEL-DEVELOPMENT-PLAN.md` to learn which track owns what, then the handover for the

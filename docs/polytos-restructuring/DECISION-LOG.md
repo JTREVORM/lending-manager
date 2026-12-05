@@ -278,6 +278,10 @@ the client's approval before Phase 8 begins.
 **The exit bar, as stated by the client.** *"Do not classify a phase as PASS while its
 critical workflows remain unverified."*
 
+**Outcome.** Phase 4 was completed on 5 December 2026 and signed off **PASS** —
+`PHASE-4-HANDOVER.md` §13, commit `21439c2`, all four CI gates green on run 47528175781.
+Work has **stopped** for the client's approval before Phase 8, as this decision requires.
+
 ---
 
 ## D9 — Phase 4 proves the member-lending workflow; Phase 8 owns fresh-install readiness

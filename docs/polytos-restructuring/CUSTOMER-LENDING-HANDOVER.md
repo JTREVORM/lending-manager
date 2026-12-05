@@ -22,7 +22,7 @@ from the repository alone. The contract between the two tracks is in
 | Track | **A** |
 | Developer | Claude 1 |
 | Assigned phases | **3** (client/member login accounts), **4** (loan applications and member lending), **8** (simplified membership settings) |
-| Authorized right now | **Nothing.** Phase 3 is **approved** (client, 5 Dec 2026); Phase 4 is **complete and awaiting the client's acceptance** — `PHASE-4-HANDOVER.md`. Phase 8 waits for the client's approval and must not be started. |
+| Authorized right now | **Nothing.** Phase 3 is **approved** (client, 5 Dec 2026); Phase 4 is **complete, PASS, and awaiting the client's acceptance** — `PHASE-4-HANDOVER.md` §13. Phase 8 waits for the client's approval and must not be started. |
 | Development branch | `polytos-customer-lending` |
 | Integration branch | `polytos-integration` — created, reserved, **not yet used** |
 | Common starting commit | `3751574f9206748198d7225118a867573fcf787d` |
@@ -264,7 +264,7 @@ migration paths and the explanation of every skipped test.
 | Phase 4 browser acceptance | **28 / 28 scenarios**, desktop; the workbench also at tablet and mobile |
 | Browser evidence captured | **50 screenshots** and 5 run logs, `docs/polytos-restructuring/evidence/phase-4/` |
 | Full browser regression suite | **1,269 passed, 53 skipped, 0 failed** (26.8 min), against a freshly built stack and a fresh seed |
-| Four GitHub Actions CI gates | See `PHASE-4-HANDOVER.md` §11 for the run on the final head |
+| Four GitHub Actions CI gates | **All four success** on `21439c2`, run 47528175781 |
 
 ### Phase 3 — approved, preserved
 

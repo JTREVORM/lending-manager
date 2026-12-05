@@ -28,7 +28,7 @@ results, the outstanding defects, the commit and the verdict. It is all here, in
 | Acceptance scenarios | **28 of 28** accounted for — §9 |
 | Browser evidence | 50 screenshots, `evidence/phase-4/` |
 | Defects found and corrected during the phase | 7 — §12 |
-| Verdict | §13 |
+| Verdict | **PASS** — §13. All four CI gates green on `21439c2`, run 47528175781 |
 
 Nothing in Phase 4's scope is left for a later session. Where a scenario could not be
 exercised end to end in this harness it says so in §9 and in §12 rather than being counted
@@ -619,18 +619,104 @@ corrections touched, and each is corrected in this phase.
 
 ## 13. The acceptance decision
 
-**Withheld at this commit, deliberately.** The client's §16 is explicit: *"Do not classify a
-phase as PASS while its critical workflows remain unverified."* Two rows of §11 are still
-being produced at the time of writing — the **full browser regression suite** on the
-corrected tree, and the **four GitHub Actions CI gates on the final branch head**. The
-verdict is recorded in this section as soon as both are in, with their actual numbers,
-whatever those numbers are.
+### 13.1 The four CI gates
 
-Everything else in §11 is complete and green. What is known at this commit:
+**All four green on the final branch head.**
 
-- the first full regression run on this branch found **two** failures, both of them the one
-  stale test of §12 D-7, and **1,267 other tests passed**;
-- that test is corrected, and the run that proves the correction is in progress;
-- the four CI gates on `76d6996` had three green — `checks, unit/integration, build`,
-  `database (real PostgreSQL)` and `security release rehearsal (PostgreSQL 17, real Auth)` —
-  with the browser gate failing on the same two tests, for the same reason.
+| Gate | Result |
+| --- | --- |
+| `checks, unit/integration, build` | **success** |
+| `database (real PostgreSQL)` | **success** |
+| `browser E2E (production build, fresh seed)` | **success** |
+| `security release rehearsal (PostgreSQL 17, real Auth)` | **success** |
+
+Run **47528175781**, commit **`21439c2`**, branch **`polytos-customer-lending`**. Overall
+conclusion: **success**.
+
+Two earlier runs are recorded here rather than left for someone to find:
+
+- On **`0e46450`** the browser gate **failed** — two tests, both the stale capability test of
+  §12 D-7. The other three gates were green.
+- On **`2392200`** — the last commit of this phase that changes code — `checks`, `database`
+  and the `security release rehearsal` were all green and the browser gate was **cancelled**
+  by the next push. This repository's CI runs one job per ref and a new push cancels the
+  previous run (`concurrency: cancel-in-progress`), so a documentation commit cancels the
+  code commit's browser gate. `21439c2` differs from `2392200` **only** in documentation,
+  evidence screenshots and run logs — `git diff 2392200..21439c2 --stat` touches no `.ts`,
+  `.tsx` or `.sql` file — so the green browser gate on `21439c2` is the gate on this phase's
+  code.
+
+### 13.2 Scope, as delivered
+
+| The client's section | Delivered |
+| --- | --- |
+| §4 — the four original operational problems | §2. Each reproduced in a browser first, then corrected |
+| §5 — the application page as the main working screen | §3.1. All seven actions, and every requirement carrying a remedy and a route — §3.2 |
+| §6 — Secretary/Treasurer loan permissions | §5. Granted what §6 names, withheld what §6 withholds, and verified both in the interface and at the RPC |
+| §7 — what the form must display, and keeping what was typed | §3.3 and §3.4. Fourteen facts, two of which were on no screen; 60 answers preserved |
+| §8 — the full lifecycle | §4. Registration through closure, with every control asserted |
+| §9 — member lending, and the Phase 8 boundary | §6. Workflow readiness and fresh-install readiness reported **separately**, as asked |
+| §10 — the customer-portal regression after staff-recorded money | P4-20, and scenario 27 in the full regression |
+| §11 — the 28 browser acceptance scenarios | §9. 28 of 28 |
+| §12 — financial integrity | §10. Nothing recognised twice, asserted directly |
+| §13 — parallel boundaries | §8. Four additive shared changes, Track B's recorded and not overwritten |
+| §14 — reserved migration range, both paths | §7 and §11. One migration, in range, fresh install and upgrade both proven |
+| §15 — continuous GitHub persistence | Four commits, each pushed on verification; all five continuity documents updated; previous reports and evidence preserved |
+| §16 — final verification | §11 |
+| §17 — this document | All seventeen items it names |
+| §18 — the production and integration restrictions | §12.3, and below |
+
+### 13.3 The restrictions, each still in force
+
+No production Supabase was accessed. The old testing database was not accessed. No
+production staff account was modified. No migration was applied to production. No
+demonstration data was inserted anywhere but the local harness. No RLS policy and no
+accounting control was weakened — none was dropped, loosened or replaced. No paid service
+was introduced. Backup development was not resumed. Nothing was merged into `main` or into
+`polytos-integration`. Nothing was deployed to Vercel. Track B was neither merged nor
+modified. **Phase 8 has not been started.**
+
+### 13.4 Remaining defects
+
+**None open in Phase 4's scope.** Seven were found during the phase and all seven are
+corrected — §12.1. Two limitations are stated rather than smoothed over — §12.2: the
+document upload itself is not exercised in a browser because this harness has no object
+store, and a pre-existing missing test guard makes bare `npm test` fail five database tests
+that pass under the repository's own gates.
+
+### 13.5 Decision
+
+Every one of the 28 acceptance scenarios has been exercised in a browser with a real
+authenticated session against the production build. The financial book reconciles and
+nothing is recognised twice. Both migration paths are proven. The full regression suite is
+green and every skip is accounted for. All four CI gates are green on the branch head.
+
+# PASS
+
+**Branch** `polytos-customer-lending`
+**Commit** `21439c2`
+**CI** run 47528175781 — all four gates success
+**Date** 5 December 2026
+
+### 13.6 For the client
+
+**What you can now do that you could not before.** A Secretary/Treasurer opens a draft loan
+application and finishes it on that one screen: continue it, edit it, add guarantors, attach
+documents, review the whole thing — including the instalment schedule and the total the
+borrower will repay, neither of which any screen used to show — and submit it. Anything
+still missing says what it is, what to do about it, and takes you there. They can abandon
+their own draft and cannot touch a decided one. They can prepare a member loan. They cannot
+approve, disburse, or cancel an approved loan, and the system refuses them at the database
+as well as on the screen.
+
+**What still needs your decision.**
+
+1. **Phase 4's acceptance.** This document is the report.
+2. **Phase 8.** Work has stopped, as you instructed. A fresh installation still cannot lend
+   to members: the membership policy ships as an unapproved draft and member lending stays
+   closed until it is activated. §6.2 lists the four things Phase 8 must deliver, including
+   the one question nobody has answered yet — which day of the month a monthly member
+   repayment falls on. Today the system refuses that term and says why, rather than guessing
+   a date.
+3. **Integration with Track B.** Not started, and it needs your explicit authorization. When
+   it comes it targets `polytos-integration`, never `main`.
