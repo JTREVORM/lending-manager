@@ -28,9 +28,13 @@ import {
  *      document for its own overflow, not by looking at a screenshot.
  *
  *   3. **The capability is the control, not the sidebar.** The Secretary may
- *      read eligibility — that is counter work — and may not open an
- *      application, which commits the business to lend. So the Secretary is
- *      pointed straight at `/member-loans/new`.
+ *      read eligibility and, since Phase 4, may open an application: both are
+ *      counter work, because neither decides anything. What the counter still
+ *      may not do is *approve* one, and that is asserted where it is not
+ *      vacuous — on an application that genuinely awaits a decision, in
+ *      `phase4-lending.write.spec.ts` (P4-11) and `phase4-member-lending.write.spec.ts`
+ *      (P4-23b). There is no `member_loans:approve`: approval of a member loan
+ *      runs through `loans:approve`, which this role does not hold.
  *
  * ## What the harness has decided, and what it has not
  *
@@ -477,22 +481,45 @@ test.describe('the capability is the control', () => {
     }
   });
 
-  test('and may not open an application, by URL or otherwise', async ({ browser }) => {
+  /**
+   * Phase 4 moved this boundary, deliberately, and this test moved with it.
+   *
+   * Until Phase 4 the counter could not open a member-loan application and
+   * this test asserted the refusal. Decision D10 and migration
+   * `20261204010000` granted `member_loans:create` to `secretary_treasurer`,
+   * because the client's §6 names *"Prepare an eligible member loan
+   * application"* among the operations the Secretary must be able to perform —
+   * and because preparing an application decides nothing and posts no journal
+   * entry.
+   *
+   * So what is asserted here is the new boundary, in both directions: the form
+   * opens, and every eligibility rule behind it is still the database's. The
+   * refusal that did *not* move — the counter may not decide a loan — is
+   * asserted on an application that really does await a decision, which this
+   * read-only spec has none of. See P4-11 and P4-23b.
+   */
+  test('and may now open an application, which Phase 4 granted', async ({ browser }) => {
     const context = await browser.newContext({ storageState: stateFile('secretary') });
     const page = await context.newPage();
 
     try {
-      // No link is offered — but hiding a link is not protection, so the
-      // Secretary is pointed straight at the route.
+      // The link is offered — but a link is not the control either, so the
+      // route is also entered directly.
       await page.goto('/member-loans');
-      await expect(page.getByRole('link', { name: /new application/i })).toHaveCount(0);
+      await expect(
+        page.getByRole('link', { name: /new application/i }).first(),
+      ).toBeVisible();
 
-      await page.goto(`/member-loans/new?client=${fixtures.memberClients.applying}`);
+      const response = await page.goto(
+        `/member-loans/new?client=${fixtures.memberClients.applying}`,
+      );
+      expect(response?.status()).toBe(200);
+      await expectNoErrorBoundary(page);
 
-      // Redirected or refused — not the form. The route requirement in
-      // lib/auth/routing.ts lists the longer prefix first precisely so this
-      // page does not inherit the section's floor.
-      await expect(page.getByText(/What the member is asking for/i)).toHaveCount(0);
+      // The form itself, not a redirect and not an explanation page.
+      await expect(
+        page.getByText(/What the member is asking for/i).first(),
+      ).toBeVisible();
     } finally {
       await context.close();
     }

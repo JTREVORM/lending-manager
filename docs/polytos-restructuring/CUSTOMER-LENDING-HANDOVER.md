@@ -211,24 +211,32 @@ Nothing of Track B's was fetched into the working tree, and no Track B branch wa
 
 ## 6. Migrations
 
-**None.** The reserved Track A range `20261204010000`–`20261204095959` is entirely unused;
-the repository still stands at **243** migrations, the same number as at `3751574`.
+**One**, from Phase 4. The repository stands at **244**.
 
-This is not an oversight. Phase 3's audit found the portal's isolation model already
-complete — the `profile_id = current_profile_id()` self-clauses are in place across twenty
-existing migrations — and the nine portal sections read through those existing policies.
-There was nothing to add and nothing to relax.
+| Version | File | Phase | What it does |
+| --- | --- | --- | --- |
+| `20261204010000` | `counter_prepares_a_member_loan.sql` | 4 | Grants `member_loans:create` to `secretary_treasurer` (Decision D10, the client's §6), and re-asserts in the same transaction that the capabilities the client withholds from that role are still withheld, and that `owner_admin` still holds `loans:approve` and `loans:disburse` |
+
+It is the **first** version in the reserved Track A range `20261204010000`–`20261204095959`,
+which leaves the rest of the range free. **Phase 3 added none**, and that was not an
+oversight: its audit found the portal's isolation model already complete — the
+`profile_id = current_profile_id()` self-clauses are in place across twenty existing
+migrations — and the nine portal sections read through those existing policies. There was
+nothing to add and nothing to relax.
 
 Two consequences for integration:
 
-1. Track A contributes no migration ordering constraint. The combined sequence is whatever
-   Track B's range produces.
-2. The upgrade-path verification for Track A is therefore a verification that the *existing*
-   sequence still applies cleanly from the approved baseline, not of anything new. See §7.
+1. Track A contributes exactly one migration ordering constraint, at the bottom of its own
+   reserved range, which cannot collide with Track B's
+   `20261204120000`–`20261204235959`. The combined sequence is otherwise whatever Track B's
+   range produces.
+2. Both paths are verified: 244 migrations into an empty database, and the 243-migration
+   baseline followed by `20261204010000` alone, with the grants read before and after and
+   the result compared row for row against the fresh install.
+   `PHASE-4-HANDOVER.md` §11 and `evidence/phase-4/migration-{fresh-database,upgrade-path}.log`.
 
-If Phase 4 needs a migration — it probably will, for member lending — it takes the next free
-version **inside** the reserved range. A version outside the range requires coordination with
-the client first.
+A further Phase 4 or Phase 8 migration takes the next free version **inside** the reserved
+range. A version outside the range requires coordination with the client first.
 
 ---
 

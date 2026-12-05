@@ -2,9 +2,9 @@
 
 Every business workflow that must pass before the system is accepted.
 
-**Last updated** 4 December 2026 · **Branch** `ccr-128be40c-1h8ogb`
-(contains every commit of `ccr-0c30cbdc-1gvsu9`; the transition is recorded in
-`SESSION-HANDOVER.md`)
+**Last updated** 5 December 2026 · **Branch** `polytos-customer-lending`
+(Track A; contains every commit of `ccr-128be40c-1h8ogb` and of `ccr-0c30cbdc-1gvsu9`, the
+transitions being recorded in `SESSION-HANDOVER.md`)
 
 ## Columns
 
@@ -229,6 +229,102 @@ number and figure in them is invented; there is no customer in any of them.
 
 ---
 
+## 1B. Phase 4 — mandatory acceptance scenarios
+
+The twenty-eight scenarios the client requires for Phase 4, verbatim from the authorization
+of 5 December 2026 (§11). **All twenty-eight have been exercised in a browser**, against the
+production build, the real PostgREST and the real database authorization layer. The client's
+own constraint on how they are proven is quoted here because it shaped every row: *"Use SQL
+or RPC calls only for fixture preparation and independent result verification, not as
+substitutes for actual browser workflows."*
+
+Three specs carry the twenty-five that are Phase 4's own:
+
+- `tests/e2e/specs/phase4-lending.write.spec.ts` — the ordinary loan, end to end, and the
+  books. Scenarios 1–20, 24, 25.
+- `tests/e2e/specs/phase4-member-lending.write.spec.ts` — member lending. Scenarios 21–23,
+  and the Phase 4 / Phase 8 boundary.
+- `tests/e2e/specs/phase4-lending.spec.ts` — the application workbench at 1440×900,
+  768×1024 and 390×844.
+
+Scenarios 26, 27 and 28 are regressions of approved work and are proven by the specs that
+approved it, re-run in full on this branch.
+
+### The twenty-eight
+
+| Role | Workflow | Expected outcome | Actual outcome | Test reference | Status |
+| --- | --- | --- | --- | --- | --- |
+| Secretary/Treasurer | 1. Create an ordinary draft loan | A draft is created and the Secretary lands on the screen where it is worked on | Created; lands on `/loans/{id}/application` | `phase4-lending.write` P4-01 | **Verified** |
+| Secretary/Treasurer | 2. Resume the draft | The draft reopens with every answer as left | Reopens complete | `phase4-lending.write` P4-02 | **Verified** |
+| Secretary/Treasurer | 3. Edit permitted draft details | Permitted fields change; the change is confirmed | "The draft has been updated." | `phase4-lending.write` P4-03 | **Verified** |
+| Secretary/Treasurer | 4. Add the required guarantors | A guarantor is captured and the requirement clears | Captured; requirement cleared | `phase4-lending.write` P4-04 | **Verified** |
+| Secretary/Treasurer | 5. Attach supporting documents | The attachment panel is present, reachable from the requirement, and states what is needed | Panel, requirement and remedy all verified. **The upload itself is not exercised: this harness has no object store** — `PHASE-4-HANDOVER.md` §12 L-1 | `phase4-lending.write` P4-05 | **Verified, with the limitation stated** |
+| Secretary/Treasurer | 6. An incomplete application provides actionable blockers | Every outstanding requirement explains itself and offers an action or a link | Each blocker carries explanation, remedy and route; the list is partitioned into what the counter can clear and what waits on an Owner | `phase4-lending.write` P4-06; `phase4-lending.spec` at three viewports | **Verified** |
+| Secretary/Treasurer | 7. An invalid submission preserves what was entered | Every other answer survives the refusal | Survives; the field error is shown against its field | `phase4-lending.write` P4-07 | **Verified** |
+| Secretary/Treasurer | 8. Submit a completed application | The application is submitted for approval | Submitted; the readiness statement and the submission sit together | `phase4-lending.write` P4-08 | **Verified** |
+| Secretary/Treasurer | 9. Cancel an unapproved draft | The draft is cancelled, under `loans:cancel_draft`, with an audit record | Cancelled; the `loan.cancelled` audit row read back | `phase4-lending.write` P4-09 | **Verified** |
+| Secretary/Treasurer | 10. Cannot cancel an approved or disbursed loan | Refused | Refused; no control offered | `phase4-lending.write` P4-10 | **Verified** |
+| Secretary/Treasurer | 11. Cannot approve or disburse loans | Refused in the interface **and** at the RPC | Nothing rendered; the RPCs refuse the same session | `phase4-lending.write` P4-11 | **Verified** |
+| Owner / Manager | 12. Approve an eligible loan | Approved, with the terms frozen | Approved | `phase4-lending.write` P4-12 | **Verified** |
+| Owner / Manager | 13. Reject an application appropriately | Rejected through the existing workflow, with a reason, not deleted | `status = 'cancelled'`, `closure_kind = 'rejected'`, reason stored | `phase4-lending.write` P4-13 | **Verified** |
+| Owner / Manager | 14. Approved loan terms cannot be improperly edited | Refused | Refused | `phase4-lending.write` P4-14 | **Verified** |
+| Owner / Manager | 15. Disburse a loan successfully | Cash leaves once; the receivable is raised | Disbursed | `phase4-lending.write` P4-15 | **Verified** |
+| Owner / Manager | 16. Insufficient funds prevent disbursement | Refused, with the shortfall explained | Refused by `assert_cash_funds_available` (P0001); the message is the database's, verbatim. The pre-condition is asserted in SQL first so the test cannot pass vacuously | `phase4-lending.write` P4-16 | **Verified** |
+| Owner / Manager | 17. Duplicate disbursement is prevented | The second attempt posts nothing | Refused, from a second tab held open on the approved loan | `phase4-lending.write` P4-17 | **Verified** |
+| Secretary/Treasurer | 18. Record an authorized repayment | The payment posts and is receipted | Posted and receipted | `phase4-lending.write` P4-18 | **Verified** |
+| Secretary/Treasurer | 19. Schedules and outstanding balances update correctly | Both move by the payment, and agree with the book | Agree | `phase4-lending.write` P4-19 | **Verified** |
+| Customer | 20. The portal reflects the correct loan and repayment information | Every figure agrees with the authoritative records; another customer's loan is refused | Agrees across loans, detail, repayments and statements; the other customer's loan refused | `phase4-lending.write` P4-20 | **Verified** |
+| Secretary/Treasurer | 21. Prepare a member loan under valid membership settings | Prepared, within the eligibility ceiling the RPC computes | Prepared; the on-screen ceiling equals `max_eligible_loan` | `phase4-member-lending.write` P4-21 | **Verified** |
+| Secretary/Treasurer | 22. Ineligible members are refused with clear explanations | Refused, and told why | Three ineligible members and a non-member; each member's own `blocking_reasons` read from the database and asserted present on screen | `phase4-member-lending.write` P4-22 | **Verified** |
+| Secretary → Owner → Secretary | 23. An eligible member loan proceeds through its complete lifecycle | Prepared, submitted, approved with the savings pledged, disbursed, collected, closed, pledge released | All seven steps | `phase4-member-lending.write` P4-23a–d | **Verified** |
+| — | 24. A fully repaid loan closes correctly | Closed, nothing outstanding | Closed; balance UGX 0 | `phase4-lending.write` P4-24 | **Verified** |
+| Owner | 25. General Ledger, Trial Balance and cash balances reconcile | They foot, and agree with each other | Trial balance **Balanced**; 0 unbalanced journal entries; the ledger's cash agrees with `branch_cash_position.cash_at_hand`; no account reports more available than booked | `phase4-lending.write` P4-25, P4-F | **Verified** |
+| Secretary/Treasurer | 26. Phase 2 registration workflows remain functional | Unaffected | Pass, in the full regression run on this branch | `phase2-secretary-registration.write`, `phase2-authorization` | **Verified** |
+| Secretary → Customer | 27. Phase 3 account provisioning and customer portals remain functional | Unaffected, and correct **after** staff-recorded money | Pass, in the full regression run; and P4-20 re-reads the portal after a staff-recorded disbursement and repayment | `phase3-account-provisioning.write`, `phase3-portal`, P4-20 | **Verified** |
+| Manager / Owner | 28. The capital hotfix remains functional | Unaffected | Pass, in the full regression run | `capital.write` | **Verified** |
+
+### Viewport coverage — Phase 4
+
+| Viewport | What ran there | Status |
+| --- | --- | --- |
+| Desktop 1440×900 | all three Phase 4 specs — every one of the 28 scenarios | **Verified** |
+| Tablet 768×1024 | `phase4-lending.spec.ts` — the workbench: its actions, its outstanding requirements, its review, and a decided application | **Verified** |
+| Mobile 390×844 | `phase4-lending.spec.ts` — the same, plus no horizontal overflow and the touch-target height | **Verified** |
+
+The write scenarios are asserted once, on desktop, by the rule Phase 2 and Phase 3 used and
+the client accepted: running them three times would lend, disburse and collect the same money
+three times. What a viewport can change — whether the action panel is reachable, whether a
+requirement's link is a link, whether the page scrolls sideways — is covered at all three,
+because the workbench is the screen this phase rebuilt.
+
+### Two scenarios in one test, and why
+
+P4-15 (disbursement succeeds) and P4-17 (a duplicate is prevented) share a test. A duplicate
+disbursement can only be honestly attempted by holding a second tab open on the loan *while
+it is still approved*, disbursing in the first, and then pressing the second one's button —
+which is a single sequence, not two. Both assertions are made, and both are named in the
+test's title.
+
+### Defect-reproduction evidence
+
+The client's §11 asks for it *where practical*. The phase's first act was to reproduce F8 in
+a browser as the Secretary/Treasurer: of the seven actions §5 names, the draft application
+screen offered two. `PHASE-4-HANDOVER.md` §2 records what was found, screen by screen, and §12
+records six further defects the correction exposed.
+
+### Credential handling in this suite
+
+Phase 3's rule, unchanged. Every temporary and chosen password in the Phase 4 suite is
+composed in the test process from that run's own stamp, typed into a `type="password"` field
+so the characters are never rendered, and never printed, never written to the fixture
+manifest and never asserted on. The 50 screenshots are at
+`docs/polytos-restructuring/evidence/phase-4/`, named `<scenario>--<viewport>.png`. Every
+name, phone number and figure in them is invented; the harness's reserved `+25677210xxxx`,
+`+2567721 8xxxx` and `+2567721 9xxxx` blocks exist for exactly this. There is no customer in
+any of them.
+
+---
+
 ## 2. Role-permission acceptance
 
 Which roles may perform which class of act. Proven positively for the holder and negatively
@@ -262,6 +358,22 @@ and requires `loans:cancel` beyond that, and `20261203000300` taught the guard t
 rule, because the guard re-checks independently and a function corrected alone yields a
 capability that appears to work and then fails at the trigger.
 
+### Decision D10 — the one capability Phase 4 created
+
+| Act | Owner/Admin | Manager | Secretary | How it was proven | Status |
+| --- | :-: | :-: | :-: | --- | --- |
+| **Prepare** a member loan application (`member_loans:create`) | ✔ | ✔ | ✔ *(Phase 4)* | P4-21 prepares one at the counter under a valid configuration, within the ceiling `assess_member_loan_eligibility` computes; P4-22 refuses three ineligible members and a non-member, each with that member's own `blocking_reasons` | **Verified** |
+| **Approve** a member loan (through `loans:approve` — there is no `member_loans:approve`) | ✔ | ✔ | ✘ | P4-23b approves as the Owner. `loans:approve` is absent from the counter's grants, and migration `20261204010000` re-asserts its absence in the same transaction that makes the grant above. Every eligibility rule is enforced inside `validate_loan_for_approval` whoever the approver is, so no separate member-loan approval capability exists to grant or withhold | **Verified** |
+
+Preparing an application decides nothing and posts no journal entry. The eligibility rules
+are unchanged: `assess_member_loan_eligibility()` and `approve_member_loan()` were not
+touched by Phase 4.
+
+Two rows of the main table above were re-proven in Phase 4 against the loan lifecycle rather
+than against a pending application alone: **Approve** (P4-11 — the counter is offered no
+decision and the RPC refuses its session; P4-12 — the Owner's decision posts) and **Reverse**
+(P4-10 — an approved or disbursed loan cannot be cancelled at the counter).
+
 The authoritative per-capability matrix is `ROLE-PERMISSION-MATRIX.md`. The sweep behind the
 `✘` columns is in `PHASE-2-HANDOVER.md` §8.4: the Secretary/Treasurer holds 60 of 135
 capabilities and none matching `%approve%`, `%verify%`, `%reverse%`, `%assign_role%`,
@@ -287,6 +399,11 @@ feature completeness.
 | FC-08 | Forced password change gate | Blocks every route including the portal | **Verified** (existing suite) |
 | FC-09 | Customer data isolation | Identity clause returns exactly one row | **Verified** (Phase 2 — P2-12, and P2-11 proves the refusal does not leak the authorization model to a customer) |
 | FC-10 | Pending transactions do not affect balances | Unverified records move nothing | **Verified** (existing suite) |
+| FC-11 | Cash must exist before it leaves | A disbursement larger than the till is refused, with the shortfall named | **Verified** (Phase 4 — P4-16; `assert_cash_funds_available`, P0001, the database's own message passed through verbatim. The pre-condition is asserted in SQL first, so the test cannot pass vacuously) |
+| FC-12 | The same money cannot be released twice | A second disbursement posts nothing | **Verified** (Phase 4 — P4-17, attempted from a second tab held open on the approved loan) |
+| FC-13 | An approved loan's terms are frozen | The terms cannot be edited after approval | **Verified** (Phase 4 — P4-14) |
+| FC-14 | No income or cash movement is recognised twice | The receivable is raised once, the cash leaves once, the interest is recognised once | **Verified** (Phase 4 — P4-F, read out of the journals; and `npm run certify:financial`, 39 pass / 2 explained / 0 vacuous / 0 fail) |
+| FC-15 | Maker ≠ checker on lending | The officer who prepares an application cannot decide it or disburse it | **Verified** (Phase 4 — P4-11 in the interface and at the RPC; the application screen deliberately carries none of the checker's acts) |
 
 ---
 
@@ -303,14 +420,14 @@ accepted. Phase-scoped, and mostly not yet exercised.
 | W-04 | Secretary | Register a client, then find and edit them | 2 | **Verified** (Phase 2 — P2-01, P2-02) |
 | W-05 | Secretary | Register a guarantor and attach them to a borrower | 2 | **Verified** (Phase 2 — P2-03) |
 | W-06 | Secretary | Enrol a member, take the fee, open the savings account | 2 | **Verified** (Phase 2 — P2-04, P2-05, P2-06) |
-| W-07 | Secretary | Prepare, resume, submit and cancel a loan application | 2, 4 | **Verified** for the Phase 2 half (P2-07: prepare, resume, abandon — decision D1). Approval and disbursement are Phase 4 |
-| W-08 | Manager | Approve a submitted loan | 4 | **Not started** |
-| W-09 | Owner | Disburse an approved loan | 4 | **Not started** |
-| W-10 | Secretary | Record a repayment and give the customer a receipt | 2 | **Not started.** The counter holds `payments:create` and `receipts:view` and held both before this phase, so nothing in §3.2 required a change. The workflow itself has not been driven end to end as that role — recorded for Phase 4 |
-| W-11 | Staff | Create an online account for a customer at registration | 3 | **Blocked** — F5 |
-| W-12 | Staff | Create an online account later for a customer who declined | 3 | **Blocked** — F5 |
-| W-13 | Customer | Sign in and see loans, schedule, history, receipts, statements, notifications | 3 | **Not started** |
-| W-14 | Member | Sign in and see savings transactions, membership status, benefits, obligations | 3 | **Not started** |
+| W-07 | Secretary | Prepare, resume, submit and cancel a loan application | 2, 4 | **Verified** (Phase 2 — P2-07; and Phase 4 — P4-01, P4-02, P4-03, P4-04, P4-06, P4-08, P4-09, on the screen the work is now done on) |
+| W-08 | Manager | Approve a submitted loan | 4 | **Verified** (Phase 4 — P4-12; and P4-13 for the rejection) |
+| W-09 | Owner | Disburse an approved loan | 4 | **Verified** (Phase 4 — P4-15; P4-16 and P4-17 for the two refusals that must hold) |
+| W-10 | Secretary | Record a repayment and give the customer a receipt | 2, 4 | **Verified** (Phase 4 — P4-18 records and receipts it as the counter; P4-19 proves the schedule and the balance move with it) |
+| W-11 | Staff | Create an online account for a customer at registration | 3 | **Verified** (Phase 3 — §1A; and Phase 4 — P4-01 registers a borrower with a login at the counter and P4-20 signs in as them) |
+| W-12 | Staff | Create an online account later for a customer who declined | 3 | **Verified** (Phase 3 — §1A) |
+| W-13 | Customer | Sign in and see loans, schedule, history, receipts, statements, notifications | 3 | **Verified** (Phase 3 — §1A; re-verified in Phase 4 after staff-recorded money — P4-20) |
+| W-14 | Member | Sign in and see savings transactions, membership status, benefits, obligations | 3 | **Verified** (Phase 3 — §1A) |
 | W-15 | Owner | Register a new, previously unknown banking provider *(Scenario E step 1)* | 6, 7 | **Blocked** — F4 / Q1 |
 | W-16 | Manager → Owner | Propose provider terms and have them approved | 6 | **Blocked** — Q1 |
 | W-17 | Owner | Revise a live provider's commission terms through the interface | 6, 7 | **Not started** — Decision C |
@@ -319,10 +436,10 @@ accepted. Phase-scoped, and mostly not yet exercised.
 | W-20 | Secretary | Take a utility or bill payment (Yaka, water, GOtv, DStv, school fees) | 7 | **Not started** — Decision D2 |
 | W-21 | Owner | Open the membership programme from a single settings form | 8 | **Not started** |
 | W-22 | Owner | Change a membership rule and be told what it means for existing members | 8 | **Not started** — no implementation today |
-| W-23 | Member | Take a member loan against savings | 4, 8 | **Blocked** — F9 |
-| W-24 | Secretary | Record a member savings deposit and a withdrawal request | 2, 4 | **Not started** |
-| W-25 | Manager | Approve and post a savings withdrawal | 4 | **Not started** |
-| W-26 | Secretary → Manager → Owner | Open, assess and pay a benefit claim | 4 | **Not started** |
+| W-23 | Member | Take a member loan against savings | 4, 8 | **Verified as a workflow** (Phase 4 — P4-21, P4-23a–d, under a valid configuration in an isolated fixture). **Not yet available on a fresh installation**, which needs Phase 8 — the two readinesses are distinguished in `PHASE-4-HANDOVER.md` §6, as the client's §9 requires |
+| W-24 | Secretary | Record a member savings deposit and a withdrawal request | 2, 4 | **Not started.** Savings deposits and withdrawals are **outside the client's Phase 4 work order**, whose §4–§12 are loan applications and member lending; the phase label here predates that order |
+| W-25 | Manager | Approve and post a savings withdrawal | 4 | **Not started** — outside the client's Phase 4 work order, as W-24 |
+| W-26 | Secretary → Manager → Owner | Open, assess and pay a benefit claim | 4 | **Not started** — outside the client's Phase 4 work order, as W-24 |
 
 ---
 
@@ -362,6 +479,8 @@ Screenshots and run artefacts are committed under
 | Phase 1 audit | Capital rejection, blank-form failure, provider rejection, Owner self-approval refusal, draft application dead end |
 | Hotfix | Owner's contribution recorded by a Manager, borrowed capital with and without interest, register awaiting an independent verifier, general ledger and trial balance before and after verification, field-level refusal keeping every answer, verified entry offering no second posting |
 | Phase 2 | 48 screenshots across desktop, tablet and mobile, plus four run logs — listed below |
+| Phase 3 | 58 screenshots across desktop, tablet and mobile — `evidence/phase-3/` |
+| Phase 4 | 50 screenshots, plus four run logs — `evidence/phase-4/`: `migration-fresh-database.log` (244 migrations into an empty database), `migration-upgrade-path.log` (the 243-migration baseline, then the Phase 4 migration alone, then re-applied), `database-suite.log` (all 18 vitest database projects), `financial-certification.log` (the 41-identity reconciliation), `browser-suite.log` (the whole browser regression, every test named with its result) |
 
 ### Phase 2, screenshot by screenshot
 

@@ -323,9 +323,17 @@ harness now carries a configuration the bound can be tested against.
 *"Prepare an eligible member loan application"* among the operations the Secretary must be
 able to perform.
 
-**What stays withheld.** `member_loans:approve` remains the Manager's and the Owner's, and
-so do `loans:approve`, `loans:disburse`, `loans:cancel`, `payments:reverse`,
-`savings:reverse` and the write-off capabilities. Preparing an application decides nothing.
+**What stays withheld.** `loans:approve`, `loans:disburse`, `loans:cancel`,
+`payments:reverse`, `savings:reverse` and the write-off capabilities. Preparing an
+application decides nothing.
+
+**There is no `member_loans:approve` to withhold alongside it.** A member loan is approved
+through `loans:approve`, by `20261021000100`'s own decision: the eligibility rules live in
+`validate_loan_for_approval`, so an approver holding `loans:approve` still cannot approve an
+unqualified member, and a separate capability would let a business grant member-loan
+approval to somebody it does not trust with lending. Earlier records in this programme —
+`PROGRESS-TRACKER.md` §Phase 2 among them — name a `member_loans:approve`; no such
+capability exists, and the correction is recorded here.
 
 **Accounting and security impact.** None at the point of the grant. A member loan
 application posts no journal entry; `assess_member_loan_eligibility()` and

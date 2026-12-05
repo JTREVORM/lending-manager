@@ -129,8 +129,10 @@ From the Phase 1 audit §7. `Y` = already held before Phase 2.
 > granting it now would hand the counter a capability with nothing behind it and no way to
 > test that it is correctly bounded. Its dependencies are recorded in
 > `ROLE-PERMISSION-MATRIX.md`: an approved policy version in force, an enrolled member with
-> a verified acceptance, a savings balance meeting the multiple, and `member_loans:approve`
-> remaining with the Manager. The counter does hold `member_loans:view_eligibility`, so it
+> a verified acceptance, a savings balance meeting the multiple, and the approval remaining
+> with the Manager. *(Correction, Phase 4: that approval is `loans:approve`. There is no
+> `member_loans:approve` capability and never was — `20261021000100` decided against one, so
+> that approval rests on `loans:approve`, which the counter does not hold. Decision D10.)* The counter does hold `member_loans:view_eligibility`, so it
 > can already answer *"could this member borrow?"* at the counter.
 
 ### Capabilities deliberately withheld from the Secretary

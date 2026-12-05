@@ -1,0 +1,177 @@
+
+> lending-manager@0.1.0 certify:financial
+> bash scripts/certify-financial-book.sh
+
+==> rebuilding 'lending_cert'
+NOTICE:  database "lending_cert" does not exist, skipping
+==> applying the test shim
+==> applying every migration in timestamp order
+ opening | disbursements | repayments | reversals 
+---------+---------------+------------+-----------
+       0 |             0 |          0 |         0
+(1 row)
+
+psql:/home/user/lending-manager/supabase/migrations/20261022000700_benefit_assessment.sql:140: NOTICE:  constraint "membership_policy_medical_year_basis_valid" of relation "membership_policy_versions" does not exist, skipping
+psql:/home/user/lending-manager/supabase/migrations/20261115000200_agency_agent_line_identity.sql:224: NOTICE:  trigger "agency_float_account_identity_immutable" for relation "public.agency_provider_float_accounts" does not exist, skipping
+psql:/home/user/lending-manager/supabase/migrations/20261115000200_agency_agent_line_identity.sql:279: NOTICE:  trigger "agency_float_accounts_audited" for relation "public.agency_provider_float_accounts" does not exist, skipping
+psql:/home/user/lending-manager/supabase/migrations/20261115000200_agency_agent_line_identity.sql:284: NOTICE:  trigger "agency_service_providers_audited" for relation "public.agency_service_providers" does not exist, skipping
+psql:/home/user/lending-manager/supabase/migrations/20261115000200_agency_agent_line_identity.sql:289: NOTICE:  trigger "agency_transaction_types_audited" for relation "public.agency_transaction_types" does not exist, skipping
+psql:/home/user/lending-manager/supabase/migrations/20261115000700_agency_commission_payout.sql:127: NOTICE:  trigger "agency_commission_settlement_destination" for relation "public.agency_commission_settlements" does not exist, skipping
+psql:/home/user/lending-manager/supabase/migrations/20261115000800_agency_commission_recovery.sql:102: NOTICE:  policy "agency_commission_recoveries_read" for relation "public.agency_commission_recoveries" does not exist, skipping
+psql:/home/user/lending-manager/supabase/migrations/20261115000800_agency_commission_recovery.sql:120: NOTICE:  trigger "agency_commission_recoveries_no_delete" for relation "public.agency_commission_recoveries" does not exist, skipping
+psql:/home/user/lending-manager/supabase/migrations/20261115000800_agency_commission_recovery.sql:125: NOTICE:  trigger "agency_commission_recoveries_set_updated_at" for relation "public.agency_commission_recoveries" does not exist, skipping
+psql:/home/user/lending-manager/supabase/migrations/20261115000900_agency_float_trades.sql:227: NOTICE:  policy "agency_float_trades_read" for relation "public.agency_float_trades" does not exist, skipping
+psql:/home/user/lending-manager/supabase/migrations/20261115000900_agency_float_trades.sql:250: NOTICE:  trigger "agency_float_trades_no_delete" for relation "public.agency_float_trades" does not exist, skipping
+psql:/home/user/lending-manager/supabase/migrations/20261115000900_agency_float_trades.sql:255: NOTICE:  trigger "agency_float_trades_set_updated_at" for relation "public.agency_float_trades" does not exist, skipping
+psql:/home/user/lending-manager/supabase/migrations/20261115000900_agency_float_trades.sql:313: NOTICE:  trigger "agency_float_trades_revision" for relation "public.agency_float_trades" does not exist, skipping
+psql:/home/user/lending-manager/supabase/migrations/20261115001200_agency_commission_reconciliation.sql:141: NOTICE:  policy "agency_commission_recon_read" for relation "public.agency_commission_reconciliations" does not exist, skipping
+psql:/home/user/lending-manager/supabase/migrations/20261115001200_agency_commission_reconciliation.sql:153: NOTICE:  trigger "agency_commission_recon_no_delete" for relation "public.agency_commission_reconciliations" does not exist, skipping
+psql:/home/user/lending-manager/supabase/migrations/20261115001200_agency_commission_reconciliation.sql:158: NOTICE:  trigger "agency_commission_recon_set_updated_at" for relation "public.agency_commission_reconciliations" does not exist, skipping
+psql:/home/user/lending-manager/supabase/migrations/20261119000100_guarantor_concentration_ceiling.sql:462: NOTICE:  trigger "loans_enforce_guarantor_concentration" for relation "public.loans" does not exist, skipping
+psql:/home/user/lending-manager/supabase/migrations/20261203000400_witness_candidates_without_the_staff_directory.sql:169: NOTICE:  witness_candidates() installed; users:view remains withheld.
+psql:/home/user/lending-manager/supabase/migrations/20261203000500_reading_a_benefit_figure_takes_the_read_capability.sql:159: NOTICE:  medical_benefit_consumed() now admits benefits:view; decisions unchanged.
+psql:/home/user/lending-manager/supabase/migrations/20261203001000_customer_online_accounts.sql:823: NOTICE:  Customer online accounts installed. clients:create_login and clients:manage_login held by 6 role grants; users:create, users:assign_role, users:reset_password and users:disable unchanged.
+    244 migrations applied
+==> applying the end-to-end harness bridge
+psql:/home/user/lending-manager/tests/e2e/harness/harness.sql:45: NOTICE:  role "authenticator" has already been granted membership in role "anon" by role "lending"
+psql:/home/user/lending-manager/tests/e2e/harness/harness.sql:45: NOTICE:  role "authenticator" has already been granted membership in role "authenticated" by role "lending"
+psql:/home/user/lending-manager/tests/e2e/harness/harness.sql:45: NOTICE:  role "authenticator" has already been granted membership in role "service_role" by role "lending"
+==> seeding the end-to-end book
+ledger: opening 4303057, 13 disbursements, 0 repayments, 0 reversals
+trial balance: 22847456 both sides
+loans receivable: GL 1200 4096571 = principal sub-ledger 4096571
+==> certifying the book (vacuous identities refused)
+
+LEDGER INTEGRITY
+  ok    every journal line, debits vs credits
+          sum(journal_lines.debit) = 22847456
+          sum(journal_lines.credit) = 22847456
+  ok    no single journal entry whose own legs disagree
+          every entry balances individually
+  ok    no journal line without an entry
+          0 orphaned line(s)
+  ok    no journal entry without lines
+          0 empty entry/entries
+  ok    the trial balance foots
+          sum(trial_balance.total_debit) = 22847456
+          sum(trial_balance.total_credit) = 22847456
+  ok    the trial balance is the journal
+          sum(trial_balance.total_debit) = 22847456
+          sum(journal_lines.debit) = 22847456
+
+GENERAL LEDGER
+  ok    every account total in ledger_account_balances is the journal sum
+          all accounts agree with the journal
+  ok    every balance follows its account normal side
+          debit accounts net debit, credit accounts net credit
+  ok    the chart of accounts is wholly typed
+          62 accounts, 53 postable, 0 untyped
+
+ACCOUNTING EQUATION
+  ok    assets = liabilities + equity + income - expense
+          sum(asset balances) = 7215695
+          liabilities + equity + income - expense = 7215695
+
+CASH
+  ok    cash at hand agrees with the GL (BR2601)
+          branch_cash_position.cash_at_hand = 192351
+          GL cash_at_hand accounts = 192351
+  ok    cash at bank agrees with the GL (BR2601)
+          branch_cash_position.cash_at_bank = 0
+          GL bank accounts = 0
+  ok    total liquidity is the sum of its parts (BR2601)
+          hand + bank + mtn + airtel + agency float = 3098874
+          branch_cash_position.total_liquidity = 3098874
+  ok    total liquidity agrees with every cash GL account (BR2601)
+          branch_cash_position.total_liquidity = 3098874
+          GL accounts with a cash_kind = 3098874
+
+CASH SUFFICIENCY
+  ok    no cash account holds a negative available balance
+          every till, wallet, bank and transit account is at or above zero
+  ok    every receipt restriction matches a real cash line
+          each restriction names an entry, an account and an amount that exist
+  ok    the availability view and the availability function agree
+          one answer per account, from one derivation
+
+LOAN BOOK
+  ok    principal outstanding is the loan book
+          dashboard_portfolio_summary = 4096571
+          sum(loan_balances.principal_remaining) = 4096571
+  ok    interest outstanding is the loan book
+          dashboard_portfolio_summary = 691004
+          sum(loan_balances.interest_remaining) = 691004
+  ok    penalty outstanding is the loan book
+          dashboard_portfolio_summary = 222528
+          sum(loan_balances.penalty_remaining) = 222528
+  ok    total outstanding is its three parts
+          principal + interest + penalty outstanding = 5010103
+          dashboard_portfolio_summary.total_outstanding = 5010103
+  ok    total collected is its three parts
+          principal + interest + penalty collected = 4094317
+          dashboard_portfolio_summary.total_collected = 4094317
+  ok    allocations account for every shilling of posted payment
+          sum(payment_allocations.allocated_amount) = 4094317
+          sum(loan_payments.amount) where not reversed = 4094317
+  ok    principal collected is the posted payments
+          dashboard_portfolio_summary = 3403429
+          sum(loan_payments.principal_portion) where not reversed = 3403429
+  ok    interest collected is the posted payments
+          dashboard_portfolio_summary = 681496
+          sum(loan_payments.interest_portion) where not reversed = 681496
+  ok    Loans Receivable in the GL is the principal still owed
+          GL 1200 Loans Receivable = 4096571
+          dashboard_portfolio_summary.principal_outstanding = 4096571
+  ok    every disbursed loan carries a disbursement journal
+          every disbursed loan posted its journal
+  ok    no loan reports a negative outstanding
+          every loan outstanding is zero or positive
+
+ARREARS AND PAR
+  ok    arrears on the dashboard is the delinquency view
+          dashboard_portfolio_summary.arrears_total = 1030536
+          sum(loan_delinquency.arrears_amount) = 1030536
+  ok    the count of loans in arrears agrees
+          dashboard 5, delinquency 5
+
+MEMBER SAVINGS
+  ok    the savings sub-ledger is the 2100 Member Savings liability
+          sum(member_savings_balances.balance) = 2090000
+          GL 2100 Member Savings = 2090000
+  ok    the register balance is the signed transaction history
+          sum(member_savings_balances.balance) = 2090000
+          sum(savings_transactions.signed_amount) = 2090000
+  ok    no savings account holds a negative balance
+          every savings balance is zero or positive
+
+INCOME AND EXPENSES
+  expl  posted expenses are the expense accounts
+          sum(expenses.amount) where status = 'posted' = 0
+          sum(GL expense balances) = 20000
+          difference = -20000
+          explained: expense GL accounts also carry benefit payouts and meeting-fine write-offs, which are not rows in `expenses`. Difference is the non-expense-document postings; it is a composition difference, not a discrepancy. Verified below by account type rather than by document.
+  expl  other income is within the income accounts
+          sum(other_income.amount) where status = 'posted' = 0
+          sum(GL income balances) = 765738
+          difference = -765738
+          explained: income GL accounts also carry loan interest and penalties, which are not rows in `other_income`. The difference is interest and penalty income; a composition difference rather than a discrepancy.
+  ok    every posted financial document carries a journal entry
+          no posted document is missing its journal
+
+REVERSALS AND IDEMPOTENCY
+  ok    every reversal stamp points at an entry that exists
+          no dangling reversal stamp
+  ok    every reversal mirrors its original leg for leg
+          2 reversal pair(s) checked; 0 not mirrored
+  ok    no idempotency key was used twice
+          every idempotency key is unique within its table
+
+AUDIT TRAIL
+  ok    every audit row names an actor
+          775 audit row(s), 0 with neither a profile nor a label
+  ok    the business time zone is Africa/Kampala
+          business_timezone() = Africa/Kampala, session TimeZone = Etc/UTC, business_date() = 2026-12-05
+
+41 identities checked: 39 pass, 2 explained, 0 vacuous, 0 fail
+matrix written to /home/user/lending-manager/work/financial-reconciliation.json
+exit=0

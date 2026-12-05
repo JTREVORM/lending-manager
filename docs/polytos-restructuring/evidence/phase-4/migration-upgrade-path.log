@@ -1,0 +1,27 @@
+Forward-only upgrade from the approved development baseline
+=========================================================
+
+Every migration that existed before the Track A Phase 4 migration is applied to an
+empty database (243 of them), the permission grants are read, the Phase 4 migration
+alone is then applied, and the grants are read again.
+
+BASELINE roles with member_loans:create:
+manager
+owner_admin
+BASELINE roles with loans:cancel_draft:
+manager
+owner_admin
+secretary_treasurer
+--- applying the Phase 4 migration, notices included ---
+UPDATE 1
+AFTER roles with member_loans:create:
+manager
+owner_admin
+secretary_treasurer
+
+--- the migration re-applied, on a second baseline database, to prove idempotence ---
+roles with member_loans:create after re-apply: manager, owner_admin, secretary_treasurer
+roles with loans:cancel_draft after re-apply:  manager, owner_admin, secretary_treasurer
+
+--- the upgraded database compared with the fresh install, row for row ---
+role_permissions identical in both databases (297 grants)
