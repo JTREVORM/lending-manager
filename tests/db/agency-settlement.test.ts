@@ -118,6 +118,13 @@ describeDb('Phase 4C — agency settlement and reconciliation', () => {
     model?: 'deferred' | 'immediate';
     rateBps?: number;
     direction?: 'deposit' | 'withdrawal' | 'payment';
+    /**
+     * Phase 6. The category is what separates the two modules, and it is
+     * independent of the float model: a bank agent account holds provider
+     * float exactly as a Mobile Money line does. It defaults to what this
+     * fixture has always implied, so no existing case changes.
+     */
+    category?: 'agency_banking' | 'mobile_money';
   }): Promise<Svc> {
     const floatModel = opts.floatModel ?? 'provider_float';
     const pr = await queryOne<{ id: string }>(
@@ -132,7 +139,8 @@ describeDb('Phase 4C — agency settlement and reconciliation', () => {
        returning id`,
       [
         opts.code,
-        floatModel === 'cash_payable' ? 'agency_banking' : 'mobile_money',
+        opts.category ??
+          (floatModel === 'cash_payable' ? 'agency_banking' : 'mobile_money'),
         floatModel,
         opts.payable ?? null,
         opts.model ?? 'deferred',
@@ -3302,6 +3310,170 @@ describeDb('Phase 4C — agency settlement and reconciliation', () => {
         [id],
       );
       expect(Number(audit.n)).toBe(0);
+    });
+  });
+
+  // =========================================================================
+  // Phase 6 §6 / §9 — the two modules exclude each other, in both directions
+  //
+  // Migration 20261204150000 put `provider_category` on the six views behind
+  // the reporting hub. These cases are the reason it exists: before it, an
+  // Agent Banking report scoped its transaction section by category and read
+  // commission, settlements and float statements unscoped, so the figures on
+  // one screen answered two different questions.
+  //
+  // The assertions are deliberately two-directional. A filter that returned
+  // nothing at all would satisfy "Agent Banking excludes Mobile Money", so
+  // each case also requires the module's own row to be present.
+  // =========================================================================
+  describe('module scoping of the report views', () => {
+    it('separates commission and settlements by provider category, both ways', async () => {
+      // One bank agent account and one Mobile Money line, both holding
+      // provider float — the same structure under two names, which is the
+      // finding Phase 6 rests on.
+      const bank = await provider({
+        code: 'P6SCOPEBANK',
+        branch: branchA,
+        category: 'agency_banking',
+        rateBps: 150,
+      });
+      const momo = await provider({
+        code: 'P6SCOPEMOMO',
+        branch: branchA,
+        category: 'mobile_money',
+        rateBps: 150,
+      });
+
+      if (bank.floatCode === null || momo.floatCode === null) {
+        throw new Error('both fixtures must hold float for this case');
+      }
+      await fund(bank.floatCode, 5_000_000);
+      await fund(momo.floatCode, 5_000_000);
+
+      await post(bank, 100_000);
+      await post(momo, 100_000);
+
+      const inCategory = async (
+        view: string,
+        category: string,
+      ): Promise<readonly string[]> => {
+        const rows = await query<{ provider_id: string }>(
+          `select distinct provider_id::text as provider_id
+             from public.${view} where provider_category = $1`,
+          [category],
+        );
+        return rows.map((r) => r.provider_id);
+      };
+
+      // Commission earned. Each module sees its own and not the other's.
+      const bankingCommission = await inCategory(
+        'agency_commission_summary',
+        'agency_banking',
+      );
+      expect(bankingCommission).toContain(bank.providerId);
+      expect(bankingCommission).not.toContain(momo.providerId);
+
+      const moneyCommission = await inCategory(
+        'agency_commission_summary',
+        'mobile_money',
+      );
+      expect(moneyCommission).toContain(momo.providerId);
+      expect(moneyCommission).not.toContain(bank.providerId);
+
+      // Settlements received. Same figures, same split.
+      for (const svc of [bank, momo]) {
+        const r = await asUserCommitted(mgrA, [
+          {
+            sql: `select public.record_commission_settlement($1,$2,$3,$4,$5) as id`,
+            params: [
+              svc.providerId,
+              branchA,
+              1_500,
+              cashA,
+              `P6-${svc.providerId.slice(0, 8)}`,
+            ],
+          },
+        ]);
+        expect(r.ok, r.message).toBe(true);
+      }
+
+      const bankingSettled = await inCategory(
+        'agency_commission_settlement_register',
+        'agency_banking',
+      );
+      expect(bankingSettled).toContain(bank.providerId);
+      expect(bankingSettled).not.toContain(momo.providerId);
+
+      const moneySettled = await inCategory(
+        'agency_commission_settlement_register',
+        'mobile_money',
+      );
+      expect(moneySettled).toContain(momo.providerId);
+      expect(moneySettled).not.toContain(bank.providerId);
+
+      // And the agent accounts themselves, which is what the roster screen
+      // and the Register screens read.
+      const bankingAccounts = await inCategory(
+        'agency_commission_by_line',
+        'agency_banking',
+      );
+      expect(bankingAccounts).toContain(bank.providerId);
+      expect(bankingAccounts).not.toContain(momo.providerId);
+    });
+
+    it("never disagrees with the provider's own category", async () => {
+      // The filter is only as good as the join behind it. Every row of every
+      // scoped view must carry the category its own provider has — one stale
+      // or mis-joined column would put a provider in the wrong module
+      // silently, which no screen could show.
+      for (const view of [
+        'agency_commission_summary',
+        'agency_payable_summary',
+        'agency_commission_settlement_register',
+        'agency_payable_settlement_register',
+        'agency_float_reconciliation_register',
+      ]) {
+        const wrong = await queryOne<{ n: string }>(
+          `select count(*)::text as n
+             from public.${view} v
+             join public.agency_service_providers p on p.id = v.provider_id
+            where v.provider_category is distinct from p.category`,
+        );
+        expect(Number(wrong.n), view).toBe(0);
+      }
+
+      // The variance report is a union: a float statement carries its
+      // provider's category and a cash count carries none, because a drawer
+      // of notes belongs to no provider.
+      const mismatched = await queryOne<{ n: string }>(
+        `select count(*)::text as n
+           from public.agency_variance_report v
+           left join public.agency_service_providers p on p.id = v.provider_id
+          where (v.provider_id is null and v.provider_category is not null)
+             or (v.provider_id is not null
+                 and v.provider_category is distinct from p.category::text)`,
+      );
+      expect(Number(mismatched.n)).toBe(0);
+    });
+
+    it('leaves the till-level registers with no provider category at all', async () => {
+      // Not an omission. A physical cash count, a branch's deposit of its own
+      // cash and a branch's daily cash movement are a branch's and a till's.
+      // Giving them a category would mean choosing a module for a drawer of
+      // notes, and splitting one count between two modules would double it.
+      for (const view of [
+        'agency_cash_reconciliation_register',
+        'agency_cash_banking_register',
+        'agency_daily_cash_movement',
+      ]) {
+        const col = await queryOne<{ n: string }>(
+          `select count(*)::text as n from information_schema.columns
+            where table_schema = 'public' and table_name = $1
+              and column_name = 'provider_category'`,
+          [view],
+        );
+        expect(Number(col.n), view).toBe(0);
+      }
     });
   });
 });

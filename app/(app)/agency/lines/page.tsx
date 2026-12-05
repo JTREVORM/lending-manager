@@ -1,4 +1,4 @@
-import { SmartphoneNfc } from 'lucide-react';
+import { Landmark, SmartphoneNfc } from 'lucide-react';
 
 import {
   AgentLineRegistrationForm,
@@ -22,11 +22,49 @@ import {
   getAgencyServiceTypes,
 } from '@/lib/data/agency';
 import { getBranchOptions } from '@/lib/data/products';
+import {
+  AGENCY_MODULE_META,
+  categoriesForModule,
+  readAgencyModule,
+} from '@/lib/agency/modules';
 
-export const metadata = { title: 'Agent lines' };
+type ParamRecord = Readonly<Record<string, string | string[] | undefined>>;
+
+export async function generateMetadata({
+  searchParams,
+}: {
+  readonly searchParams: Promise<ParamRecord>;
+}): Promise<{ readonly title: string }> {
+  const agencyModule = readAgencyModule(await searchParams);
+  return {
+    title:
+      agencyModule === null
+        ? 'Agent accounts & lines'
+        : agencyModule === 'mobile_money'
+          ? 'Agent lines'
+          : 'Bank agent accounts',
+  };
+}
 
 /**
- * Administering the Mobile Money agent lines.
+ * Administering a module's agent accounts.
+ *
+ * ## Why one screen opens a bank agent account and a Mobile Money line
+ *
+ * Because they are one row. `agency_provider_float_accounts` holds both, with
+ * the same float ledger account, the same commission position and the same
+ * close-time obligation check behind each, and `register_agency_agent_line()`
+ * is the only function that creates either. §6.1 gives each module its own
+ * registration entry, so this screen reads `?module=` and shows that module's
+ * providers, that module's accounts, and that module's words for them.
+ *
+ * That is defect F14. "Register an agent account" was offered under Agent
+ * Banking and pointed here, at a screen headed Mobile Money whose provider
+ * list offered the networks — so the entry was unusable for what it named,
+ * and an officer who tried it would have opened a Mobile Money line from the
+ * banking module.
+ *
+ * Unscoped, it shows everything, as it did before this phase.
  *
  * ## Why this is a card per line rather than a table
  *
@@ -43,11 +81,29 @@ export const metadata = { title: 'Agent lines' };
  * and the screen says the check could not be made — not that the line is
  * clear, which is the failure mode this project has hunted since Phase 19.
  */
-export default async function AgencyAgentLinesPage() {
+export default async function AgencyAgentLinesPage({
+  searchParams,
+}: {
+  readonly searchParams: Promise<ParamRecord>;
+}) {
   await guardPermission(ROUTES.agencyLines, 'agency:providers');
 
+  const agencyModule = readAgencyModule(await searchParams);
+  const meta = agencyModule === null ? null : AGENCY_MODULE_META[agencyModule];
+  const categories = agencyModule === null ? null : categoriesForModule(agencyModule);
+  const inModule = (category: string): boolean =>
+    categories === null || (categories as readonly string[]).includes(category);
+
+  // What this module calls the thing being opened, and what the screen is
+  // called when no module asked. "Agent account or line" is deliberately both
+  // words: an unscoped visit lists both kinds, and naming one of them would
+  // be wrong about half the rows on the screen.
+  const accountWord = meta === null ? 'agent account or line' : meta.accountWord;
+  const openLabel = meta === null ? 'Open an agent account or line' : meta.openLabel;
+  const moduleLabel = meta === null ? 'agency' : meta.label;
+
   const [lines, providers, services, branches] = await Promise.all([
-    getAgencyLineCommission(),
+    getAgencyLineCommission(categories === null ? undefined : { categories }),
     getAgencyProviders(),
     getAgencyServiceTypes(),
     getBranchOptions(),
@@ -68,13 +124,37 @@ export default async function AgencyAgentLinesPage() {
     for (const [id, value] of results) obligations.set(id, value);
   }
 
+  // Only this module's providers may be offered. The RPC would accept any of
+  // them — one function opens both kinds — so a banking screen listing the
+  // networks is an invitation to open the wrong thing, which is the half of
+  // F14 that would have gone unnoticed.
+  const moduleProviders = providers.ok
+    ? providers.rows.filter((p) => inModule(p.category))
+    : [];
+  const moduleProviderIds = new Set(moduleProviders.map((p) => p.id));
+  const moduleServices = services.ok
+    ? services.rows.filter(
+        (t) => categories === null || moduleProviderIds.has(t.providerId),
+      )
+    : [];
+
   const header = (
     <PageHeader
-      eyebrow="Mobile Money"
-      icon={SmartphoneNfc}
-      title="Agent lines"
-      description="Opening a line, correcting its identifiers, suspending it, closing it, and the commercial controls behind it."
-      back={{ href: ROUTES.agencyMoney, label: 'Mobile Money' }}
+      eyebrow={moduleLabel === 'agency' ? 'Agency' : moduleLabel}
+      icon={agencyModule === 'banking' ? Landmark : SmartphoneNfc}
+      title={
+        meta === null
+          ? 'Agent accounts & lines'
+          : agencyModule === 'mobile_money'
+            ? 'Agent lines'
+            : 'Bank agent accounts'
+      }
+      description={`Opening ${accountWord === 'line' ? 'a line' : 'an account'}, correcting its identifiers, suspending it, closing it, and the commercial controls behind it.`}
+      back={
+        meta === null
+          ? { href: ROUTES.agency, label: 'Agency Services' }
+          : { href: meta.overviewHref, label: meta.label }
+      }
     />
   );
 
@@ -89,7 +169,13 @@ export default async function AgencyAgentLinesPage() {
       </Alert>
 
       {providers.ok ? (
-        <AgentLineRegistrationForm providers={providers.rows} branches={branches} />
+        <AgentLineRegistrationForm
+          providers={moduleProviders}
+          branches={branches}
+          moduleLabel={moduleLabel}
+          accountWord={accountWord}
+          openLabel={openLabel}
+        />
       ) : (
         <AgencyReadError failure={providers} />
       )}
@@ -97,7 +183,13 @@ export default async function AgencyAgentLinesPage() {
       {!lines.ok ? (
         <AgencyReadError failure={lines} />
       ) : lines.rows.length === 0 ? (
-        <Alert tone="info">No agent line exists at a branch you can see.</Alert>
+        <Alert tone="info">
+          No{' '}
+          {moduleLabel === 'agency'
+            ? 'agent account or line'
+            : `${moduleLabel} ${accountWord}`}{' '}
+          exists at a branch you can see.
+        </Alert>
       ) : (
         <div className="grid min-w-0 gap-3 lg:grid-cols-2">
           {lines.rows.map((l) => (
@@ -109,7 +201,7 @@ export default async function AgencyAgentLinesPage() {
             <Card
               key={l.floatAccountId}
               role="group"
-              aria-label={`Agent line ${l.label ?? l.tillName}`}
+              aria-label={`Agent ${accountWord === 'line' ? 'line' : 'account'} ${l.label ?? l.tillName}`}
             >
               <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-2">
                 <h2 className="text-sm font-semibold">
@@ -159,6 +251,7 @@ export default async function AgencyAgentLinesPage() {
                   <AgentLineSuspension
                     line={l}
                     obligations={obligations.get(l.floatAccountId) ?? null}
+                    accountWord={accountWord}
                   />
                 </div>
               )}
@@ -168,12 +261,12 @@ export default async function AgencyAgentLinesPage() {
       )}
 
       {services.ok ? (
-        <ServiceLimitForm services={services.rows} />
+        <ServiceLimitForm services={moduleServices} />
       ) : (
         <AgencyReadError failure={services} />
       )}
 
-      {providers.ok ? <CommissionSourceForm providers={providers.rows} /> : null}
+      {providers.ok ? <CommissionSourceForm providers={moduleProviders} /> : null}
     </div>
   );
 }

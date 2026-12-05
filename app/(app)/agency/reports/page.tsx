@@ -144,14 +144,26 @@ export default async function AgencyReportsPage({
       to: filter.range.to,
       limit: 500,
     }),
-    getAgencyCommission(),
-    getAgencyPayables(),
+    // §6 and §9, in both directions. `20261204150000` put
+    // `provider_category` on these six views, so the module's categories are
+    // a predicate the database applies — before the `limit`, which is what
+    // makes the figures right rather than merely headed correctly. Phase 6
+    // found all six unscoped: an Agent Banking report excluded Mobile Money
+    // transactions and included Mobile Money commission, settlements and
+    // float statements, with nothing on the screen saying which was which.
+    getAgencyCommission({ categories: filter.categories }),
+    getAgencyPayables({ categories: filter.categories }),
+    // The three that stay cross-module. A till's cash count, a branch's
+    // deposit and a branch's cash movement belong to no provider — there is
+    // no category on them to filter by, and inventing one would attribute a
+    // drawer of notes to whichever module happened to ask. The section
+    // metadata says so on the screen.
     getAgencyCashMovement({ limit: 200 }),
-    getAgencyVariances({ limit: 200 }),
+    getAgencyVariances({ limit: 200, categories: filter.categories }),
     getAgencyCashCounts({ limit: 200 }),
-    getAgencyFloatStatements({ limit: 200 }),
-    getAgencyCommissionSettlements({ limit: 200 }),
-    getAgencyPayableSettlements({ limit: 200 }),
+    getAgencyFloatStatements({ limit: 200, categories: filter.categories }),
+    getAgencyCommissionSettlements({ limit: 200, categories: filter.categories }),
+    getAgencyPayableSettlements({ limit: 200, categories: filter.categories }),
     getAgencyCashBankings({
       from: filter.range.from,
       to: filter.range.to,

@@ -322,13 +322,30 @@ function mapTransaction(r: Record<string, unknown>): AgencyTransactionRow {
 // 3. Commission earned, received and outstanding
 // ---------------------------------------------------------------------------
 
-export async function getAgencyCommission(): Promise<AgencyRows<AgencyCommissionRow>> {
+/**
+ * Narrow a provider-scoped report read to one module's categories.
+ *
+ * Phase 6 §6 and §9 make the separation a hard rule in both directions, and
+ * `20261204150000` put `provider_category` on the six views behind the
+ * reporting hub so that the rule is a predicate the database applies rather
+ * than a filter applied to rows already cut short by a `limit`. Filtering
+ * after the limit would have been the subtler bug: an Agent Banking report
+ * would have shown fewer rows than exist, with nothing saying so.
+ */
+export async function getAgencyCommission(options?: {
+  readonly categories?: readonly AgencyProviderCategory[];
+}): Promise<AgencyRows<AgencyCommissionRow>> {
   const supabase = await createSupabaseServerClient();
-  const { data, error } = await supabase
+  let query = supabase
     .from('agency_commission_summary')
     .select('*')
     .order('provider_name');
 
+  if (options?.categories !== undefined) {
+    query = query.in('provider_category', [...options.categories]);
+  }
+
+  const { data, error } = await query;
   if (error !== null || data === null) return failed('the commission position', error);
 
   return {
@@ -351,13 +368,17 @@ export async function getAgencyCommission(): Promise<AgencyRows<AgencyCommission
 // 4. Provider payables and remittances
 // ---------------------------------------------------------------------------
 
-export async function getAgencyPayables(): Promise<AgencyRows<AgencyPayableRow>> {
+export async function getAgencyPayables(options?: {
+  readonly categories?: readonly AgencyProviderCategory[];
+}): Promise<AgencyRows<AgencyPayableRow>> {
   const supabase = await createSupabaseServerClient();
-  const { data, error } = await supabase
-    .from('agency_payable_summary')
-    .select('*')
-    .order('provider_name');
+  let query = supabase.from('agency_payable_summary').select('*').order('provider_name');
 
+  if (options?.categories !== undefined) {
+    query = query.in('provider_category', [...options.categories]);
+  }
+
+  const { data, error } = await query;
   if (error !== null || data === null) return failed('what is owed to providers', error);
 
   return {
@@ -384,6 +405,7 @@ export async function getAgencyVariances(options?: {
   readonly kind?: 'cash' | 'float';
   readonly status?: 'open' | 'reconciled';
   readonly limit?: number;
+  readonly categories?: readonly AgencyProviderCategory[];
 }): Promise<AgencyRows<AgencyVarianceRow>> {
   const supabase = await createSupabaseServerClient();
   let query = supabase
@@ -394,6 +416,15 @@ export async function getAgencyVariances(options?: {
 
   if (options?.kind !== undefined) query = query.eq('reconciliation_kind', options.kind);
   if (options?.status !== undefined) query = query.eq('status', options.status);
+  // A cash count belongs to no provider, so its `provider_category` is null.
+  // Dropping those from a module's report would hide every physical cash
+  // variance from both modules at once — so the predicate keeps them and
+  // excludes only the *other* module's float statements. See the migration's
+  // own note on `agency_variance_report`.
+  if (options?.categories !== undefined) {
+    const list = options.categories.join(',');
+    query = query.or(`provider_category.is.null,provider_category.in.(${list})`);
+  }
 
   const { data, error } = await query;
   if (error !== null || data === null)
@@ -605,6 +636,7 @@ export async function getAgencyCashCounts(options?: {
 export async function getAgencyFloatStatements(options?: {
   readonly statuses?: readonly AgencyReconciliationStatus[];
   readonly limit?: number;
+  readonly categories?: readonly AgencyProviderCategory[];
 }): Promise<AgencyRows<AgencyFloatStatementRow>> {
   const supabase = await createSupabaseServerClient();
   let query = supabase
@@ -616,6 +648,10 @@ export async function getAgencyFloatStatements(options?: {
 
   if (options?.statuses !== undefined && options.statuses.length > 0) {
     query = query.in('status', [...options.statuses]);
+  }
+
+  if (options?.categories !== undefined) {
+    query = query.in('provider_category', [...options.categories]);
   }
 
   const { data, error } = await query;
@@ -655,14 +691,21 @@ export async function getAgencyFloatStatements(options?: {
 
 export async function getAgencyCommissionSettlements(options?: {
   readonly limit?: number;
+  readonly categories?: readonly AgencyProviderCategory[];
 }): Promise<AgencyRows<AgencyCommissionSettlementRow>> {
   const supabase = await createSupabaseServerClient();
-  const { data, error } = await supabase
+  let query = supabase
     .from('agency_commission_settlement_register')
     .select('*')
     .order('settlement_date', { ascending: false })
     .order('created_at', { ascending: false })
     .limit(options?.limit ?? 50);
+
+  if (options?.categories !== undefined) {
+    query = query.in('provider_category', [...options.categories]);
+  }
+
+  const { data, error } = await query;
 
   if (error !== null || data === null) {
     return failed('the commission remittances received', error);
@@ -692,14 +735,21 @@ export async function getAgencyCommissionSettlements(options?: {
 
 export async function getAgencyPayableSettlements(options?: {
   readonly limit?: number;
+  readonly categories?: readonly AgencyProviderCategory[];
 }): Promise<AgencyRows<AgencyPayableSettlementRow>> {
   const supabase = await createSupabaseServerClient();
-  const { data, error } = await supabase
+  let query = supabase
     .from('agency_payable_settlement_register')
     .select('*')
     .order('settlement_date', { ascending: false })
     .order('created_at', { ascending: false })
     .limit(options?.limit ?? 50);
+
+  if (options?.categories !== undefined) {
+    query = query.in('provider_category', [...options.categories]);
+  }
+
+  const { data, error } = await query;
 
   if (error !== null || data === null) {
     return failed('the remittances paid to providers', error);

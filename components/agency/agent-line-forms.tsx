@@ -54,9 +54,25 @@ export interface LineBranchOption {
 export function AgentLineRegistrationForm({
   providers,
   branches,
+  moduleLabel,
+  accountWord,
+  openLabel,
 }: {
   readonly providers: readonly AgencyProviderRow[];
   readonly branches: readonly LineBranchOption[];
+  /**
+   * The module this screen is being read inside, and what it calls the thing
+   * being opened.
+   *
+   * Phase 6 §6.1 gives Agent Banking a registration entry of its own, and the
+   * screen behind it is this one — a bank agent account and a Mobile Money
+   * line are one row of `agency_provider_float_accounts` opened by one RPC.
+   * What differs is the words, so the words are passed in rather than written
+   * twice. Strings, because this is a Client Component.
+   */
+  readonly moduleLabel: string;
+  readonly accountWord: string;
+  readonly openLabel: string;
 }) {
   const [result, submit, pending] = useActionState<
     AgencyActionResult | undefined,
@@ -93,24 +109,24 @@ export function AgentLineRegistrationForm({
     return (
       <Alert tone="info">
         {providers.length === 0
-          ? 'No Mobile Money provider is registered yet, so there is no line to open.'
-          : 'No branch could be read, so a line cannot be placed at one. This needs the branch viewing permission.'}
+          ? `No ${moduleLabel} provider is registered yet, so there is no ${accountWord} to open.`
+          : `No branch could be read, so ${accountWord === 'line' ? 'a line' : 'an agent account'} cannot be placed at one. This needs the branch viewing permission.`}
       </Alert>
     );
   }
 
   return (
     <Card>
-      <h2 className="text-sm font-semibold">Open an agent line</h2>
+      <h2 className="text-sm font-semibold">{openLabel}</h2>
       <p className="text-text-muted mt-1 text-sm">
-        This creates the line&rsquo;s float account at a branch. It does not activate the
-        provider, agree a commission rate or set a transaction ceiling.
+        This creates the {accountWord}&rsquo;s float account at a branch. It does not
+        activate the provider, agree a commission rate or set a transaction ceiling.
       </p>
 
       <form
         key={`line-${attempt}`}
         action={submit}
-        aria-label="Open an agent line"
+        aria-label={openLabel}
         className="mt-3 min-w-0 space-y-4"
       >
         <div className="min-w-0 space-y-1">
@@ -146,8 +162,9 @@ export function AgentLineRegistrationForm({
             ))}
           </select>
           <p className="text-text-muted text-xs">
-            A line&rsquo;s branch and provider can never be changed afterwards. The float
-            it holds belongs to that branch.
+            {accountWord === 'line' ? 'A line' : 'An agent account'}&rsquo;s branch and
+            provider can never be changed afterwards. The float it holds belongs to that
+            branch.
           </p>
         </div>
 
@@ -166,7 +183,7 @@ export function AgentLineRegistrationForm({
           name="label"
           value={label}
           onChange={(event) => setLabel(event.target.value)}
-          hint="What the staff call this line, if that differs from the till name."
+          hint={`What the staff call this ${accountWord}, if that differs from the till name.`}
           error={result?.fieldErrors?.label?.[0]}
         />
 
@@ -176,7 +193,7 @@ export function AgentLineRegistrationForm({
           inputMode="tel"
           value={msisdn}
           onChange={(event) => setMsisdn(event.target.value)}
-          hint="The SIM this line transacts on, as +256 and nine digits."
+          hint={`The SIM this ${accountWord} transacts on, as +256 and nine digits.`}
           error={result?.fieldErrors?.lineMsisdn?.[0]}
         />
 
@@ -185,7 +202,7 @@ export function AgentLineRegistrationForm({
           name="agentCode"
           value={agentCode}
           onChange={(event) => setAgentCode(event.target.value)}
-          hint="The provider's own code for this line, as it appears on the statement."
+          hint={`The provider's own code for this ${accountWord}, as it appears on the statement.`}
           error={result?.fieldErrors?.agentCode?.[0]}
         />
 
@@ -199,7 +216,7 @@ export function AgentLineRegistrationForm({
         />
 
         <Button type="submit" loading={pending}>
-          Open the line
+          Open the {accountWord}
         </Button>
 
         {result !== undefined ? (
@@ -276,9 +293,12 @@ export function AgentLineUpdateForm({
 export function AgentLineSuspension({
   line,
   obligations,
+  accountWord,
 }: {
   readonly line: AgencyLineCommissionRow;
   readonly obligations: readonly string[] | null;
+  /** What this module calls it — see `AgentLineRegistrationForm`. */
+  readonly accountWord: string;
 }) {
   const [suspendResult, suspend, suspending] = useActionState<
     AgencyActionResult | undefined,
@@ -310,8 +330,8 @@ export function AgentLineSuspension({
           required
           hint={
             suspended
-              ? 'Why this line may transact again. It stays on the record.'
-              : 'Why this line must stop. New transactions stop at once; the float, the history and recovery stay.'
+              ? `Why this ${accountWord} may transact again. It stays on the record.`
+              : `Why this ${accountWord} must stop. New transactions stop at once; the float, the history and recovery stay.`
           }
           error={suspendResult?.fieldErrors?.reason?.[0]}
         />
@@ -321,7 +341,7 @@ export function AgentLineSuspension({
           variant={suspended ? 'secondary' : 'danger'}
           loading={suspending}
         >
-          {suspended ? 'Lift the suspension' : 'Suspend this line'}
+          {suspended ? 'Lift the suspension' : `Suspend this ${accountWord}`}
         </Button>
       </form>
       {suspendResult !== undefined ? (
@@ -332,12 +352,14 @@ export function AgentLineSuspension({
 
       {obligations === null ? (
         <Alert tone="warning">
-          Whether this line can be closed could not be read, so closing it is not offered.
-          This is not a statement that it is clear.
+          Whether this {accountWord} can be closed could not be read, so closing it is not
+          offered. This is not a statement that it is clear.
         </Alert>
       ) : obligations.length > 0 ? (
         <div className="min-w-0">
-          <p className="text-text-muted text-xs">Closing this line is blocked by:</p>
+          <p className="text-text-muted text-xs">
+            Closing this {accountWord} is blocked by:
+          </p>
           <ul className="text-text-muted mt-1 list-disc space-y-0.5 pl-5 text-xs">
             {obligations.map((reason) => (
               <li key={reason}>{reason}</li>
@@ -356,11 +378,11 @@ export function AgentLineSuspension({
               label="Reason for closing"
               name="reason"
               required
-              hint="Nothing is outstanding on this line. Closing it is final: it can never transact again."
+              hint={`Nothing is outstanding on this ${accountWord}. Closing it is final: it can never transact again.`}
               error={closeResult?.fieldErrors?.reason?.[0]}
             />
             <Button type="submit" size="sm" variant="danger" loading={closing}>
-              Close this line for good
+              Close this {accountWord} for good
             </Button>
           </form>
           {closeResult !== undefined ? (

@@ -133,6 +133,15 @@ interface AgencyModuleMeta {
   readonly registerLabel: string;
   /** What this module calls a registered account, in a sentence. */
   readonly accountWord: string;
+  /**
+   * What the screen that opens one is called, in full.
+   *
+   * Spelled out rather than built from `accountWord`, because "Open an agent
+   * line" and "Open an agent account" do not share a grammar — and because
+   * this string is the accessible name of the form itself, which the Phase 4
+   * browser specs already address by name.
+   */
+  readonly openLabel: string;
   /** The reporting hub's scope that carries this module's categories. */
   readonly scope: AgencyReportScope;
   /** The module's own landing screen, which predates Phase 6. */
@@ -146,6 +155,7 @@ export const AGENCY_MODULE_META: Readonly<Record<AgencyModule, AgencyModuleMeta>
     label: 'Agent Banking',
     registerLabel: 'Register Bank',
     accountWord: 'agent account',
+    openLabel: 'Open an agent account',
     scope: 'banking',
     overviewHref: ROUTES.agencyBanking,
     rosterCategory: 'agency_banking',
@@ -154,6 +164,7 @@ export const AGENCY_MODULE_META: Readonly<Record<AgencyModule, AgencyModuleMeta>
     label: 'Mobile Money',
     registerLabel: 'Register Line',
     accountWord: 'line',
+    openLabel: 'Open an agent line',
     scope: 'mobile_money',
     overviewHref: ROUTES.agencyMoney,
     rosterCategory: 'mobile_money',

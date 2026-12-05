@@ -511,18 +511,23 @@ describe('the module travels with every section link', () => {
    * And the other half of the claim: carrying the parameter is not a claim to
    * filter by it.
    *
-   * These five screens narrow their rows to the module's
+   * These six screens narrow their rows to the module's
    * `provider_category` values. Every other screen in the module is an
    * operation on a named account — a top-up, a transfer, a cash count — and
    * asks which account it is about, so none of them reads the parameter and
-   * none of their figures changes with it. If a sixth screen starts filtering
-   * by module, or one of these five stops, this list is where it is recorded.
+   * none of their figures changes with it. If a seventh screen starts
+   * filtering by module, or one of these six stops, this list is where it is
+   * recorded.
    */
   const NARROWS_BY_MODULE: readonly string[] = [
     'app/(app)/agency/record/page.tsx',
     'app/(app)/agency/providers/page.tsx',
     'app/(app)/agency/pending/page.tsx',
     'app/(app)/agency/history/page.tsx',
+    // F14. One RPC opens a bank agent account and a Mobile Money line, so one
+    // screen does too — showing that module's providers and accounts, and
+    // that module's word for them.
+    'app/(app)/agency/lines/page.tsx',
     // The hub resolves the module into the reporting scope, which is what
     // `readAgencyReportFilter` turns into the category predicate.
     'app/(app)/agency/reports/page.tsx',
