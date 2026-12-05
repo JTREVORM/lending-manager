@@ -1,4 +1,4 @@
-import { Settings2 } from 'lucide-react';
+import { Landmark, Settings2, Smartphone } from 'lucide-react';
 
 import { AgencyReadError } from '@/components/agency/read-failure';
 
@@ -23,9 +23,29 @@ import {
   getLiabilityAccountOptions,
   getOperatingBranches,
 } from '@/lib/data/agency';
+import {
+  AGENCY_MODULE_META,
+  agencyModuleReportsHref,
+  categoriesForModule,
+  readAgencyModule,
+} from '@/lib/agency/modules';
 import { providerBlockedReason } from '@/lib/domain/agency';
 
-export const metadata = { title: 'Providers and services' };
+type ParamRecord = Readonly<Record<string, string | string[] | undefined>>;
+
+export async function generateMetadata({
+  searchParams,
+}: {
+  readonly searchParams: Promise<ParamRecord>;
+}): Promise<{ readonly title: string }> {
+  const agencyModule = readAgencyModule(await searchParams);
+  return {
+    title:
+      agencyModule === null
+        ? 'Providers and services'
+        : AGENCY_MODULE_META[agencyModule].registerLabel,
+  };
+}
 
 /**
  * The commercial terms every posting is computed from, and how a partner
@@ -89,7 +109,11 @@ function ratePercent(bps: number): string {
   return `${String(whole)}.${String(fraction).padStart(2, '0')}%`;
 }
 
-export default async function AgencyProvidersPage() {
+export default async function AgencyProvidersPage({
+  searchParams,
+}: {
+  readonly searchParams: Promise<ParamRecord>;
+}) {
   // Phase 6, decision D4. The Manager holds `agency:provider_registration`
   // and the Owner holds that and `agency:providers`, so the screen admits
   // either — and each panel below checks which of the two the reader has.
@@ -97,6 +121,22 @@ export default async function AgencyProvidersPage() {
     'agency:provider_registration',
     'agency:providers',
   ]);
+
+  // §6.1's "Register Bank" and "Register Line" are this screen under two
+  // names. They are not two screens because a bank agent account and a Mobile
+  // Money line are one row of `agency_provider_float_accounts` — the finding
+  // that makes Phase 6 a navigation phase rather than a data-model one — and
+  // two provisioning screens over one table would be two sets of readiness
+  // counts that can disagree.
+  const params = await searchParams;
+  const agencyModule = readAgencyModule(params);
+  const meta = agencyModule === null ? null : AGENCY_MODULE_META[agencyModule];
+  const categories =
+    agencyModule === null
+      ? null
+      : (categoriesForModule(agencyModule) as readonly string[]);
+  const inModule = (category: string): boolean =>
+    categories === null || categories.includes(category);
 
   const [providers, types, liabilities, readiness, agentAccounts, branches] =
     await Promise.all([
@@ -110,11 +150,24 @@ export default async function AgencyProvidersPage() {
 
   const header = (
     <PageHeader
-      eyebrow="Agency Banking"
-      icon={Settings2}
-      title="Providers and services"
+      eyebrow={meta?.label ?? 'Agency'}
+      icon={
+        agencyModule === 'mobile_money'
+          ? Smartphone
+          : agencyModule === 'banking'
+            ? Landmark
+            : Settings2
+      }
+      title={meta?.registerLabel ?? 'Providers and services'}
       description="The terms every commission figure is computed from."
-      back={{ href: ROUTES.agency, label: 'Agency Services' }}
+      back={
+        agencyModule === null
+          ? { href: ROUTES.agency, label: 'Agency Services' }
+          : {
+              href: agencyModuleReportsHref(agencyModule),
+              label: `${meta?.label ?? ''} reports`,
+            }
+      }
     />
   );
 
@@ -132,7 +185,17 @@ export default async function AgencyProvidersPage() {
   }
   if (!providers.ok || !types.ok) return null;
 
-  const thresholded = types.rows.filter((t) => t.requiresApprovalAbove !== null);
+  // Everything below is this module's, when a module was asked for. The
+  // provider rows carry the category and the service rows carry their
+  // provider, so both narrowings are a predicate rather than a second query.
+  const moduleProviders = providers.rows.filter((p) => inModule(p.category));
+  const moduleProviderIds = new Set(moduleProviders.map((p) => p.id));
+  const moduleTypes =
+    agencyModule === null
+      ? types.rows
+      : types.rows.filter((t) => moduleProviderIds.has(t.providerId));
+
+  const thresholded = moduleTypes.filter((t) => t.requiresApprovalAbove !== null);
 
   return (
     <div className="min-w-0 space-y-4">
@@ -161,10 +224,10 @@ export default async function AgencyProvidersPage() {
               </tr>
             </thead>
             <tbody>
-              {providers.rows.length === 0 ? (
+              {moduleProviders.length === 0 ? (
                 <EmptyTableRow colSpan={6}>No provider is registered.</EmptyTableRow>
               ) : (
-                providers.rows.map((p) => {
+                moduleProviders.map((p) => {
                   const blocked = providerBlockedReason(p);
                   return (
                     <TableRow key={p.id}>
@@ -256,10 +319,10 @@ export default async function AgencyProvidersPage() {
               </tr>
             </thead>
             <tbody>
-              {types.rows.length === 0 ? (
+              {moduleTypes.length === 0 ? (
                 <EmptyTableRow colSpan={7}>No service type is configured.</EmptyTableRow>
               ) : (
-                types.rows.map((t) => (
+                moduleTypes.map((t) => (
                   <TableRow key={t.id}>
                     <TableCell header>
                       <span className="font-mono text-xs">{t.code}</span>
@@ -318,9 +381,13 @@ export default async function AgencyProvidersPage() {
         not read.
       */}
       <ProviderProvisioning
-        readiness={readiness.ok ? readiness.rows : []}
-        agentAccounts={agentAccounts.ok ? agentAccounts.rows : []}
-        serviceTypes={types.rows}
+        readiness={readiness.ok ? readiness.rows.filter((r) => inModule(r.category)) : []}
+        agentAccounts={
+          agentAccounts.ok
+            ? agentAccounts.rows.filter((a) => inModule(a.providerCategory))
+            : []
+        }
+        serviceTypes={moduleTypes}
         branches={branches.ok ? branches.row.choices : []}
         canConfigure={contextCan(context, 'agency:providers')}
         canPropose={
@@ -370,7 +437,7 @@ export default async function AgencyProvidersPage() {
           the Owner's decision 1 is actually about — needs no account at all.
         */}
           <FloatModelCorrectionForm
-            providers={providers.rows}
+            providers={moduleProviders}
             liabilities={liabilities.ok ? liabilities.rows : []}
           />
         </Card>

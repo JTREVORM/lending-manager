@@ -176,7 +176,25 @@ export const AGENCY_SCOPE_LABELS: Readonly<Record<AgencyReportScope, string>> = 
 export function categoriesForScope(
   scope: AgencyReportScope,
 ): readonly AgencyProviderCategory[] {
-  if (scope === 'banking') return ['agency_banking'];
+  // `banking` is every category but `mobile_money`, and it has to be.
+  //
+  // It returned `['agency_banking']` alone, which left `utility`,
+  // `school_fees`, `tv_subscription`, `airtime_data` and `other` in neither
+  // module's scope. That was survivable while the rail carried a third group
+  // showing everything; Phase 6 §6.1 removes that group and folds its entries
+  // into the two modules, so a Yaka payment or a school-fees collection would
+  // have appeared in no module's reports at all.
+  //
+  // Decision D2 settled where they belong — "registered **inside Agent
+  // Banking** as additional providers", because every one is a `cash_payable`
+  // partner and therefore structurally an Agent Banking deposit. So the two
+  // scopes partition the categories: disjoint, and together covering all
+  // seven. `lib/agency/modules.ts` holds the same statement for the rail, and
+  // `tests/unit/agency-modules.test.ts` asserts the two agree and that the
+  // partition is total — including for a category added later.
+  if (scope === 'banking') {
+    return AGENCY_PROVIDER_CATEGORIES.filter((category) => category !== 'mobile_money');
+  }
   if (scope === 'mobile_money') return ['mobile_money'];
   return AGENCY_PROVIDER_CATEGORIES;
 }

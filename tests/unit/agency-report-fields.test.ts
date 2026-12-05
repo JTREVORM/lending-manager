@@ -371,7 +371,17 @@ describe('the Agency report filter', () => {
   });
 
   it('maps a scope to provider categories without naming a provider', () => {
-    expect(categoriesForScope('banking')).toEqual(['agency_banking']);
+    // Phase 6 §6.1. `banking` was `['agency_banking']` alone, which left
+    // `utility`, `school_fees`, `tv_subscription`, `airtime_data` and `other`
+    // in neither module's scope — survivable only while a third rail group
+    // existed to show everything. Folding that group into the two modules
+    // made it a defect: a Yaka payment would have appeared in no module's
+    // reports at all. Decision D2 puts the `cash_payable` billers inside
+    // Agent Banking, so the two scopes now partition the categories.
+    expect(categoriesForScope('banking')).toContain('agency_banking');
+    expect(categoriesForScope('banking')).toContain('utility');
+    expect(categoriesForScope('banking')).toContain('school_fees');
+    expect(categoriesForScope('banking')).not.toContain('mobile_money');
     expect(categoriesForScope('mobile_money')).toEqual(['mobile_money']);
 
     // `all` is every category rather than "no filter", so a provider in a

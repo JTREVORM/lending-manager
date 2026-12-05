@@ -63,11 +63,36 @@ import type { Database } from '@/types/database.types';
  */
 export const PATHNAME_HEADER = 'x-lending-pathname';
 
+/**
+ * Header carrying the request's query string through to Server Components.
+ *
+ * A layout receives neither the pathname nor the search parameters, and Phase
+ * 6 needs both: the Agency layout renders the section list for whichever
+ * module `?module=` names, and marks the chip for the screen being read, which
+ * takes the query as well as the path.
+ *
+ * It is forwarded rather than solved with a Client Component because the
+ * section list is navigation — twenty-four links and no behaviour — and the
+ * screens that carry it are read at a counter on a phone. Sending it to the
+ * browser would cost a kilobyte of JavaScript on every authenticated page to
+ * render markup the server already has, for the reason `filter-chips.tsx`
+ * gives about the whole module.
+ *
+ * Set from `request.nextUrl.search`, the framework's own parsed value, and
+ * overwritten below like the pathname — so nothing a client sends can make a
+ * layout believe it is somewhere it is not. It is read for *display*: the
+ * module it names narrows what the pages themselves read from their own
+ * `searchParams`, and every capability check and row-level policy is
+ * unaffected by it.
+ */
+export const SEARCH_HEADER = 'x-lending-search';
+
 export async function updateSession(request: NextRequest): Promise<NextResponse> {
   // Overwrite rather than append: a client that sent this header must not be
   // able to make the guard evaluate a different route's requirements.
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set(PATHNAME_HEADER, request.nextUrl.pathname);
+  requestHeaders.set(SEARCH_HEADER, request.nextUrl.search);
 
   // One nonce per response, forwarded so the root layout can stamp it onto
   // the scripts Next.js emits, and used below to build this response's

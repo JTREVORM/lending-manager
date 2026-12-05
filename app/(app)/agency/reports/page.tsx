@@ -1,4 +1,4 @@
-import { FileBarChart } from 'lucide-react';
+import { FileBarChart, Landmark, Smartphone } from 'lucide-react';
 
 import { AgencyReportFilters } from '@/components/agency/report-filters';
 import {
@@ -31,14 +31,24 @@ import {
   readAgencyReportFilter,
   type ParamRecord,
 } from '@/lib/agency/reporting';
+import {
+  AGENCY_MODULE_META,
+  moduleForScope,
+  paramsWithModuleScope,
+} from '@/lib/agency/modules';
 
 export async function generateMetadata({
   searchParams,
 }: {
   readonly searchParams: Promise<ParamRecord>;
 }): Promise<{ readonly title: string }> {
-  const filter = readAgencyReportFilter(await searchParams, BUSINESS_TIMEZONE);
-  return { title: `Agency — ${AGENCY_REPORT_SECTION_META[filter.section].heading}` };
+  const filter = readAgencyReportFilter(
+    paramsWithModuleScope(await searchParams),
+    BUSINESS_TIMEZONE,
+  );
+  const agencyModule = moduleForScope(filter.scope);
+  const where = agencyModule === null ? 'Agency' : AGENCY_MODULE_META[agencyModule].label;
+  return { title: `${where} — ${AGENCY_REPORT_SECTION_META[filter.section].heading}` };
 }
 
 /**
@@ -91,7 +101,17 @@ export default async function AgencyReportsPage({
 }) {
   await guardPermission(ROUTES.agencyReports, 'agency:reports');
 
-  const filter = readAgencyReportFilter(await searchParams, BUSINESS_TIMEZONE);
+  const params = paramsWithModuleScope(await searchParams);
+  const filter = readAgencyReportFilter(params, BUSINESS_TIMEZONE);
+
+  // Phase 6 §6.1. Each module has a Reports entry, and what makes this screen
+  // that module's is the scope it arrived with. `categoriesForScope` turns the
+  // scope into the `provider_category` predicate every read below applies —
+  // so an Agent Banking report excludes Mobile Money and a Mobile Money
+  // report excludes Agent Banking, in both directions, because neither can
+  // see rows outside its own categories rather than because a heading says so.
+  const agencyModule = moduleForScope(filter.scope);
+  const meta = agencyModule === null ? null : AGENCY_MODULE_META[agencyModule];
 
   const accountScope = {
     categories: filter.categories,
@@ -173,15 +193,21 @@ export default async function AgencyReportsPage({
     commissionDaily,
   };
 
-  const meta = AGENCY_REPORT_SECTION_META[filter.section];
+  const section = AGENCY_REPORT_SECTION_META[filter.section];
 
   return (
     <div className="min-w-0 space-y-4">
       <PageHeader
-        eyebrow="Consolidated Agency Reports"
-        icon={FileBarChart}
-        title={meta.heading}
-        description={meta.description}
+        eyebrow={meta === null ? 'Agency reports' : meta.label}
+        icon={
+          agencyModule === 'mobile_money'
+            ? Smartphone
+            : agencyModule === 'banking'
+              ? Landmark
+              : FileBarChart
+        }
+        title={section.heading}
+        description={section.description}
         back={{ href: ROUTES.agency, label: 'Agency Services' }}
       />
 

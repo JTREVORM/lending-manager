@@ -1,4 +1,4 @@
-import { Landmark } from 'lucide-react';
+import { Landmark, Smartphone } from 'lucide-react';
 import Link from 'next/link';
 
 import { AgentAccountTable } from '@/components/agency/agent-accounts';
@@ -12,6 +12,11 @@ import { ROUTES } from '@/config/app';
 import { guardPermission } from '@/lib/auth/guard';
 import { getAgencyAgentAccounts, getAgencyProvidersByCategory } from '@/lib/data/agency';
 import { toUgx } from '@/lib/domain/money';
+import {
+  isAgencyProviderCategory,
+  type AgencyProviderCategory,
+} from '@/lib/domain/agency';
+import { AGENCY_MODULE_META, moduleFromParams } from '@/lib/agency/modules';
 
 type SearchParams = Record<string, string | string[] | undefined>;
 
@@ -29,13 +34,47 @@ function readProvider(params: SearchParams): string | null {
   return /^[A-Z0-9_]{2,32}$/.test(raw) ? raw : null;
 }
 
+/**
+ * Which register this is: banks and their agent accounts, or Mobile Money
+ * lines.
+ *
+ * One screen for both, because a bank agent account and a Mobile Money line
+ * are one row of `agency_provider_float_accounts` with the same float,
+ * commission and history behind them — the finding that makes Phase 6 a
+ * navigation phase rather than a data-model one. What differs is the category
+ * it reads and the words it uses for it.
+ *
+ * Before Phase 6 this screen hard-coded `agency_banking`, so the Mobile Money
+ * module's own roster link — `?category=mobile_money` — returned the banks.
+ * That is the shape of defect F12: a parameter offered by the navigation and
+ * ignored by the page.
+ *
+ * `?module=` is honoured as well as `?category=`, because every section link
+ * carries the module and a reader who followed one should not land on the
+ * other register. An unrecognised value falls back to Agent Banking, which is
+ * what an unparameterised visit has always shown.
+ */
+function readCategory(params: SearchParams): AgencyProviderCategory {
+  const raw = params.category;
+  const value = typeof raw === 'string' ? raw : undefined;
+  if (isAgencyProviderCategory(value)) return value;
+
+  const agencyModule = moduleFromParams(params);
+  return agencyModule === null
+    ? 'agency_banking'
+    : AGENCY_MODULE_META[agencyModule].rosterCategory;
+}
+
 export async function generateMetadata({
   searchParams,
 }: {
   readonly searchParams: Promise<SearchParams>;
 }): Promise<{ readonly title: string }> {
-  const code = readProvider(await searchParams);
-  return { title: code === null ? 'Banks & agent accounts' : `${code} agent accounts` };
+  const params = await searchParams;
+  const code = readProvider(params);
+  const lines = readCategory(params) === 'mobile_money';
+  if (code !== null) return { title: `${code} ${lines ? 'lines' : 'agent accounts'}` };
+  return { title: lines ? 'Registered lines' : 'Banks & agent accounts' };
 }
 
 /**
@@ -61,12 +100,17 @@ export default async function BankAgentAccountsPage({
   readonly searchParams: Promise<SearchParams>;
 }) {
   await guardPermission(ROUTES.agencyBankingAccounts, 'agency:reports');
-  const providerCode = readProvider(await searchParams);
+  const params = await searchParams;
+  const providerCode = readProvider(params);
+  const category = readCategory(params);
+  const lines = category === 'mobile_money';
+  const meta = AGENCY_MODULE_META[lines ? 'mobile_money' : 'banking'];
+  const word = meta.accountWord;
 
   const [banks, accounts] = await Promise.all([
-    getAgencyProvidersByCategory(['agency_banking']),
+    getAgencyProvidersByCategory([category]),
     getAgencyAgentAccounts({
-      categories: ['agency_banking'],
+      categories: [category],
       ...(providerCode === null ? {} : { providerCode }),
     }),
   ]);
@@ -78,20 +122,22 @@ export default async function BankAgentAccountsPage({
 
   const title =
     providerCode === null
-      ? 'Banks & agent accounts'
+      ? lines
+        ? 'Registered lines'
+        : 'Banks & agent accounts'
       : (bank?.name ?? `${providerCode} — not on the register`);
 
   const header = (
     <PageHeader
-      eyebrow="Agent Banking"
-      icon={Landmark}
+      eyebrow={meta.label}
+      icon={lines ? Smartphone : Landmark}
       title={title}
       description={
         providerCode === null
-          ? 'Every configured bank, and the agent accounts registered against each.'
-          : 'The agent accounts registered against this bank, with the float and commission on each.'
+          ? `Every configured ${lines ? 'network' : 'bank'}, and the ${word}s registered against each.`
+          : `The ${word}s registered against this ${lines ? 'network' : 'bank'}, with the float and commission on each.`
       }
-      back={{ href: ROUTES.agencyBanking, label: 'Agent Banking' }}
+      back={{ href: meta.overviewHref, label: meta.label }}
       status={
         bank === null ? undefined : (
           <ProviderReadinessBadge
@@ -121,6 +167,7 @@ export default async function BankAgentAccountsPage({
   // A code that is not on the register is a different thing from a bank with
   // no accounts, and the reader needs to be told which they are looking at.
   const unknownBank = providerCode !== null && banks.ok && bank === null;
+  const providerWord = lines ? 'network' : 'bank';
 
   return (
     <div className="min-w-0 space-y-4">
@@ -128,10 +175,13 @@ export default async function BankAgentAccountsPage({
 
       {unknownBank ? (
         <EmptyState
-          icon={Landmark}
-          title={`No bank is registered under the code ${providerCode}`}
-          description="The code in the address does not match any banking provider on the register. It may have been renamed, or the link may be out of date."
-          action={{ href: ROUTES.agencyBankingAccounts, label: 'All banks & accounts' }}
+          icon={lines ? Smartphone : Landmark}
+          title={`No ${providerWord} is registered under the code ${providerCode}`}
+          description={`The code in the address does not match any ${meta.label} provider on the register. It may have been renamed, or the link may be out of date.`}
+          action={{
+            href: `${ROUTES.agencyBankingAccounts}?category=${category}`,
+            label: lines ? 'All networks & lines' : 'All banks & accounts',
+          }}
         />
       ) : (
         <>
@@ -154,30 +204,30 @@ export default async function BankAgentAccountsPage({
 
           <Card>
             <CardHeader
-              title="Registered agent accounts"
-              description="Each account holds its own electronic float, its own commission position and its own history."
+              title={`Registered ${word}s`}
+              description={`Each ${word} holds its own electronic float, its own commission position and its own history.`}
               action={
                 <Link
-                  href={ROUTES.agencyLines}
+                  href={`${ROUTES.agencyLines}?module=${lines ? 'mobile_money' : 'banking'}`}
                   className="text-link text-xs font-semibold hover:underline"
                 >
-                  Register an account
+                  {lines ? 'Register a line' : 'Register an account'}
                 </Link>
               }
             />
             <AgentAccountTable
               rows={rows}
-              category="agency_banking"
+              category={category}
               caption={
                 providerCode === null
-                  ? 'Bank agent accounts'
-                  : `${providerCode} agent accounts`
+                  ? `${lines ? 'Mobile Money' : 'Bank'} ${word}s`
+                  : `${providerCode} ${word}s`
               }
               showProvider={providerCode === null}
               emptyMessage={
                 providerCode === null
-                  ? 'No agent account is registered against any bank yet.'
-                  : 'No agent account is registered against this bank yet.'
+                  ? `No ${word} is registered against any ${providerWord} yet.`
+                  : `No ${word} is registered against this ${providerWord} yet.`
               }
             />
           </Card>
