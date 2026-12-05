@@ -320,10 +320,14 @@ is merged to `main` or to `polytos-integration`, and nothing is deployed to Verc
 
 ## 7. Status
 
-**Phase 5 — the implementation and its corrections are complete and verified; the
-verdict is recorded in `PHASE-5-HANDOVER.md` §11.3 once the four gates have run on the
-final documentation commit.** The GitHub database gate that failed on `ece550f` is fixed
-and green (§4a). Nothing is in flight in the working tree.
+**Phase 5 — complete and verified. Verdict PASS**, recorded with its figures in
+`PHASE-5-HANDOVER.md` §1 and §11.3. All four GitHub Actions gates are green on
+`571d87e`, the last commit touching code, tests or migrations (CI run 47508392922), and
+the gates are run again on the documentation commit that follows it, which changes no
+code, test, migration or configuration. The GitHub database gate that failed on `ece550f`
+is fixed at its cause and green (§4a), and the browser race that failed two local tests
+is fixed in the fixture and guarded by a test of its own (§4b). Nothing is in flight in
+the working tree.
 
 See `PHASE-5-HANDOVER.md` for the phase report, the acceptance results, the per-gate
 figures and the full analysis of the database-gate failure.

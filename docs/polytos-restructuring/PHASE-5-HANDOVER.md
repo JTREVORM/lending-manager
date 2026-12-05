@@ -17,8 +17,25 @@
 
 ## 1. Verdict
 
-**PARTIAL / PASS — see §11.** Filled in from the final run; do not read a verdict out
-of any other section.
+**PASS.**
+
+All four GitHub Actions gates are green on commit `571d87e`, the last commit touching
+code, tests or migrations: checks /
+unit / integration / build (2,929 passed), database on real PostgreSQL (2,744 passed, 41
+financial identities 39 pass / 2 explained / 0 fail), browser E2E (1,211 passed, the 29
+Phase 5 acceptance tests among them), and the security release rehearsal on PostgreSQL 17
+with a real Auth server (14 passed). Every mandatory acceptance scenario is verified
+(§11.4), the posting and reversal arithmetic is verified against the books rather than the
+screen (§11.5), and the database gate that failed on `ece550f` is fixed at its cause, not
+suppressed (§9).
+
+The verdict is PASS **with four things named rather than hidden**: the one dead end that
+remains is a decision the client owes, not a defect (§5); `optionalField`'s lost
+validation message is pre-existing, shared with Track A and deliberately not fixed here
+(§10.1); scenario 15's dead-end *wording* is proved by a local run and by the database
+suite, not by a gate (§10.6); and a dozen specs still open their own browser contexts
+without the hydration gate §9B added (§10.7). The figures are in §11; do not read a
+verdict out of any other section.
 
 ---
 
@@ -763,9 +780,10 @@ future run can see whether the race was still live when it ran.
 ## 11. Final results
 
 **Branch** `polytos-finance-agency`
-**Final code commit** `c92e7d6` — the last commit touching code, tests or migrations
-**Verdict** see §11.3; this section is completed by the branch's last documentation
-commit, which is the one the four gates are run on last
+**Final code commit** `571d87e` — the last commit touching code, tests or migrations
+**Final commit** the documentation commit that follows it, on which the four gates are run
+again
+**Verdict** **PASS** — §11.3
 
 ### 11.1 Local results, on this container
 
@@ -830,23 +848,38 @@ branch of scenario 15.
 
 ### 11.3 GitHub Actions — the four gates
 
-**CI run 47500858243, commit `c92e7d6`** — the last commit touching code, tests or
-migrations:
+**All four gates are green. CI run 47508392922, commit `571d87e`** — the last commit
+touching code, tests or migrations:
 
 | Gate | Result |
 | --- | --- |
-| checks, unit/integration, build | **PASS** — 2,929 passed, 6 skipped (2,935); typecheck, lint, format, money arithmetic audit, secret scan, dependency audits, production build and bundle assertions all green |
-| database (real PostgreSQL) | **PASS** — all eighteen projects, **2,744 passed**; security gate "No unreviewed privileged exposure"; **the upgrade and reconciliation steps that were skipped on `ece550f` ran and passed**: "Upgrade verified: 99 existing migrations, a seeded book, then 146 new migrations… every one of 28 financial figures is identical", and "41 identities checked: 39 pass, 2 explained, 0 vacuous, 0 fail" |
-| security release rehearsal (PostgreSQL 17, real Auth) | **PASS** — 14 passed |
-| browser E2E (production build, fresh seed) | recorded below when the run completes |
+| checks, unit/integration, build | **PASS** — 2,929 passed, 6 skipped (2,935), 99 files passed / 1 skipped; typecheck, lint, format, money arithmetic audit, secret scan, dependency audits, production build and bundle assertions all green |
+| database (real PostgreSQL) | **PASS** — all eighteen projects, **2,744 passed**; security gate "No unreviewed privileged exposure"; "Upgrade verified: 99 existing migrations, a seeded book, then 146 new migrations. Every one of 28 financial figures is identical"; "41 identities checked: **39 pass, 2 explained, 0 vacuous, 0 fail**" |
+| browser E2E (production build, fresh seed) | **PASS** — **1,211 passed, 55 skipped (1,266)** in 27.2 m. Includes the 29 Phase 5 tests, both new hydration-gate tests, and `phase5-capital.write.spec.ts:337` — the test that failed locally — in 2.4 s |
+| security release rehearsal (PostgreSQL 17, real Auth) | **PASS** — 14 passed (1.4 m) |
 
-The database figures are **identical to the local run** in §11.1, project for project.
+The database and unit/integration figures are **identical to the local run** in §11.1,
+project for project.
+
+**The three runs of this round, and what each settles.**
+
+| Run | Commit | Outcome |
+| --- | --- | --- |
+| 47298059753 | `ece550f` | the failure this round was called to fix: database gate **FAIL**, 13 tests, one unclassified counter (§9) |
+| 47501623635 | `356d56c` | all four gates **PASS** — the clean-slate fix and the determinism tests |
+| **47508392922** | **`571d87e`** | all four gates **PASS** — the hydration gate of §9B |
+
+Run 47500858243 on `c92e7d6` is **not** evidence of anything: its browser job was
+`cancelled`, superseded by the push of `356d56c` a few minutes later. An earlier draft of
+this section cited it, which was wrong, and it is corrected here.
 
 Two runs are involved by necessity: a commit's gates cannot report their own result into
-that same commit. Run 47500858243 covers every change to code, tests and migrations. The
-branch's last documentation commit changes **no code, test, migration or configuration**,
-and the four gates are run on it too; that run's conclusion is recorded here and reported
-to the client.
+that same commit. Run 47508392922 covers every change to code, tests and migrations. The
+branch's last commit changes **documentation only** — no code, test, migration or
+configuration — and the four gates are run on it as well. Its run id and conclusion are
+reported to the client with this document rather than written into the file it would have
+to describe, which cannot be done without a further commit that then has the same
+problem.
 
 ### 11.4 Acceptance outcomes against the client's requirements
 
