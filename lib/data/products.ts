@@ -206,3 +206,31 @@ export async function getCadenceOptions(): Promise<readonly CadenceOption[]> {
       : 'fixed_days',
   }));
 }
+
+/**
+ * The display name of one repayment cadence.
+ *
+ * Polytos Phase 4. The loan screens held the raw key — a loan's repayment
+ * frequency read "daily" where every other cadence field on the system reads
+ * "Daily", and the client's §7 asks for the frequency to be *clearly
+ * displayed*. One row, by key.
+ *
+ * Deliberately **not** filtered on `is_active`. A loan written under a cadence
+ * the business has since retired still has to say what it was written under;
+ * filtering would blank the field on exactly the historical loans somebody is
+ * most likely to be asking about. The key itself is the fallback, which is
+ * what the screens showed before, so an unreadable row loses nothing.
+ */
+export async function getRepaymentFrequencyLabel(key: string): Promise<string> {
+  const supabase = await createSupabaseServerClient();
+
+  const { data, error } = await supabase
+    .from('repayment_frequencies')
+    .select('label')
+    .eq('key', key)
+    .maybeSingle();
+
+  if (error !== null || data === null) return key;
+
+  return String(data.label);
+}

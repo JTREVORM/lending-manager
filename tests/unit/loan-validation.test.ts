@@ -4,6 +4,7 @@ import {
   LOAN_STATUSES,
   LOAN_TRANSITIONS,
   canTransition,
+  capabilitiesForTransition,
   capabilityForTransition,
   describeLoanApprovalFailure,
   isLoanApprovalFailure,
@@ -320,7 +321,20 @@ describe('the loan status model', () => {
     // would otherwise have approved it.
     expect(capabilityForTransition('pending_approval', 'draft')).toBe('loans:approve');
     expect(capabilityForTransition('approved', 'active')).toBe('loans:disburse');
-    expect(capabilityForTransition('draft', 'cancelled')).toBe('loans:cancel');
+    // Polytos Phase 2's decision D1 and migration 20261203000300: a *draft*
+    // reaching cancelled admits the narrower capability, which is the one
+    // reported because it is the one that suffices. Anything further on still
+    // takes the full loans:cancel.
+    expect(capabilityForTransition('draft', 'cancelled')).toBe('loans:cancel_draft');
+    expect(capabilityForTransition('pending_approval', 'cancelled')).toBe('loans:cancel');
+    expect(capabilityForTransition('approved', 'cancelled')).toBe('loans:cancel');
+
+    expect(capabilitiesForTransition('draft', 'cancelled')).toEqual([
+      'loans:cancel_draft',
+      'loans:cancel',
+    ]);
+    expect(capabilitiesForTransition('approved', 'cancelled')).toEqual(['loans:cancel']);
+    expect(capabilitiesForTransition('cancelled', 'draft')).toEqual([]);
   });
 
   it('names no capability for an impossible transition', () => {

@@ -105,7 +105,7 @@ export function LoanLifecyclePanel({
       ) : null}
 
       {status === 'draft' && capabilities.canSubmit ? (
-        <SubmitForm loanId={loanId} />
+        <LoanSubmitForm loanId={loanId} />
       ) : null}
 
       {status === 'pending_approval' && capabilities.canApprove ? (
@@ -156,18 +156,28 @@ export function LoanLifecyclePanel({
         abandon it and had to ask an Owner to remove it.
       */}
       {status === 'draft' && (capabilities.canCancel || capabilities.canCancelDraft) ? (
-        <CancelForm loanId={loanId} status={status} />
+        <LoanCancelForm loanId={loanId} status={status} />
       ) : null}
 
       {(status === 'pending_approval' || status === 'approved') &&
       capabilities.canCancel ? (
-        <CancelForm loanId={loanId} status={status} />
+        <LoanCancelForm loanId={loanId} status={status} />
       ) : null}
     </div>
   );
 }
 
-function SubmitForm({ loanId }: { readonly loanId: string }) {
+/**
+ * Submit for approval.
+ *
+ * Exported because Polytos Phase 4 puts this control on the application
+ * screen as well — the client's §5 is explicit that the draft page must be
+ * the main working screen and that the Secretary must not have to search
+ * another page for an essential action. It is exported rather than copied so
+ * that there is still exactly one implementation of the submission: two would
+ * drift, and the one on the quieter page would drift unnoticed.
+ */
+export function LoanSubmitForm({ loanId }: { readonly loanId: string }) {
   const [state, formAction, pending] = useActionState<ActionResult | undefined, FormData>(
     submitLoanAction,
     undefined,
@@ -450,12 +460,23 @@ function DisburseForm({
   );
 }
 
-function CancelForm({
+/**
+ * Cancel before the money moves.
+ *
+ * Exported for the same reason as `LoanSubmitForm`, and it carries `label`
+ * for one reason worth stating: on a draft this act is *abandoning your own
+ * typing*, and calling that "Cancel this loan" overstates it badly — decision
+ * D1 split the capability precisely because the two acts are not the same.
+ * The default keeps the loan page's existing wording unchanged.
+ */
+export function LoanCancelForm({
   loanId,
   status,
+  label,
 }: {
   readonly loanId: string;
   readonly status: LoanStatus;
+  readonly label?: string;
 }) {
   const [state, formAction, pending] = useActionState<ActionResult | undefined, FormData>(
     cancelLoanAction,
@@ -473,7 +494,7 @@ function CancelForm({
         }}
         className="text-danger focus-visible:outline-accent min-h-11 text-sm font-medium underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
       >
-        Cancel this loan
+        {label ?? 'Cancel this loan'}
       </button>
     );
   }

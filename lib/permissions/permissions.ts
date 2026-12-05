@@ -922,10 +922,24 @@ export const ROLE_PERMISSIONS: Readonly<Record<RoleKey, readonly Permission[]>> 
 
     // Polytos Phase 3. The counter is the person a member asks "do I qualify
     // yet?" while paying in, and answering that is the whole point of a
-    // qualification clock. Not `member_loans:create`, for the same reason
-    // enrolment is withheld: it commits the business to lend against member
-    // savings.
+    // qualification clock.
     'member_loans:view_eligibility',
+
+    // Polytos Phase 4, decision D10. Preparing a member loan application is
+    // counter work for the same reason preparing an ordinary one is: it
+    // records a request and decides nothing. Phase 2 withheld it, and said
+    // why — the module was closed on every database, so the capability would
+    // have had nothing behind it and no way to test that it was correctly
+    // bounded. Phase 4 owns the module and exercises the bound in a browser.
+    //
+    // There is no `member_loans:approve` to withhold alongside it: approval of
+    // a member loan runs through `loans:approve`, which this role does not
+    // hold. Every eligibility rule is enforced by
+    // `assess_member_loan_eligibility()` and `create_member_loan_application()`
+    // whoever the caller is, and on a database where the business has not
+    // configured member lending this capability prepares nothing — which is
+    // Phase 8's to change, not this one's.
+    'member_loans:create',
 
     // Polytos Phase 4. The counter is the person a bereaved family walks up
     // to, so they open the claim and take the documents; they read the

@@ -296,7 +296,7 @@ describe('authorization matrix', () => {
     // member-loan application is withheld from it, as enrolment is, because
     // it commits the business to lend against member savings.
     'member_loans:view_eligibility': ['secretary_treasurer', 'manager', 'owner_admin'],
-    'member_loans:create': ['manager', 'owner_admin'],
+    'member_loans:create': ['secretary_treasurer', 'manager', 'owner_admin'],
     'savings:reverse': ['owner_admin'],
 
     // --- Polytos Phase 4: beneficiaries -------------------------------------

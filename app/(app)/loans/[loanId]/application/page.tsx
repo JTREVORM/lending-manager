@@ -5,13 +5,22 @@ import {
   BusinessDetailsForm,
   SalaryDetailsForm,
 } from '@/components/loans/application-details-form';
+import {
+  LoanApplicationActions,
+  type ContinueTarget,
+} from '@/components/loans/loan-application-actions';
+import {
+  LoanApplicationBlockers,
+  type BlockerDestinations,
+} from '@/components/loans/loan-application-blockers';
+import { LoanApplicationReview } from '@/components/loans/loan-application-review';
 import { LoanDocumentsPanel } from '@/components/loans/loan-documents-panel';
 import { LoanGuarantorSection } from '@/components/loans/loan-guarantor-section';
 import { LoanStatusBadge } from '@/components/loans/loan-status-badge';
-import { Alert } from '@/components/ui/alert';
 import { Card } from '@/components/ui/card';
 import { PageHeader } from '@/components/ui/page-header';
 import { SectionTabs } from '@/components/ui/section-tabs';
+import { Alert } from '@/components/ui/alert';
 import { ROUTES } from '@/config/app';
 import { contextCan } from '@/lib/auth/context';
 import { guardPermission } from '@/lib/auth/guard';
@@ -22,25 +31,62 @@ import {
   getLoanGuarantors,
   searchGuarantorCandidates,
 } from '@/lib/data/loan-application';
-import { getLoan, loanApprovalFailures } from '@/lib/data/loans';
-import { getLoanProduct } from '@/lib/data/products';
-import { describeLoanApprovalFailure, termsAreEditable } from '@/lib/domain/loan';
+import {
+  getLoan,
+  getLoanPeriods,
+  loanApprovalFailures,
+  previewLoanBreakdown,
+} from '@/lib/data/loans';
+import { getLoanProduct, getRepaymentFrequencyLabel } from '@/lib/data/products';
+import {
+  partitionLoanBlockers,
+  termsAreEditable,
+  type LoanBlockerResolution,
+} from '@/lib/domain/loan';
+import { sumUgx } from '@/lib/domain/money';
 
 export const metadata = { title: 'Loan application' };
 
 /**
- * The application behind a loan: the product's own questions, the guarantors
- * who agreed to stand behind it, and the documents filed with it.
+ * The application behind a loan — and, since Polytos Phase 4, the screen the
+ * application is actually worked on.
  *
  * ## Why this is a second page rather than more of the loan page
  *
  * The loan page answers "where does this loan stand" — terms, balance,
- * schedule, payments, history. This page answers "what did the business
- * actually collect before it agreed". Those are different jobs done at
- * different times by different people, and putting both on one route produced
- * a screen a staff member scrolled past rather than read.
+ * schedule, payments, history. This page answers "what are we collecting, and
+ * what is still missing". Those are different jobs done at different times by
+ * different people, and putting both on one route produced a screen a staff
+ * member scrolled past rather than read.
  *
  * The brief is explicit about it: no one giant overwhelming form.
+ *
+ * ## What Phase 4 changed, and why
+ *
+ * This page used to be a report. It listed the blockers the database returned
+ * and offered no way to resolve any of them: not a submission, not an edit,
+ * not a cancellation, and no indication that the guarantor picker resolving
+ * the first blocker was four hundred pixels below the sentence stating it.
+ * The actions existed — on the loan page, at the bottom, under a heading
+ * reading "Next step". The client found this in a demonstration and the Phase
+ * 1 audit recorded it as **F8**.
+ *
+ * So the page now carries, in this order:
+ *
+ *   1. **What to do next** — the lifecycle actions, at the top, because they
+ *      are what the person came for.
+ *   2. **Outstanding requirements** — the same sixteen diagnostic codes,
+ *      unchanged, each with the thing to do about it and a link to where it is
+ *      done.
+ *   3. The product's own questions, the guarantors and the documents, as
+ *      before.
+ *   4. **Review** — the application read back as one thing, carrying the
+ *      fourteen facts the client's §7 names, so there is a point at which a
+ *      person can see what they are about to submit.
+ *
+ * The diagnostic machinery is deliberately untouched. It was never the
+ * problem: `validate_loan_for_approval` is correct, it is the same function
+ * `approve_loan` calls, and Phase 4 adds no rule to it and removes none.
  *
  * ## Everything here is editable only in draft
  *
@@ -76,16 +122,18 @@ export default async function LoanApplicationPage({
   const canUpload = contextCan(context, 'loans:documents');
   const canEditDraft = contextCan(context, 'loans:update_draft');
 
-  const [profile, guarantors, documents, terms, product, failures] = await Promise.all([
-    getLoanApplicationProfile(loanId),
-    getLoanGuarantors(loanId),
-    getLoanDocuments(loanId),
-    getCurrentConsentTerms(),
-    getLoanProduct(loan.productId),
-    loan.status === 'draft' || loan.status === 'pending_approval'
-      ? loanApprovalFailures(loanId)
-      : Promise.resolve([]),
-  ]);
+  const [profile, guarantors, documents, terms, product, failures, storedPeriods] =
+    await Promise.all([
+      getLoanApplicationProfile(loanId),
+      getLoanGuarantors(loanId),
+      getLoanDocuments(loanId),
+      getCurrentConsentTerms(),
+      getLoanProduct(loan.productId),
+      loan.status === 'draft' || loan.status === 'pending_approval'
+        ? loanApprovalFailures(loanId)
+        : Promise.resolve([]),
+      getLoanPeriods(loanId),
+    ]);
 
   // Only asked for when the picker could actually be used. The function runs
   // under the caller's own policies, so a reader without `clients:view` gets
@@ -109,6 +157,56 @@ export default async function LoanApplicationPage({
   );
 
   const profileKind = profile?.applicationProfile ?? 'individual';
+  const hasProductQuestions = profileKind === 'salary' || profileKind === 'business';
+
+  /**
+   * The figures for the review.
+   *
+   * The loan's own stored breakdown wherever it has one — read, never
+   * recomputed, so a later change to the engine cannot restate an existing
+   * loan. Otherwise `public.calculate_loan_breakdown`, which is the function
+   * `approve_loan` itself uses: the estimate a borrower is quoted is produced
+   * by the same arithmetic that will be stored, rather than by a second
+   * implementation that might not agree with it.
+   *
+   * The rate matters here. A draft carries `proposedInterestRateBps` only
+   * where the product permits an override; `interestRateBps` is what the loan
+   * will actually be priced at, and it is what both the preview and the
+   * approval read.
+   */
+  const estimateRateBps = loan.proposedInterestRateBps ?? loan.interestRateBps;
+
+  const periods =
+    storedPeriods.length > 0
+      ? storedPeriods
+      : await previewLoanBreakdown(
+          loan.principalAmount,
+          loan.loanTermMonths,
+          estimateRateBps,
+        );
+
+  const totalInterest = sumUgx(periods.map((period) => period.interest));
+  const totalExpected =
+    storedPeriods.length > 0
+      ? loan.totalExpectedRepayment
+      : loan.principalAmount + totalInterest;
+
+  const frequencyLabel = await getRepaymentFrequencyLabel(loan.repaymentFrequency);
+
+  const { actionable, referred } = partitionLoanBlockers(failures);
+
+  const destinations: BlockerDestinations = {
+    editHref: `${ROUTES.loans}/${loan.id}/edit`,
+    // Only offered to somebody who may actually open it. A link that bounces
+    // the Secretary back to the dashboard would be worse than no link.
+    borrowerHref: contextCan(context, 'clients:view')
+      ? `${ROUTES.clients}/${loan.clientId}`
+      : null,
+    registerHref: ROUTES.loans,
+    hasProductQuestions,
+  };
+
+  const consented = guarantors.filter((guarantor) => guarantor.consentSigned);
 
   return (
     <div className="min-w-0 space-y-6">
@@ -130,32 +228,49 @@ export default async function LoanApplicationPage({
         }
       />
 
-      {failures.length > 0 ? (
-        <Alert tone="warning">
-          <p className="font-medium">This application is not ready for a decision:</p>
-          <ul className="mt-2 list-disc space-y-1 pl-5">
-            {failures.map((failure) => (
-              <li key={failure.code}>
-                {describeLoanApprovalFailure(failure.code, failure.detail)}
-              </li>
-            ))}
-          </ul>
-        </Alert>
+      {/* --- 1. What to do next ------------------------------------------- */}
+      <LoanApplicationActions
+        loanId={loan.id}
+        loanNumber={loan.loanNumber}
+        status={loan.status}
+        capabilities={{
+          canEditDraft,
+          canSubmit: contextCan(context, 'loans:submit'),
+          canCancel: contextCan(context, 'loans:cancel'),
+          canCancelDraft: contextCan(context, 'loans:cancel_draft'),
+          canLinkGuarantor: canLink,
+          canUploadDocuments: canUpload,
+        }}
+        editHref={`${ROUTES.loans}/${loan.id}/edit`}
+        reviewHref="#review-heading"
+        continueTarget={continueTargetFor(actionable, destinations)}
+        blockerCount={failures.length}
+        actionableBlockerCount={actionable.length}
+      />
+
+      {/* --- 2. What is outstanding, with the action for each -------------- */}
+      {loan.status === 'draft' || loan.status === 'pending_approval' ? (
+        <LoanApplicationBlockers
+          failures={failures}
+          destinations={destinations}
+          decided={false}
+        />
       ) : null}
 
       <SectionTabs
         label="Application sections"
         tabs={[
-          ...(profileKind === 'salary' || profileKind === 'business'
+          ...(hasProductQuestions
             ? [{ id: 'product-questions-heading', label: 'Product details' }]
             : []),
           { id: 'guarantors-heading', label: 'Guarantors' },
           { id: 'documents-heading', label: 'Documents' },
+          { id: 'review-heading', label: 'Review' },
         ]}
       />
 
       {/* --- The product's own questions ---------------------------------- */}
-      {profile !== null && (profileKind === 'salary' || profileKind === 'business') ? (
+      {profile !== null && hasProductQuestions ? (
         <section
           aria-labelledby="product-questions-heading"
           className="min-w-0 space-y-3"
@@ -250,6 +365,114 @@ export default async function LoanApplicationPage({
           requiresSupportingDocuments={profile?.requiresSupportingDocuments ?? false}
         />
       </section>
+
+      {/* --- Review ------------------------------------------------------- */}
+      <section aria-labelledby="review-heading" className="min-w-0 space-y-3">
+        <h2 id="review-heading" className="text-text text-lg font-semibold">
+          Review
+        </h2>
+        <p className="text-text-muted text-sm">
+          The application as it stands, in the terms the borrower will be told. Read it
+          through before submitting it.
+        </p>
+
+        <LoanApplicationReview
+          borrowerName={loan.clientName}
+          borrowerNumber={loan.clientNumber}
+          productName={loan.productName}
+          productCode={loan.productCode}
+          purpose={profile?.business?.loanPurpose ?? loan.notes}
+          purposeSource={
+            profileKind === 'business'
+              ? 'business_details'
+              : loan.notes === null
+                ? null
+                : 'notes'
+          }
+          principal={loan.principalAmount}
+          interestRateBps={estimateRateBps}
+          rateIsProposed={loan.status === 'draft'}
+          interestMethodLabel="Reducing balance, monthly"
+          termMonths={loan.loanTermMonths}
+          repaymentFrequencyLabel={frequencyLabel}
+          proposedDisbursementDate={loan.proposedDisbursementDate}
+          requiredGuarantors={requiredGuarantors}
+          guarantorsAttached={guarantors.length}
+          guarantorsConsented={consented.length}
+          collateralRequired={product?.collateralRequired === true}
+          gracePeriodDays={loan.gracePeriodDaysApplied}
+          penaltyRateBps={loan.penaltyRateBpsApplied}
+          documentCount={documents.length}
+          requiresSupportingDocuments={profile?.requiresSupportingDocuments ?? false}
+          periods={periods}
+          totalInterest={totalInterest}
+          totalExpected={totalExpected}
+          provisional={storedPeriods.length === 0}
+        />
+      </section>
+
+      {referred.length > 0 && loan.status === 'draft' ? (
+        <Alert tone="info">
+          This application can be saved and left as a draft. It cannot be approved while
+          anything above is unresolved, and the entries under &ldquo;waiting on somebody
+          else&rdquo; are not yours to clear.
+        </Alert>
+      ) : null}
     </div>
   );
+}
+
+/**
+ * Where "continue" goes.
+ *
+ * The first blocker the person at the screen can actually do something about,
+ * which is the question *"what now?"* answered as a destination rather than as
+ * a list. Nothing actionable means nothing to continue to — the panel then
+ * offers the review and the submission instead, which is the honest answer.
+ *
+ * Deliberately the *first* and not a summary: an application with four
+ * outstanding requirements is finished one at a time, and the page is reloaded
+ * between each, so the target moves down the list on its own.
+ */
+function continueTargetFor(
+  actionable: readonly LoanBlockerResolution[],
+  destinations: BlockerDestinations,
+): ContinueTarget | null {
+  const first = actionable[0];
+
+  if (first === undefined) return null;
+
+  switch (first.target) {
+    case 'application_terms':
+      return {
+        href: destinations.editHref,
+        label: 'Continue application',
+        why: `Next: ${first.explanation}`,
+      };
+    case 'application_questions':
+      return {
+        href: '#product-questions-heading',
+        label: 'Continue application',
+        why: `Next: ${first.explanation}`,
+      };
+    case 'application_guarantors':
+      return {
+        href: '#guarantors-heading',
+        label: 'Continue application',
+        why: `Next: ${first.explanation}`,
+      };
+    case 'application_documents':
+      return {
+        href: '#documents-heading',
+        label: 'Continue application',
+        why: `Next: ${first.explanation}`,
+      };
+    // The three remaining targets are never self-service, so they cannot be
+    // the first *actionable* blocker. Handled rather than asserted: a
+    // mis-classified code should not take the page down.
+    case 'borrower_record':
+    case 'lending_settings':
+    case 'none':
+      return null;
+  }
 }

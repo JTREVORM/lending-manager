@@ -462,17 +462,58 @@ export function canTransition(from: LoanStatus, to: LoanStatus): boolean {
   return LOAN_TRANSITIONS[from].includes(to);
 }
 
-/** The capability a transition requires. Mirrors the database trigger. */
+/**
+ * The capabilities that admit a transition. Mirrors `loans_guard_transition`.
+ *
+ * A list rather than one string, because one of the six moves admits two.
+ * Polytos Phase 2's decision D1 split draft cancellation out of
+ * `loans:cancel`, and `20261203000300` taught the guard that a *draft*
+ * reaching `cancelled` accepts either capability while a submitted or approved
+ * loan still accepts only `loans:cancel`.
+ *
+ * This mirror was not updated at the time and claimed draft cancellation took
+ * `loans:cancel`, which the database had already stopped requiring. Nothing in
+ * the product read it — only a unit test did — so the drift was invisible,
+ * which is precisely the argument for the test that compares the two
+ * representations. Corrected in Phase 4, which is the phase that puts the
+ * draft cancellation on the screen.
+ *
+ * The database is the enforcement. This exists so the interface can offer only
+ * moves that will actually succeed, and so the machine can be read in one
+ * place.
+ */
+export function capabilitiesForTransition(
+  from: LoanStatus,
+  to: LoanStatus,
+): readonly string[] {
+  if (!canTransition(from, to)) return [];
+
+  if (to === 'pending_approval') return ['loans:submit'];
+  if (to === 'approved') return ['loans:approve'];
+  // Returning a submitted application for correction is the approver's act,
+  // not the author's.
+  if (to === 'draft') return ['loans:approve'];
+  if (to === 'active') return ['loans:disburse'];
+
+  if (to === 'cancelled') {
+    // Order matters to `capabilityForTransition` below: the narrower
+    // capability comes first, because it is the one that suffices.
+    return from === 'draft' ? ['loans:cancel_draft', 'loans:cancel'] : ['loans:cancel'];
+  }
+
+  return [];
+}
+
+/**
+ * The least capability that admits a transition, or `null`.
+ *
+ * "Least" is the useful answer for an interface deciding whether to offer a
+ * control: a holder of `loans:cancel` can abandon a draft too, but requiring
+ * it would hide the control from the Secretary who created the draft — which
+ * is the defect D1 exists to correct.
+ */
 export function capabilityForTransition(from: LoanStatus, to: LoanStatus): string | null {
-  if (!canTransition(from, to)) return null;
-
-  if (to === 'pending_approval') return 'loans:submit';
-  if (to === 'approved') return 'loans:approve';
-  if (to === 'draft') return 'loans:approve';
-  if (to === 'active') return 'loans:disburse';
-  if (to === 'cancelled') return 'loans:cancel';
-
-  return null;
+  return capabilitiesForTransition(from, to)[0] ?? null;
 }
 
 /** Can the loan's commercial terms still be changed? */
@@ -580,6 +621,223 @@ export function describeLoanApprovalFailure(
     case 'guarantor_ineligible':
       return 'A guarantor on this application is no longer eligible — archived, suspended or blacklisted since it was drafted.';
   }
+}
+
+// ---------------------------------------------------------------------------
+// Turning a blocker into something a person can do
+// ---------------------------------------------------------------------------
+
+/**
+ * Where the answer to a blocker lives.
+ *
+ * ## Why this is a target rather than a URL
+ *
+ * This module is pure and knows no routes. A failure code knows *what kind of
+ * thing* is missing — a term, an answer to a product's question, a guarantor,
+ * a fact about the borrower, a business setting — and the screen knows where
+ * those live. Returning a descriptor keeps both halves testable: a unit test
+ * can assert that `below_minimum` sends somebody to the terms without a
+ * router, and the page can route without restating the lending rules.
+ *
+ * `none` is deliberate and is not a gap. Two of the sixteen codes mean the
+ * record has gone — there is nowhere to send anybody but back.
+ */
+export const LOAN_BLOCKER_TARGETS = [
+  /** The loan's own commercial terms: amount, period, cadence, rate. */
+  'application_terms',
+  /** The product's own further questions — employment, or the business. */
+  'application_questions',
+  /** Who stands behind the loan, and what they signed. */
+  'application_guarantors',
+  /** The evidence filed with the application. */
+  'application_documents',
+  /** The borrower's own record: their status, or a loan they already hold. */
+  'borrower_record',
+  /** The business's lending settings, or the product's. */
+  'lending_settings',
+  /** Nowhere: the loan or the client no longer exists. */
+  'none',
+] as const;
+
+export type LoanBlockerTarget = (typeof LOAN_BLOCKER_TARGETS)[number];
+
+/**
+ * A blocker, with the thing to do about it.
+ *
+ * `explanation` is `describeLoanApprovalFailure` — what is wrong. `remedy` is
+ * the sentence that was missing from every one of these screens: what the
+ * person reading it should now do. `target` says where.
+ *
+ * `selfService` answers a different question, and the difference matters at
+ * the counter: *can the person looking at this fix it themselves?* A missing
+ * guarantor, yes. A blacklisted borrower, no — that is an Owner's decision,
+ * and a screen that offered the Secretary a button for it would be offering a
+ * refusal. Where it is false the remedy names who to go to instead, which is
+ * still an action; it is just not this person's.
+ */
+export interface LoanBlockerResolution {
+  readonly code: LoanApprovalFailure;
+  readonly explanation: string;
+  readonly remedy: string;
+  readonly target: LoanBlockerTarget;
+  readonly selfService: boolean;
+}
+
+/**
+ * What to do about each failure code.
+ *
+ * The map is exhaustive over `LoanApprovalFailure` by the type system — a
+ * seventeenth code added to the list above will not compile until it has an
+ * entry here — and a unit test asserts the same thing at runtime, because the
+ * whole defect this corrects was a screen that stated a rule and stopped.
+ */
+export function resolveLoanApprovalFailure(
+  code: LoanApprovalFailure,
+  detail: string | null,
+): LoanBlockerResolution {
+  const explanation = describeLoanApprovalFailure(code, detail);
+
+  const of = (
+    target: LoanBlockerTarget,
+    selfService: boolean,
+    remedy: string,
+  ): LoanBlockerResolution => ({ code, explanation, remedy, target, selfService });
+
+  switch (code) {
+    case 'loan_not_found':
+      return of('none', false, 'Go back to the loan register and open the loan again.');
+
+    case 'settings_unavailable':
+      return of(
+        'lending_settings',
+        false,
+        'Nothing on this application is at fault. An Owner or Administrator needs to check the lending settings before any loan can be approved.',
+      );
+
+    case 'client_not_found':
+      return of(
+        'none',
+        false,
+        'Go back to the loan register. This application cannot be completed against a client record that is gone.',
+      );
+
+    case 'client_not_active':
+      return of(
+        'borrower_record',
+        false,
+        "Open the borrower's record to see why. Changing a client's status, or lifting a blacklisting, is an Owner's decision — so this application cannot go further until that is settled, and nothing here will change it.",
+      );
+
+    case 'active_loan_exists':
+      return of(
+        'borrower_record',
+        false,
+        "Open the borrower's record to see the loan they already hold. It has to be cleared before a new one can be approved; until then this draft can be saved but not approved.",
+      );
+
+    case 'below_minimum':
+      return of(
+        'application_terms',
+        true,
+        'Edit the application and raise the amount, or choose a product whose minimum is lower.',
+      );
+
+    case 'above_maximum':
+      return of(
+        'application_terms',
+        true,
+        'Edit the application and lower the amount, or choose a product whose maximum is higher.',
+      );
+
+    case 'term_not_permitted':
+      return of(
+        'application_terms',
+        true,
+        'Edit the application and choose one of the periods this product offers.',
+      );
+
+    case 'term_requires_higher_amount':
+      return of(
+        'application_terms',
+        true,
+        'Edit the application and either raise the amount to that threshold or shorten the loan to one month.',
+      );
+
+    case 'frequency_not_permitted':
+      return of(
+        'application_terms',
+        true,
+        'Edit the application and choose a repayment frequency the business currently offers.',
+      );
+
+    case 'insufficient_guarantors':
+      return of(
+        'application_guarantors',
+        true,
+        'Add a guarantor below. Somebody already on the client register can be attached, and somebody new can be captured here without being registered first.',
+      );
+
+    case 'guarantor_incomplete':
+      return of(
+        'application_guarantors',
+        true,
+        "Open the guarantor below and fill in what is missing. The guarantor's own record is editable from there.",
+      );
+
+    case 'salary_details_missing':
+      return of(
+        'application_questions',
+        true,
+        "Fill in the employment details below — the employer, the job, the net salary and the day it is paid. They are on this page, under the product's own questions.",
+      );
+
+    case 'business_details_missing':
+      return of(
+        'application_questions',
+        true,
+        "Fill in the business details below — the business, what it turns over and what the money is for. They are on this page, under the product's own questions.",
+      );
+
+    case 'guarantor_consent_missing':
+      return of(
+        'application_guarantors',
+        true,
+        'Record the undertaking for each guarantor below. A guarantor who has not signed cannot be counted.',
+      );
+
+    case 'guarantor_ineligible':
+      return of(
+        'application_guarantors',
+        true,
+        'Remove the guarantor below and attach somebody else. The picker shows why each candidate is or is not eligible.',
+      );
+  }
+}
+
+/**
+ * Is this blocker one the person at the screen can clear themselves?
+ *
+ * Used to sort the list: what somebody can act on now goes first, and what
+ * waits on another person goes second, under its own heading. A list that
+ * mixed the two read as five impossible things.
+ */
+export function partitionLoanBlockers(
+  failures: readonly {
+    readonly code: LoanApprovalFailure;
+    readonly detail: string | null;
+  }[],
+): {
+  readonly actionable: readonly LoanBlockerResolution[];
+  readonly referred: readonly LoanBlockerResolution[];
+} {
+  const resolved = failures.map((failure) =>
+    resolveLoanApprovalFailure(failure.code, failure.detail),
+  );
+
+  return {
+    actionable: resolved.filter((entry) => entry.selfService),
+    referred: resolved.filter((entry) => !entry.selfService),
+  };
 }
 
 // ---------------------------------------------------------------------------
