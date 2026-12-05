@@ -514,17 +514,48 @@ No financial posting control was weakened. `assert_cash_funds_available`, the de
 | Typecheck | `npx tsc --noEmit` | **Clean** |
 | Lint | `npx eslint .` | **Clean** |
 | Formatting, whole repository | `npx prettier --check .` | **Clean** |
-| Unit and integration | `npm run test:run` | **100 files, 2,927 tests, 0 failed** |
+| Unit and integration | `npm run test:run` | **100 files, 2,927 tests, 0 failed.** All 2,927 pass locally; in CI 6 skip, explained below |
 | Database suites | `npm run test:db` | **18 projects, 110 files, 2,722 tests, 0 failed.** `evidence/phase-4/database-suite.log` |
 | Money arithmetic | `npm run audit:money` | **No hazard.** §10 |
 | Financial reconciliation | `npm run certify:financial` | **39 pass, 2 explained, 0 vacuous, 0 fail.** §10 |
 | Security | `npm run check:security` | **No unreviewed privileged exposure** |
 | Production build | `npm run build` | **Succeeds.** 145 routes |
+| Full browser regression | `npx playwright test`, every project | **1,269 passed, 53 skipped, 0 failed** in 26.8 minutes. `evidence/phase-4/browser-suite.log` |
 
-**Skipped tests, explained.** `npm run test:run` skips nothing. The browser suite's skips are
-listed with the run below; each is a test whose project deliberately excludes it — the mobile
-project ignores `*.write.spec.ts` so the seeded money is not spent twice, and the tablet
-project runs only the specs the phase orders name at that width.
+### The full browser regression suite
+
+Driven against a freshly seeded stack — a real PostgreSQL 16 with all 244 migrations, the
+real PostgREST 12.2.3 binary, the auth shim and the `next build` output — across all four
+Playwright projects: `setup`, desktop 1440×900, tablet 768×1024 and mobile 390×844.
+
+**1,269 passed. 0 failed.** That includes the three Phase 4 specs and, with them, the
+regressions the client's §11 asks for by name: `phase2-secretary-registration.write` and
+`phase2-authorization` (scenario 26), `phase3-account-provisioning.write` and `phase3-portal`
+(scenario 27), and `capital.write` (scenario 28).
+
+The **first** run of this suite on this branch failed twice, on one test, and that is
+recorded as defect **D-7** in §12 rather than quietly re-run: `member-loans.spec.ts`
+asserted that the Secretary *cannot* open a member-loan application, which Decision D10
+deliberately made false. 1,267 tests passed alongside those 2. The test was corrected and
+the suite re-run from a fresh seed; the log committed as evidence is that second, clean run.
+
+**The 53 skipped tests, every one of them explained.** None is a test that could not be made
+to pass; each is excluded by its own project's conditions:
+
+| Count | Where | Why |
+| --- | --- | --- |
+| 31 | `navigation.spec.ts` — 20 on mobile, 11 on desktop | Each is declared `narrow viewports only` or `wide viewports only`. The bottom bar and its **More** sheet cannot be asserted at 1440px, and the sidebar rail cannot be asserted at 390px, so each test runs on the project where its width exists and skips on the other |
+| 16 | `real-auth.release.spec.ts` — 8 desktop, 8 mobile | `test.skip(!process.env.E2E_REAL_AUTH_BINARY)`. These require the pinned **real** GoTrue binary, which is the CI gate `security release rehearsal (PostgreSQL 17, real Auth)` — where they do run, and pass. The local harness uses the auth shim, so they correctly decline to run against it |
+| 5 | `member-loans.spec.ts`, on desktop | `measured on the mobile project only` — the 390px overflow measurements and the table-to-cards change |
+| 1 | `portal.spec.ts`, on mobile | `wide viewports only` — the assertion that the portal does **not** fill a laptop's width with one column |
+
+**`npm run test:db` skips nothing**, and `npm run test:run` skips nothing locally — all
+2,927 pass. **In CI, 6 of them skip**, and the reason is ordering rather than coverage:
+`tests/integration/bundle.test.ts` asserts the browser bundle's budgets against
+`.next/static`, and the `checks` job runs `npm run test:run` *before* `npm run build`, so
+the directory is not there yet and the file declines to assert on a build that does not
+exist (`existsSync(CHUNKS) ? describe : describe.skip`). The same six tests run and pass
+here, where a build is present. Nothing in Phase 4 touched that file or the bundle.
 
 ### Security verification
 

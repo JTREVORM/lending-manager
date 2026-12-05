@@ -480,7 +480,7 @@ Screenshots and run artefacts are committed under
 | Hotfix | Owner's contribution recorded by a Manager, borrowed capital with and without interest, register awaiting an independent verifier, general ledger and trial balance before and after verification, field-level refusal keeping every answer, verified entry offering no second posting |
 | Phase 2 | 48 screenshots across desktop, tablet and mobile, plus four run logs — listed below |
 | Phase 3 | 58 screenshots across desktop, tablet and mobile — `evidence/phase-3/` |
-| Phase 4 | 50 screenshots, plus four run logs — `evidence/phase-4/`: `migration-fresh-database.log` (244 migrations into an empty database), `migration-upgrade-path.log` (the 243-migration baseline, then the Phase 4 migration alone, then re-applied), `database-suite.log` (all 18 vitest database projects), `financial-certification.log` (the 41-identity reconciliation), `browser-suite.log` (the whole browser regression, every test named with its result) |
+| Phase 4 | 50 screenshots — each mapped to the scenario it evidences in `PHASE-4-HANDOVER.md` §9 — plus five run logs — `evidence/phase-4/`: `migration-fresh-database.log` (244 migrations into an empty database), `migration-upgrade-path.log` (the 243-migration baseline, then the Phase 4 migration alone, then re-applied), `database-suite.log` (all 18 vitest database projects), `financial-certification.log` (the 41-identity reconciliation), `browser-suite.log` (the whole browser regression, every test named with its result) |
 
 ### Phase 2, screenshot by screenshot
 

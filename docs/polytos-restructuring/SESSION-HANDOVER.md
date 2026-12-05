@@ -4,9 +4,9 @@
 pick the project up from here.
 
 **Last updated** 5 December 2026
-**Updated at commit** `db3b5e7` on `polytos-customer-lending`, all four CI gates green
-(run 47412966329) — **Phases 1, 2 and 3 are approved. Phase 4 is authorized and in
-progress. Phase 8 waits for the client's approval.**
+**Updated at commit** the head of `polytos-customer-lending` — **Phases 1, 2 and 3 are
+approved. Phase 4 is complete and awaits the client's acceptance. Phase 8 waits for the
+client's approval and must not be started.**
 
 **The project is now in parallel development on two branches.** Read
 `PARALLEL-DEVELOPMENT-PLAN.md` to learn which track owns what, then the handover for the
@@ -118,9 +118,28 @@ git log --oneline -5 origin/ccr-0c30cbdc-1gvsu9
 
 ## 3. Current task
 
-**Phase 4 — loan applications and member lending — is the authorized work, and the only
-authorized work.** The client approved Phase 3 and authorized Phase 4 on 5 December 2026
-(Decision H). Its live state is `PHASE-4-HANDOVER.md`.
+**Phase 4 — loan applications and member lending — is complete and awaits the client's
+acceptance. No other work is authorized.** The client approved Phase 3 and authorized
+Phase 4 on 5 December 2026 (Decision H); Phase 4 was completed the same day. Its report is
+`PHASE-4-HANDOVER.md`, and its verdict is §13 of that document.
+
+Phase 4 delivered, on `polytos-customer-lending`:
+
+- the draft loan application page as the **working screen**, carrying all seven actions the
+  client's §5 names, with approval and disbursement deliberately left on the approver's
+  screen;
+- a remedy and a route for every one of the sixteen approval-failure codes, partitioned into
+  what the counter can clear and what waits on an Owner;
+- the fourteen facts the client's §7 requires, two of which were on no screen in the system;
+- 60 answers across seven lending forms preserved when a submission is refused;
+- `member_loans:create` for the Secretary/Treasurer, in migration `20261204010000`
+  (Decision D10), with the withheld capabilities re-asserted in the same transaction;
+- all **28** acceptance scenarios exercised in a browser, 50 screenshots and 5 run logs;
+- seven further defects found and corrected, one of them by the regression suite.
+
+**What Phase 4 did not do, deliberately:** rewrite the membership policy architecture.
+Member lending is proven as a *workflow*; a fresh installation still cannot open it, and
+what Phase 8 must deliver is itemised in `PHASE-4-HANDOVER.md` §6.2. Decision D9.
 
 Phase 3, now approved, delivered on `polytos-customer-lending`:
 
@@ -217,11 +236,12 @@ docs/polytos-restructuring/evidence/phase-2/                   48 screenshots + 
 
 ## 5. Exact next steps
 
-**Phase 4 is the authorized work.** Track A's own brief is
+**Phase 4 is complete and nothing else is authorized.** Track A's own brief is
 `CUSTOMER-LENDING-HANDOVER.md` §10. In short:
 
-1. Read `PHASE-4-HANDOVER.md` §1 for where Phase 4 stands, scenario by scenario, and what
-   is left. Unfinished work is recorded there honestly rather than smoothed over.
+1. Read `PHASE-4-HANDOVER.md` — §9 for the 28 scenarios one by one, §11 for the actual
+   verification numbers, §12 for the limitations and §13 for the verdict. Nothing in
+   Phase 4's scope is left open; what is deliberately not done is listed in §12.3.
 2. Do not rebuild a Phase 3 feature. It is approved; §3 and §4 of the Track A handover
    record what exists. It must, however, stay working — the client's Phase 4 §10.
 3. **Do not merge Track B.** Integration needs the client's explicit authorization and

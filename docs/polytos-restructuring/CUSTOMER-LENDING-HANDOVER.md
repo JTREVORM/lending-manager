@@ -22,12 +22,12 @@ from the repository alone. The contract between the two tracks is in
 | Track | **A** |
 | Developer | Claude 1 |
 | Assigned phases | **3** (client/member login accounts), **4** (loan applications and member lending), **8** (simplified membership settings) |
-| Authorized right now | **Phase 4 only.** Phase 3 is **approved** (client, 5 Dec 2026). Phase 8 waits for the client's approval. |
+| Authorized right now | **Nothing.** Phase 3 is **approved** (client, 5 Dec 2026); Phase 4 is **complete and awaiting the client's acceptance** — `PHASE-4-HANDOVER.md`. Phase 8 waits for the client's approval and must not be started. |
 | Development branch | `polytos-customer-lending` |
 | Integration branch | `polytos-integration` — created, reserved, **not yet used** |
 | Common starting commit | `3751574f9206748198d7225118a867573fcf787d` |
 | Migration range reserved | `20261204010000`–`20261204095959` |
-| Migrations created so far | see §6 |
+| Migrations created so far | **one** — `20261204010000`, Phase 4. See §6 |
 | Other track | Track B — Claude 2, branch `polytos-finance-agency`, phases 5, 6, 7 |
 
 ### Not this track's work
@@ -242,6 +242,32 @@ range. A version outside the range requires coordination with the client first.
 
 ## 7. Verification state
 
+### Phase 4 — the current phase
+
+Everything below was run on the working tree at commit `2392200`, the head of
+`polytos-customer-lending`. `PHASE-4-HANDOVER.md` §11 carries the detail, including the
+migration paths and the explanation of every skipped test.
+
+| Check | Result |
+| --- | --- |
+| `npx tsc --noEmit` | Clean |
+| `npx eslint .` | Clean |
+| `npx prettier --check .` | Clean — repository-wide |
+| `npm run test:run` (unit + integration) | **2,927 passed**, 100 files. In CI 6 of them skip — the bundle-budget tests, which run before the build exists; `PHASE-4-HANDOVER.md` §11 explains it |
+| `npm run test:db` | **2,722 passed**, 110 files, 18 projects |
+| `npm run audit:money` | **No hazard.** 292 financial files; scanner verified against a positive control |
+| `npm run certify:financial` | **41 identities: 39 pass, 2 explained, 0 vacuous, 0 fail** |
+| `npm run check:security` | **No unreviewed privileged exposure** |
+| `npm run build` | **Succeeds**, 145 routes |
+| Fresh installation | **244 migrations, 0 errors** |
+| Forward-only upgrade from the baseline | **Passed.** 243 migrations, then `20261204010000` alone, then re-applied; the resulting 297 grants identical to the fresh install's, row for row |
+| Phase 4 browser acceptance | **28 / 28 scenarios**, desktop; the workbench also at tablet and mobile |
+| Browser evidence captured | **50 screenshots** and 5 run logs, `docs/polytos-restructuring/evidence/phase-4/` |
+| Full browser regression suite | **1,269 passed, 53 skipped, 0 failed** (26.8 min), against a freshly built stack and a fresh seed |
+| Four GitHub Actions CI gates | See `PHASE-4-HANDOVER.md` §11 for the run on the final head |
+
+### Phase 3 — approved, preserved
+
 Everything below was run on commit `f6695fe` or on the working tree at that commit.
 
 | Check | Result |
@@ -330,13 +356,15 @@ member rather than hidden.
 
 **For whoever resumes Track A:**
 
-1. **Phase 4 is the authorized work, and it is the only authorized work.** The client
-   approved Phase 3 and authorized Phase 4 on 5 December 2026 (Decision H). Phase 8 waits
-   for a further approval — the client's instruction is explicit: *"Stop for my approval
-   before beginning Phase 8."*
-2. **Phase 4's live state is `PHASE-4-HANDOVER.md`.** Read its §1 for where the work
-   stands, scenario by scenario, and what is left. This section is not the place that
-   tracks it.
+1. **Phase 4 is complete, and nothing is authorized.** The client approved Phase 3 and
+   authorized Phase 4 on 5 December 2026 (Decision H); Phase 4 was completed the same day
+   and awaits their acceptance. Phase 8 waits for a further approval — the client's
+   instruction is explicit: *"Stop for my approval before beginning Phase 8."* Do not
+   start it, and do not pre-empt it: Decision D9 records the boundary and
+   `PHASE-4-HANDOVER.md` §6.2 records what Phase 8 must deliver.
+2. **Phase 4's report is `PHASE-4-HANDOVER.md`.** §9 is the 28 scenarios one by one, §11
+   the actual verification numbers, §12 the limitations and what was deliberately not done,
+   §13 the verdict. This section is not the place that tracks it.
 3. **Phase 3 is approved and must stay working.** The client's §10 requires the customer
    portal to be re-verified after loans and repayments are recorded through the staff
    interface. Do not rebuild any Phase 3 feature; §3 and §4 above record what exists.
