@@ -7,6 +7,7 @@ import { ROUTES } from '@/config/app';
 import { contextCan } from '@/lib/auth/context';
 import { guardPermission } from '@/lib/auth/guard';
 import { getActiveMembershipPolicy, listMemberships } from '@/lib/data/membership';
+import { getMembershipAvailability } from '@/lib/data/membership-settings';
 import {
   MEMBERSHIP_ACTIVITY_LABELS,
   activityBlockedReason,
@@ -39,6 +40,16 @@ export const metadata = { title: 'Membership' };
  * policy row rather than hard-coded, so it stops appearing the moment the
  * policy is approved.
  *
+ * ## Phase 8: and when the business is actually offering it
+ *
+ * Readiness is now two questions, not one. The terms must be complete, and
+ * the business must have the activity switched on in Membership Settings. An
+ * Owner who has withheld enrolment while the committee reviews the fee has
+ * not left a broken screen behind — §9 of the brief: *"A feature
+ * intentionally disabled by the Owner must not appear broken."* So the gate
+ * takes availability, and the banner prints the business's own reason for
+ * withholding it rather than a note about decisions nobody is waiting on.
+ *
  * ## The banner is about enrolment, and says so
  *
  * It used to say that no membership transaction could run while any of the
@@ -66,25 +77,26 @@ export default async function MembershipPage({
   // erroring: the filter is a convenience, not a control.
   const filter = parsed.success ? parsed.data : { query: null, status: null, page: 1 };
 
-  const [page, policy] = await Promise.all([
+  const [page, policy, availability] = await Promise.all([
     listMemberships(filter),
     getActiveMembershipPolicy(),
+    getMembershipAvailability(),
   ]);
 
-  // `null` means no version has been activated at all, which is the state
-  // today and a different sentence from "a version is in force but
-  // incomplete".
+  // `null` means no terms have ever been put in force, which is the state of
+  // a fresh installation and a different sentence from "terms are in force
+  // but incomplete".
   const enrolmentBlocked =
     policy === null
-      ? 'No membership policy version is in force yet. Enrolment, savings and benefits all wait on one being approved.'
-      : activityBlockedReason(policy, 'enrolment');
+      ? 'Membership settings have not been saved yet. Enrolment, savings, member lending and benefits all wait on them.'
+      : activityBlockedReason(policy, 'enrolment', availability);
 
   // Everything else that is not open, named. Enrolment is excluded because
   // the banner above is about exactly that.
   const heldUp =
     policy === null
       ? []
-      : membershipActivityReadiness(policy).filter(
+      : membershipActivityReadiness(policy, availability).filter(
           (row) => row.activity !== 'enrolment' && !row.ready,
         );
 
@@ -101,8 +113,8 @@ export default async function MembershipPage({
           ) : undefined
         }
         secondaryActions={
-          <ActionLink href={ROUTES.membershipPolicies} variant="secondary">
-            Membership policy
+          <ActionLink href={ROUTES.membershipSettings} variant="secondary">
+            Membership settings
           </ActionLink>
         }
       />
@@ -113,8 +125,10 @@ export default async function MembershipPage({
             {heldUp.length === 1
               ? 'One activity is'
               : `${String(heldUp.length)} activities are`}{' '}
-            still waiting on decisions the client has not made:{' '}
+            not open yet:{' '}
             {heldUp.map((row) => MEMBERSHIP_ACTIVITY_LABELS[row.activity]).join(', ')}.
+            Membership settings says which setting each one is waiting on, or whether the
+            business has chosen not to offer it.
           </Alert>
         )
       ) : (

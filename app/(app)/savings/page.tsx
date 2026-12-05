@@ -8,6 +8,7 @@ import { ROUTES } from '@/config/app';
 import { contextCan } from '@/lib/auth/context';
 import { guardPermission } from '@/lib/auth/guard';
 import { getActiveMembershipPolicy } from '@/lib/data/membership';
+import { getMembershipAvailability } from '@/lib/data/membership-settings';
 import { getSavingsSummary, listSavingsAccounts } from '@/lib/data/savings';
 import { activityBlockedReason } from '@/lib/domain/membership';
 import { savingsSearchSchema } from '@/lib/validation/savings';
@@ -65,16 +66,22 @@ export default async function SavingsPage({
     ? parsed.data
     : { query: null, status: 'all' as const, compliance: 'all' as const, page: 1 };
 
-  const [page, summary, policy] = await Promise.all([
+  const [page, summary, policy, availability] = await Promise.all([
     listSavingsAccounts(filter),
     getSavingsSummary(),
     getActiveMembershipPolicy(),
+    getMembershipAvailability(),
   ]);
 
   const savingsBlocked =
     policy === null
-      ? 'No membership policy version is in force yet, so no savings account can be opened.'
-      : activityBlockedReason(policy, 'savings');
+      ? 'Membership settings have not been saved yet, so no savings account can be opened.'
+      : activityBlockedReason(policy, 'savings', availability);
+
+  // Phase 8, §9: savings the Owner has switched off is configured, not
+  // broken, and the banner has to read differently or an officer goes looking
+  // for a decision nobody is making.
+  const savingsWithheld = !availability.savings;
 
   const canDecide = contextCan(context, 'savings:approve_withdrawal');
 
@@ -95,7 +102,14 @@ export default async function SavingsPage({
       />
 
       {savingsBlocked === null ? null : (
-        <Alert tone="warning" title="Savings are not open yet">
+        <Alert
+          tone={savingsWithheld ? 'info' : 'warning'}
+          title={
+            savingsWithheld
+              ? 'The business is not operating savings at the moment'
+              : 'Savings are not open yet'
+          }
+        >
           {savingsBlocked} Existing accounts and balances below are unaffected — what is
           held up is opening a new account and moving money.
         </Alert>

@@ -3883,6 +3883,15 @@ export type Database = {
        */
       membership_policy_versions: {
         Row: {
+          /**
+           * Polytos Phase 8. The in-force chain: which version this one
+           * replaced, and the exact interval it governed. Write-once, and
+           * what answers "which terms applied when this happened" now that
+           * two versions may share a calendar day.
+           */
+          supersedes_id: string | null;
+          in_force_from: string | null;
+          in_force_until: string | null;
           medical_benefit_cap_mode: string | null;
           benefit_qualification_basis: string | null;
           medical_benefit_year_basis: string | null;
@@ -4032,6 +4041,64 @@ export type Database = {
         Relationships: [];
       };
 
+      /**
+       * Polytos Phase 8. Which membership activities the business is
+       * currently offering, and why not where one is withheld.
+       *
+       * Current-state and deliberately not versioned: a member is governed by
+       * the policy version they joined under, so a versioned switch would
+       * leave existing members transacting under the version that still had
+       * the activity on. Written only through `save_membership_availability`,
+       * which is why there is no update policy on the table.
+       */
+      membership_settings: {
+        Row: {
+          id: number;
+          enrolment_offered: boolean;
+          savings_offered: boolean;
+          member_lending_offered: boolean;
+          benefits_offered: boolean;
+          profit_sharing_offered: boolean;
+          enrolment_withheld_reason: string | null;
+          savings_withheld_reason: string | null;
+          member_lending_withheld_reason: string | null;
+          benefits_withheld_reason: string | null;
+          profit_sharing_withheld_reason: string | null;
+          updated_at: string;
+          updated_by: string | null;
+        };
+        Insert: {
+          id?: number;
+          enrolment_offered?: boolean;
+          savings_offered?: boolean;
+          member_lending_offered?: boolean;
+          benefits_offered?: boolean;
+          profit_sharing_offered?: boolean;
+          enrolment_withheld_reason?: string | null;
+          savings_withheld_reason?: string | null;
+          member_lending_withheld_reason?: string | null;
+          benefits_withheld_reason?: string | null;
+          profit_sharing_withheld_reason?: string | null;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Update: {
+          id?: number;
+          enrolment_offered?: boolean;
+          savings_offered?: boolean;
+          member_lending_offered?: boolean;
+          benefits_offered?: boolean;
+          profit_sharing_offered?: boolean;
+          enrolment_withheld_reason?: string | null;
+          savings_withheld_reason?: string | null;
+          member_lending_withheld_reason?: string | null;
+          benefits_withheld_reason?: string | null;
+          profit_sharing_withheld_reason?: string | null;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Relationships: [];
+      };
       /**
        * Polytos Phase 1. A client's membership of the savings and benefits
        * programme.
@@ -10030,10 +10097,148 @@ export type Database = {
         Args: Record<PropertyKey, never>;
         Returns: string | null;
       };
+      // Polytos Phase 8. The policy version the Membership Settings screen
+      // reads and writes: the one in force, or on a fresh installation the
+      // shipped draft carrying the most recorded decisions. It never invents
+      // figures — it only chooses which existing row is the starting point.
+      membership_terms_baseline: {
+        Args: Record<string, never>;
+        Returns: Database['public']['Tables']['membership_policy_versions']['Row'];
+      };
+      // Polytos Phase 8. The version currently in force, whatever its
+      // effective date. Distinct from active_membership_policy_id(), which
+      // also asks whether the version has started.
+      membership_terms_in_force: {
+        Args: Record<string, never>;
+        Returns: Database['public']['Tables']['membership_policy_versions']['Row'];
+      };
+      // --- Polytos Phase 8 — Membership Settings -------------------------
+      //
+      // One act per section of the settings screen. Each carries every other
+      // section's terms forward untouched and, in one transaction, drafts,
+      // dates, approves, puts in force and supersedes — behind every rule
+      // that already governed those steps. A save that changes nothing
+      // publishes nothing and returns the version already in force.
+      //
+      // None of them writes a loan, a schedule, a savings transaction or a
+      // ledger row, so no existing obligation is repriced.
+      save_membership_general_settings: {
+        Args: {
+          p_programme_name: string;
+          p_registration_fee: number;
+          p_savings_qualifying_months: number;
+          p_meeting_absence_fine?: number | null;
+          p_note?: string | null;
+        };
+        Returns: string;
+      };
+      save_membership_savings_settings: {
+        Args: {
+          p_monthly_savings_minimum: number;
+          p_qualifying_months_consecutive: boolean | null;
+          p_savings_withdrawal_with_active_loan: string | null;
+          p_note?: string | null;
+        };
+        Returns: string;
+      };
+      save_member_lending_settings: {
+        Args: {
+          p_member_loan_interest_rate_bps: number;
+          p_interest_basis: string | null;
+          p_interest_method: string | null;
+          p_savings_to_loan_multiplier_bps: number | null;
+          p_member_loan_max_term_months: number;
+          p_member_loan_weekly_cadence_max_months: number;
+          p_non_member_loan_max_term_months: number;
+          p_note?: string | null;
+        };
+        Returns: string;
+      };
+      save_membership_benefit_settings: {
+        Args: {
+          p_medical_benefit_rate_bps: number;
+          p_medical_benefit_min_admission_days: number;
+          p_medical_benefit_cap_mode: string | null;
+          p_medical_benefit_annual_cap: number | null;
+          p_medical_benefit_claims_per_year: number | null;
+          p_medical_benefit_year_basis: string | null;
+          p_benefit_qualification_basis: string | null;
+          p_benefit_waiting_period_days: number | null;
+          p_family_condolence_benefit: number;
+          p_member_bereavement_benefit: number;
+          p_death_confirmations_required: number | null;
+          p_note?: string | null;
+        };
+        Returns: string;
+      };
+      // Refuses to offer profit sharing until the distribution basis is
+      // recorded: the brief forbids enabling it without defined business
+      // rules, and this system has no default dividend formula.
+      save_profit_sharing_settings: {
+        Args: {
+          p_offered: boolean;
+          p_profit_distribution_basis: string | null;
+          p_withheld_reason?: string | null;
+          p_note?: string | null;
+        };
+        Returns: string;
+      };
+      // Which activities the business is currently offering. A NULL parameter
+      // leaves that activity as it is. Withdrawing one that members are
+      // already using needs p_confirm_affects_existing_members, because that
+      // is the one settings change in this phase that reaches them directly.
+      save_membership_availability: {
+        Args: {
+          p_enrolment_offered?: boolean | null;
+          p_savings_offered?: boolean | null;
+          p_member_lending_offered?: boolean | null;
+          p_benefits_offered?: boolean | null;
+          p_profit_sharing_offered?: boolean | null;
+          p_enrolment_withheld_reason?: string | null;
+          p_savings_withheld_reason?: string | null;
+          p_member_lending_withheld_reason?: string | null;
+          p_benefits_withheld_reason?: string | null;
+          p_profit_sharing_withheld_reason?: string | null;
+          p_confirm_affects_existing_members?: boolean | null;
+        };
+        Returns: undefined;
+      };
+      // What a monthly collection does in a month that has no such day, and
+      // the activation of the monthly cadence, in the order that leaves no
+      // cadence a borrower can choose and approval would refuse. Write-once.
+      set_monthly_repayment_convention: {
+        Args: { p_month_anchor: string; p_frequency_key?: string };
+        Returns: undefined;
+      };
+      // Every activity with whether it is offered, whether its terms are
+      // decided, whether the version in force has started, whether it is
+      // therefore open, and the settings-screen field names of what is
+      // missing or merely limiting. One call, so a screen cannot omit an
+      // activity it forgot to ask about.
+      membership_activity_readiness: {
+        Args: Record<string, never>;
+        Returns: {
+          activity: string;
+          offered: boolean;
+          withheld_reason: string | null;
+          terms_ready: boolean;
+          started: boolean;
+          open: boolean;
+          missing_settings: string[];
+          limited_by_settings: string[];
+        }[];
+      };
+      // Read-only. What exists today that a settings save does not change, so
+      // the Review-effects step states numbers rather than reassurances.
+      membership_settings_effects: {
+        Args: Record<string, never>;
+        Returns: Json;
+      };
       // Polytos Phase 1. Whether one named activity is open on a version
-      // today: the decisions that activity needs have been made, and the
-      // version is approved, active and started. The gate every later phase
-      // posts behind.
+      // today: the decisions that activity needs have been made, the version
+      // is approved, active and started, and — Phase 8 — the business is
+      // currently offering the activity. The gate every later phase posts
+      // behind.
       membership_policy_allows: {
         Args: { p_version_id: string; p_activity: string };
         Returns: boolean;

@@ -7,6 +7,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import { ROUTES } from '@/config/app';
 import { guardPermission } from '@/lib/auth/guard';
 import { getActiveMembershipPolicy } from '@/lib/data/membership';
+import { getMembershipAvailability } from '@/lib/data/membership-settings';
 import { getSavingsAccount, listContributionMonths } from '@/lib/data/savings';
 import { activityBlockedReason } from '@/lib/domain/membership';
 import { businessToday } from '@/lib/domain/datetime';
@@ -50,11 +51,12 @@ export default async function DepositPage({
     'savings:deposit',
   );
 
-  const [account, months, idempotencyKey, policy] = await Promise.all([
+  const [account, months, idempotencyKey, policy, availability] = await Promise.all([
     getSavingsAccount(savingsAccountId),
     listContributionMonths(savingsAccountId),
     mintSavingsKey(),
     getActiveMembershipPolicy(),
+    getMembershipAvailability(),
   ]);
 
   // A missing account and an unauthorised one look the same, deliberately:
@@ -102,15 +104,27 @@ export default async function DepositPage({
 
   const savingsBlocked =
     policy === null
-      ? 'No membership policy version is in force.'
-      : activityBlockedReason(policy, 'savings');
+      ? 'Membership settings have not been saved yet.'
+      : activityBlockedReason(policy, 'savings', availability);
 
   if (savingsBlocked !== null) {
+    const withheld = !availability.savings;
+
     return (
       <div className="min-w-0 space-y-4">
         {header}
-        <Alert tone="warning" title="Savings are not open">
-          {savingsBlocked} No deposit can be recorded until that is settled.
+        <Alert
+          tone={withheld ? 'info' : 'warning'}
+          title={
+            withheld
+              ? 'The business is not taking savings at the moment'
+              : 'Savings are not open'
+          }
+        >
+          {savingsBlocked}{' '}
+          {withheld
+            ? 'No deposit can be recorded while savings are switched off. The balance this account holds is unaffected and is still owed to the member.'
+            : 'No deposit can be recorded until that is settled.'}
         </Alert>
       </div>
     );

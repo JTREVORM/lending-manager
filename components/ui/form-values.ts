@@ -59,29 +59,20 @@ export interface FormValues<Values extends object> {
   readonly formRef: RefObject<HTMLFormElement | null>;
 }
 
-export function useFormValues<Values extends object>(
-  /** Every field the form collects, empty. Also what a success resets to. */
-  blank: Values,
-  /**
-   * The current action result. Compared by identity, so pass the value
-   * `useActionState` returned rather than a fresh object.
-   */
+/**
+ * Write the held answers back into a form's selects and checkboxes.
+ *
+ * Extracted so the two hooks below share one implementation of the part that
+ * is actually subtle. The header explains why it is needed at all; the short
+ * version is that React's post-action reset moves a `<select>` onto its first
+ * option without changing the `value` prop it is holding, so the element and
+ * the state quietly disagree and the next submission carries the empty one.
+ */
+function useControlWriteBack<Values extends object>(
+  values: Values,
   result: { readonly ok: boolean } | undefined,
-): FormValues<Values> {
-  const [values, setValues] = useState<Values>(blank);
-
-  // Cleared during render rather than in an effect, so the emptied form is
-  // the first thing painted after a success, and guarded by the previous
-  // result so it happens once per answer instead of on every keystroke.
-  const [settled, setSettled] = useState<{ readonly ok: boolean } | undefined>(undefined);
-
-  if (result !== settled) {
-    setSettled(result);
-    if (result?.ok === true) setValues(blank);
-  }
-
-  const formRef = useRef<HTMLFormElement>(null);
-
+  formRef: RefObject<HTMLFormElement | null>,
+): void {
   useEffect(() => {
     const form = formRef.current;
     if (form === null) return;
@@ -106,7 +97,92 @@ export function useFormValues<Values extends object>(
         control.value = value;
       }
     }
-  }, [result, values]);
+  }, [formRef, result, values]);
+}
+
+/**
+ * The same, for a form that edits something that already exists.
+ *
+ * ## Why a settings form cannot use `useFormValues`
+ *
+ * `useFormValues` empties itself on success, which is right for a form that
+ * records a new thing: the next deposit is not the last one. A settings form
+ * is the opposite — it shows the business's current configuration, and after
+ * a successful save the answers on the screen *are* the configuration. Reset
+ * it to what it opened with and an Owner who has just raised the registration
+ * fee to 7,500 watches the field snap back to 5,000 under a message saying it
+ * was saved. They would reasonably conclude it had not been.
+ *
+ * So this one never clears. It re-seeds only when the server sends different
+ * values — which happens after a save, because the action revalidates the
+ * page — and that re-seed is what reconciles the form with what was actually
+ * stored, rather than with what was typed.
+ *
+ * Refused submissions keep every answer, which is the whole point: §13 of the
+ * Phase 8 brief asks that valid information survive a failed submission, and
+ * a settings screen with thirty controls is where that matters most.
+ */
+export function useSettingsFormValues<Values extends object>(
+  /** What the business currently has stored, from the server. */
+  stored: Values,
+  result: { readonly ok: boolean } | undefined,
+): FormValues<Values> {
+  const [values, setValues] = useState<Values>(stored);
+
+  // Compared field by field rather than by identity: the server sends a fresh
+  // object on every render, and re-seeding on identity would overwrite what
+  // the Owner is in the middle of typing.
+  const [seeded, setSeeded] = useState<Values>(stored);
+
+  const changed = (Object.keys(stored) as (keyof Values)[]).some(
+    (key) => stored[key] !== seeded[key],
+  );
+
+  if (changed) {
+    setSeeded(stored);
+    setValues(stored);
+  }
+
+  const formRef = useRef<HTMLFormElement>(null);
+
+  useControlWriteBack(values, result, formRef);
+
+  return {
+    values,
+    set: (name, value) => {
+      setValues((current) => ({ ...current, [name]: value }));
+    },
+    merge: (changes) => {
+      setValues((current) => ({ ...current, ...changes }));
+    },
+    formRef,
+  };
+}
+
+export function useFormValues<Values extends object>(
+  /** Every field the form collects, empty. Also what a success resets to. */
+  blank: Values,
+  /**
+   * The current action result. Compared by identity, so pass the value
+   * `useActionState` returned rather than a fresh object.
+   */
+  result: { readonly ok: boolean } | undefined,
+): FormValues<Values> {
+  const [values, setValues] = useState<Values>(blank);
+
+  // Cleared during render rather than in an effect, so the emptied form is
+  // the first thing painted after a success, and guarded by the previous
+  // result so it happens once per answer instead of on every keystroke.
+  const [settled, setSettled] = useState<{ readonly ok: boolean } | undefined>(undefined);
+
+  if (result !== settled) {
+    setSettled(result);
+    if (result?.ok === true) setValues(blank);
+  }
+
+  const formRef = useRef<HTMLFormElement>(null);
+
+  useControlWriteBack(values, result, formRef);
 
   return {
     values,

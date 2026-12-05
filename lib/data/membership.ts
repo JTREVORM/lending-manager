@@ -584,6 +584,43 @@ function toPolicy(row: PolicyRow): MembershipPolicy {
 }
 
 /**
+ * The terms the Membership Settings screen reads and writes.
+ *
+ * Polytos Phase 8. The version in force, or — on a fresh installation, where
+ * nothing is in force — the shipped draft carrying the most recorded
+ * decisions, so the settings form opens pre-filled with the figures the
+ * business's own documents gave rather than with blanks.
+ *
+ * It is a different question from `getActiveMembershipPolicy()`, and both are
+ * needed on the same screen: this one is *what the form shows*, that one is
+ * *what currently governs anybody*. On a fresh installation they differ, and
+ * the screen says so.
+ */
+export async function getMembershipTermsBaseline(): Promise<MembershipPolicy | null> {
+  const supabase = await createSupabaseServerClient();
+
+  const { data, error } = await supabase.rpc('membership_terms_baseline');
+
+  if (error !== null) {
+    unstable_rethrow(error);
+    logger.warn('Could not read the membership terms baseline.', { code: error.code });
+    return null;
+  }
+
+  // A composite-returning function with no row answers with a record whose
+  // every field is null, not with null. `id` is the one that distinguishes
+  // "no version at all" from a version, and an installation with no policy
+  // version is broken rather than empty.
+  if (data === null || typeof data !== 'object') return null;
+
+  const row = data as unknown as PolicyRow;
+
+  if (row.id === null || row.id === undefined) return null;
+
+  return toPolicy(row);
+}
+
+/**
  * The membership policy version currently in force, or null when none has
  * been activated.
  *

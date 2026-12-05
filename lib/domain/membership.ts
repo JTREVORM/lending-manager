@@ -467,19 +467,71 @@ export function activityOutstandingDecisions(
 }
 
 /**
+ * Whether the business is currently offering each activity.
+ *
+ * Polytos Phase 8. The operational half of the gate, held in the
+ * `membership_settings` singleton rather than on a policy version — because a
+ * member is governed by the version they joined under, so a versioned switch
+ * would leave existing members transacting under the version that still had
+ * the activity on. An availability switch that does not close the counter is
+ * not a switch.
+ */
+export interface MembershipAvailability {
+  readonly enrolment: boolean;
+  readonly savings: boolean;
+  readonly lending: boolean;
+  readonly benefits: boolean;
+  readonly profitSharing: boolean;
+  /** Why an activity is withheld, in the business's own words. */
+  readonly withheldReasons?: Readonly<Partial<Record<MembershipActivity, string>>>;
+}
+
+/** Is this activity one the business says it is currently offering? */
+export function isActivityOffered(
+  availability: MembershipAvailability,
+  activity: MembershipActivity,
+): boolean {
+  switch (activity) {
+    case 'enrolment':
+      return availability.enrolment;
+    case 'savings':
+      return availability.savings;
+    case 'lending':
+      return availability.lending;
+    case 'benefits':
+      return availability.benefits;
+    case 'profit_sharing':
+      return availability.profitSharing;
+  }
+}
+
+/**
  * Is this activity open on this version?
  *
- * The version must be in force and approved, and the decisions *this*
- * activity needs must have been made. It deliberately says nothing about the
- * effective date: whether a version has started is a question about today,
- * and the authoritative answer is `membership_policy_allows()` in the
- * database, which asks both halves. This is the half an interface can answer
+ * Three questions, and Phase 8 added the third. The version must be in force
+ * and approved; the decisions *this* activity needs must have been made; and
+ * the business must currently be offering it. It deliberately says nothing
+ * about the effective date: whether a version has started is a question about
+ * today, and the authoritative answer is `membership_policy_allows()` in the
+ * database, which asks all of it. This is the part an interface can answer
  * about a row it is already holding.
+ *
+ * `availability` is optional so that every caller written before Phase 8
+ * keeps asking the question it was asking — *are the terms ready* — rather
+ * than silently acquiring a different meaning. The screens that gate a
+ * counter action pass it; `membership_policy_allows()` remains the authority,
+ * and `tests/db/membership-hardening.test.ts` holds the two to the same
+ * answer activity by activity, availability included.
  */
 export function isActivityReady(
   policy: PolicyDecisionState,
   activity: MembershipActivity,
+  availability?: MembershipAvailability,
 ): boolean {
+  if (availability !== undefined && !isActivityOffered(availability, activity)) {
+    return false;
+  }
+
   return (
     policy.status === 'active' &&
     policy.approvedAt !== null &&
@@ -494,9 +546,21 @@ export function isActivityReady(
 export function activityBlockedReason(
   policy: PolicyDecisionState,
   activity: MembershipActivity,
+  availability?: MembershipAvailability,
 ): string | null {
+  // Phase 8, and first, because it is the answer the reader needs. An
+  // activity the business has chosen not to offer is not broken and not
+  // waiting on anybody: it is withheld, and the business's own sentence
+  // explains it better than a note about a policy version ever could.
+  if (availability !== undefined && !isActivityOffered(availability, activity)) {
+    return (
+      availability.withheldReasons?.[activity] ??
+      `${MEMBERSHIP_ACTIVITY_LABELS[activity]} is not being offered at the moment.`
+    );
+  }
+
   if (policy.status === 'draft') {
-    return 'The version is a draft.';
+    return 'Membership settings have not been saved yet.';
   }
 
   if (policy.status === 'superseded') {
@@ -504,7 +568,7 @@ export function activityBlockedReason(
   }
 
   if (policy.approvedAt === null) {
-    return 'The version has not been approved.';
+    return 'Membership settings have not been saved yet.';
   }
 
   if (
@@ -551,16 +615,22 @@ export function isPolicyFinanciallyEnabled(policy: PolicyDecisionState): boolean
  * One call, so a screen cannot show four of the five and quietly omit the
  * one it forgot to ask about.
  */
-export function membershipActivityReadiness(policy: PolicyDecisionState): readonly {
+export function membershipActivityReadiness(
+  policy: PolicyDecisionState,
+  availability?: MembershipAvailability,
+): readonly {
   readonly activity: MembershipActivity;
   readonly ready: boolean;
+  readonly offered: boolean;
   readonly blockedReason: string | null;
   readonly outstanding: readonly UndecidedPolicyRule[];
 }[] {
   return MEMBERSHIP_ACTIVITIES.map((activity) => ({
     activity,
-    ready: isActivityReady(policy, activity),
-    blockedReason: activityBlockedReason(policy, activity),
+    ready: isActivityReady(policy, activity, availability),
+    offered:
+      availability === undefined ? true : isActivityOffered(availability, activity),
+    blockedReason: activityBlockedReason(policy, activity, availability),
     outstanding: activityOutstandingDecisions(policy, activity),
   }));
 }
@@ -579,7 +649,7 @@ export function policyBlockedReason(policy: PolicyDecisionState): string | null 
   // sentence the single gate put on the screen for an *approved, in-force*
   // version with an open benefit rule — where it was simply false.
   if (policy.status === 'draft') {
-    return 'This policy version is a draft. It opens no membership activity until it is approved and in force.';
+    return 'Membership settings have not been saved yet. No membership activity is open until an Owner saves them.';
   }
 
   if (policy.status === 'superseded') {
@@ -587,7 +657,7 @@ export function policyBlockedReason(policy: PolicyDecisionState): string | null 
   }
 
   if (policy.approvedAt === null) {
-    return 'This policy version has not been approved. It opens no membership activity until it is.';
+    return 'Membership settings have not been saved yet. No membership activity is open until an Owner saves them.';
   }
 
   const outstanding = outstandingPolicyDecisions(policy);

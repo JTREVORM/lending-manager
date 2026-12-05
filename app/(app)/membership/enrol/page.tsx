@@ -12,6 +12,7 @@ import { guardPermission } from '@/lib/auth/guard';
 import { readPortalAccountState } from '@/lib/clients/portal-accounts';
 import { getClient, listClients } from '@/lib/data/clients';
 import { getActiveMembershipPolicy, listClientMemberships } from '@/lib/data/membership';
+import { getMembershipAvailability } from '@/lib/data/membership-settings';
 import { listWitnessCandidates } from '@/lib/data/savings';
 import { activityBlockedReason } from '@/lib/domain/membership';
 import { mintEnrolmentKey } from '@/lib/membership/actions';
@@ -73,12 +74,15 @@ export default async function EnrolMemberPage({
   const clientId = single('clientId');
   const query = single('query');
 
-  const policy = await getActiveMembershipPolicy();
+  const [policy, availability] = await Promise.all([
+    getActiveMembershipPolicy(),
+    getMembershipAvailability(),
+  ]);
 
   const enrolmentBlocked =
     policy === null
-      ? 'No membership policy version is in force yet. Enrolment waits on one being approved.'
-      : activityBlockedReason(policy, 'enrolment');
+      ? 'Membership settings have not been saved yet. Enrolment waits on them.'
+      : activityBlockedReason(policy, 'enrolment', availability);
 
   const header = (
     <PageHeader
@@ -91,12 +95,28 @@ export default async function EnrolMemberPage({
   );
 
   if (enrolmentBlocked !== null || policy === null) {
+    // Two different situations, and conflating them is what §9 of the Phase 8
+    // brief forbids. Enrolment the Owner has deliberately withheld is working
+    // exactly as configured, and telling an officer it is "not open yet" —
+    // as though somebody were still deciding — sends them to chase a setting
+    // that is already set the way the business wants it.
+    const withheld = !availability.enrolment;
+
     return (
       <div className="min-w-0 space-y-4">
         {header}
-        <Alert tone="warning" title="Enrolment is not open yet">
-          {enrolmentBlocked ?? 'No membership policy version is in force.'} Nobody can be
-          enrolled until that is settled.
+        <Alert
+          tone={withheld ? 'info' : 'warning'}
+          title={
+            withheld
+              ? 'The business is not enrolling members at the moment'
+              : 'Enrolment is not open yet'
+          }
+        >
+          {enrolmentBlocked ?? 'Membership settings have not been saved yet.'}{' '}
+          {withheld
+            ? 'Nobody can be enrolled while it is switched off. An Owner or Administrator changes that in Membership settings.'
+            : 'Nobody can be enrolled until that is settled.'}
         </Alert>
       </div>
     );

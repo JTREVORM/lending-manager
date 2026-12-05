@@ -29,8 +29,14 @@ import { z } from 'zod';
 
 const id = z.uuid();
 
-/** A whole number a person typed, within the column's range. */
-const wholeNumber = (options: {
+/**
+ * A whole number a person typed, within the column's range.
+ *
+ * Exported for `membership-settings.ts`, which asks the same questions in the
+ * Owner's words rather than the policy screen's. Two parsers for one column
+ * would be two chances to accept a figure the other would refuse.
+ */
+export const wholeNumber = (options: {
   readonly label: string;
   readonly min: number;
   readonly max: number;
@@ -73,7 +79,7 @@ const wholeNumber = (options: {
   });
 
 /** The same, where leaving it blank means the decision has not been taken. */
-const undecidedNumber = (options: {
+export const undecidedNumber = (options: {
   readonly label: string;
   readonly min: number;
   readonly max: number;
@@ -102,7 +108,7 @@ const undecidedNumber = (options: {
     });
 
 /** One of a fixed set, or `null` where the question is still open. */
-const undecidedChoice = <const Values extends readonly [string, ...string[]]>(
+export const undecidedChoice = <const Values extends readonly [string, ...string[]]>(
   values: Values,
 ) =>
   z
@@ -111,7 +117,7 @@ const undecidedChoice = <const Values extends readonly [string, ...string[]]>(
     .transform((value) => (value === undefined || value === '' ? null : value));
 
 /** A yes/no decision, where blank is neither. */
-const undecidedBoolean = z
+export const undecidedBoolean = z
   .union([z.enum(['yes', 'no']), z.literal('')])
   .optional()
   .transform((value) => (value === undefined || value === '' ? null : value === 'yes'));

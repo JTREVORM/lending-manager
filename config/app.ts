@@ -118,17 +118,40 @@ export const ROUTES = {
    * landed.
    */
   membership: '/membership',
-  membershipPolicies: '/membership/policies',
 
   /**
-   * Drafting, approving and activating a policy version.
+   * Polytos Phase 8. Membership Settings — where the programme is configured.
    *
-   * Both sit under `/membership/policies`, which `membership:view` already
-   * guards as a prefix, and each page then checks
-   * `membership_policy:manage` for itself. A reader who can see the terms
-   * cannot reach the screens that change them.
+   * One screen, five sections, one Save per section. It replaces the policy
+   * drafting, approval, activation and transition screens for every ordinary
+   * purpose, because the brief calls those *"internal implementation
+   * concepts, not appropriate daily business workflows"*.
+   *
+   * It sits under `/membership` rather than `/settings` for the reason the
+   * programme has its own section at all: `settings:view` is the capability
+   * for the company's lending configuration, and the membership programme is
+   * governed by `membership:view` to read and `membership_policy:manage` to
+   * change. A Secretary/Treasurer holds the first and not the second, and the
+   * page is built so that they see the configuration and no control that
+   * would change it.
    */
-  newMembershipPolicy: '/membership/policies/new',
+  membershipSettings: '/membership/settings',
+
+  /**
+   * The configuration history, read-only.
+   *
+   * Every version of the programme's terms, with the exact interval each was
+   * in force for and who approved it. Kept — and kept at the path it has
+   * always had — because a member is held to the terms they joined under, so
+   * a superseded version is not history to be hidden: it is somebody's
+   * current agreement. §12 of the Phase 8 brief asks that historical
+   * configuration records and authorized audit access be preserved, and this
+   * is where they are.
+   *
+   * What it no longer carries is any control that drafts, approves, activates
+   * or transitions. Those are the workflow the phase removed.
+   */
+  membershipPolicies: '/membership/policies',
 
   /**
    * Polytos Phase 2. Enrolment and savings.

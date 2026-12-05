@@ -411,10 +411,49 @@ export const NAV_MODULES: readonly NavModule[] = [
         permission: 'membership:view',
         phase: 21,
       },
+      // Polytos Phase 8. "Membership Policy" has become "Membership
+      // Settings", and the five sections each have their own entry — because
+      // that is how somebody looks for them. "Where do I change the
+      // registration fee" is not a question answered by a link called
+      // "Policy", and it was answered before Phase 8 by a link that led to a
+      // register of versions.
+      //
+      // Each entry carries its section twice, as the company settings
+      // entries do: as `?section=`, which is what the rail highlights on and
+      // what opens the chip row at the right section, and as a fragment,
+      // which moves the browser with no JavaScript at all.
       {
-        href: ROUTES.membershipPolicies,
-        label: 'Membership Policy',
+        href: ROUTES.membershipSettings,
+        label: 'Membership Settings',
         permission: 'membership:view',
+        phase: 21,
+      },
+      {
+        href: `${ROUTES.membershipSettings}?section=savings#savings-heading`,
+        label: 'Savings Rules',
+        permission: 'membership:view',
+        phase: 21,
+      },
+      {
+        href: `${ROUTES.membershipSettings}?section=lending#lending-heading`,
+        label: 'Member Lending Rules',
+        permission: 'membership:view',
+        phase: 21,
+      },
+      {
+        href: `${ROUTES.membershipSettings}?section=benefits#benefits-heading`,
+        label: 'Benefit Rules',
+        permission: 'membership:view',
+        phase: 21,
+      },
+      {
+        // The history, behind the capability that changes the settings rather
+        // than the one that reads them. A Secretary sees the settings in
+        // force on the settings page; the register of every version the
+        // business has ever had is an Owner's and an auditor's screen.
+        href: ROUTES.membershipPolicies,
+        label: 'Configuration History',
+        permission: 'membership_policy:manage',
         phase: 21,
       },
       {
