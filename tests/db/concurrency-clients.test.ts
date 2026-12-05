@@ -63,7 +63,7 @@ describeDb('client operations under concurrency', () => {
 
       // Every one well-formed.
       for (const number of numbers) {
-        expect(number).toMatch(/^CL\d{5}$/);
+        expect(number).toMatch(/^CL\d{5,}$/);
       }
 
       // Gapless: the sequence values form a contiguous run, so nothing was

@@ -16,6 +16,7 @@ import {
 } from '../helpers/loan-fixtures';
 import {
   closeMemberLoanProduct,
+  depositOn,
   enrolMember,
   openMemberLoanProduct,
   resetMembershipConfiguration,
@@ -1081,7 +1082,7 @@ describeDb('a settings change never reaches an approved loan', () => {
     expect(now).toEqual(installments);
   });
 
-  it('holds the member to the terms they joined under, not to the newest ones', async () => {
+  it('holds the loan to the terms it was approved under, wherever the member moves', async () => {
     const governing = await queryOne<{ version: string; rate: number }>(
       `select v.version, v.member_loan_interest_rate_bps as rate
          from public.loans l
@@ -1093,11 +1094,221 @@ describeDb('a settings change never reaches an approved loan', () => {
 
     const live = await inForce();
 
-    // The member's governing version is not the one in force. That is the
-    // mechanism behind both of the assertions above, and it is why
-    // availability had to be current-state rather than versioned: a switch
-    // recorded on the newest version would never reach this member at all.
+    // `memberships.policy_version_id` is the version this member was enrolled
+    // under, and it is not the one in force: that is the provenance the
+    // agreement above was priced from, and it is why availability had to be
+    // current-state rather than versioned — a switch recorded on the newest
+    // version would never reach this member at all.
+    //
+    // It is deliberately *not* read as "the terms governing this member".
+    // Phase 8 separated the two, because reading them as one closed the
+    // programme to everybody already in it the moment an Owner saved a
+    // figure: see `a save reaches the members already enrolled` below, and
+    // the migration `20261204030000_terms_reach_the_members_already_enrolled`.
     expect(governing.version).not.toBe(live?.version);
     expect(governing.rate).toBe(agreed.interest_rate_bps);
+  });
+});
+
+// ===========================================================================
+describeDb('a save reaches the members already enrolled', () => {
+  /**
+   * The defect this describe exists for.
+   *
+   * Phase 8's save mints a version, puts it in force and supersedes the one
+   * before it. Three things were true at the same time, and together they
+   * were a trap:
+   *
+   *   1. the eight `is_*_enabled` columns are generated, and each began
+   *      `status = 'active'`;
+   *   2. a membership, a savings account and a benefit claim each freeze the
+   *      version they were created under;
+   *   3. `membership_policy_allows()` — the gate every posting function
+   *      consults — read those columns.
+   *
+   * So changing the registration fee superseded the version every existing
+   * member was frozen to, every gate on it read false, and the programme shut
+   * to its own members: no deposit, no application, no approval, no
+   * assessment of a claim already recorded, and a portal with its benefits
+   * section gone. The full browser regression found it, in `phase3-portal`,
+   * which is the first scenario in that run to read a member's own screen
+   * after an Owner has saved something.
+   *
+   * Every test here is one sentence of §8: a change reaches future
+   * applications, including applications by existing members, and reaches
+   * nothing already recorded.
+   */
+  let member: { readonly membershipId: string; readonly clientId: string };
+  let savingsAccountId: string;
+  let frozenVersionId: string;
+
+  beforeAll(async () => {
+    // Settings an Owner has configured, so savings and member lending are
+    // both open before anybody is enrolled under them.
+    const configured = await asUserCommitted(fx.owner, [
+      {
+        sql: `select public.save_membership_savings_settings(
+                50000::bigint, false, 'allowed')`,
+      },
+      {
+        sql: `select public.save_member_lending_settings(
+                500, 'per_month', 'flat', 20000,
+                5::smallint, 2::smallint, 3::smallint)`,
+      },
+    ]);
+    expect(configured.ok, JSON.stringify(configured)).toBe(true);
+
+    const witness = await queryOne<{ id: string }>(
+      `insert into public.profiles (full_name, phone, status)
+       values ('Stranding Witness', '+256700044951', 'active')
+       returning id`,
+    );
+    const clientRow = await queryOne<{ id: string }>(
+      `insert into public.clients
+         (full_name, sex, date_of_birth, phone, occupation, village_area, district)
+       values ('Already Enrolled', 'male', '1988-04-04', '+256700044952',
+               'Carpenter', 'Bwaise', 'Kampala')
+       returning id`,
+    );
+
+    const enrolled = await enrolMember(clientRow.id, witness.id, {
+      initialDeposit: 100_000,
+    });
+    if (enrolled.savingsAccountId === null) {
+      throw new Error('expected a savings account');
+    }
+
+    member = { membershipId: enrolled.membershipId, clientId: clientRow.id };
+    savingsAccountId = enrolled.savingsAccountId;
+    frozenVersionId = (
+      await queryOne<{ id: string }>(
+        'select policy_version_id as id from public.memberships where id = $1',
+        [member.membershipId],
+      )
+    ).id;
+
+    // And then the Owner changes a figure, which is all it took.
+    await saveGeneral(7000);
+  });
+
+  it('leaves the superseded terms permitting what they always permitted', async () => {
+    const retired = await queryOne<{
+      status: string;
+      savings: boolean;
+      lending: boolean;
+      gate: boolean;
+    }>(
+      `select status,
+              public.membership_policy_allows(id, 'savings') as savings,
+              public.membership_policy_allows(id, 'lending') as lending,
+              is_savings_enabled as gate
+         from public.membership_policy_versions where id = $1`,
+      [frozenVersionId],
+    );
+
+    // Superseded, and still complete. The two readings are different
+    // questions from Phase 8 on: the generated column says "this is not the
+    // version the business is running on", and the gate says "these terms
+    // answer the questions savings waits on" — which they do, because
+    // nothing about them changed when the fee did.
+    expect(retired.status).toBe('superseded');
+    expect(retired.gate).toBe(false);
+    expect(retired.savings).toBe(true);
+    expect(retired.lending).toBe(true);
+  });
+
+  it('moves the member onto the terms in force, without touching their provenance', async () => {
+    const live = await inForce();
+
+    const resolved = await queryOne<{
+      governing: string;
+      enrolled_under: string;
+    }>(
+      `select public.membership_governing_policy(m.id) as governing,
+              m.policy_version_id as enrolled_under
+         from public.memberships m where m.id = $1`,
+      [member.membershipId],
+    );
+
+    // §7: no transition, no acceptance batch, nobody asked to move anybody.
+    expect(resolved.governing).toBe(live?.id);
+    // §8: the terms they joined under are still on the record.
+    expect(resolved.enrolled_under).toBe(frozenVersionId);
+    expect(resolved.governing).not.toBe(resolved.enrolled_under);
+  });
+
+  it('still takes their savings deposit', async () => {
+    const transactionId = await depositOn(savingsAccountId, 60_000);
+    expect(transactionId).toBeTruthy();
+
+    const posted = await queryOne<{ held: string }>(
+      `select coalesce(pg_catalog.sum(signed_amount), 0)::text as held
+         from public.savings_transactions where savings_account_id = $1`,
+      [savingsAccountId],
+    );
+    expect(Number(posted.held)).toBe(160_000);
+  });
+
+  it('still assesses them for a member loan, and quotes the new rate', async () => {
+    const assessed = await queryOne<{
+      policy_version_id: string;
+      policy_version: string;
+      blocking_reasons: readonly string[];
+    }>(
+      `select policy_version_id, policy_version, blocking_reasons
+         from public.member_loan_eligibility_of(
+                $1, 100000::bigint, 2::smallint, 'monthly', public.business_date())`,
+      [member.clientId],
+    );
+
+    const live = await inForce();
+
+    // The assessment runs at all, which is what was broken, and it runs
+    // against the terms in force: a new application is a future application,
+    // whoever makes it. The member may still be short of qualifying months —
+    // that is a fact about them — but no reason here is about the policy
+    // being shut.
+    expect(assessed.policy_version_id).toBe(live?.id);
+    expect(assessed.policy_version).toBe(live?.version);
+    expect(assessed.blocking_reasons.join(' | ')).not.toMatch(
+      /not approved and in force|is not open|undecided/i,
+    );
+  });
+
+  it('still reads as a member whose programme is running, on their own register row', async () => {
+    const row = await queryOne<{
+      policy_savings_enabled: boolean;
+      policy_member_lending_enabled: boolean;
+      policy_version: string;
+    }>(
+      `select policy_savings_enabled, policy_member_lending_enabled, policy_version
+         from public.membership_register where id = $1`,
+      [member.membershipId],
+    );
+
+    // The portal reads `policy_benefits_enabled` off this view, which is
+    // where the Benefits section of a customer's own menu comes from. Savings
+    // and lending are the two this installation has decided; all of them read
+    // false before the fix, for every member in the book.
+    expect(row.policy_savings_enabled).toBe(true);
+    expect(row.policy_member_lending_enabled).toBe(true);
+  });
+
+  it('judges a month already saved against the minimum that was in force then', async () => {
+    // The other direction, and the one §8 states outright: a settings change
+    // must not recalculate what is already recorded. The account opened
+    // before the save, so any date before today resolves to the terms it was
+    // opened under — whatever the business has changed since.
+    const resolved = await queryOne<{ past: string; today: string }>(
+      `select public.savings_account_governing_policy(
+                $1, public.business_date() - 1) as past,
+              public.savings_account_governing_policy($1) as today`,
+      [savingsAccountId],
+    );
+
+    const live = await inForce();
+
+    expect(resolved.past).toBe(frozenVersionId);
+    expect(resolved.today).toBe(live?.id);
   });
 });

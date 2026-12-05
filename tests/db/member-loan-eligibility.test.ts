@@ -720,13 +720,14 @@ describeDb('member loan eligibility', () => {
 
       const rows = await query<{
         client_id: string;
+        savings_account_id: string | null;
         eligible_savings: string;
         max_eligible_loan: string | null;
         qualifying_months: number;
         savings_months_met: boolean;
       }>(
-        `select client_id, eligible_savings, max_eligible_loan, qualifying_months,
-                savings_months_met
+        `select client_id, savings_account_id, eligible_savings, max_eligible_loan,
+                qualifying_months, savings_months_met
            from public.member_loan_eligibility
           where policy_version_id = $1`,
         [policyId],
@@ -735,10 +736,44 @@ describeDb('member loan eligibility', () => {
       // The view exists so a dashboard is one read rather than a function
       // call per member. Two implementations of one answer is a real risk, so
       // it is tested as one thing — every row, not a sample.
+      //
+      // Polytos Phase 8 widened what that means. The filter used to pick out
+      // this describe's own three members, because a member stayed frozen to
+      // the version they enrolled under; now the terms in force govern every
+      // live membership, so this is every live member in the database — and
+      // it immediately found two places where the dashboard and the
+      // assessment disagreed about a member who has no savings account yet.
+      // One of them was a defect and is fixed in the view: a ceiling of nought
+      // reads as "may borrow UGX 0" where the truth is that there is nothing
+      // to work one out from, and the assessment had always said so.
       expect(rows.length).toBeGreaterThanOrEqual(3);
+
+      let withoutAnAccount = 0;
 
       for (const row of rows) {
         const direct = await assess(row.client_id);
+
+        if (row.savings_account_id === null) {
+          // A member who has not opened a savings account, and the one place
+          // the two readings differ on purpose. A register is a list of
+          // members with columns of money and a qualified flag in it, and for
+          // somebody with no account those columns read nought and "not yet";
+          // the assessment of one named member says there is no savings
+          // record at all, and says it as NULL. `eligibleSavings` on the
+          // register row is read as a required amount for exactly that reason
+          // — see `lib/data/member-loans.ts`. Asserted rather than skipped,
+          // so the difference cannot widen unnoticed.
+          expect(row.eligible_savings, row.client_id).toBe('0');
+          expect(direct.eligible_savings, row.client_id).toBeNull();
+          expect(row.savings_months_met, row.client_id).toBe(false);
+          expect(direct.savings_qualifies, row.client_id).toBeNull();
+          // The ceiling is the one that was wrong, and both say the same
+          // thing now: nothing to work one out from.
+          expect(row.max_eligible_loan, row.client_id).toBeNull();
+          expect(direct.max_eligible_loan, row.client_id).toBeNull();
+          withoutAnAccount += 1;
+          continue;
+        }
 
         expect(row.eligible_savings, row.client_id).toBe(direct.eligible_savings);
         expect(row.max_eligible_loan, row.client_id).toBe(direct.max_eligible_loan);
@@ -747,6 +782,10 @@ describeDb('member loan eligibility', () => {
         );
         expect(row.savings_months_met, row.client_id).toBe(direct.savings_qualifies);
       }
+
+      // And the three this describe enrolled, each with an account, are in
+      // there: the loop above is not vacuous.
+      expect(rows.length - withoutAnAccount).toBeGreaterThanOrEqual(3);
     });
   });
 

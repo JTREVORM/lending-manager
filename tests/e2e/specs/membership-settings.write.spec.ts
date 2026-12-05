@@ -1,3 +1,4 @@
+import { evidencePhase8 } from './evidence';
 import {
   expect,
   expectNoErrorBoundary,
@@ -81,6 +82,15 @@ interface SeededTerms extends Record<string, unknown> {
   readonly version: string;
   readonly registration_fee: string;
   readonly member_loan_interest_rate_bps: number;
+  readonly member_loan_max_term_months: number;
+  readonly member_loan_weekly_cadence_max_months: number;
+  readonly qualifying_months_consecutive: boolean | null;
+  readonly savings_withdrawal_with_active_loan: string | null;
+  readonly interest_basis: string | null;
+  readonly interest_method: string | null;
+  readonly savings_to_loan_multiplier_bps: number | null;
+  readonly medical_benefit_rate_bps: number;
+  readonly family_condolence_benefit: string;
   readonly undecided: number;
   readonly is_enrolment_enabled: boolean;
   readonly is_savings_enabled: boolean;
@@ -100,6 +110,15 @@ interface SeededTerms extends Record<string, unknown> {
  */
 const TERMS_COLUMNS = `registration_fee::text,
     member_loan_interest_rate_bps,
+    member_loan_max_term_months,
+    member_loan_weekly_cadence_max_months,
+    qualifying_months_consecutive,
+    savings_withdrawal_with_active_loan,
+    interest_basis,
+    interest_method,
+    savings_to_loan_multiplier_bps,
+    medical_benefit_rate_bps,
+    family_condolence_benefit::text,
     (select count(*)
        from (values
          (v.interest_basis), (v.interest_method),
@@ -204,6 +223,13 @@ test.afterAll(async () => {
   for (const column of [
     'registration_fee',
     'member_loan_interest_rate_bps',
+    'qualifying_months_consecutive',
+    'savings_withdrawal_with_active_loan',
+    'interest_basis',
+    'interest_method',
+    'savings_to_loan_multiplier_bps',
+    'medical_benefit_rate_bps',
+    'family_condolence_benefit',
     'undecided',
     'is_enrolment_enabled',
     'is_savings_enabled',
@@ -294,6 +320,8 @@ test.describe('an Owner changes the terms', () => {
     ]) {
       await expect(page.getByRole('button', { name: label }), label).toBeVisible();
     }
+
+    await evidencePhase8(page, 'p8-10-no-policy-approval-workflow');
   });
 
   test('says in business words which required decisions are missing', async ({
@@ -324,6 +352,8 @@ test.describe('an Owner changes the terms', () => {
       ];
     });
     expect(rawNames, 'the settings screen shows no database field names').toEqual([]);
+
+    await evidencePhase8(page, 'p8-07-missing-settings-named');
   });
 
   test('saving a section puts it in force, and the history records the handover', async ({
@@ -346,6 +376,8 @@ test.describe('an Owner changes the terms', () => {
     // One act. The confirmation is a sentence, not a next step.
     await expectSaved(general);
     await expectNoErrorBoundary(page);
+
+    await evidencePhase8(page, 'p8-02-registration-fee-saved');
 
     // The database: a new version, in force, carrying the figure — and the
     // seeded one superseded with no gap and no overlap between them.
@@ -435,6 +467,175 @@ test.describe('an Owner changes the terms', () => {
     expect(active.member_loan_weekly_cadence_max_months).not.toBe(9);
   });
 
+  test('sets all five of the decisions the brief requires, from this one screen', async ({
+    page,
+  }) => {
+    // §5's five, each moved to its other answer so the screen is shown to be
+    // setting them rather than displaying what the seed happened to choose.
+    // The last test in this suite puts them back.
+    await page.goto('/membership/settings');
+    await expectNoErrorBoundary(page);
+    await waitForHydration(page, 'select[name="qualifyingMonthsConsecutive"]');
+
+    const savings = section(page, 'Savings');
+    await savings
+      .getByLabel('Must qualifying months run consecutively?')
+      .selectOption('yes');
+    await savings
+      .getByLabel('Withdrawing savings while a member loan is outstanding')
+      .selectOption('blocked');
+    await savings.getByRole('button', { name: 'Save savings settings' }).click();
+    await expectSaved(savings);
+
+    const lending = section(page, 'Member lending');
+    await lending.getByLabel('How often the rate is charged').selectOption('per_loan');
+    await lending.getByLabel('What the rate is charged on').selectOption('flat');
+    await lending
+      .getByLabel('How much a member may borrow against their savings (times)')
+      .fill('3');
+    await lending.getByRole('button', { name: 'Save member lending settings' }).click();
+    await expectSaved(lending);
+    await expectNoErrorBoundary(page);
+
+    const answered = await queryHarnessOne<{
+      qualifying_months_consecutive: boolean | null;
+      savings_withdrawal_with_active_loan: string | null;
+      interest_basis: string | null;
+      interest_method: string | null;
+      savings_to_loan_multiplier_bps: number | null;
+    }>(
+      `select qualifying_months_consecutive, savings_withdrawal_with_active_loan,
+              interest_basis, interest_method, savings_to_loan_multiplier_bps
+         from public.membership_policy_versions where status = 'active'`,
+    );
+
+    expect(answered).toEqual({
+      qualifying_months_consecutive: true,
+      savings_withdrawal_with_active_loan: 'blocked',
+      interest_basis: 'per_loan',
+      interest_method: 'flat',
+      savings_to_loan_multiplier_bps: 30_000,
+    });
+
+    // And read back as the business's words, not as the five column values.
+    // §5: no raw database field names shown to an ordinary user. What the
+    // Owner sees is the control with their answer chosen in it, so the
+    // assertion is on the chosen option's own text — `per_loan` is in the
+    // markup, as every HTML select's value is, and nowhere a reader looks.
+    await page.reload();
+    await waitForHydration(page, 'select[name="interestBasis"]');
+
+    for (const [control, chosen] of [
+      ['interestBasis', 'Once per loan'],
+      ['interestMethod', 'Flat on the original principal'],
+      ['savingsWithdrawalWithActiveLoan', 'Blocked while a member loan is active'],
+    ] as const) {
+      await expect(
+        page.locator(`select[name="${control}"] option:checked`),
+        control,
+      ).toHaveText(chosen);
+    }
+
+    await evidencePhase8(page, 'p8-06-five-required-decisions-set');
+  });
+
+  test('saves the benefit settings, and says what they open', async ({ page }) => {
+    await page.goto('/membership/settings');
+    await expectNoErrorBoundary(page);
+
+    const benefits = section(page, 'Membership benefits');
+
+    await benefits.getByLabel('Medical benefit share of the bill (%)').fill('7');
+    await benefits.getByLabel('Family condolence payment (UGX)').fill('120000');
+    await benefits.getByRole('button', { name: 'Save benefit settings' }).click();
+    await expectSaved(benefits);
+    await expectNoErrorBoundary(page);
+
+    const saved = await queryHarnessOne<{
+      medical_benefit_rate_bps: number;
+      family_condolence_benefit: string;
+    }>(
+      `select medical_benefit_rate_bps, family_condolence_benefit::text
+         from public.membership_policy_versions where status = 'active'`,
+    );
+    expect(saved.medical_benefit_rate_bps).toBe(700);
+    expect(Number(saved.family_condolence_benefit)).toBe(120_000);
+
+    // §9: the reader is told what is now available rather than left to guess.
+    const readiness = section(page, 'What the business is running');
+    await expect(
+      readiness.getByRole('listitem').filter({ hasText: 'Benefit payments' }),
+    ).toContainText('Available');
+
+    await evidencePhase8(page, 'p8-05-benefit-settings-saved');
+  });
+
+  test('names the field a refusal is about, and keeps what was typed beside it', async ({
+    page,
+  }) => {
+    // Two §13 scenarios in one submission, because they are the same moment:
+    // the explanation has to be attached to the control it is about, and the
+    // valid answers typed alongside it have to survive. A settings screen
+    // with thirty controls that empties itself on a refusal costs an Owner the
+    // whole page for one mistake.
+    await page.goto('/membership/settings');
+    await expectNoErrorBoundary(page);
+    await waitForHydration(page, 'select[name="interestBasis"]');
+
+    const lending = section(page, 'Member lending');
+
+    const rate = lending.getByLabel('Member loan interest rate (%)');
+    const term = lending.getByLabel('Longest member loan (months)');
+    const weekly = lending.getByLabel('Weekly collection up to (months)');
+
+    await rate.fill('6.5');
+    await term.fill('5');
+    await lending.getByLabel('How often the rate is charged').selectOption('per_month');
+    await weekly.fill('9');
+
+    await lending.getByRole('button', { name: 'Save member lending settings' }).click();
+
+    // The refusal is on the control it is about, announced, and the control is
+    // marked invalid rather than only tinted.
+    await expect(weekly).toHaveAttribute('aria-invalid', 'true');
+    const described = await weekly.getAttribute('aria-describedby');
+    expect(described).not.toBeNull();
+    await expect(
+      page.locator(`#${(described ?? '').split(' ').at(-1) ?? 'none'}`),
+    ).toHaveText(/weekly/i);
+
+    // And nothing else on the form is marked, because nothing else was wrong.
+    // `Input` sets the attribute only when there is something to mark, so a
+    // valid control carries none at all.
+    expect(await rate.getAttribute('aria-invalid')).toBeNull();
+
+    await evidencePhase8(page, 'p8-08-refusal-names-the-field-and-keeps-the-rest');
+
+    // What was typed is still there — including the select, which is the one
+    // React empties on its own after a Server Action settles.
+    await expect(rate).toHaveValue('6.5');
+    await expect(term).toHaveValue('5');
+    await expect(weekly).toHaveValue('9');
+    await expect(lending.getByLabel('How often the rate is charged')).toHaveValue(
+      'per_month',
+    );
+
+    // Correcting the one field it complained about is enough.
+    await weekly.fill('4');
+    await lending.getByRole('button', { name: 'Save member lending settings' }).click();
+    await expectSaved(lending);
+
+    const saved = await queryHarnessOne<{
+      member_loan_interest_rate_bps: number;
+      member_loan_weekly_cadence_max_months: number;
+    }>(
+      `select member_loan_interest_rate_bps, member_loan_weekly_cadence_max_months
+         from public.membership_policy_versions where status = 'active'`,
+    );
+    expect(saved.member_loan_interest_rate_bps).toBe(650);
+    expect(saved.member_loan_weekly_cadence_max_months).toBe(4);
+  });
+
   test('withdrawing something in use explains what, and requires confirmation', async ({
     page,
   }) => {
@@ -474,6 +675,8 @@ test.describe('an Owner changes the terms', () => {
     );
     expect(stillOffered.savings_offered, 'refused, not saved').toBe(true);
 
+    await evidencePhase8(page, 'p8-03-withdrawal-needs-confirmation');
+
     // Confirmed, and now it saves.
     await savings.getByRole('checkbox', { name: /I understand/i }).check();
     await savings.getByRole('button', { name: 'Save savings settings' }).click();
@@ -498,6 +701,8 @@ test.describe('an Owner changes the terms', () => {
     // §9: the business's own sentence, and nothing suggesting a broken system.
     await expect(page.getByText(/committee reviews the minimum/i).first()).toBeVisible();
     await expect(page.getByText(/error|failed|unavailable|try again/i)).toHaveCount(0);
+
+    await evidencePhase8(page, 'p8-25-withheld-activity-is-a-decision');
   });
 
   test('re-opening it clears the explanation and restores the counter', async ({
@@ -644,6 +849,9 @@ test.describe('an Owner changes the terms', () => {
       [fixtures.memberLoans.active],
     );
     expect(scheduleAfter).toEqual(scheduleBefore);
+
+    await page.goto('/loans/' + fixtures.memberLoans.active);
+    await evidencePhase8(page, 'p8-21-approved-loan-keeps-its-terms');
   });
 
   test('and the figures go back the way they came: by saving them', async ({ page }) => {
@@ -664,10 +872,59 @@ test.describe('an Owner changes the terms', () => {
       .click();
     await expectSaved(general);
 
+    const benefits = section(page, 'Membership benefits');
+    await benefits
+      .getByLabel('Medical benefit share of the bill (%)')
+      .fill(String(seeded.medical_benefit_rate_bps / 100));
+    await benefits
+      .getByLabel('Family condolence payment (UGX)')
+      .fill(String(Number(seeded.family_condolence_benefit)));
+    await benefits.getByRole('button', { name: 'Save benefit settings' }).click();
+    await expectSaved(benefits);
+
+    // The two savings decisions go back to unanswered, which is a real answer
+    // on this screen: "Not chosen yet" is the first option, and choosing it
+    // is how an Owner reopens a decision rather than leaving a stale one.
+    await waitForHydration(page, 'select[name="qualifyingMonthsConsecutive"]');
+    const savings = section(page, 'Savings');
+    await savings
+      .getByLabel('Must qualifying months run consecutively?')
+      .selectOption(
+        seeded.qualifying_months_consecutive === null
+          ? ''
+          : seeded.qualifying_months_consecutive
+            ? 'yes'
+            : 'no',
+      );
+    await savings
+      .getByLabel('Withdrawing savings while a member loan is outstanding')
+      .selectOption(seeded.savings_withdrawal_with_active_loan ?? '');
+    await savings.getByRole('button', { name: 'Save savings settings' }).click();
+    await expectSaved(savings);
+
     const lending = section(page, 'Member lending');
     await lending
       .getByLabel('Member loan interest rate (%)')
       .fill(String(seeded.member_loan_interest_rate_bps / 100));
+    await lending
+      .getByLabel('Longest member loan (months)')
+      .fill(String(seeded.member_loan_max_term_months));
+    await lending
+      .getByLabel('Weekly collection up to (months)')
+      .fill(String(seeded.member_loan_weekly_cadence_max_months));
+    await lending
+      .getByLabel('How much a member may borrow against their savings (times)')
+      .fill(
+        seeded.savings_to_loan_multiplier_bps === null
+          ? ''
+          : String(seeded.savings_to_loan_multiplier_bps / 10_000),
+      );
+    await lending
+      .getByLabel('How often the rate is charged')
+      .selectOption(seeded.interest_basis ?? '');
+    await lending
+      .getByLabel('What the rate is charged on')
+      .selectOption(seeded.interest_method ?? '');
     await lending.getByRole('button', { name: 'Save member lending settings' }).click();
     await expectSaved(lending);
 

@@ -24,27 +24,37 @@ import { ROUTES } from '@/config/app';
  * was, that two of them could be in play at once, and that a member could be
  * on either.
  *
- * What replaced it is not a simpler version of the same screen — it is the
- * distinction the brief asks for in §8. Saving Membership Settings governs
- * **applications taken from now on**. Members already enrolled keep the terms
- * they accepted, which is what makes saving settings safe enough to be a
- * single button. Moving existing members onto new terms is a different act,
- * with each member's consent on the record, and it is not part of configuring
- * the business.
+ * What replaced it is not a simpler version of the same screen. It is the
+ * distinction the brief draws in §8, moved out of the user's hands and into
+ * the resolution itself:
  *
- * ## So how does a business move its existing members?
+ *   - **What is already recorded does not move.** An approved loan keeps its
+ *     rate, its term and every due date on its schedule. A benefit claim is
+ *     assessed under the terms it was made under. A month already saved is
+ *     judged against the minimum that was in force that month. None of that
+ *     is re-read when an Owner saves a figure.
+ *   - **What happens next runs on the terms in force.** A new application, a
+ *     new deposit, a new claim — by a member enrolled last year as much as by
+ *     one enrolled this morning. §8 asks that a change affecting future
+ *     applications be distinguished from one reaching existing members, and a
+ *     new application by an existing member is a future application.
  *
- * Deliberately, and not from a settings screen. The database functions are
- * the authorized route and they are reached by somebody holding
- * `membership_policy:manage` acting on a named member with that member's
- * acceptance recorded. That is a narrower surface than this screen was, on
- * purpose: §8 asks that a change with material retrospective implications
- * require explicit authorized confirmation, and a per-member acceptance is
- * the strongest form of that this system has.
+ * That is `membership_governing_policy()`, redefined in
+ * `20261204030000_terms_reach_the_members_already_enrolled.sql`. The first cut
+ * of this phase left existing members frozen to the version they enrolled
+ * under, which read well in a handover and was a serious defect in a browser:
+ * the gates on a superseded version are false, so the first time an Owner
+ * changed the registration fee the programme closed to every member already
+ * in it — no deposit, no application, no claim, and a portal with its
+ * Benefits section gone.
  *
- * It is recorded as an outstanding limitation in `PHASE-8-HANDOVER.md` rather
- * than presented as complete: a business with an existing book that wants to
- * move it onto new terms has no self-service screen for that today.
+ * ## So what is a transition for now?
+ *
+ * Recording consent, where a business wants it on the record. The functions
+ * still write a dated assignment per member against that member's verified
+ * acceptance, and that assignment still wins over the terms in force — so a
+ * business that pins its book deliberately keeps what it pinned. Nothing in
+ * the interface asks an ordinary user to do it, and nothing needs it done.
  */
 export default function PolicyTransitionsPage() {
   permanentRedirect(ROUTES.membershipSettings);

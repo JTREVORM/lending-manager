@@ -250,7 +250,14 @@ describeDb('client and guarantor row level security', () => {
         `select client_number from public.clients where id = $1`,
         [f.linkedClientId],
       );
-      expect(row.client_number).toMatch(/^CL\d{5}$/);
+      // Five digits or more: the number is the prefix, two digits of the year
+      // and that year's sequence padded to three, so the thousandth client of
+      // a year is CL261000 and every one after it is longer. A full run of the
+      // database suite crosses that boundary, and a business registering a
+      // thousand people in a year is a business doing well rather than a
+      // malformed reference. Same reading in `client-audit` and
+      // `concurrency-clients`.
+      expect(row.client_number).toMatch(/^CL\d{5,}$/);
     });
 
     it('cannot register a client', async () => {
@@ -540,7 +547,7 @@ describeDb('client and guarantor row level security', () => {
       );
 
       expect(result.ok).toBe(true);
-      expect(result.rows[0]?.client_number).toMatch(/^CL\d{5}$/);
+      expect(result.rows[0]?.client_number).toMatch(/^CL\d{5,}$/);
     });
 
     it('cannot register a client already blacklisted', async () => {

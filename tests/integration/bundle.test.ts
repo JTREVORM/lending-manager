@@ -107,7 +107,7 @@ describeBundle('the browser bundle', () => {
     ).toBeLessThanOrEqual(120);
   });
 
-  it('keeps every chunk the application has under 736 KB gzipped in total', () => {
+  it('keeps every chunk the application has under 744 KB gzipped in total', () => {
     // The sum of every chunk, which is the ceiling on what the application
     // could *ever* ask a phone to download across a whole session. It was
     // 410 KB over forty chunks when this was written, and 506 KB over
@@ -481,9 +481,59 @@ describeBundle('the browser bundle', () => {
     // refused password reset does not clear the message from a successful
     // activation, and the temporary-password fields are held in state through
     // a refusal for the reason Phase 2 established.
+    //
+    // ## 736 → 744, for Membership Settings
+    //
+    // Measured 739 across 118 chunks — three *fewer* than the 121 behind 736 —
+    // so 744 keeps the five kilobytes of headroom every raise before this one
+    // left.
+    //
+    // What the three kilobytes bought: the screen where an Owner configures
+    // the membership programme, which is also the screen that let four others
+    // be deleted. Phase 8's brief says the client *"does not want complicated
+    // membership policy workflows"*, and what it asked to be removed —
+    // drafting a version, approving it, publishing it, putting it in force,
+    // managing a transition — was five acts across three screens before an
+    // enrolment could be taken. It is one Save per section now.
+    //
+    // Three kilobytes is a small number for that, and it is small for a
+    // reason worth recording: the policy draft form went out as the five
+    // settings forms came in. One thirty-field client component was replaced
+    // by five smaller ones that each submit a section, which is why the
+    // chunk count went *down* while the total moved at all.
+    //
+    // Held to the same arguments as the last seven raises:
+    //
+    //   - **No new dependency.** `package.json` is unchanged. The largest
+    //     chunk is 71.6 KB against the 120 KB ceiling above — exactly what
+    //     the last raise recorded, and that assertion is the one that
+    //     actually catches a dependency sneaking in.
+    //   - **The new client route is budgeted.** `/membership/settings` joined
+    //     the budgeted pages in `tests/e2e/specs/performance.spec.ts`, in
+    //     place of `/membership/policies/new`, which is now a redirect and so
+    //     measured nothing while appearing to measure the biggest form in the
+    //     application. Raising a total without that would be raising it on
+    //     trust — the rule the last six raises set.
+    //   - **The readiness and effects panels ship no JavaScript.**
+    //     `readiness-panel.tsx` renders the five activity lines, every
+    //     "waiting on" sentence and the whole effects summary as a Server
+    //     Component, so the activity labels, the decision labels, the
+    //     month-anchor worked examples and the readiness helpers in
+    //     `lib/domain/membership` and `lib/domain/membership-settings` stay on
+    //     the server. Only the five forms are client code.
+    //   - **The settings vocabulary is passed down, not imported.** The forms
+    //     read their labels, hints and consequence sentences from
+    //     `MEMBERSHIP_SETTINGS`, which is a flat record of strings; the label
+    //     maps for the enumerations are rendered on the server and the
+    //     refusal text comes back from the database in the business's own
+    //     words, so no form imports a domain module to describe itself.
+    //   - **One hook, five forms.** `useSettingsFormValues` is shared, so the
+    //     rule that valid answers survive a refused submission — §13 of the
+    //     brief, and thirty controls where it matters most — is one
+    //     implementation rather than five.
     const total = chunks.reduce((sum, path) => sum + gzippedSize(path), 0);
 
-    expect(Math.round(total / 1024)).toBeLessThanOrEqual(736);
+    expect(Math.round(total / 1024)).toBeLessThanOrEqual(744);
   });
 
   it('emits no source map for the browser', () => {

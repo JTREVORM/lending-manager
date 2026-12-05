@@ -10246,7 +10246,20 @@ export type Database = {
       // `savings_qualification_under_policy`, so folding availability in
       // stopped a member withdrawing their own balance, stopped an approved
       // claim being paid and reported every member as unqualified.
+      // Polytos Phase 4, rebuilt by Phase 8: whether a version permits an
+      // activity — its terms are complete, it was approved, and its effective
+      // date has arrived. No longer "and it is the current version", because a
+      // membership, a savings account and a claim each freeze the version they
+      // were created under, and a settings save supersedes it.
       membership_policy_allows: {
+        Args: { p_version_id: string; p_activity: string };
+        Returns: boolean;
+      };
+      // Polytos Phase 8. The half of the question above that is about the
+      // terms alone: are this version's decisions answered for that activity.
+      // Status-independent on purpose, so a member on superseded terms keeps
+      // operating under them.
+      policy_terms_permit: {
         Args: { p_version_id: string; p_activity: string };
         Returns: boolean;
       };

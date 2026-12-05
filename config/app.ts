@@ -142,11 +142,12 @@ export const ROUTES = {
    *
    * Every version of the programme's terms, with the exact interval each was
    * in force for and who approved it. Kept — and kept at the path it has
-   * always had — because a member is held to the terms they joined under, so
-   * a superseded version is not history to be hidden: it is somebody's
-   * current agreement. §12 of the Phase 8 brief asks that historical
-   * configuration records and authorized audit access be preserved, and this
-   * is where they are.
+   * always had — because a superseded version is not history to be hidden: it
+   * is what priced every loan approved under it, what every claim recorded
+   * under it is assessed against, what each month of savings was judged by,
+   * and the terms each member joined under. §12 of the Phase 8 brief asks
+   * that historical configuration records and authorized audit access be
+   * preserved, and this is where they are.
    *
    * What it no longer carries is any control that drafts, approves, activates
    * or transitions. Those are the workflow the phase removed.

@@ -1,5 +1,6 @@
 import { MONTH_ANCHOR_EXAMPLES } from '@/lib/domain/membership-settings';
 
+import { evidencePhase8 } from './evidence';
 import {
   expect,
   expectNoErrorBoundary,
@@ -184,6 +185,8 @@ test.describe('the Owner answers the monthly collection question', () => {
       "select month_anchor from public.repayment_frequencies where key = 'monthly'",
     );
     expect(untouched.month_anchor, 'choosing is not saving').toBeNull();
+
+    await evidencePhase8(page, 'p8-01-fresh-installation-settings-screen');
   });
 
   test('records the answer, and what it opens becomes available', async ({ page }) => {
@@ -212,6 +215,8 @@ test.describe('the Owner answers the monthly collection question', () => {
     await expect(
       readiness.getByRole('listitem').filter({ hasText: 'Member loans' }),
     ).toContainText('Available');
+
+    await evidencePhase8(page, 'p8-09-settings-saved-opens-member-lending');
   });
 
   test('shows every worked example, and marks the column it chose', async ({ page }) => {
@@ -253,6 +258,8 @@ test.describe('the Owner answers the monthly collection question', () => {
     // The house date format, which is what `DateValue` renders and what the
     // rest of the system shows: "28 Feb 2027".
     await expect(chosen).toContainText('28 Feb 2027');
+
+    await evidencePhase8(page, 'p8-16-monthly-conventions-side-by-side');
   });
 
   test('cannot be offered a second answer at all, and is told why', async ({ page }) => {
@@ -293,6 +300,8 @@ test.describe('the Owner answers the monthly collection question', () => {
       "select month_anchor from public.repayment_frequencies where key = 'monthly'",
     );
     expect(frequency.month_anchor).toBe('clamp_to_month_end');
+
+    await evidencePhase8(page, 'p8-16-convention-is-chosen-once');
   });
 
   test('no schedule that existed before the answer moved', async ({ page }) => {

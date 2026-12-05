@@ -6,6 +6,7 @@ import {
   test,
   watchForBrowserErrors,
 } from './fixtures';
+import { evidencePhase8 } from './evidence';
 
 test.describe('operational certification responsive routes', () => {
   test.use({ storageState: stateFile('owner') });
@@ -43,6 +44,14 @@ test.describe('operational certification responsive routes', () => {
       );
       expect(overflow).toBeLessThanOrEqual(1);
       expect(browser.errors).toEqual([]);
+
+      // Polytos Phase 8 §12 asks that the settings interface be usable on
+      // desktop, tablet and mobile. This sweep is the only place that opens
+      // one screen at all three widths, so the evidence for that claim is
+      // taken here, named for the viewport it was taken at.
+      if (path === '/membership/settings') {
+        await evidencePhase8(page, 'p8-s1-membership-settings');
+      }
     });
   }
 });

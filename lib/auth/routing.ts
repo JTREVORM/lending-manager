@@ -82,6 +82,22 @@ const ROUTE_PERMISSIONS: readonly {
   // has had, the exact interval each governed, and which officer approved it.
   // That is management and audit material, so it takes the capability that
   // changes the configuration.
+  // Polytos Phase 8. The two retired workflow routes, ahead of the register
+  // they sit under, because all either one does now is redirect to
+  // Membership Settings. Longest prefix wins, so these are matched first.
+  //
+  // They are listed at `membership:view` — the floor for the whole membership
+  // surface — rather than inheriting `membership_policy:manage` from the
+  // register. A Secretary with an old bookmark holds the first and not the
+  // second, and guarding a redirect with the capability of the screen that
+  // was removed turned "this moved, here it is" into "no access, you need
+  // membership_policy:manage": a dead end naming a capability, about a screen
+  // that no longer exists, for somebody who may read what replaced it. §12
+  // asks that the old routes be handled safely and deliberately, and that is
+  // what this is. Neither page reads anything: each calls
+  // `permanentRedirect`, and the screen it lands on does its own guarding.
+  { prefix: '/membership/policies/transitions', permission: 'membership:view' },
+  { prefix: '/membership/policies/new', permission: 'membership:view' },
   { prefix: ROUTES.membershipPolicies, permission: 'membership_policy:manage' },
   // Polytos Phase 1. `membership:view` is the floor for the whole membership
   // surface.

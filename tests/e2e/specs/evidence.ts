@@ -79,6 +79,25 @@ export async function evidencePhase4(page: Page, name: string): Promise<void> {
   await saveEvidence(page, name, EVIDENCE_PHASE_4);
 }
 
+/** Polytos Phase 8, Track A. Its own directory, beside Phase 4's. */
+const EVIDENCE_PHASE_8 = join(
+  process.cwd(),
+  'docs/polytos-restructuring/evidence/phase-8',
+);
+
+/**
+ * The same, written to Phase 8's own directory.
+ *
+ * Polytos Phase 8 §13 lists thirty acceptance scenarios to be exercised in a
+ * browser, and §18 asks the handover to report the browser evidence. A fourth
+ * function rather than an argument, for the reason the second and third exist:
+ * no earlier phase's call site can start writing into this phase's evidence,
+ * and no call here can overwrite an approved screenshot of an earlier one.
+ */
+export async function evidencePhase8(page: Page, name: string): Promise<void> {
+  await saveEvidence(page, name, EVIDENCE_PHASE_8);
+}
+
 async function saveEvidence(page: Page, name: string, directory: string): Promise<void> {
   const project = test.info().project.name;
 

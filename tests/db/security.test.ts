@@ -1733,6 +1733,9 @@ describeDb('privileged functions', () => {
       'open_benefit_claim',
       'open_deposit_investigation',
       'open_savings_account',
+      // Polytos Phase 8. Whether a policy version's terms are complete
+      // enough to permit an activity; see the note in the grant list below.
+      'policy_terms_permit',
       'post_agency_payable_settlement',
       'post_agency_transaction',
       'post_benefit_payment',
@@ -2278,6 +2281,16 @@ describeDb('privileged functions', () => {
       'payment_business_date',
       // Phase 10. Pure mapping from a payment method to the account it lands in. Immutable, takes no identity and reads nothing, so a signed-in caller may resolve it.
       'payment_method_cash_kind',
+      // Polytos Phase 8. Whether one policy version's terms are complete
+      // enough to permit an activity — the question the generated
+      // `is_*_enabled` columns answer together with "is this row the current
+      // one", pulled apart so that a member frozen to superseded terms keeps
+      // operating under them. SECURITY DEFINER for the reason
+      // `active_membership_policy_id` is: the rule a posting function
+      // enforces and the answer a screen reads have to be the same rule. It
+      // takes a version id and an activity name and returns one boolean; the
+      // row behind it is still governed by `membership_policy_versions_select`.
+      'policy_terms_permit',
       // Phase 6. The two trusted ledger paths. Each re-checks the caller's
       // capability inside, because SECURITY DEFINER means the grant alone
       // decides nothing.

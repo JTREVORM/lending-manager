@@ -1079,6 +1079,26 @@ describeDb('each activity is gated on the decisions that activity needs', () => 
     // Two implementations of one rule drift. This is what stops them: the
     // same row, read through the generated column, through
     // `membership_policy_allows`, and through `isActivityReady`.
+    //
+    // ## Polytos Phase 8 split one of the three
+    //
+    // The generated columns and `isActivityReady` answer one question in two
+    // places — *is this the version the business is running on, and are its
+    // decisions made* — and they are still held to each other below.
+    //
+    // `membership_policy_allows` used to be a third reading of that same
+    // question, and that was the defect Phase 8 repaired: a membership, a
+    // savings account and a benefit claim each freeze the version they were
+    // created under, so the moment an Owner saved a setting the frozen
+    // version turned `superseded`, the gate read false, and the programme
+    // closed to its own members. It now answers the question that was hiding
+    // inside the first one: *are these terms complete*, which is a property
+    // of the terms and not of the row's place in the chain.
+    //
+    // So it is still held to the same TypeScript rule, with the one input
+    // that changed meaning supplied: the terms read as though they were the
+    // ones in force. No second rule is written here, which is the point of
+    // the test.
     const rows = await query<Record<string, unknown> & { readonly id: string }>(
       `select id, status, approved_at,
               interest_basis, interest_method, savings_to_loan_multiplier_bps,
@@ -1125,7 +1145,13 @@ describeDb('each activity is gated on the decisions that activity needs', () => 
         const expected = isActivityReady(policy, activity);
 
         expect(row[column[activity]], label).toBe(expected);
-        expect(await allows(row.id, activity), label).toBe(expected);
+
+        // The terms, asked without their currency. Every row here has an
+        // effective date that has arrived, so what is left of
+        // `membership_policy_allows` is exactly this.
+        expect(await allows(row.id, activity), label).toBe(
+          isActivityReady({ ...policy, status: 'active' }, activity),
+        );
       }
     }
   });
