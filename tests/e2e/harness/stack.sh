@@ -290,6 +290,18 @@ export NODE_EXTRA_CA_CERTS="${RUN_DIR}/cert.pem"
 export NODE_TLS_REJECT_UNAUTHORIZED="1"
 export E2E_BASE_URL="http://127.0.0.1:${APP_PORT}"
 export E2E_DATABASE_URL="postgresql://${PG_USER}@127.0.0.1:${PG_PORT}/${PG_DB}"
+# The three parts of that URL, separately, because assertTestDatabaseUrl
+# checks the URL against them rather than trusting it. Without these a
+# client defaults to lending_e2e on 5433 as lending, and a stack brought
+# up on any other database is refused by the guard that exists to keep a
+# destructive suite off anything but a throwaway — correctly, but with a
+# message about the URL rather than about what was not told to it.
+#
+# Polytos Phase 8 is where that bit: the fresh-installation project runs
+# against a second throwaway database, and nothing was passing its name on.
+export E2E_PG_DB="${PG_DB}"
+export E2E_PG_USER="${PG_USER}"
+export E2E_PG_PORT="${PG_PORT}"
 ENV
 }
 

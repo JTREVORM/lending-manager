@@ -7,6 +7,7 @@ import {
   queryHarnessOne,
   stateFile,
   test,
+  waitForHydration,
 } from './fixtures';
 
 /**
@@ -44,6 +45,23 @@ import {
 
 test.describe.configure({ mode: 'serial' });
 
+test.beforeAll(async () => {
+  // This suite can be run exactly once against a given database, because the
+  // decision it makes cannot be unmade. Said here, with the remedy, rather
+  // than left to surface as four confusing failures in four different
+  // places on the second run.
+  const frequency = await queryHarnessOne<{ month_anchor: string | null }>(
+    "select month_anchor from public.repayment_frequencies where key = 'monthly'",
+  );
+
+  expect(
+    frequency.month_anchor,
+    'This suite needs a stack that has not answered the monthly convention yet. ' +
+      'Bring one up: `bash tests/e2e/harness/stack.sh down` then ' +
+      '`E2E_PG_DB=lending_fresh_e2e bash tests/e2e/harness/stack.sh up`.',
+  ).toBeNull();
+});
+
 /** The section of the settings screen a reader is looking at. */
 function section(page: import('@playwright/test').Page, name: string) {
   return page.getByRole('region', { name });
@@ -79,12 +97,22 @@ test.describe('the Owner answers the monthly collection question', () => {
 
     const lending = section(page, 'Member lending');
 
-    // The harness leaves this open, so the screen should be saying what is
-    // missing rather than pricing anything beyond the weekly boundary.
+    // The harness leaves this open, so the screen should be naming it — and
+    // naming it as a limit rather than a closure, which is the honest answer
+    // and not the one this test first expected. A member loan collected
+    // weekly up to two months is priceable without the monthly convention;
+    // only the calendar-monthly ones wait on it. §9 asks that a feature the
+    // business has not enabled be explained clearly, and "available, with
+    // one limit" is a clearer thing to read than "closed" when four fifths
+    // of member lending works.
     const readiness = section(page, 'What the business is running');
-    await expect(
-      readiness.getByRole('listitem').filter({ hasText: 'Member loans' }),
-    ).toContainText(/Waiting on a setting/i);
+    const lendingState = readiness
+      .getByRole('listitem')
+      .filter({ hasText: 'Member loans' });
+
+    await expect(lendingState).toContainText(/Available, with one limit/i);
+    await expect(lendingState).toContainText('Monthly repayment date convention');
+    await expect(lendingState).toContainText(/weekly ones are unaffected/i);
 
     // §6: the two conventions side by side, on the dates where they differ.
     // A table of worked examples is the difference between configuring a due
@@ -119,10 +147,43 @@ test.describe('the Owner answers the monthly collection question', () => {
       );
     }
 
-    // Both answers explained, in the business's words rather than as the two
-    // values the column takes.
-    await expect(lending.getByText(/last day of that month/i).first()).toBeVisible();
-    await expect(lending.getByText(/first day of the next/i).first()).toBeVisible();
+    // Both answers named, in the business's words rather than as the two
+    // values the column takes — as the table's own column headings, so they
+    // are on screen before anything is chosen. Scoped to the headings
+    // deliberately: the words are also the two `<option>` labels, and an
+    // option inside a closed select is not something a person has read.
+    await expect(
+      comparison.getByRole('columnheader', {
+        name: 'Collect on the last day of that month',
+      }),
+    ).toBeVisible();
+    await expect(
+      comparison.getByRole('columnheader', {
+        name: 'Collect on the first day of the next month',
+      }),
+    ).toBeVisible();
+
+    // And once an answer is picked, its consequence in a sentence — still
+    // before the Save, which is §7's "review effects" step. Nothing is
+    // recorded by choosing.
+    await waitForHydration(page, 'select[name="monthAnchor"]');
+    await lending
+      .getByLabel('Monthly repayment date convention')
+      .selectOption('roll_forward_to_next_month');
+
+    // The consequence, in the arithmetic an Owner can check against a
+    // calendar rather than in the name of the rule.
+    await expect(
+      lending.getByText(/collected on 1 March instead of 28 February/i),
+    ).toBeVisible();
+    await expect(
+      lending.getByText(/never taken earlier than the agreed day of the month/i),
+    ).toBeVisible();
+
+    const untouched = await queryHarnessOne<{ month_anchor: string | null }>(
+      "select month_anchor from public.repayment_frequencies where key = 'monthly'",
+    );
+    expect(untouched.month_anchor, 'choosing is not saving').toBeNull();
   });
 
   test('records the answer, and what it opens becomes available', async ({ page }) => {
@@ -184,28 +245,49 @@ test.describe('the Owner answers the monthly collection question', () => {
     const chosen = comparison
       .getByRole('row')
       .filter({ hasText: MONTH_ANCHOR_EXAMPLES[0]?.situation ?? '' })
-      .locator('td.font-semibold, th.font-semibold');
+      // Only the two date columns: the situation cell is a row header and
+      // carries the same weight by design, so including it would count a
+      // cell nobody chose.
+      .locator('td.font-semibold');
     await expect(chosen).toHaveCount(1);
-    await expect(chosen).toContainText('28 February 2027');
+    // The house date format, which is what `DateValue` renders and what the
+    // rest of the system shows: "28 Feb 2027".
+    await expect(chosen).toContainText('28 Feb 2027');
   });
 
-  test('is refused a second, different answer, and told why', async ({ page }) => {
+  test('cannot be offered a second answer at all, and is told why', async ({ page }) => {
     await page.goto('/membership/settings');
+    await expectNoErrorBoundary(page);
 
     const lending = section(page, 'Member lending');
+    const convention = lending.getByLabel('Monthly repayment date convention');
 
+    // Not "offered and refused" — which is what this test first expected and
+    // what the database does on its own. The screen does better: once loans
+    // can be scheduled against the answer, the control is disabled, so an
+    // Owner is never invited to make a change that would be rejected. §8 asks
+    // for a clear explanation where a setting has retrospective
+    // implications; a dead control with a sentence beside it is clearer than
+    // a live one with a refusal behind it.
+    await expect(convention).toBeDisabled();
+    await expect(convention).toHaveValue('clamp_to_month_end');
+    await expect(
+      lending.getByText(/Already chosen. It cannot be changed, because loans have been/i),
+    ).toBeVisible();
+
+    // And the warning that it is a one-time choice is gone, because it has
+    // been made. A screen that still said "this one is chosen once" after it
+    // was chosen would be telling the reader nothing they can act on.
+    await expect(lending.getByText(/This one is chosen once/i)).toHaveCount(0);
+
+    // Saving the rest of the section still works, and leaves it alone: the
+    // disabled control submits nothing, and the function treats the same
+    // answer as a no-op rather than a violation.
     await lending
-      .getByLabel('Monthly repayment date convention')
-      .selectOption('roll_forward_to_next_month');
+      .getByLabel('Longest loan for someone who is not a member (months)')
+      .fill('4');
     await lending.getByRole('button', { name: 'Save member lending settings' }).click();
-
-    // §8: not a constraint name, and not a silent success that would move a
-    // collection date on an agreement already made.
-    const refusal = lending.getByRole('alert').first();
-    await expect(refusal).toBeVisible();
-    await expect(refusal).toContainText(/already/i);
-    await expect(refusal).not.toContainText(/unexpected|constraint|violat/i);
-    await expectNoErrorBoundary(page);
+    await expectSaved(lending);
 
     const frequency = await queryHarnessOne<{ month_anchor: string }>(
       "select month_anchor from public.repayment_frequencies where key = 'monthly'",

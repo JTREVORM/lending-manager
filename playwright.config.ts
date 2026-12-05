@@ -174,7 +174,7 @@ export default defineConfig({
       // So it runs against a stack of its own, on its own database:
       //
       //     bash tests/e2e/harness/stack.sh down
-      //     E2E_PG_DB=lending_e2e_fresh bash tests/e2e/harness/stack.sh up
+      //     E2E_PG_DB=lending_fresh_e2e bash tests/e2e/harness/stack.sh up
       //     npx playwright test --project=fresh-install
       //
       // It is a separate project rather than a separate config so that the
