@@ -42,7 +42,14 @@ import {
   createTestUser,
   type TestUser,
 } from '../helpers/auth-fixtures';
-import { closePool, hasDatabase, query, queryOne, skipReason } from '../helpers/db';
+import {
+  closePool,
+  hasDatabase,
+  inRollbackTransaction,
+  query,
+  queryOne,
+  skipReason,
+} from '../helpers/db';
 
 const describeDb = hasDatabase ? describe : describe.skip;
 if (!hasDatabase) {
@@ -1111,6 +1118,311 @@ describeDb('capital introduced into the business', () => {
         },
       ]);
       expect(result.ok, result.message).toBe(true);
+    });
+  });
+
+  // =========================================================================
+  // Phase 5 — how many people could verify this, established rather than
+  // inherited from whatever the test database happens to hold
+  //
+  // ## The defect in the test, not in the product
+  //
+  // `tests/e2e/specs/phase5-capital.write.spec.ts` scenario 15 counts the
+  // other active holders of `capital:verify` and then branches: it asserts
+  // the dead-end warning when the count is zero and asserts its absence when
+  // it is not. That branch is correct — warning of a dead end that does not
+  // exist would be a lie — but it means the situation actually exercised is
+  // whichever one the environment produced. Run alone against the client's
+  // seed it proves the one-verifier case and never the other; run inside the
+  // full regression suite, where `forced-password-api.spec.ts` creates an
+  // active `owner_admin` of its own, it proves the other and never the one.
+  // Neither run proves both, and no run says which it proved.
+  //
+  // ## What this block does instead
+  //
+  // It builds the population it needs out of isolated fixtures, asserts the
+  // premise it has just established, and then asks the question. Both
+  // situations are covered in the same run, on any database:
+  //
+  //   * exactly one active capital verifier, and
+  //   * more than one active capital verifier,
+  //
+  // and in both the refusal of self-verification is asserted — which is the
+  // part the client's §8 actually requires, and the part that must hold
+  // whatever the staffing is.
+  //
+  // ## Why nothing is left altered
+  //
+  // Each case runs inside `inRollbackTransaction`, so the premise exists for
+  // the length of one transaction and is rolled back: no profile's status,
+  // no funding and no journal entry survives. The sole-verifier case has to
+  // make the other verifiers inactive to be the sole-verifier case at all —
+  // there is no other way to have one — and doing it inside a transaction
+  // that is always rolled back is what keeps that from being a change to
+  // anybody's identity. The seeded Owner is active again before the next
+  // assertion runs, which is asserted below.
+  //
+  // The JWT subject is set without `set role authenticated`, for the reason
+  // `asUserCommitted` sets out: the session resolves to a named profile, so
+  // every capability check and every separation-of-duties raise inside the
+  // functions applies, while RLS does not turn a fixture into a policy test.
+  // The policies have their own tests; this one is about the refusal.
+  // =========================================================================
+
+  describe('self-verification, whatever the number of verifiers', () => {
+    /**
+     * The question the capital screen asks before the form is filled in.
+     *
+     * The same rule as `countOtherCapitalVerifiers()` in `lib/data/finance.ts`:
+     * distinct *active* profiles holding a role that carries `capital:verify`,
+     * excluding the viewer. Expressed here as one statement because this runs
+     * against the database the function reads, and because the count is the
+     * premise of each case rather than the thing under test.
+     */
+    const OTHER_VERIFIERS = `
+      select count(distinct ur.profile_id)::int as others
+        from public.user_roles ur
+        join public.profiles p on p.id = ur.profile_id
+        join public.role_permissions rp on rp.role_key = ur.role_key
+       where rp.permission_key = 'capital:verify'
+         and p.status = 'active'
+         and p.id <> $1::uuid`;
+
+    /** Every active profile that could verify capital, by id. */
+    const ACTIVE_VERIFIERS = `
+      select distinct ur.profile_id::text as id
+        from public.user_roles ur
+        join public.profiles p on p.id = ur.profile_id
+        join public.role_permissions rp on rp.role_key = ur.role_key
+       where rp.permission_key = 'capital:verify'
+         and p.status = 'active'`;
+
+    /** The same set, left as `uuid` so it can be compared with `profiles.id`. */
+    const ACTIVE_VERIFIER_IDS = `
+      select distinct ur.profile_id
+        from public.user_roles ur
+        join public.profiles p on p.id = ur.profile_id
+        join public.role_permissions rp on rp.role_key = ur.role_key
+       where rp.permission_key = 'capital:verify'
+         and p.status = 'active'`;
+
+    /** Record a funding on an open client, attributed to `actor`. */
+    async function recordOn(
+      client: { query: (sql: string, params?: readonly unknown[]) => Promise<unknown> },
+      actor: TestUser,
+      reference: string,
+    ): Promise<string> {
+      await client.query(`select set_config('request.jwt.claim.sub', $1, true)`, [
+        actor.authUserId,
+      ]);
+      const result = (await client.query(
+        `select public.record_capital_funding(
+           'equity', 2500000::bigint, $1, $2, 'Nalubega Sarah Kiwanuka',
+           '2026-01-04'::date, 'bank_transfer', $3, gen_random_uuid(),
+           null, null)::text as id`,
+        [bankAccountId, equityAccountId, reference],
+      )) as { rows: { id: string }[] };
+      return result.rows[0]!.id;
+    }
+
+    /** Attempt a verification as `actor`, returning the SQLSTATE or null. */
+    async function verifyAs(
+      client: { query: (sql: string, params?: readonly unknown[]) => Promise<unknown> },
+      actor: TestUser,
+      fundingId: string,
+    ): Promise<{ code: string | null; message: string | null }> {
+      await client.query(`select set_config('request.jwt.claim.sub', $1, true)`, [
+        actor.authUserId,
+      ]);
+      // A raise inside a transaction aborts it, and both cases below go on
+      // reading the database after the refusal they are about. The savepoint
+      // is what lets a refusal be an observation rather than the end of the
+      // transaction; without it the second assertion in each case would fail
+      // for the wrong reason.
+      await client.query('savepoint before_verify');
+      try {
+        await client.query(`select public.verify_capital_funding($1, 'checked')`, [
+          fundingId,
+        ]);
+        await client.query('release savepoint before_verify');
+        return { code: null, message: null };
+      } catch (error) {
+        await client.query('rollback to savepoint before_verify');
+        const pg = error as { code?: string; message?: string };
+        return { code: pg.code ?? null, message: pg.message ?? null };
+      }
+    }
+
+    it('refuses the recorder when they are the only active capital verifier', async () => {
+      const sole = await createTestUser('owner_admin');
+      await query(`update public.profiles set branch_id = $1 where id = $2`, [
+        branch,
+        sole.profileId,
+      ]);
+
+      await inRollbackTransaction(async (client) => {
+        // --- the premise, built ------------------------------------------
+        // Everyone else who could verify becomes inactive, inside this
+        // transaction only. `sole` keeps `owner_admin`, so the safeguard
+        // that refuses a business with no active Owner is satisfied
+        // throughout — if it were not, this statement would raise here
+        // rather than produce a database the product disallows.
+        await client.query(
+          `update public.profiles set status = 'inactive'
+            where id in (${ACTIVE_VERIFIER_IDS}) and id <> $1::uuid`,
+          [sole.profileId],
+        );
+
+        // --- the premise, asserted ---------------------------------------
+        const others = (await client.query(OTHER_VERIFIERS, [sole.profileId])) as {
+          rows: { others: number }[];
+        };
+        expect(
+          others.rows[0]!.others,
+          'the point of this case is that there is nobody else, so the case is ' +
+            'void unless the count is exactly zero',
+        ).toBe(0);
+
+        const all = (await client.query(ACTIVE_VERIFIERS)) as { rows: { id: string }[] };
+        expect(
+          all.rows.map((r) => r.id),
+          'exactly one active capital verifier, and it is the fixture',
+        ).toEqual([sole.profileId]);
+
+        // --- the question ------------------------------------------------
+        const fundingId = await recordOn(client, sole, ref('SOLE'));
+
+        const attempt = await verifyAs(client, sole, fundingId);
+        expect(attempt.code, 'SD001 is the separation-of-duties refusal').toBe('SD001');
+        expect(attempt.message).toMatch(/you cannot verify it/i);
+        expect(attempt.message).toMatch(
+          /A different Owner or Administrator must check it/i,
+        );
+
+        // Being the only verifier is not a licence. The entry stays
+        // unverified and unposted, which is the dead end the screen is
+        // required to explain in advance rather than walk the operator into.
+        const after = (await client.query(
+          `select status, journal_entry_id::text as journal_entry_id
+             from public.capital_fundings where id = $1`,
+          [fundingId],
+        )) as { rows: { status: string; journal_entry_id: string | null }[] };
+        expect(after.rows[0]!.status).toBe('submitted');
+        expect(after.rows[0]!.journal_entry_id).toBeNull();
+
+        // Rejecting is the same rule, so the dead end is genuinely closed at
+        // both ends and not merely at the one the screen warns about.
+        await client.query(`select set_config('request.jwt.claim.sub', $1, true)`, [
+          sole.authUserId,
+        ]);
+        let rejectCode: string | null = null;
+        await client.query('savepoint before_reject');
+        try {
+          await client.query(
+            `select public.reject_capital_funding($1, 'no evidence produced')`,
+            [fundingId],
+          );
+          await client.query('release savepoint before_reject');
+        } catch (error) {
+          await client.query('rollback to savepoint before_reject');
+          rejectCode = (error as { code?: string }).code ?? null;
+        }
+        expect(rejectCode, 'the recorder cannot reject their own entry either').toBe(
+          'SD001',
+        );
+      });
+    });
+
+    it('refuses the recorder when other active capital verifiers exist', async () => {
+      const first = await createTestUser('owner_admin');
+      const second = await createTestUser('owner_admin');
+      await query(
+        `update public.profiles set branch_id = $1 where id = any($2::uuid[])`,
+        [branch, [first.profileId, second.profileId]],
+      );
+
+      await inRollbackTransaction(async (client) => {
+        // --- the premise, asserted rather than arranged -------------------
+        // Nothing is deactivated here: two isolated active owner_admins are
+        // enough to make the count greater than zero whatever else the
+        // database holds, and `second` is asserted to be among the people the
+        // screen would be counting.
+        const others = (await client.query(OTHER_VERIFIERS, [first.profileId])) as {
+          rows: { others: number }[];
+        };
+        expect(
+          others.rows[0]!.others,
+          'the point of this case is that somebody else could verify',
+        ).toBeGreaterThan(0);
+
+        const all = (await client.query(ACTIVE_VERIFIERS)) as { rows: { id: string }[] };
+        const ids = all.rows.map((r) => r.id);
+        expect(ids).toContain(first.profileId);
+        expect(ids).toContain(second.profileId);
+        expect(ids.length, 'more than one active capital verifier').toBeGreaterThan(1);
+
+        // --- the question, same as the case above -------------------------
+        const fundingId = await recordOn(client, first, ref('PAIR'));
+
+        const own = await verifyAs(client, first, fundingId);
+        expect(
+          own.code,
+          'a second verifier existing does not make self-verification allowed',
+        ).toBe('SD001');
+        expect(own.message).toMatch(/you cannot verify it/i);
+
+        const stillUnposted = (await client.query(
+          `select status from public.capital_fundings where id = $1`,
+          [fundingId],
+        )) as { rows: { status: string }[] };
+        expect(stillUnposted.rows[0]!.status).toBe('submitted');
+
+        // --- and the difference between the two cases ---------------------
+        // The refusal above is about *who* asked, not about capability: the
+        // other verifier's identical request succeeds and posts the journal.
+        // Without this, both cases would be consistent with a function that
+        // simply refuses everybody.
+        const byOther = await verifyAs(client, second, fundingId);
+        expect(byOther.code, byOther.message ?? '').toBeNull();
+
+        const posted = (await client.query(
+          `select status, journal_entry_id::text as journal_entry_id,
+                  verified_by::text as verified_by, recorded_by::text as recorded_by
+             from public.capital_fundings where id = $1`,
+          [fundingId],
+        )) as {
+          rows: {
+            status: string;
+            journal_entry_id: string | null;
+            verified_by: string;
+            recorded_by: string;
+          }[];
+        };
+        expect(posted.rows[0]!.status).toBe('verified');
+        expect(posted.rows[0]!.journal_entry_id).not.toBeNull();
+        expect(posted.rows[0]!.verified_by).toBe(second.profileId);
+        expect(posted.rows[0]!.recorded_by).toBe(first.profileId);
+        expect(posted.rows[0]!.verified_by).not.toBe(posted.rows[0]!.recorded_by);
+      });
+    });
+
+    it('leaves every verifier the database started with active', async () => {
+      // The sole-verifier case deactivates people to establish its premise.
+      // This is the assertion that the rollback did its job, so a later
+      // suite — or a later assertion in this one — cannot be reading a
+      // database this block quietly changed.
+      const active = await query<{ id: string }>(ACTIVE_VERIFIERS);
+      expect(
+        active.length,
+        'more than one active verifier, as the fixtures left it',
+      ).toBeGreaterThan(1);
+
+      const inactiveOwners = await query<{ id: string }>(
+        `select p.id::text as id from public.profiles p
+           join public.user_roles ur on ur.profile_id = p.id
+          where ur.role_key = 'owner_admin' and p.status <> 'active'`,
+      );
+      expect(inactiveOwners, 'no Owner was left disabled by the case above').toEqual([]);
     });
   });
 });

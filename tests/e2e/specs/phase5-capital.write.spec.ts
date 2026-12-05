@@ -754,6 +754,28 @@ test.describe('Phase 5 — capital and opening financial setup', () => {
       // are asserted. The part of this scenario the client actually asked for
       // — that an officer cannot verify their own entry — is asserted below
       // either way.
+      //
+      // ## Where both situations are proved, and why not here
+      //
+      // Whichever branch this takes, this run exercises *one* of the two
+      // staffing situations: the browser suite runs against one seeded
+      // business and cannot have two different staff lists at once without
+      // disabling somebody's login mid-suite, which would make every other
+      // spec's premise depend on the order this one ran in.
+      //
+      // So the deterministic coverage of both situations lives in
+      // `tests/db/capital-funding.test.ts`, under "self-verification,
+      // whatever the number of verifiers". It builds each population out of
+      // isolated fixtures inside a transaction that is rolled back — exactly
+      // one active capital verifier, and more than one — asserts the premise
+      // it has just built, and asserts the SD001 refusal in both. It also
+      // asserts that the *other* verifier's identical request succeeds, so
+      // the refusal is shown to be about who asked rather than about
+      // capability.
+      //
+      // What this scenario adds, and the database suite cannot, is that the
+      // screen says so before a keystroke is spent. That is why the branch
+      // stays: it is a test of the explanation, not of the rule.
       const verifiers = await queryHarnessOne<{ others: string }>(
         `select count(distinct ur.profile_id)::text as others
            from public.user_roles ur
@@ -780,6 +802,10 @@ test.describe('Phase 5 — capital and opening financial setup', () => {
         await expect(page.getByText(/Nobody could verify this entry yet/i)).toHaveCount(
           0,
         );
+        // Named so the evidence says which premise this run actually had.
+        // A report showing only one of these two files is a report of one
+        // staffing situation, and the reader should not have to infer that.
+        await evidence(page, '15-second-verifier-exists-no-warning', 'phase-5');
       }
 
       await page.selectOption('select[name="fundingKind"]', 'equity');
