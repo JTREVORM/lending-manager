@@ -40,6 +40,15 @@ const SCREENS = [
   // surface is exactly where a contrast ratio quietly lands under 4.5:1.
   '/membership',
   '/membership/policies',
+  // Polytos Phase 8. The settings screen, which is now the largest form in
+  // the application: five sections, thirty-odd controls, four of them
+  // conditional, and a comparison table of monthly collection dates. A form
+  // that size fails a label-association or a focus-order check before a
+  // shorter one does, and every one of its controls is a figure somebody is
+  // held to. Checked in both states — as the Owner who may write it, and
+  // further down as the Secretary who reads it.
+  '/membership/settings',
+  '/membership/settings?section=lending',
   // Polytos Phase 3. The two member-lending registers are the widest tables
   // added since the guarantor register — nine columns and seven — and the
   // application form is the only screen in the application that renders a

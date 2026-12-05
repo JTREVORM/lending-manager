@@ -107,6 +107,7 @@ export default defineConfig({
             'tests/db/agency-commission-daily.test.ts',
             'tests/db/agency-provider-provisioning.test.ts',
             'tests/db/capital-funding.test.ts',
+            'tests/db/membership-settings.test.ts',
           ],
         },
       },
@@ -391,6 +392,23 @@ export default defineConfig({
           // for the refusals — each a child process, so it gets a budget as
           // wide as the member-loan suite's.
           testTimeout: 400_000,
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'membership-settings',
+          environment: 'node',
+          include: ['tests/db/membership-settings.test.ts'],
+          globalSetup: ['./tests/helpers/db-global-setup.ts'],
+          fileParallelism: false,
+          // Polytos Phase 8. It returns every policy version to a draft and
+          // the availability singleton to its shipped values, then configures
+          // the business from there — which is global state no other suite
+          // could survive sharing, the same reason the seeder suites and
+          // `clean-slate` have projects of their own. A suite running beside
+          // it would find its policy version retired mid-test.
+          testTimeout: 180_000,
         },
       },
       {

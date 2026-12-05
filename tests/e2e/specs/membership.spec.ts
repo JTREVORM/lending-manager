@@ -63,9 +63,18 @@ const MEMBERSHIP_SCREENS: readonly Screen[] = [
     proves: /Membership/,
   },
   {
-    name: 'membership policy',
+    // Polytos Phase 8. What was the policy screen. `/membership/policies` is
+    // still there, as the read-only configuration history, but it now takes
+    // `membership_policy:manage` — so the screen the counter reads, and the
+    // one this smoke list belongs on, is the settings screen.
+    name: 'membership settings',
+    path: '/membership/settings',
+    proves: /Membership settings/i,
+  },
+  {
+    name: 'configuration history',
     path: '/membership/policies',
-    proves: /Membership policy/,
+    proves: /Configuration history/i,
   },
 ];
 
@@ -227,25 +236,39 @@ test.describe('a Secretary enrols, and decides nothing', () => {
     await expectNoErrorBoundary(page);
   });
 
-  test('reads the policy in force, and cannot change it', async ({ page }) => {
-    // Reading it is part of the job: the counter quotes the registration fee
-    // and the savings minimum from this screen, so `membership:view` is right
-    // and the screen opens.
-    const response = await page.goto('/membership/policies');
+  test('reads the terms in force, and cannot change them', async ({ page }) => {
+    // Reading them is part of the job: the counter quotes the registration
+    // fee and the savings minimum, so `membership:view` is right and the
+    // screen opens. Polytos Phase 8 moved those figures from the policy
+    // register to Membership Settings, where a reader without
+    // `membership_policy:manage` gets the same figures as plain text.
+    const response = await page.goto('/membership/settings');
     expect(response?.status()).toBe(200);
     await expectNoErrorBoundary(page);
 
-    // What is withheld is every control that would change it. This is the
+    await expect(page.getByText(/UGX/).first()).toBeVisible();
+
+    // What is withheld is every control that would change them. This is the
     // layer-7 half of §2.3: the capability is absent, so the interface must
     // not offer a button the database would refuse.
-    for (const name of [/approve/i, /publish/i, /^edit$/i, /save/i, /supersede/i]) {
+    for (const name of [
+      /^save/i,
+      /approve/i,
+      /publish/i,
+      /^edit$/i,
+      /supersede/i,
+    ]) {
       await expect(page.getByRole('button', { name }), String(name)).toHaveCount(0);
     }
 
-    // And drafting a new version — `membership_policy:manage`, which the
+    // No input either: a disabled-looking field an officer can still type
+    // into teaches them the save was lost rather than refused.
+    await expect(page.locator('main form')).toHaveCount(0);
+
+    // And the configuration history — `membership_policy:manage`, which the
     // Secretary does not hold — refuses with an explanation rather than
     // returning them to the dashboard. Phase 2 §2.4.
-    await page.goto('/membership/policies/new');
+    await page.goto('/membership/policies');
     await expect(page).toHaveURL(/\/no-access/);
     await expectNoErrorBoundary(page);
   });

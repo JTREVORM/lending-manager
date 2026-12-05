@@ -293,19 +293,25 @@ test.describe('as a Secretary/Treasurer', () => {
   test('P2-10 — restricted administration explains rather than redirects', async ({
     page,
   }) => {
-    // Two screens are deliberately absent from this list, and both absences
-    // are findings in their own right.
-    //
-    // `/membership/policies` — the counter reads the policy in force, because
-    // they quote the registration fee from it. Only drafting a new version is
-    // refused, which is the entry below.
+    // One screen is deliberately absent from this list, and the absence is a
+    // finding in its own right.
     //
     // `/settings` — the Secretary/Treasurer holds `settings:view`. Reading the
     // configured grace period and penalty rate is part of answering a client's
     // question about a late payment; `settings:update` is what is withheld,
     // and that is asserted by the absence of the controls rather than by a
-    // refusal of the screen.
-    for (const path of ['/users', '/audit', '/membership/policies/new']) {
+    // refusal of the screen. `/membership/settings` is the same shape, and
+    // Polytos Phase 8 asserts it the same way further down.
+    //
+    // `/membership/policies` joined this list in Phase 8 and is here rather
+    // than absent. Through Phase 4 it was the policy register at
+    // `membership:view`, because the counter quotes the registration fee from
+    // it. They no longer do: that figure is on `/membership/settings`, and
+    // the terms governing one member are on that member's own record. What is
+    // left at this route is the configuration register — every version the
+    // business has had and the officer who approved each — which is
+    // management and audit material.
+    for (const path of ['/users', '/audit', '/membership/policies']) {
       await expectExplainedRefusal(page, path);
     }
 

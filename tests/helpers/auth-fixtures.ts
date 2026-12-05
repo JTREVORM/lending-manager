@@ -490,6 +490,18 @@ export interface AttemptResult {
   readonly ok: boolean;
   readonly code?: string;
   readonly message?: string;
+  /**
+   * The refusal's `DETAIL`, where the function that raised it set one.
+   *
+   * Polytos Phase 8 made this part of a contract rather than a diagnostic:
+   * `assert_membership_terms_coherent()` raises a sentence written for the
+   * Owner and puts the settings screen's own field name in `DETAIL`, and
+   * `settingsRefusal()` in `lib/membership/settings-actions.ts` passes a
+   * message through to the screen **only** when `DETAIL` names a field the
+   * application defined. That discriminator is what keeps a constraint
+   * violation's text off the screen, so it is worth asserting directly.
+   */
+  readonly detail?: string;
   readonly rows: readonly Record<string, unknown>[];
   /** Rows the statement reported affecting. Zero means RLS filtered it out. */
   readonly rowCount: number;
@@ -543,11 +555,12 @@ export async function asUserScript(
 
     return last;
   } catch (error) {
-    const pgError = error as { code?: string; message?: string };
+    const pgError = error as { code?: string; message?: string; detail?: string };
     return {
       ok: false,
       code: pgError.code,
       message: pgError.message,
+      detail: pgError.detail,
       rows: [],
       rowCount: 0,
     };
@@ -677,11 +690,12 @@ async function runImpersonated(
       rowCount: result.rowCount ?? 0,
     };
   } catch (error) {
-    const pgError = error as { code?: string; message?: string };
+    const pgError = error as { code?: string; message?: string; detail?: string };
     return {
       ok: false,
       code: pgError.code,
       message: pgError.message,
+      detail: pgError.detail,
       rows: [],
       rowCount: 0,
     };

@@ -10235,11 +10235,28 @@ export type Database = {
         Returns: Json;
       };
       // Polytos Phase 1. Whether one named activity is open on a version
-      // today: the decisions that activity needs have been made, the version
-      // is approved, active and started, and — Phase 8 — the business is
-      // currently offering the activity. The gate every later phase posts
-      // behind.
+      // today: the decisions that activity needs have been made and the
+      // version is approved, active and started. The gate every later phase
+      // posts behind.
+      //
+      // It says nothing about whether the business is currently *offering*
+      // the activity, deliberately. Phase 8 folded availability in here at
+      // first and that was wrong: this function is also asked by
+      // `request_savings_withdrawal`, `post_benefit_payment` and
+      // `savings_qualification_under_policy`, so folding availability in
+      // stopped a member withdrawing their own balance, stopped an approved
+      // claim being paid and reported every member as unqualified.
       membership_policy_allows: {
+        Args: { p_version_id: string; p_activity: string };
+        Returns: boolean;
+      };
+      // Polytos Phase 8. Both halves: the terms open the activity AND the
+      // business is currently offering it. The question that governs taking
+      // on something new — a member, an account, a deposit, a member loan, a
+      // claim — and the one five guard triggers enforce. Not the question
+      // asked of a withdrawal, a repayment or the payment of a decided claim,
+      // which concern money already owed.
+      membership_intake_open: {
         Args: { p_version_id: string; p_activity: string };
         Returns: boolean;
       };

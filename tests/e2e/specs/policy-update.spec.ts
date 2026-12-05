@@ -7,31 +7,47 @@ import {
   watchForBrowserErrors,
 } from './fixtures';
 
-test.describe('policy implementation screens', () => {
+test.describe('the retired policy workflow routes', () => {
   test.use({ storageState: stateFile('owner') });
 
-  test('shows an undated draft and a read-only transition preview', async ({ page }) => {
+  test('sends the old transition screen to Membership Settings', async ({ page }) => {
     const browser = watchForBrowserErrors(page);
+
+    // Polytos Phase 8 removed policy transition management from the
+    // interface: §2 lists it among the things an ordinary business user must
+    // not have to interact with. §12 then asks that the old routes be handled
+    // *safely and deliberately* rather than left to 404 — somebody has this
+    // URL bookmarked, and an Owner who opens it should land where the
+    // decision is now made rather than on an error page.
     await page.goto('/membership/policies/transitions');
     await expectNoErrorBoundary(page);
-    await expect(page.getByRole('heading', { name: 'Policy transitions' })).toBeVisible();
+
+    await expect(page).toHaveURL(/\/membership\/settings/);
     await expect(
-      page.getByText('Activation date awaiting authorization.', { exact: true }),
+      page.getByRole('heading', { name: 'Membership settings', exact: true }),
     ).toBeVisible();
-    await page.getByLabel('Target policy').selectOption({ label: 'Version 2.0 · draft' });
-    await page.getByLabel('Proposed transition date').fill('2099-01-01');
-    await page.getByRole('button', { name: 'Preview transition', exact: true }).click();
+
+    // And the workflow itself is gone, not hidden.
+    await expect(page.getByRole('button', { name: 'Preview transition' })).toHaveCount(0);
     await expect(
-      page.getByText(/Preview only: this target is not approved/),
-    ).toBeVisible();
-    await expect(
-      page.getByRole('button', { name: 'Open controlled transition batch' }),
+      page.getByRole('button', { name: 'Record authorized date' }),
     ).toHaveCount(0);
-    await expect(
-      page.getByRole('button', { name: "Apply this member's verified transition" }),
-    ).toHaveCount(0);
+
     expect(browser.errors).toEqual([]);
   });
+
+  test('sends the old New-version screen to Membership Settings', async ({ page }) => {
+    await page.goto('/membership/policies/new');
+    await expectNoErrorBoundary(page);
+
+    await expect(page).toHaveURL(/\/membership\/settings/);
+    await expect(page.getByRole('button', { name: 'Approve policy' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Activate' })).toHaveCount(0);
+  });
+});
+
+test.describe('policy implementation screens', () => {
+  test.use({ storageState: stateFile('owner') });
 
   test('shows live savings, loan restrictions and separate benefit gates', async ({
     page,
@@ -90,14 +106,37 @@ test.describe('policy implementation screens', () => {
 test.describe('policy management authorization', () => {
   test.use({ storageState: stateFile('secretary') });
 
-  test('denies direct transition management access', async ({ page }) => {
+  test('gives a Secretary no way to change the membership terms', async ({ page }) => {
+    // The transition screen is gone for everybody, so what matters now is
+    // where its redirect lands a Secretary: on the settings screen they may
+    // *read* — answering "what is the registration fee" is their job — with
+    // no control on it that writes. §10: "The Secretary prepares and records.
+    // The Secretary must not gain loans:approve or other privileged financial
+    // capabilities."
     await page.goto('/membership/policies/transitions');
     await expectNoErrorBoundary(page);
+
+    await expect(page).toHaveURL(/\/membership\/settings/);
+    await expect(
+      page.getByRole('heading', { name: 'Membership settings', exact: true }),
+    ).toBeVisible();
+
+    await expect(page.getByRole('button', { name: /^Save/ })).toHaveCount(0);
     await expect(
       page.getByRole('button', { name: 'Record authorized date' }),
     ).toHaveCount(0);
+  });
+
+  test('refuses the configuration history outright', async ({ page }) => {
+    // Not a redirect, a refusal: the register of every version the business
+    // has had, with the officer who approved each, is management and audit
+    // material and `/membership/policies` now takes
+    // `membership_policy:manage`.
+    await page.goto('/membership/policies');
+    await expectNoErrorBoundary(page);
+
     await expect(
-      page.getByRole('heading', { name: 'Policy transitions', exact: true }),
+      page.getByRole('heading', { name: 'Configuration history', exact: true }),
     ).toHaveCount(0);
   });
 });

@@ -302,6 +302,7 @@ create table public.membership_settings (
   benefits_withheld_reason       text,
   profit_sharing_withheld_reason text,
 
+  created_at timestamptz not null default pg_catalog.now(),
   updated_at timestamptz not null default pg_catalog.now(),
   updated_by uuid references public.profiles(id) on delete set null,
 
@@ -378,7 +379,12 @@ create policy membership_settings_select
   on public.membership_settings
   for select
   to authenticated
-  using (public.user_has_permission('membership:view'));
+  -- Hoisted. `(select ...)` makes the capability check an InitPlan evaluated
+  -- once for the statement rather than a function call per candidate row —
+  -- the rule `tests/db/rls-hoisting.test.ts` holds every policy in this
+  -- schema to. One row today, and the rule is uniform so that it does not
+  -- have to be remembered on the table where it starts to matter.
+  using ((select public.user_has_permission('membership:view')));
 
 comment on policy membership_settings_select on public.membership_settings is
   'Anybody who can see the membership programme can read which activities are being offered. There is no update policy: availability is written only through save_membership_availability(), which requires membership_policy:manage.';
@@ -446,8 +452,12 @@ $$;
 comment on function public.membership_activity_offered(text) is
   'Polytos Phase 8. Whether the business is currently offering an activity at all, from the membership_settings singleton. The operational half of the gate. It says nothing about whether the terms are complete — that is membership_policy_allows() — and nothing about money already owed, which an availability switch never withdraws.';
 
-revoke all on function public.membership_activity_offered(text) from public, anon;
-grant execute on function public.membership_activity_offered(text) to authenticated;
+-- Not reachable over the API. A screen asks `membership_activity_readiness()`,
+-- which returns `offered` and the withheld reason for every activity in one
+-- call; this is the half the triggers below run, and granting it would
+-- advertise a second way to ask a question that is already answered.
+revoke all on function public.membership_activity_offered(text)
+  from public, anon, authenticated;
 
 -- The two halves together: may the business take on something new of this
 -- kind, under these terms, today? This is the question every screen asks and
@@ -511,8 +521,8 @@ begin
 end;
 $$;
 
-revoke all on function public.membership_withheld_reason(text) from public, anon;
-grant execute on function public.membership_withheld_reason(text) to authenticated;
+revoke all on function public.membership_withheld_reason(text)
+  from public, anon, authenticated;
 
 -- 3.1 Enrolment: a new membership
 create or replace function public.memberships_guard_availability()
@@ -532,6 +542,9 @@ begin
   return new;
 end;
 $$;
+
+revoke all on function public.memberships_guard_availability()
+  from public, anon, authenticated;
 
 drop trigger if exists memberships_guard_availability on public.memberships;
 create trigger memberships_guard_availability
@@ -556,6 +569,9 @@ begin
   return new;
 end;
 $$;
+
+revoke all on function public.savings_accounts_guard_availability()
+  from public, anon, authenticated;
 
 drop trigger if exists savings_accounts_guard_availability on public.savings_accounts;
 create trigger savings_accounts_guard_availability
@@ -585,6 +601,9 @@ begin
   return new;
 end;
 $$;
+
+revoke all on function public.savings_transactions_guard_availability()
+  from public, anon, authenticated;
 
 drop trigger if exists savings_transactions_guard_availability on public.savings_transactions;
 create trigger savings_transactions_guard_availability
@@ -629,6 +648,9 @@ begin
 end;
 $$;
 
+revoke all on function public.loans_guard_member_lending_availability()
+  from public, anon, authenticated;
+
 drop trigger if exists loans_guard_member_lending_availability on public.loans;
 create trigger loans_guard_member_lending_availability
   before insert or update of status on public.loans
@@ -656,6 +678,9 @@ begin
   return new;
 end;
 $$;
+
+revoke all on function public.benefit_claims_guard_availability()
+  from public, anon, authenticated;
 
 drop trigger if exists benefit_claims_guard_availability on public.benefit_claims;
 create trigger benefit_claims_guard_availability
@@ -833,6 +858,16 @@ declare
   v_base_json jsonb;
   v_next      text;
   v_new_id    uuid;
+  -- The moment this save takes effect.
+  --
+  -- `now()` is the transaction's start, which is the right stamp for an
+  -- atomic publish — except when two sections are saved in one transaction,
+  -- where it would make the second one's interval start at the same
+  -- microsecond the first one's ended. That is a zero-length interval, which
+  -- `membership_policy_in_force_interval_ordered` refuses, and rightly: an
+  -- interval of no duration cannot have governed anything. So the stamp is
+  -- advanced past the outgoing version's start where it has to be, below,
+  -- and the chain stays strictly ordered and gapless either way.
   v_now       timestamptz := pg_catalog.now();
   v_changed   jsonb := '{}'::jsonb;
   v_key       text;
@@ -998,6 +1033,16 @@ begin
     )
   where id = v_new_id;
 
+  -- Two sections saved in one transaction share `now()`, so the handover
+  -- instant is pushed one microsecond past the outgoing version's start. The
+  -- two writes below then use the same value, which is what makes the chain
+  -- gapless: the old version's `in_force_until` *is* the new one's
+  -- `in_force_from`, exactly, and a test asserts that equality.
+  if v_in_force.in_force_from is not null
+     and v_now <= v_in_force.in_force_from then
+    v_now := v_in_force.in_force_from + interval '1 microsecond';
+  end if;
+
   -- The one in force steps down before the new one steps up:
   -- `membership_policy_versions_one_active` permits exactly one.
   if v_in_force.id is not null then
@@ -1101,6 +1146,30 @@ begin
     raise exception
       'The number of qualifying savings months must be between 1 and 60.'
       using errcode = 'P0001', detail = 'savingsQualifyingMonths';
+  end if;
+
+  -- The two interest choices, checked here as well as by the CHECK
+  -- constraints on the table.
+  --
+  -- The form offers each as a picker, so a value outside these sets cannot
+  -- come off the screen, and the constraint would catch it anyway. The reason
+  -- to say it here is the sentence: a constraint violation reaches the Owner
+  -- as "That action is not permitted on this record", because
+  -- `mapDatabaseError` genericises what it cannot vouch for — and a refusal
+  -- that does not name the control is a refusal somebody has to guess at.
+  -- §5 asks the system to explain exactly which setting is wrong.
+  if p_terms.interest_basis is not null
+     and p_terms.interest_basis not in ('per_month', 'per_loan') then
+    raise exception
+      'Interest is charged either for each month of the loan or once for the whole loan. Choose one of those two.'
+      using errcode = 'P0001', detail = 'interestBasis';
+  end if;
+
+  if p_terms.interest_method is not null
+     and p_terms.interest_method not in ('flat', 'reducing_balance_monthly') then
+    raise exception
+      'Interest is worked out either on the original amount for the whole term, or on the balance still owed each month. Choose one of those two.'
+      using errcode = 'P0001', detail = 'interestMethod';
   end if;
 
   if p_terms.member_loan_interest_rate_bps is null
@@ -1449,20 +1518,29 @@ $$;
 comment on function public.save_profit_sharing_settings(boolean, text, text, text) is
   'Polytos Phase 8. Saves the year-end profit sharing settings. Refuses to offer profit sharing until the distribution basis is recorded: the brief forbids enabling it without defined business rules, and this system has no default dividend formula.';
 
-revoke all on function
-  public.save_membership_general_settings(text, bigint, smallint, bigint, text),
-  public.save_membership_savings_settings(bigint, boolean, text, text),
-  public.save_member_lending_settings(integer, text, text, integer, smallint, smallint, smallint, text),
-  public.save_membership_benefit_settings(integer, smallint, text, bigint, smallint, text, text, smallint, bigint, bigint, smallint, text),
-  public.save_profit_sharing_settings(boolean, text, text, text)
+revoke all on function public.save_membership_general_settings(text, bigint, smallint, bigint, text)
   from public, anon, authenticated;
+grant execute on function public.save_membership_general_settings(text, bigint, smallint, bigint, text)
+  to authenticated;
 
-grant execute on function
-  public.save_membership_general_settings(text, bigint, smallint, bigint, text),
-  public.save_membership_savings_settings(bigint, boolean, text, text),
-  public.save_member_lending_settings(integer, text, text, integer, smallint, smallint, smallint, text),
-  public.save_membership_benefit_settings(integer, smallint, text, bigint, smallint, text, text, smallint, bigint, bigint, smallint, text),
-  public.save_profit_sharing_settings(boolean, text, text, text)
+revoke all on function public.save_membership_savings_settings(bigint, boolean, text, text)
+  from public, anon, authenticated;
+grant execute on function public.save_membership_savings_settings(bigint, boolean, text, text)
+  to authenticated;
+
+revoke all on function public.save_member_lending_settings(integer, text, text, integer, smallint, smallint, smallint, text)
+  from public, anon, authenticated;
+grant execute on function public.save_member_lending_settings(integer, text, text, integer, smallint, smallint, smallint, text)
+  to authenticated;
+
+revoke all on function public.save_membership_benefit_settings(integer, smallint, text, bigint, smallint, text, text, smallint, bigint, bigint, smallint, text)
+  from public, anon, authenticated;
+grant execute on function public.save_membership_benefit_settings(integer, smallint, text, bigint, smallint, text, text, smallint, bigint, bigint, smallint, text)
+  to authenticated;
+
+revoke all on function public.save_profit_sharing_settings(boolean, text, text, text)
+  from public, anon, authenticated;
+grant execute on function public.save_profit_sharing_settings(boolean, text, text, text)
   to authenticated;
 
 -- ---------------------------------------------------------------------------
@@ -1527,8 +1605,16 @@ begin
 
     if v_savers > 0 and not p_confirm_affects_existing_members then
       raise exception
-        '% member savings account(s) are open. Closing savings stops deposits and withdrawals for all of them until it is reopened. Confirm that you intend this.',
-        v_savers
+        -- Says what it actually does, which is narrower than it sounds and
+        -- had to be corrected: closing savings stops money coming IN. A
+        -- member can still ask for the balance the business holds, because
+        -- that is a debt the business owes and not an opening hour. An
+        -- explanation that overstated the effect would have an Owner refuse a
+        -- change they were entitled to make, which §8's "clear explanation"
+        -- rules out as much as understating it would.
+        '% member savings % open. Closing savings stops further deposits; the balances stay owed to the members and a member can still ask for theirs. Confirm that you intend this.',
+        v_savers,
+        case when v_savers = 1 then 'account is' else 'accounts are' end
         using errcode = 'P0001', detail = 'savingsOffered';
     end if;
   end if;
@@ -1542,8 +1628,9 @@ begin
 
     if v_loans > 0 and not p_confirm_affects_existing_members then
       raise exception
-        '% member loan(s) are outstanding. Closing member lending stops new member loans; the outstanding ones keep their agreed terms and are still collected. Confirm that you intend this.',
-        v_loans
+        '% member % outstanding. Closing member lending stops new member loans being approved; the outstanding ones keep their agreed terms, their schedules and their repayments. Confirm that you intend this.',
+        v_loans,
+        case when v_loans = 1 then 'loan is' else 'loans are' end
         using errcode = 'P0001', detail = 'memberLendingOffered';
     end if;
   end if;
@@ -1555,8 +1642,9 @@ begin
 
     if v_members > 0 and not p_confirm_affects_existing_members then
       raise exception
-        '% membership application(s) are waiting. Closing enrolment stops them being completed. Confirm that you intend this.',
-        v_members
+        '% membership % waiting. Closing enrolment stops it being completed; nobody already enrolled is affected. Confirm that you intend this.',
+        v_members,
+        case when v_members = 1 then 'application is' else 'applications are' end
         using errcode = 'P0001', detail = 'enrolmentOffered';
     end if;
   end if;

@@ -206,6 +206,13 @@ describe('navigation items', () => {
       [`${ROUTES.reports}/collections`]: ['period'],
       [ROUTES.settings]: ['section'],
       [ROUTES.finance]: ['section'],
+      // Polytos Phase 8. Membership Settings is five sections of one screen,
+      // for the same reason the company settings are: the sections share the
+      // readiness panel and the effects summary, and splitting them into five
+      // routes would mean five copies of each. `?section=` is read by the
+      // page, which opens that section's accordion and scrolls to its
+      // heading.
+      [ROUTES.membershipSettings]: ['section'],
       [ROUTES.collectionSummary]: ['section'],
       // The Agency redesign. The reporting hub's nine sections, its three
       // scopes and its provider filter are all views of one screen, declared

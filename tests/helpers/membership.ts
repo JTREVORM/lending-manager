@@ -202,13 +202,30 @@ export async function publishTestPolicy(options: {
         medical_benefit_annual_cap, medical_benefit_claims_per_year,
         benefit_waiting_period_days, medical_benefit_year_basis,
         medical_benefit_cap_mode, benefit_qualification_basis,
-        death_confirmations_required, meeting_absence_fine)
+        death_confirmations_required, meeting_absence_fine,
+        in_force_from, in_force_until)
      values ($1, $2, (public.business_date() - $3::int), $8,
              pg_catalog.now(), 'test fixture',
              $4, $5, 6, 500, 5, 2, 3, 500, 1, 100000, 200000, $6, $7,
              $9, $10, $11::int,
              $12::bigint, $13::smallint, $14::smallint, $15,
-             $16, $17, $18::smallint, $19::bigint)
+             $16, $17, $18::smallint, $19::bigint,
+             -- Polytos Phase 8. The interval has to match the status, which
+             -- membership_policy_in_force_matches_status holds: a draft has
+             -- none, an active version has a start, a superseded one has both.
+             -- Dated from effective_from, so a fixture asking for a version
+             -- that took effect ten days ago gets one whose in-force interval
+             -- says so too.
+             case $8
+               when 'draft' then null
+               else (public.business_date() - $3::int)::timestamptz
+             end,
+             case $8
+               when 'superseded'
+                 then (public.business_date() - $3::int)::timestamptz
+                        + interval '1 microsecond'
+               else null
+             end)
      returning id`,
     [
       options.version,
@@ -330,6 +347,164 @@ export async function closeMemberLoanProduct(): Promise<void> {
 }
 
 /**
+ * Put the whole membership configuration back to what a fresh install ships.
+ *
+ * Polytos Phase 8. Every version returns to an unapproved draft with no
+ * in-force interval and no place in the chain, and the availability singleton
+ * returns to its seeded values — everything offered except profit sharing,
+ * which ships off with its reason recorded.
+ *
+ * ## Why a suite needs this rather than assuming a clean database
+ *
+ * The settings suite is about the act of configuring a business that has not
+ * been configured, and the database the suite runs against has usually been
+ * configured several times over by whatever ran before it. Asserting "nothing
+ * is in force" would then pass or fail on file ordering, which is the
+ * definition of the problem rather than bad luck — the same reasoning that
+ * gave the four seeder suites projects of their own.
+ *
+ * It is the documented owner-level exemption `forcePolicyStatus` uses, and
+ * safe for the same reason: a throwaway database, as the owner, with no
+ * application code involved. Rows are never deleted — the table refuses that
+ * and financial history is not a fixture's to remove — only returned to
+ * draft.
+ */
+export async function resetMembershipConfiguration(): Promise<void> {
+  await query(
+    `alter table public.membership_policy_versions
+       disable trigger membership_policy_versions_guard,
+       disable trigger membership_policy_versions_chain_guard,
+       disable trigger membership_policy_terms_guard,
+       disable trigger audit_membership_policy_change`,
+  );
+  try {
+    // Order matters: the chain's foreign key is `on delete restrict`, but a
+    // version still pointing at another through `supersedes_id` would keep a
+    // stale chain alive across the reset, so the pointers go first.
+    await query(`update public.membership_policy_versions set supersedes_id = null`);
+    await query(
+      `update public.membership_policy_versions
+          set status = 'draft', approved_at = null, approved_by = null,
+              approved_by_label = null, approval_reference = null,
+              in_force_from = null, in_force_until = null`,
+    );
+  } finally {
+    await query(
+      `alter table public.membership_policy_versions
+         enable trigger audit_membership_policy_change,
+         enable trigger membership_policy_terms_guard,
+         enable trigger membership_policy_versions_chain_guard,
+         enable trigger membership_policy_versions_guard`,
+    );
+  }
+
+  await query(
+    `alter table public.membership_settings
+       disable trigger audit_membership_settings_change`,
+  );
+  try {
+    await query(
+      `update public.membership_settings
+          set enrolment_offered = true,
+              savings_offered = true,
+              member_lending_offered = true,
+              benefits_offered = true,
+              profit_sharing_offered = false,
+              enrolment_withheld_reason = null,
+              savings_withheld_reason = null,
+              member_lending_withheld_reason = null,
+              benefits_withheld_reason = null,
+              profit_sharing_withheld_reason =
+                'The year-end profit distribution basis has not been decided.',
+              updated_by = null
+        where id = 1`,
+    );
+  } finally {
+    await query(
+      `alter table public.membership_settings
+         enable trigger audit_membership_settings_change`,
+    );
+  }
+}
+
+/**
+ * Put a seeded policy version in force for the duration of a suite.
+ *
+ * The seeded versions ship as drafts, deliberately — see migration
+ * 20261019000200 — so nothing can be enrolled against them as shipped. A
+ * suite that needs to exercise the lifecycle has to put one in force first,
+ * and "in force" is three things: active, approved **and** started. The seed
+ * carries 1 November 2026 as the date the programme begins, so the effective
+ * date moves back with the status; backdating it is the fixture saying "the
+ * programme is running", which is the premise those suites are written
+ * against.
+ *
+ * ## Why this is shared rather than written per suite
+ *
+ * Polytos Phase 8 gave a non-draft version an in-force interval, and
+ * `membership_policy_in_force_matches_status` holds the two together. Two
+ * suites had their own copy of this UPDATE, and both broke on that
+ * constraint. One copy means the next integrity rule on this table is
+ * satisfied once rather than found twice.
+ *
+ * Returns the version's id. Reverse it with `restoreSeededPolicy`.
+ */
+export async function activateSeededPolicy(version = '1.0'): Promise<string> {
+  const row = await queryOne<{ id: string }>(
+    `update public.membership_policy_versions
+        set approved_at = pg_catalog.now(),
+            status = 'active',
+            effective_from = public.business_date() - 1,
+            in_force_from = pg_catalog.now(),
+            in_force_until = null
+      where version = $1
+      returning id`,
+    [version],
+  );
+  return row.id;
+}
+
+/**
+ * Put a seeded version back to the draft the migration ships.
+ *
+ * `approved_at` and the three chain columns are frozen once set, so both
+ * guards are suspended for the restore — the documented owner-level exemption
+ * `forcePolicyStatus` uses, and safe for the same reason: a throwaway
+ * database, as the owner, with no application code involved. The audit
+ * trigger is suspended too, so a fixture's rewind does not appear in the
+ * audit log as a decision somebody made.
+ */
+export async function restoreSeededPolicy(
+  version = '1.0',
+  effectiveFrom = '2026-11-01',
+): Promise<void> {
+  await query(
+    `alter table public.membership_policy_versions
+       disable trigger membership_policy_versions_guard,
+       disable trigger membership_policy_versions_chain_guard,
+       disable trigger audit_membership_policy_change`,
+  );
+  try {
+    await query(
+      `update public.membership_policy_versions
+          set status = 'draft', approved_at = null, approved_by = null,
+              approved_by_label = null, effective_from = $2,
+              in_force_from = null, in_force_until = null,
+              supersedes_id = null
+        where version = $1`,
+      [version, effectiveFrom],
+    );
+  } finally {
+    await query(
+      `alter table public.membership_policy_versions
+         enable trigger audit_membership_policy_change,
+         enable trigger membership_policy_versions_chain_guard,
+         enable trigger membership_policy_versions_guard`,
+    );
+  }
+}
+
+/**
  * Retire a test policy version, around the one-way status rule.
  *
  * A version's status moves `draft -> active -> superseded` and never back —
@@ -337,6 +512,20 @@ export async function closeMemberLoanProduct(): Promise<void> {
  * privileged path too. A fixture that needs to rewind between tests is not a
  * counter-example to the rule; it is the documented owner-level exemption,
  * safe here for the same reason `deleteTestUsers` is.
+ *
+ * ## Polytos Phase 8: the in-force interval moves with the status
+ *
+ * A version now records the exact interval it governed, and
+ * `membership_policy_in_force_matches_status` holds the two together: a draft
+ * has no interval, an active version has a start and no end, a superseded one
+ * has both. That constraint is the reason "which terms governed this
+ * enrolment" is answerable to the microsecond, so the fixture satisfies it
+ * rather than being let through it — a helper that could leave an active
+ * version with no start would be a helper that could hide the bug the
+ * constraint exists to catch.
+ *
+ * `membership_policy_versions_chain_guard` makes the three columns write-once, so it
+ * is disabled alongside the status guard for the same documented reason.
  */
 export async function forcePolicyStatus(
   versionId: string,
@@ -344,17 +533,34 @@ export async function forcePolicyStatus(
 ): Promise<void> {
   await query(
     `alter table public.membership_policy_versions
-       disable trigger membership_policy_versions_guard`,
+       disable trigger membership_policy_versions_guard,
+       disable trigger membership_policy_versions_chain_guard`,
   );
   try {
     await query(
-      `update public.membership_policy_versions set status = $2 where id = $1`,
+      `update public.membership_policy_versions
+          set status = $2,
+              in_force_from = case $2
+                when 'draft' then null
+                else coalesce(in_force_from, approved_at, created_at)
+              end,
+              in_force_until = case $2
+                when 'superseded'
+                  then coalesce(
+                    in_force_until,
+                    coalesce(in_force_from, approved_at, created_at)
+                      + interval '1 microsecond'
+                  )
+                else null
+              end
+        where id = $1`,
       [versionId, status],
     );
   } finally {
     await query(
       `alter table public.membership_policy_versions
-         enable trigger membership_policy_versions_guard`,
+         enable trigger membership_policy_versions_guard,
+         enable trigger membership_policy_versions_chain_guard`,
     );
   }
 }

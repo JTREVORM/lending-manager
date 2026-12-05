@@ -3,6 +3,7 @@
 import { useActionState } from 'react';
 
 import { Alert } from '@/components/ui/alert';
+import { DataTable, TableCell, TableHead, TableRow } from '@/components/ui/data-table';
 import { Field, SelectField } from '@/components/ui/field';
 import { FormSection } from '@/components/clients/form-section';
 import { useSettingsFormValues } from '@/components/ui/form-values';
@@ -281,55 +282,52 @@ export function MemberLendingSettingsForm({
             </p>
           )}
 
-          <div className="mt-3 min-w-0 overflow-x-auto">
-            <table className="w-full min-w-[34rem] text-left text-xs">
-              <caption className="text-text-muted pb-2 text-left text-xs">
-                The two conventions, side by side, on the dates where they differ.
-              </caption>
-              <thead className="text-text-muted">
+          <div className="mt-3 min-w-0">
+            <DataTable
+              caption="The two monthly conventions, side by side, on the dates where they differ"
+              density="compact"
+            >
+              <thead>
                 <tr>
-                  <th scope="col" className="py-1 pr-3 font-medium">
-                    If the loan was agreed
-                  </th>
-                  <th scope="col" className="py-1 pr-3 font-medium">
+                  <TableHead width="prose">If the loan was agreed</TableHead>
+                  <TableHead width="date">
                     {MONTH_ANCHOR_LABELS.clamp_to_month_end}
-                  </th>
-                  <th scope="col" className="py-1 font-medium">
+                  </TableHead>
+                  <TableHead width="date">
                     {MONTH_ANCHOR_LABELS.roll_forward_to_next_month}
-                  </th>
+                  </TableHead>
                 </tr>
               </thead>
-              <tbody className="text-text">
+              <tbody>
                 {MONTH_ANCHOR_EXAMPLES.map((example) => (
-                  <tr
-                    key={`${example.anchorDate}-${String(example.months)}`}
-                    className="border-border border-t"
-                  >
-                    <th scope="row" className="py-1.5 pr-3 font-normal">
+                  <TableRow key={`${example.anchorDate}-${String(example.months)}`}>
+                    <TableCell header width="prose" wrap="wrap">
                       {example.situation}
-                    </th>
-                    <td
+                    </TableCell>
+                    <TableCell
+                      width="date"
                       className={
                         chosenAnchor === 'clamp_to_month_end'
-                          ? 'py-1.5 pr-3 font-semibold'
-                          : 'py-1.5 pr-3'
+                          ? 'text-text font-semibold'
+                          : undefined
                       }
                     >
                       {example.clampToMonthEnd}
-                    </td>
-                    <td
+                    </TableCell>
+                    <TableCell
+                      width="date"
                       className={
                         chosenAnchor === 'roll_forward_to_next_month'
-                          ? 'py-1.5 font-semibold'
-                          : 'py-1.5'
+                          ? 'text-text font-semibold'
+                          : undefined
                       }
                     >
                       {example.rollForwardToNextMonth}
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 ))}
               </tbody>
-            </table>
+            </DataTable>
           </div>
         </div>
       </FormSection>

@@ -16,7 +16,11 @@ import {
   queryOne,
   skipReason,
 } from '../helpers/db';
-import { satisfyActivationPreconditions } from '../helpers/membership';
+import {
+  activateSeededPolicy,
+  restoreSeededPolicy,
+  satisfyActivationPreconditions,
+} from '../helpers/membership';
 import {
   LIVE_MEMBERSHIP_STATUSES,
   MEMBERSHIP_STATUSES,
@@ -70,63 +74,6 @@ async function makeClient(name: string, phone: string): Promise<string> {
     [name, phone],
   );
   return row.id;
-}
-
-/**
- * Put the seeded policy version in force for the duration of the suite.
- *
- * It ships as a draft, deliberately — see migration 20261019000200 — so a
- * membership cannot be enrolled against it as shipped. Activating it here is
- * what lets the lifecycle be exercised at all, and it is reverted in
- * `afterAll` so the suite leaves the database as it found it.
- *
- * The effective date is moved back with it. The seed carries 1 November
- * 2026, which is when the programme begins; "in force" means active,
- * approved **and** started, so a version that has not started yet enrols
- * nobody. Backdating it here is the fixture saying "the programme is
- * running", which is the premise every test below is written against.
- */
-async function activateSeededPolicy(): Promise<string> {
-  const row = await queryOne<{ id: string }>(
-    `update public.membership_policy_versions
-        set approved_at = pg_catalog.now(), status = 'active',
-            effective_from = public.business_date() - 1
-      where version = '1.0'
-      returning id`,
-  );
-  return row.id;
-}
-
-async function restoreSeededPolicy(): Promise<void> {
-  // `approved_at` is frozen once set by the guard, so the trigger is
-  // suspended for the restore — the same documented owner-level exemption
-  // `deleteTestUsers` uses, and safe for the same reason: a throwaway
-  // database, as the owner, with no application code involved.
-  await query(
-    `alter table public.membership_policy_versions
-       disable trigger membership_policy_versions_guard`,
-  );
-  await query(
-    `alter table public.membership_policy_versions
-       disable trigger audit_membership_policy_change`,
-  );
-  try {
-    await query(
-      `update public.membership_policy_versions
-          set status = 'draft', approved_at = null, approved_by = null,
-              approved_by_label = null, effective_from = '2026-11-01'
-        where version = '1.0'`,
-    );
-  } finally {
-    await query(
-      `alter table public.membership_policy_versions
-         enable trigger audit_membership_policy_change`,
-    );
-    await query(
-      `alter table public.membership_policy_versions
-         enable trigger membership_policy_versions_guard`,
-    );
-  }
 }
 
 beforeAll(async () => {
@@ -550,7 +497,33 @@ describeDb('the policy version', () => {
   });
 
   it('keeps at most one version in force', async () => {
+    // `in_force_from` is supplied so this row is otherwise valid: Polytos
+    // Phase 8 added `membership_policy_in_force_matches_status`, and without
+    // the interval the CHECK would refuse the insert first — which would pass
+    // this test while proving nothing about how many versions may be in force.
     const clash = await expectError(
+      `insert into public.membership_policy_versions
+         (version, title, effective_from, status, approved_at, approved_by_label,
+          in_force_from,
+          registration_fee, monthly_savings_minimum, savings_qualifying_months,
+          member_loan_interest_rate_bps, member_loan_max_term_months,
+          member_loan_weekly_cadence_max_months, non_member_loan_max_term_months,
+          medical_benefit_rate_bps, medical_benefit_min_admission_days,
+          family_condolence_benefit, member_bereavement_benefit)
+       values ('9.9', 'A second version in force', current_date + 1, 'active',
+               pg_catalog.now(), 'test', pg_catalog.now(),
+               5000, 50000, 6, 500, 5, 2, 3, 500, 1, 100000, 200000)`,
+    );
+
+    expect(clash?.code).toBe('23505');
+  });
+
+  it('refuses a version in force that records no interval', async () => {
+    // Polytos Phase 8. "Which terms governed this enrolment at 14:32" is
+    // answered by the in-force interval, so a version that is in force and
+    // records no start is a hole in that answer rather than a tidiness
+    // problem. The CHECK is what makes the chain's gaplessness structural.
+    const noInterval = await expectError(
       `insert into public.membership_policy_versions
          (version, title, effective_from, status, approved_at, approved_by_label,
           registration_fee, monthly_savings_minimum, savings_qualifying_months,
@@ -558,12 +531,33 @@ describeDb('the policy version', () => {
           member_loan_weekly_cadence_max_months, non_member_loan_max_term_months,
           medical_benefit_rate_bps, medical_benefit_min_admission_days,
           family_condolence_benefit, member_bereavement_benefit)
-       values ('9.9', 'A second version in force', current_date + 1, 'active',
+       values ('9.8', 'In force with no interval', current_date + 1, 'active',
                pg_catalog.now(), 'test',
                5000, 50000, 6, 500, 5, 2, 3, 500, 1, 100000, 200000)`,
     );
 
-    expect(clash?.code).toBe('23505');
+    expect(noInterval?.code).toBe('23514');
+    expect(noInterval?.message).toContain('membership_policy_in_force_matches_status');
+  });
+
+  it('refuses a draft that claims an interval', async () => {
+    // The other direction, and it matters as much: a draft with a start date
+    // would read as having governed something.
+    const draftInterval = await expectError(
+      `insert into public.membership_policy_versions
+         (version, title, effective_from, status, in_force_from,
+          registration_fee, monthly_savings_minimum, savings_qualifying_months,
+          member_loan_interest_rate_bps, member_loan_max_term_months,
+          member_loan_weekly_cadence_max_months, non_member_loan_max_term_months,
+          medical_benefit_rate_bps, medical_benefit_min_admission_days,
+          family_condolence_benefit, member_bereavement_benefit)
+       values ('9.7', 'A draft with an interval', current_date + 1, 'draft',
+               pg_catalog.now(),
+               5000, 50000, 6, 500, 5, 2, 3, 500, 1, 100000, 200000)`,
+    );
+
+    expect(draftInterval?.code).toBe('23514');
+    expect(draftInterval?.message).toContain('membership_policy_in_force_matches_status');
   });
 
   it('refuses a version that is in force but unapproved', async () => {
@@ -650,13 +644,22 @@ describeDb('the financial gate', () => {
       );
       expect(notInForce.rows[0]?.enabled).toBe(false);
 
-      // Retire the seeded one and put this in force.
+      // Retire the seeded one and put this in force. The in-force interval
+      // moves with the status, because Polytos Phase 8's
+      // `membership_policy_in_force_matches_status` holds the two together —
+      // the same chain `publish_membership_terms` writes when an Owner saves
+      // a section, done by hand here because this test is about the gate
+      // rather than about the publishing path.
       await client.query(
-        `update public.membership_policy_versions set status = 'superseded'
+        `update public.membership_policy_versions
+            set status = 'superseded',
+                in_force_from = coalesce(in_force_from, pg_catalog.now()),
+                in_force_until = pg_catalog.now() + interval '1 microsecond'
           where version = '1.0'`,
       );
       await client.query(
-        `update public.membership_policy_versions set status = 'active'
+        `update public.membership_policy_versions
+            set status = 'active', in_force_from = pg_catalog.now()
           where version = '9.1'`,
       );
 
@@ -688,7 +691,10 @@ describeDb('the financial gate', () => {
   it('refuses an enrolment when no version is in force', async () => {
     await inRollbackTransaction(async (client) => {
       await client.query(
-        `update public.membership_policy_versions set status = 'superseded'
+        `update public.membership_policy_versions
+            set status = 'superseded',
+                in_force_from = coalesce(in_force_from, pg_catalog.now()),
+                in_force_until = pg_catalog.now() + interval '1 microsecond'
           where status = 'active'`,
       );
 

@@ -390,6 +390,11 @@ describeDb('row level security', () => {
       'membership_policy_versions:SELECT',
       'membership_policy_versions:UPDATE',
       'membership_register:SELECT',
+      // Polytos Phase 8. SELECT only, and nothing else. Availability is
+      // written exclusively through `save_membership_availability`, which
+      // checks `membership_policy:manage`; the table has no UPDATE policy and
+      // `reject_mutation` refuses an insert or a delete outright.
+      'membership_settings:SELECT',
       'membership_status_history:SELECT',
       'membership_terms_acceptances:INSERT',
       'membership_terms_acceptances:SELECT',
@@ -634,6 +639,11 @@ describeDb('row level security', () => {
       'membership_policy_versions:INSERT',
       'membership_policy_versions:SELECT',
       'membership_policy_versions:UPDATE',
+      // Polytos Phase 8. A read policy and no more: the settings screen
+      // shows what the business is offering to anybody with
+      // `membership:view`, and every write goes through
+      // `save_membership_availability`.
+      'membership_settings:SELECT',
       'membership_status_history:SELECT',
       'membership_terms_acceptances:INSERT',
       'membership_terms_acceptances:SELECT',
@@ -1435,6 +1445,7 @@ describeDb('privileged functions', () => {
       'benefit_claim_eligibility',
       'benefit_claims_assign_number',
       'benefit_claims_guard',
+      'benefit_claims_guard_availability',
       'benefit_death_confirmations_guard',
       'benefit_expense_account',
       'benefit_expense_by_type',
@@ -1571,6 +1582,7 @@ describeDb('privileged functions', () => {
       // `business_settings` and every loan the guarantor backs, which the
       // session's own role is not entitled to.
       'loans_enforce_guarantor_concentration',
+      'loans_guard_member_lending_availability',
       // Polytos Phase 3. Makes `membership_id` and `interest_basis` on a loan
       // write-once at approval, for every caller including service_role. A
       // second trigger rather than an edit to `loans_guard_transition`, so the
@@ -1666,15 +1678,19 @@ describeDb('privileged functions', () => {
       // is no row for a policy to filter, so it asks for
       // `savings:view_reports` in so many words.
       'member_savings_position',
+      'membership_activity_offered',
+      'membership_activity_readiness',
       'membership_cards_assign_number',
       'membership_cards_guard',
       'membership_fee_is_posted',
       'membership_fee_receipts_assign_number',
       'membership_fee_receipts_guard',
       'membership_governing_policy',
+      'membership_intake_open',
       'membership_meetings_assign_number',
       'membership_meetings_guard',
       'membership_policy_allows',
+      'membership_policy_chain_guard',
       'membership_policy_terms_guard',
       'membership_policy_transitions_assign_number',
       'membership_policy_versions_guard',
@@ -1684,12 +1700,18 @@ describeDb('privileged functions', () => {
       // other nine are. A trigger of its own rather than 140 lines copied into
       // the Phase 4 migration, where the copy would be the one that drifted.
       'membership_policy_year_basis_guard',
+      'membership_settings_effects',
       'membership_terms_acceptances_guard',
       'membership_terms_are_accepted',
+      'membership_terms_baseline',
+      'membership_terms_in_force',
+      'membership_withheld_reason',
       'memberships_assign_number',
+      'memberships_guard_availability',
       'memberships_guard_transition',
       'memberships_record_status',
       'memberships_stamp_provenance',
+      'next_membership_policy_version',
       'next_reference',
       'notify_absence_notice_pending',
       'notify_beneficiary_awaiting_verification',
@@ -1738,6 +1760,7 @@ describeDb('privileged functions', () => {
       // reads an argument, and the role it inserts is a literal, so it cannot
       // create a staff account or assign any other role.
       'provision_client_portal_account',
+      'publish_membership_terms',
       'purge_expired_rate_limits',
       // Phase 15. The only writer of the notification stream. Definer-only
       // and granted to nobody: a session that could raise a notification
@@ -1824,9 +1847,16 @@ describeDb('privileged functions', () => {
       'revise_agency_provider_terms',
       'revoke_agency_account_staff',
       'revoke_member_beneficiary',
+      'save_member_lending_settings',
+      'save_membership_availability',
+      'save_membership_benefit_settings',
+      'save_membership_general_settings',
+      'save_membership_savings_settings',
+      'save_profit_sharing_settings',
       'savings_account_governing_policy',
       'savings_accounts_assign_number',
       'savings_accounts_guard',
+      'savings_accounts_guard_availability',
       'savings_accounts_stamp_provenance',
       // Polytos Phase 3, re-guarded in 20261106000500. Each answers one figure
       // about an account the caller has already named, and both are what the
@@ -1844,6 +1874,7 @@ describeDb('privileged functions', () => {
       'savings_pledged_amount_internal',
       'savings_summary',
       'savings_transactions_assign_number',
+      'savings_transactions_guard_availability',
       'savings_withdrawable_amount',
       'savings_withdrawable_amount_internal',
       'savings_withdrawal_requests_assign_number',
@@ -1864,6 +1895,7 @@ describeDb('privileged functions', () => {
       // writable, so it is no route to a staff suspension. Its only statement
       // is an UPDATE on `profiles`, so it touches no financial record.
       'set_client_portal_access',
+      'set_monthly_repayment_convention',
       'settings_reference_sequences',
       'submit_agency_cash_reconciliation',
       'submit_agency_commission_reconciliation',
@@ -1970,6 +2002,23 @@ describeDb('privileged functions', () => {
     // anything, refuses a version that is not approved and in force, and
     // records the member's signature as the evidence of the move. Its
     // refusals are asserted in tests/db/membership-hardening.test.ts.
+    //
+    // Polytos Phase 8 adds twelve. Five `save_*_settings` functions and
+    // `save_membership_availability` are the Membership Settings screen's
+    // Save buttons, and `set_monthly_repayment_convention` is the monthly
+    // cadence decision; each checks `membership_policy:manage` on the session
+    // before it writes and names no actor a caller could forge.
+    // `membership_terms_in_force`, `membership_terms_baseline`,
+    // `membership_activity_readiness` and `membership_settings_effects` are
+    // what the screen reads, and the first three check `membership:view`.
+    // `membership_intake_open` is the authoritative "may the business take on
+    // a new one of these" answer, granted because a screen is held to it.
+    //
+    // `publish_membership_terms` — the transaction behind every Save — is
+    // deliberately absent, and so are `membership_activity_offered`,
+    // `membership_withheld_reason`, `assert_membership_terms_coherent`,
+    // `next_membership_policy_version` and the five availability guards. A
+    // grant on any of them would be a second route to a decision that has one.
     //
     // `next_reference` and `record_audit_event` are deliberately absent:
     // nothing in this phase issues a reference, and audit rows are written by
@@ -2211,9 +2260,14 @@ describeDb('privileged functions', () => {
       'member_primary_beneficiary',
       'member_savings_position',
       'member_savings_qualification',
+      'membership_activity_readiness',
       'membership_governing_policy',
+      'membership_intake_open',
       'membership_policy_allows',
       'membership_savings_qualified',
+      'membership_settings_effects',
+      'membership_terms_baseline',
+      'membership_terms_in_force',
       // Polytos Phase 3. The calendar-monthly collection date rule, granted
       // for the same reason: pure, immutable, and the one place the rule is
       // stated, so the preview and the generator cannot disagree about it.
@@ -2307,6 +2361,12 @@ describeDb('privileged functions', () => {
       'revise_agency_provider_terms',
       'revoke_agency_account_staff',
       'revoke_member_beneficiary',
+      'save_member_lending_settings',
+      'save_membership_availability',
+      'save_membership_benefit_settings',
+      'save_membership_general_settings',
+      'save_membership_savings_settings',
+      'save_profit_sharing_settings',
       // Restored in 20261106000600 after 20261106000400 took it away. It is
       // granted for a reason that is easy to miss and that broke 31 browser
       // tests: `savings_qualification_under_policy` and
@@ -2328,6 +2388,7 @@ describeDb('privileged functions', () => {
       'set_agency_service_limit',
       'set_agency_service_threshold',
       'set_client_portal_access',
+      'set_monthly_repayment_convention',
       'settings_reference_sequences',
       'storage_path_claim_id',
       'storage_path_client_id',

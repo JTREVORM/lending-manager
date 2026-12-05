@@ -313,10 +313,22 @@ describe('the policy panel', () => {
     ).toBeInTheDocument();
   });
 
-  it('says plainly that nothing can run against an unapproved draft', () => {
+  it('says plainly that nothing can run until the settings are saved', () => {
     render(<MembershipPolicyPanel policy={DRAFT_POLICY} />);
 
-    expect(screen.getByRole('alert')).toHaveTextContent(/draft/i);
+    // Phase 1 asserted the word "draft" here, and it was the right word then:
+    // the only way to open the programme was for somebody to approve a draft,
+    // so naming the thing they had to approve was the useful sentence.
+    //
+    // Polytos Phase 8 removed that workflow. There is no draft for a business
+    // user to find, and telling them one exists would send them looking for a
+    // screen that no longer has an Approve button on it. The act that opens
+    // the programme is now saving Membership Settings, so that is what the
+    // alert names.
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      /membership settings have not been saved yet/i,
+    );
+    expect(screen.getByRole('alert')).not.toHaveTextContent(/draft/i);
   });
 
   it('renders the confirmed figures the client’s documents state', () => {
@@ -641,7 +653,21 @@ describe('membership navigation', () => {
 
   it('guards the membership routes on membership:view and nothing looser', () => {
     expect(permissionForPath(ROUTES.membership)).toBe('membership:view');
-    expect(permissionForPath(ROUTES.membershipPolicies)).toBe('membership:view');
     expect(permissionForPath(`${ROUTES.membership}/abc`)).toBe('membership:view');
+
+    // Polytos Phase 8. The settings screen is the counter-facing one, so it
+    // keeps the module's floor: a Secretary reads the figures in force,
+    // read-only, because answering "what is the registration fee" is their
+    // job.
+    expect(permissionForPath(ROUTES.membershipSettings)).toBe('membership:view');
+
+    // `/membership/policies` does not, any more. It was the policy register
+    // at `membership:view`; what is left of it after Phase 8 is the
+    // configuration history — every set of terms the business has had, the
+    // interval each governed and the officer who approved it. The figures a
+    // clerk needs moved to the settings screen, and the terms governing one
+    // member are on that member's own record, so nothing a clerk does needs
+    // this route.
+    expect(permissionForPath(ROUTES.membershipPolicies)).toBe('membership_policy:manage');
   });
 });

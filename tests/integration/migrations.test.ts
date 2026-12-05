@@ -1129,6 +1129,47 @@ describe('types stay in step with the schema', () => {
       //     login. A client type for it would advertise a call that is not
       //     available.
       'is_customer_login_profile',
+
+      // --- Polytos Phase 8, Membership Settings -------------------------------
+      // Trigger functions. The chain guard makes `supersedes_id`,
+      // `in_force_from` and `in_force_until` write-once; the five availability
+      // guards refuse the five acts of intake — a new membership, a new
+      // savings account, a deposit, a member loan entering the approval queue,
+      // a new benefit claim — when the business has switched the activity off.
+      // Each is revoked from `anon` and `authenticated`.
+      'membership_policy_chain_guard',
+      'memberships_guard_availability',
+      'savings_accounts_guard_availability',
+      'savings_transactions_guard_availability',
+      'loans_guard_member_lending_availability',
+      'benefit_claims_guard_availability',
+
+      // Not triggers, and exempt for the stronger reason: revoked from
+      // `authenticated` as well.
+      //
+      //   * `publish_membership_terms` is the transaction behind every Save on
+      //     the settings screen — it mints the version, approves it,
+      //     supersedes the outgoing one and writes the audit row. Reachable
+      //     only from the five `save_*_settings` functions, which check the
+      //     capability. A client type for it would advertise a way to publish
+      //     terms without going through a section's coherence checks.
+      //   * `assert_membership_terms_coherent` raises the business-language
+      //     refusals. It is a predicate on a candidate row, useful to nobody
+      //     on its own.
+      //   * `next_membership_policy_version` allocates the next version
+      //     number. A caller able to ask at will could enumerate the
+      //     numbering.
+      //   * `membership_activity_offered` and `membership_withheld_reason` are
+      //     the two halves of the availability answer that
+      //     `membership_activity_readiness()` already returns for every
+      //     activity in one call. `membership_intake_open` *is* granted and
+      //     *is* in the types: it is the authoritative per-version answer the
+      //     savings and lending screens are held to.
+      'publish_membership_terms',
+      'assert_membership_terms_coherent',
+      'next_membership_policy_version',
+      'membership_activity_offered',
+      'membership_withheld_reason',
     ]);
 
     for (const functionName of functionNames) {

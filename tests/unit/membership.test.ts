@@ -248,11 +248,17 @@ describe('the financial gate', () => {
     expect(policyBlockedReason(decided)).toBeNull();
   });
 
-  it('stays shut for a draft, however complete', () => {
+  it('stays shut for an unsaved version, however complete', () => {
     const draft = { ...decided, status: 'draft' as const };
 
     expect(isPolicyFinanciallyEnabled(draft)).toBe(false);
-    expect(policyBlockedReason(draft)).toContain('draft');
+
+    // Phase 1 asserted the word "draft". Polytos Phase 8 deleted the
+    // workflow that made a draft a thing a business user could see or act
+    // on, so the sentence names the act that opens the programme — saving
+    // Membership Settings — rather than the internal state of a row.
+    expect(policyBlockedReason(draft)).toContain('have not been saved');
+    expect(policyBlockedReason(draft)).not.toContain('draft');
   });
 
   it('stays shut for a superseded version', () => {
@@ -262,11 +268,15 @@ describe('the financial gate', () => {
     expect(policyBlockedReason(old)).toContain('superseded');
   });
 
-  it('stays shut while the business has not approved it', () => {
+  it('stays shut while the business has not saved it', () => {
     const unapproved = { ...decided, approvedAt: null };
 
     expect(isPolicyFinanciallyEnabled(unapproved)).toBe(false);
-    expect(policyBlockedReason(unapproved)).toContain('not been approved');
+
+    // Same reason as above, and the same sentence: an unapproved version and
+    // an unsaved one are one situation from the counter, because the Save
+    // that records the figures is the Save that approves them.
+    expect(policyBlockedReason(unapproved)).toContain('have not been saved');
   });
 
   it('stays shut while any single decision is outstanding', () => {
@@ -420,12 +430,14 @@ describe('the gates, one per activity', () => {
     expect(isActivityReady(profit, 'benefits')).toBe(false);
   });
 
-  it('shuts everything on a draft, and says why in the same words', () => {
+  it('shuts everything on an unsaved version, and says why in the same words', () => {
     const draft = { ...open, status: 'draft' as const };
 
     for (const activity of MEMBERSHIP_ACTIVITIES) {
       expect(isActivityReady(draft, activity), activity).toBe(false);
-      expect(activityBlockedReason(draft, activity), activity).toContain('draft');
+      expect(activityBlockedReason(draft, activity), activity).toContain(
+        'have not been saved',
+      );
     }
   });
 

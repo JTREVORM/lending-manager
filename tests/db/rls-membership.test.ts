@@ -8,6 +8,7 @@ import {
   type TestUser,
 } from '../helpers/auth-fixtures';
 import { closePool, hasDatabase, query, queryOne, skipReason } from '../helpers/db';
+import { activateSeededPolicy, restoreSeededPolicy } from '../helpers/membership';
 
 /**
  * Membership Row Level Security, attacked directly.
@@ -88,14 +89,10 @@ beforeAll(async () => {
 
   // Active, approved and started: "in force" is all three, and the seeded
   // version does not begin until 1 November 2026. Backdating it is the
-  // fixture saying the programme is running.
-  const policy = await queryOne<{ id: string }>(
-    `update public.membership_policy_versions
-        set approved_at = pg_catalog.now(), status = 'active',
-            effective_from = public.business_date() - 1
-      where version = '1.0'
-      returning id`,
-  );
+  // fixture saying the programme is running. Shared with
+  // `tests/db/memberships.test.ts`, so the in-force chain Polytos Phase 8
+  // added is maintained in one place rather than in each suite's own copy.
+  const policyId = await activateSeededPolicy();
 
   const memberClientId = await makeClient('Member Borrower', '+256700200001');
   const otherClientId = await makeClient('Other Borrower', '+256700200002');
@@ -130,7 +127,7 @@ beforeAll(async () => {
      values ($1, $2, pg_catalog.now(), 'Member Borrower',
              'witnessed_in_branch', $3)
      returning id`,
-    [memberId, policy.id, manager.profileId],
+    [memberId, policyId, manager.profileId],
   );
 
   // Suspending the account is what makes `current_profile_id()` resolve to
@@ -151,7 +148,7 @@ beforeAll(async () => {
     otherClientId,
     otherMemberId,
     suspendedClientId,
-    policyVersionId: policy.id,
+    policyVersionId: policyId,
     acceptanceId: acceptance.id,
   };
 });
@@ -164,31 +161,7 @@ afterAll(async () => {
   ]);
   await deleteTestUsers();
 
-  await query(
-    `alter table public.membership_policy_versions
-       disable trigger membership_policy_versions_guard`,
-  );
-  await query(
-    `alter table public.membership_policy_versions
-       disable trigger audit_membership_policy_change`,
-  );
-  try {
-    await query(
-      `update public.membership_policy_versions
-          set status = 'draft', approved_at = null, approved_by = null,
-              approved_by_label = null, effective_from = '2026-11-01'
-        where version = '1.0'`,
-    );
-  } finally {
-    await query(
-      `alter table public.membership_policy_versions
-         enable trigger audit_membership_policy_change`,
-    );
-    await query(
-      `alter table public.membership_policy_versions
-         enable trigger membership_policy_versions_guard`,
-    );
-  }
+  await restoreSeededPolicy();
 
   await closePool();
 });

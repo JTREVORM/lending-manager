@@ -70,11 +70,21 @@ const ROUTE_PERMISSIONS: readonly {
   { prefix: ROUTES.loanProducts, permission: 'products:view' },
   { prefix: ROUTES.settings, permission: 'settings:view' },
   { prefix: ROUTES.clients, permission: 'clients:view' },
+  // Polytos Phase 8. The longer prefix first. `/membership/policies` was the
+  // policy register at `membership:view`, on the Phase 1 reasoning that
+  // reading the registration fee and the savings minimum is ordinary counter
+  // work. It is — and it is no longer what this route is for.
+  //
+  // The figures a clerk needs are on `/membership/settings`, which every
+  // holder of `membership:view` reads (read-only unless they can manage), and
+  // the terms governing one member are on that member's own record. What is
+  // left here is the configuration register: every set of terms the business
+  // has had, the exact interval each governed, and which officer approved it.
+  // That is management and audit material, so it takes the capability that
+  // changes the configuration.
+  { prefix: ROUTES.membershipPolicies, permission: 'membership_policy:manage' },
   // Polytos Phase 1. `membership:view` is the floor for the whole membership
-  // surface, including the read-only policy screen at
-  // `/membership/policies` — reading the registration fee and the savings
-  // minimum is ordinary counter work, and publishing a version is a write
-  // the page does not offer and the policy refuses.
+  // surface.
   { prefix: ROUTES.membership, permission: 'membership:view' },
   // Polytos Phase 2. `/savings` is its own prefix with its own capability
   // rather than a branch of `/membership`, because the two answer different

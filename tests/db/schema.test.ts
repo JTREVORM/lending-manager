@@ -194,6 +194,13 @@ describeDb('tables', () => {
     'membership_policy_assignments',
     'membership_policy_transitions',
     'membership_policy_versions',
+    // Polytos Phase 8. The availability singleton: whether the business is
+    // currently offering enrolment, savings, member lending, benefits and
+    // profit sharing, and its own reason for withholding each. Current-state
+    // rather than versioned, because a member is governed by the version they
+    // joined under, so a versioned switch would leave existing members
+    // transacting under the version that still had the activity on.
+    'membership_settings',
     'membership_status_history',
     'membership_terms_acceptances',
     'memberships',
@@ -858,6 +865,12 @@ describeDb('foreign keys', () => {
       'membership_policy_transitions.to_version_id -> membership_policy_versions (r)',
       'membership_policy_versions.approved_by -> profiles (n)',
       'membership_policy_versions.created_by -> profiles (n)',
+      // Polytos Phase 8. The in-force chain. `restrict` rather than `set null`:
+      // a version that another version replaced cannot be deleted without
+      // breaking the chain that answers "which terms governed this enrolment",
+      // and the table takes no deletes anyway.
+      'membership_policy_versions.supersedes_id -> membership_policy_versions (r)',
+      'membership_settings.updated_by -> profiles (n)',
       'membership_status_history.changed_by -> profiles (r)',
       'membership_status_history.membership_id -> memberships (r)',
       // The acceptance keeps `n` on its four attribution columns — the

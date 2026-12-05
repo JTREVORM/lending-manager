@@ -1,3 +1,4 @@
+import { forcePolicyStatus } from '../helpers/membership';
 import { makeBenefitMember } from '../helpers/benefits';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -158,13 +159,32 @@ async function makeVersion(
   const approval = status === 'draft' ? '' : `, approved_at, approved_by_label`;
   const approvalValues = status === 'draft' ? '' : `, pg_catalog.now(), 'fixture'`;
 
+  // Polytos Phase 8. The in-force interval has to match the status, which
+  // `membership_policy_in_force_matches_status` holds: a draft records none,
+  // an active version records a start, a superseded one records both. The
+  // fixture satisfies it rather than being let through it — a version in
+  // force with no interval is a hole in "which terms governed this", which is
+  // what the chain exists to answer.
+  const chain =
+    status === 'draft'
+      ? ''
+      : status === 'active'
+        ? `, in_force_from`
+        : `, in_force_from, in_force_until`;
+  const chainValues =
+    status === 'draft'
+      ? ''
+      : status === 'active'
+        ? `, pg_catalog.now()`
+        : `, pg_catalog.now(), pg_catalog.now() + interval '1 microsecond'`;
+
   const effective =
     typeof effectiveFrom === 'number' ? `(public.business_date() - $3::int)` : `$3::date`;
 
   const row = await queryOne<{ id: string }>(
     `insert into public.membership_policy_versions
-       (${CONFIRMED_COLUMNS}${extraColumns}${compatibilityColumns.length ? ', ' + compatibilityColumns.join(', ') : ''}${approval})
-     values ($1, $2, ${effective}, $4, ${CONFIRMED_VALUES}${extraValues}${compatibilityValues.length ? ', ' + compatibilityValues.join(', ') : ''}${approvalValues})
+       (${CONFIRMED_COLUMNS}${extraColumns}${compatibilityColumns.length ? ', ' + compatibilityColumns.join(', ') : ''}${approval}${chain})
+     values ($1, $2, ${effective}, $4, ${CONFIRMED_VALUES}${extraValues}${compatibilityValues.length ? ', ' + compatibilityValues.join(', ') : ''}${approvalValues}${chainValues})
      returning id`,
     [version, `Hardening fixture ${version}`, effectiveFrom, status],
   );
@@ -182,26 +202,17 @@ async function makeVersion(
  * owner-level exemption `deleteTestUsers` uses to take an append-only
  * database apart, and it is safe here for the same reason: a throwaway
  * database, as the owner, with no application code involved.
+ *
+ * `forcePolicyStatus` in the shared helpers is that exemption, and Polytos
+ * Phase 8 taught it to move the in-force interval with the status. This was
+ * a second copy that did not, so it is now a thin alias: one place writes the
+ * chain, and the next integrity rule on this table is satisfied once.
  */
 async function forceStatus(
   versionId: string,
   status: 'draft' | 'active' | 'superseded',
 ): Promise<void> {
-  await query(
-    `alter table public.membership_policy_versions
-       disable trigger membership_policy_versions_guard`,
-  );
-  try {
-    await query(
-      `update public.membership_policy_versions set status = $2 where id = $1`,
-      [versionId, status],
-    );
-  } finally {
-    await query(
-      `alter table public.membership_policy_versions
-         enable trigger membership_policy_versions_guard`,
-    );
-  }
+  await forcePolicyStatus(versionId, status);
 }
 
 /** Stamp the board's approval on a draft, which activating one requires. */
