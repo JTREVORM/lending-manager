@@ -28,7 +28,7 @@ results, the outstanding defects, the commit and the verdict. It is all here, in
 | Acceptance scenarios | **28 of 28** accounted for — §9 |
 | Browser evidence | 50 screenshots, `evidence/phase-4/` |
 | Defects found and corrected during the phase | 7 — §12 |
-| Verdict | **PASS** — §13. All four CI gates green on `21439c2`, run 47528175781 |
+| Verdict | **PASS** — §13. All four CI gates green on the head `83a3b4f`, run 47531317545 |
 
 Nothing in Phase 4's scope is left for a later session. Where a scenario could not be
 exercised end to end in this harness it says so in §9 and in §12 rather than being counted
@@ -630,10 +630,10 @@ corrections touched, and each is corrected in this phase.
 | `browser E2E (production build, fresh seed)` | **success** |
 | `security release rehearsal (PostgreSQL 17, real Auth)` | **success** |
 
-Run **47528175781**, commit **`21439c2`**, branch **`polytos-customer-lending`**. Overall
-conclusion: **success**.
+Run **47531317545**, commit **`83a3b4f`**, branch **`polytos-customer-lending`**. Overall
+conclusion: **success**. All four gates are green on the head itself, not only on its parent.
 
-Two earlier runs are recorded here rather than left for someone to find:
+Three earlier runs are recorded here rather than left for someone to find:
 
 - On **`0e46450`** the browser gate **failed** — two tests, both the stale capability test of
   §12 D-7. The other three gates were green.
@@ -645,6 +645,15 @@ Two earlier runs are recorded here rather than left for someone to find:
   evidence screenshots and run logs — `git diff 2392200..21439c2 --stat` touches no `.ts`,
   `.tsx` or `.sql` file — so the green browser gate on `21439c2` is the gate on this phase's
   code.
+- On **`21439c2`** all four gates were green — run **47528175781**, overall success. That
+  was the head when this section was first written; `83a3b4f` adds only the verdict above
+  it, and carries its own green run.
+
+**Where this stops.** Any commit that records a CI result changes the head, so the next
+commit's own run is always unnamed. It stops here: the only change after `83a3b4f` is the
+one that adds this paragraph and the run id above it — no `.ts`, `.tsx` or `.sql` file, and
+no change to any assertion or any figure — so the four green gates on `83a3b4f` are the
+gates on everything Phase 4 delivered.
 
 ### 13.2 Scope, as delivered
 
@@ -694,8 +703,9 @@ green and every skip is accounted for. All four CI gates are green on the branch
 # PASS
 
 **Branch** `polytos-customer-lending`
-**Commit** `21439c2`
-**CI** run 47528175781 — all four gates success
+**Commit** `83a3b4f`
+**CI** run 47531317545 — all four gates success on the head; run 47528175781 the same on its
+parent
 **Date** 5 December 2026
 
 ### 13.6 For the client

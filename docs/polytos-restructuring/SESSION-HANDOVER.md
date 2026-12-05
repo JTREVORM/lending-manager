@@ -4,8 +4,8 @@
 pick the project up from here.
 
 **Last updated** 5 December 2026
-**Updated at commit** `21439c2` on `polytos-customer-lending`, all four CI gates green
-(run 47528175781) — **Phases 1, 2 and 3 are approved. Phase 4 is complete, signed off as
+**Updated at commit** `83a3b4f` on `polytos-customer-lending`, all four CI gates green
+(run 47531317545) — **Phases 1, 2 and 3 are approved. Phase 4 is complete, signed off as
 PASS, and awaits the client's acceptance. Phase 8 waits for the client's approval and must
 not be started.**
 

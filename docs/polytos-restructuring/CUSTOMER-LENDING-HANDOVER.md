@@ -264,7 +264,7 @@ migration paths and the explanation of every skipped test.
 | Phase 4 browser acceptance | **28 / 28 scenarios**, desktop; the workbench also at tablet and mobile |
 | Browser evidence captured | **50 screenshots** and 5 run logs, `docs/polytos-restructuring/evidence/phase-4/` |
 | Full browser regression suite | **1,269 passed, 53 skipped, 0 failed** (26.8 min), against a freshly built stack and a fresh seed |
-| Four GitHub Actions CI gates | **All four success** on `21439c2`, run 47528175781 |
+| Four GitHub Actions CI gates | **All four success** on the head `83a3b4f`, run 47531317545 (and on its parent `21439c2`, run 47528175781) |
 
 ### Phase 3 — approved, preserved
 

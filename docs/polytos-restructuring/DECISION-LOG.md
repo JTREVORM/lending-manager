@@ -279,7 +279,7 @@ the client's approval before Phase 8 begins.
 critical workflows remain unverified."*
 
 **Outcome.** Phase 4 was completed on 5 December 2026 and signed off **PASS** —
-`PHASE-4-HANDOVER.md` §13, commit `21439c2`, all four CI gates green on run 47528175781.
+`PHASE-4-HANDOVER.md` §13, commit `83a3b4f`, all four CI gates green on run 47531317545.
 Work has **stopped** for the client's approval before Phase 8, as this decision requires.
 
 ---
