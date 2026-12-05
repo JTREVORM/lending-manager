@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Field } from '@/components/ui/field';
+import { useFormValues } from '@/components/ui/form-values';
 import { Money } from '@/components/ui/money';
 import { SelectField } from '@/components/clients/select-field';
 import { formatRecordedDate } from '@/lib/domain/client';
@@ -354,6 +355,29 @@ function RecordForm({
 
   const [kind, setKind] = useState<RecordableRecoveryKind>('call');
 
+  /**
+   * Polytos Phase 4, Decision B's second list, entry 15.
+   *
+   * `notes` is the field that matters here, and the comment beside it says
+   * why: *"In the borrower's words where you have them. This cannot be edited
+   * afterwards."* An officer writes down what somebody said on a doorstep,
+   * the submission is refused for a date, and the words are gone — and
+   * because the record is append-only there is no draft to go back to. Seven
+   * answers in all, including a promised amount and date.
+   */
+  const { values, set, formRef } = useFormValues(
+    {
+      actionKind: 'call',
+      actionDate: today,
+      outcome: '',
+      followUpOn: '',
+      promisedAmount: '',
+      promisedOn: '',
+      notes: '',
+    },
+    state,
+  );
+
   const takesOutcome = recoveryKindTakesOutcome(kind);
   const isPromise = kind === 'promise';
 
@@ -361,7 +385,7 @@ function RecordForm({
     <Card className="min-w-0 space-y-3">
       <h3 className="text-text font-medium">Record what was done</h3>
 
-      <form action={formAction} className="min-w-0 space-y-4" noValidate>
+      <form ref={formRef} action={formAction} className="min-w-0 space-y-4" noValidate>
         <input type="hidden" name="loanId" value={loanId} />
 
         {state?.message !== undefined ? (
@@ -380,6 +404,7 @@ function RecordForm({
             }))}
             error={state?.fieldErrors?.actionKind?.[0]}
             onValueChange={(value) => {
+              set('actionKind', value);
               setKind(value as RecordableRecoveryKind);
             }}
           />
@@ -389,9 +414,12 @@ function RecordForm({
             name="actionDate"
             type="date"
             required
-            defaultValue={today}
             hint="The day it happened, not the day you are typing it."
             error={state?.fieldErrors?.actionDate?.[0]}
+            value={values.actionDate}
+            onChange={(event) => {
+              set('actionDate', event.target.value);
+            }}
           />
 
           {/* A note has no outcome — it is one. */}
@@ -407,6 +435,9 @@ function RecordForm({
                 })),
               ]}
               error={state?.fieldErrors?.outcome?.[0]}
+              onValueChange={(value) => {
+                set('outcome', value);
+              }}
             />
           ) : null}
 
@@ -416,6 +447,10 @@ function RecordForm({
             type="date"
             hint="Optional. Puts this loan on the follow-up worklist."
             error={state?.fieldErrors?.followUpOn?.[0]}
+            value={values.followUpOn}
+            onChange={(event) => {
+              set('followUpOn', event.target.value);
+            }}
           />
 
           {isPromise ? (
@@ -426,6 +461,10 @@ function RecordForm({
                 inputMode="numeric"
                 required
                 error={state?.fieldErrors?.promisedAmount?.[0]}
+                value={values.promisedAmount}
+                onChange={(event) => {
+                  set('promisedAmount', event.target.value);
+                }}
               />
               <Field
                 label="Promised by"
@@ -433,6 +472,10 @@ function RecordForm({
                 type="date"
                 required
                 error={state?.fieldErrors?.promisedOn?.[0]}
+                value={values.promisedOn}
+                onChange={(event) => {
+                  set('promisedOn', event.target.value);
+                }}
               />
             </>
           ) : null}
@@ -444,6 +487,10 @@ function RecordForm({
           required
           hint="In the borrower's words where you have them. This cannot be edited afterwards."
           error={state?.fieldErrors?.notes?.[0]}
+          value={values.notes}
+          onChange={(event) => {
+            set('notes', event.target.value);
+          }}
         />
 
         {isPromise ? (

@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Field } from '@/components/ui/field';
+import { useFormValues } from '@/components/ui/form-values';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { PhoneValue } from '@/components/ui/data-value';
@@ -255,6 +256,30 @@ function ConsentForm({
 
   const [open, setOpen] = useState(false);
 
+  /**
+   * Polytos Phase 4, Decision B's second list, entry 14.
+   *
+   * Five answers about a signing that has already happened: who signed, who
+   * witnessed it, their phone, where it was, and the acceptance tick. A
+   * refusal discarded all five — and the tick is the one that matters, because
+   * `accepted` is required and silently unticking it means the next submission
+   * is refused for a second reason while the officer is still correcting the
+   * first.
+   *
+   * `useFormValues` restores checkboxes as well as selects; Phase 3 taught it
+   * to, for exactly this class of control.
+   */
+  const { values, set, formRef } = useFormValues(
+    {
+      accepted: false,
+      signatureName: guarantor.fullName,
+      witnessName: '',
+      witnessPhone: '',
+      consentPlace: '',
+    },
+    state,
+  );
+
   if (terms === null) {
     return (
       <Alert tone="danger">
@@ -280,7 +305,7 @@ function ConsentForm({
   }
 
   return (
-    <form action={formAction} className="min-w-0 space-y-3" noValidate>
+    <form ref={formRef} action={formAction} className="min-w-0 space-y-3" noValidate>
       <input type="hidden" name="loanId" value={loanId} />
       <input type="hidden" name="loanGuarantorId" value={guarantor.id} />
 
@@ -309,6 +334,10 @@ function ConsentForm({
           type="checkbox"
           name="accepted"
           required
+          checked={values.accepted}
+          onChange={(event) => {
+            set('accepted', event.target.checked);
+          }}
           className="accent-accent mt-1 h-5 w-5 shrink-0"
         />
         <Label htmlFor={`accepted-${guarantor.id}`} className="text-sm font-normal">
@@ -328,9 +357,12 @@ function ConsentForm({
           label="Signed as"
           name="signatureName"
           required
-          defaultValue={guarantor.fullName}
           hint="The name the guarantor wrote. Not a lookup — the point of a signature is that it is what the person signed."
           error={state?.fieldErrors?.signatureName?.[0]}
+          value={values.signatureName}
+          onChange={(event) => {
+            set('signatureName', event.target.value);
+          }}
         />
         <Field
           label="Witness name"
@@ -338,18 +370,30 @@ function ConsentForm({
           required
           hint="The member of staff who saw it signed."
           error={state?.fieldErrors?.witnessName?.[0]}
+          value={values.witnessName}
+          onChange={(event) => {
+            set('witnessName', event.target.value);
+          }}
         />
         <Field
           label="Witness phone"
           name="witnessPhone"
           inputMode="tel"
           error={state?.fieldErrors?.witnessPhone?.[0]}
+          value={values.witnessPhone}
+          onChange={(event) => {
+            set('witnessPhone', event.target.value);
+          }}
         />
         <Field
           label="Place"
           name="consentPlace"
           hint="Where it was signed."
           error={state?.fieldErrors?.consentPlace?.[0]}
+          value={values.consentPlace}
+          onChange={(event) => {
+            set('consentPlace', event.target.value);
+          }}
         />
       </div>
 
@@ -644,11 +688,45 @@ function ExternalGuarantorForm({ loanId }: { readonly loanId: string }) {
     undefined,
   );
 
+  /**
+   * Polytos Phase 4, Decision B's second list, entry 14, for the capture half.
+   *
+   * Eleven answers about a person standing at the counter — their name, sex,
+   * date of birth, NIN, two phone numbers, where they live, what they do, who
+   * pays them and how they know the borrower. This is the longest form in the
+   * lending module, and `guarantors:create` was only granted to the counter in
+   * Phase 2, so Phase 4 is the first time the person who re-types all of it is
+   * also the person the client watched fail.
+   */
+  const { values, set, formRef } = useFormValues(
+    {
+      fullName: '',
+      sex: '',
+      dateOfBirth: '',
+      nin: '',
+      phone: '',
+      alternativePhone: '',
+      location: '',
+      district: '',
+      occupation: '',
+      employerName: '',
+      relationshipToClient: '',
+    },
+    state,
+  );
+
   const fieldError = (name: string): string | undefined =>
     state?.fieldErrors?.[name]?.[0];
 
+  const text = (name: keyof typeof values) => ({
+    value: values[name],
+    onChange: (event: React.ChangeEvent<HTMLInputElement>) => {
+      set(name, event.target.value);
+    },
+  });
+
   return (
-    <form action={formAction} className="min-w-0 space-y-4" noValidate>
+    <form ref={formRef} action={formAction} className="min-w-0 space-y-4" noValidate>
       <input type="hidden" name="loanId" value={loanId} />
 
       {state?.message !== undefined ? (
@@ -664,6 +742,7 @@ function ExternalGuarantorForm({ loanId }: { readonly loanId: string }) {
           name="fullName"
           required
           error={fieldError('fullName')}
+          {...text('fullName')}
         />
         <SelectField
           label="Sex"
@@ -675,6 +754,9 @@ function ExternalGuarantorForm({ loanId }: { readonly loanId: string }) {
             { value: 'male', label: 'Male' },
           ]}
           error={fieldError('sex')}
+          onValueChange={(value) => {
+            set('sex', value);
+          }}
         />
         <Field
           label="Date of birth"
@@ -682,12 +764,14 @@ function ExternalGuarantorForm({ loanId }: { readonly loanId: string }) {
           type="date"
           required
           error={fieldError('dateOfBirth')}
+          {...text('dateOfBirth')}
         />
         <Field
           label="National Identification Number"
           name="nin"
           hint="14 letters and digits. Approval is refused without one on file."
           error={fieldError('nin')}
+          {...text('nin')}
         />
       </FormSection>
 
@@ -698,12 +782,14 @@ function ExternalGuarantorForm({ loanId }: { readonly loanId: string }) {
           inputMode="tel"
           required
           error={fieldError('phone')}
+          {...text('phone')}
         />
         <Field
           label="Alternative phone"
           name="alternativePhone"
           inputMode="tel"
           error={fieldError('alternativePhone')}
+          {...text('alternativePhone')}
         />
         <Field
           label="Location"
@@ -711,8 +797,14 @@ function ExternalGuarantorForm({ loanId }: { readonly loanId: string }) {
           required
           hint="Village or area."
           error={fieldError('location')}
+          {...text('location')}
         />
-        <Field label="District" name="district" error={fieldError('district')} />
+        <Field
+          label="District"
+          name="district"
+          error={fieldError('district')}
+          {...text('district')}
+        />
       </FormSection>
 
       <FormSection title="What they do">
@@ -721,15 +813,23 @@ function ExternalGuarantorForm({ loanId }: { readonly loanId: string }) {
           name="occupation"
           required
           error={fieldError('occupation')}
+          {...text('occupation')}
         />
         <Field
           label="Employer or business"
           name="employerName"
           hint="Who pays them, or the business they trade as."
           error={fieldError('employerName')}
+          {...text('employerName')}
         />
         <FullWidth>
-          <RelationshipField error={fieldError('relationshipToClient')} />
+          <RelationshipField
+            error={fieldError('relationshipToClient')}
+            value={values.relationshipToClient}
+            onChange={(event) => {
+              set('relationshipToClient', event.target.value);
+            }}
+          />
         </FullWidth>
       </FormSection>
 
@@ -753,7 +853,22 @@ function ExternalGuarantorForm({ loanId }: { readonly loanId: string }) {
  * list anticipates. The column is free text with a not-blank constraint, and
  * this is that rule in the layer a person sees.
  */
-function RelationshipField({ error }: { readonly error?: string }) {
+function RelationshipField({
+  error,
+  value,
+  onChange,
+}: {
+  readonly error?: string;
+  /**
+   * Optional, and used by one of the two callers. The client picker below
+   * posts a relationship for a guarantor it did not capture, and that form
+   * holds nothing else worth keeping; the capture form holds eleven answers
+   * and passes the pair. An always-controlled input would have forced the
+   * picker to carry state it has no use for.
+   */
+  readonly value?: string;
+  readonly onChange?: (event: React.ChangeEvent<HTMLInputElement>) => void;
+}) {
   return (
     <div className="min-w-0 space-y-1.5">
       <Label htmlFor="relationship" required>
@@ -766,6 +881,7 @@ function RelationshipField({ error }: { readonly error?: string }) {
         required
         invalid={error !== undefined}
         placeholder="Brother, neighbour, business partner…"
+        {...(value === undefined ? {} : { value, onChange })}
       />
       <datalist id="guarantor-relationships">
         {COMMON_GUARANTOR_RELATIONSHIPS.map((relationship) => (

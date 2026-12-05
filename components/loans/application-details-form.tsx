@@ -5,6 +5,7 @@ import { useActionState } from 'react';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
+import { useFormValues } from '@/components/ui/form-values';
 import { Label } from '@/components/ui/label';
 import { FormSection, FullWidth } from '@/components/clients/form-section';
 import { SelectField } from '@/components/clients/select-field';
@@ -54,6 +55,36 @@ export function SalaryDetailsForm({
 
   const salary = profile.salary;
 
+  /**
+   * Polytos Phase 4, Decision B's second list, entry 10, and the client's §7:
+   * *"Preserve entered information after failed submissions."*
+   *
+   * Eight answers about somebody's job, discarded on a refusal. This form is
+   * filled in from a payslip and a letter the borrower brought with them, so
+   * a refusal meant reading both documents again — and `salaryPayDay` and
+   * `netMonthlySalary` are exactly the two fields a validation message is
+   * most likely to be about, which is to say the two most likely to cost the
+   * other six.
+   *
+   * The hook is called before the `editable` early return below, because a
+   * hook may not be called conditionally. It costs nothing on the read-only
+   * path.
+   */
+  const { values, set, formRef } = useFormValues(
+    {
+      employerName: salary?.employerName ?? '',
+      employerContact: salary?.employerContact ?? '',
+      jobTitle: salary?.jobTitle ?? '',
+      staffNumber: salary?.staffNumber ?? '',
+      employmentStatus: salary?.employmentStatus ?? '',
+      employmentStartedOn: salary?.employmentStartedOn ?? '',
+      netMonthlySalary: salary === null ? '' : String(salary.netMonthlySalary),
+      salaryPayDay: salary === null ? '' : String(salary.salaryPayDay),
+      salaryVerification: salary?.salaryVerification ?? 'not_checked',
+    },
+    state,
+  );
+
   if (!editable) {
     return <SalaryDetailsSummary profile={profile} />;
   }
@@ -62,7 +93,7 @@ export function SalaryDetailsForm({
     state?.fieldErrors?.[name]?.[0];
 
   return (
-    <form action={formAction} className="space-y-4" noValidate>
+    <form ref={formRef} action={formAction} className="space-y-4" noValidate>
       <input type="hidden" name="loanId" value={loanId} />
 
       {state?.message !== undefined ? (
@@ -77,13 +108,19 @@ export function SalaryDetailsForm({
           label="Employer name"
           name="employerName"
           required
-          defaultValue={salary?.employerName ?? ''}
+          value={values.employerName}
+          onChange={(event) => {
+            set('employerName', event.target.value);
+          }}
           error={fieldError('employerName')}
         />
         <Field
           label="Employer contact"
           name="employerContact"
-          defaultValue={salary?.employerContact ?? ''}
+          value={values.employerContact}
+          onChange={(event) => {
+            set('employerContact', event.target.value);
+          }}
           hint="A phone number or an office, for verification."
           error={fieldError('employerContact')}
         />
@@ -91,13 +128,19 @@ export function SalaryDetailsForm({
           label="Job title"
           name="jobTitle"
           required
-          defaultValue={salary?.jobTitle ?? ''}
+          value={values.jobTitle}
+          onChange={(event) => {
+            set('jobTitle', event.target.value);
+          }}
           error={fieldError('jobTitle')}
         />
         <Field
           label="Staff or employee number"
           name="staffNumber"
-          defaultValue={salary?.staffNumber ?? ''}
+          value={values.staffNumber}
+          onChange={(event) => {
+            set('staffNumber', event.target.value);
+          }}
           error={fieldError('staffNumber')}
         />
         <SelectField
@@ -112,12 +155,21 @@ export function SalaryDetailsForm({
             })),
           ]}
           error={fieldError('employmentStatus')}
+          onValueChange={(value) => {
+            // Uncontrolled by design; `formRef` writes the remembered
+            // answer back after React's post-action reset, which is the
+            // only thing that works for a select. See `useFormValues`.
+            set('employmentStatus', value);
+          }}
         />
         <Field
           label="Employed since"
           name="employmentStartedOn"
           type="date"
-          defaultValue={salary?.employmentStartedOn ?? ''}
+          value={values.employmentStartedOn}
+          onChange={(event) => {
+            set('employmentStartedOn', event.target.value);
+          }}
           hint="How long they have held the job."
           error={fieldError('employmentStartedOn')}
         />
@@ -129,7 +181,10 @@ export function SalaryDetailsForm({
           name="netMonthlySalary"
           inputMode="numeric"
           required
-          defaultValue={salary === null ? '' : String(salary.netMonthlySalary)}
+          value={values.netMonthlySalary}
+          onChange={(event) => {
+            set('netMonthlySalary', event.target.value);
+          }}
           hint="Whole shillings, after deductions."
           error={fieldError('netMonthlySalary')}
         />
@@ -138,7 +193,10 @@ export function SalaryDetailsForm({
           name="salaryPayDay"
           inputMode="numeric"
           required
-          defaultValue={salary === null ? '' : String(salary.salaryPayDay)}
+          value={values.salaryPayDay}
+          onChange={(event) => {
+            set('salaryPayDay', event.target.value);
+          }}
           hint="The day of the month the money lands. The collection plan should not fall before it."
           error={fieldError('salaryPayDay')}
         />
@@ -152,6 +210,12 @@ export function SalaryDetailsForm({
           }))}
           hint="Whether the stated salary was checked, and how."
           error={fieldError('salaryVerification')}
+          onValueChange={(value) => {
+            // Uncontrolled by design; `formRef` writes the remembered
+            // answer back after React's post-action reset, which is the
+            // only thing that works for a select. See `useFormValues`.
+            set('salaryVerification', value);
+          }}
         />
       </FormSection>
 
@@ -180,6 +244,37 @@ export function BusinessDetailsForm({
 
   const business = profile.business;
 
+  /**
+   * Decision B's second list, entry 10, for the business half.
+   *
+   * Eleven answers, and `loanPurpose` among them — a required paragraph that
+   * the Phase 4 review section now displays as the application's purpose.
+   * Losing it on a refusal is the worst case on this screen: it is the one
+   * field nobody can retype identically, and it is the one the approval reads.
+   */
+  const { values, set, formRef } = useFormValues(
+    {
+      businessName: business?.businessName ?? '',
+      businessType: business?.businessType ?? '',
+      businessLocation: business?.businessLocation ?? '',
+      businessContact: business?.businessContact ?? '',
+      tradingSince: business?.tradingSince ?? '',
+      tradingLicenceNumber: business?.tradingLicenceNumber ?? '',
+      premisesOwnership: business?.premisesOwnership ?? '',
+      employeeCount:
+        business?.employeeCount === null || business?.employeeCount === undefined
+          ? ''
+          : String(business.employeeCount),
+      monthlyTurnover: business === null ? '' : String(business.monthlyTurnover),
+      monthlyExpenses:
+        business?.monthlyExpenses === null || business?.monthlyExpenses === undefined
+          ? ''
+          : String(business.monthlyExpenses),
+      loanPurpose: business?.loanPurpose ?? '',
+    },
+    state,
+  );
+
   if (!editable) {
     return <BusinessDetailsSummary profile={profile} />;
   }
@@ -188,7 +283,7 @@ export function BusinessDetailsForm({
     state?.fieldErrors?.[name]?.[0];
 
   return (
-    <form action={formAction} className="space-y-4" noValidate>
+    <form ref={formRef} action={formAction} className="space-y-4" noValidate>
       <input type="hidden" name="loanId" value={loanId} />
 
       {state?.message !== undefined ? (
@@ -203,14 +298,20 @@ export function BusinessDetailsForm({
           label="Business name"
           name="businessName"
           required
-          defaultValue={business?.businessName ?? ''}
+          value={values.businessName}
+          onChange={(event) => {
+            set('businessName', event.target.value);
+          }}
           error={fieldError('businessName')}
         />
         <Field
           label="Business type"
           name="businessType"
           required
-          defaultValue={business?.businessType ?? ''}
+          value={values.businessType}
+          onChange={(event) => {
+            set('businessType', event.target.value);
+          }}
           hint="Retail, produce, transport, tailoring and so on."
           error={fieldError('businessType')}
         />
@@ -218,27 +319,39 @@ export function BusinessDetailsForm({
           label="Business location"
           name="businessLocation"
           required
-          defaultValue={business?.businessLocation ?? ''}
+          value={values.businessLocation}
+          onChange={(event) => {
+            set('businessLocation', event.target.value);
+          }}
           error={fieldError('businessLocation')}
         />
         <Field
           label="Business contact"
           name="businessContact"
-          defaultValue={business?.businessContact ?? ''}
+          value={values.businessContact}
+          onChange={(event) => {
+            set('businessContact', event.target.value);
+          }}
           error={fieldError('businessContact')}
         />
         <Field
           label="Trading since"
           name="tradingSince"
           type="date"
-          defaultValue={business?.tradingSince ?? ''}
+          value={values.tradingSince}
+          onChange={(event) => {
+            set('tradingSince', event.target.value);
+          }}
           hint="How long the business has been running."
           error={fieldError('tradingSince')}
         />
         <Field
           label="Trading licence number"
           name="tradingLicenceNumber"
-          defaultValue={business?.tradingLicenceNumber ?? ''}
+          value={values.tradingLicenceNumber}
+          onChange={(event) => {
+            set('tradingLicenceNumber', event.target.value);
+          }}
           hint="Where the business is registered."
           error={fieldError('tradingLicenceNumber')}
         />
@@ -254,14 +367,21 @@ export function BusinessDetailsForm({
             })),
           ]}
           error={fieldError('premisesOwnership')}
+          onValueChange={(value) => {
+            // Uncontrolled by design; `formRef` writes the remembered
+            // answer back after React's post-action reset, which is the
+            // only thing that works for a select. See `useFormValues`.
+            set('premisesOwnership', value);
+          }}
         />
         <Field
           label="People employed"
           name="employeeCount"
           inputMode="numeric"
-          defaultValue={
-            business?.employeeCount === null ? '' : String(business?.employeeCount ?? '')
-          }
+          value={values.employeeCount}
+          onChange={(event) => {
+            set('employeeCount', event.target.value);
+          }}
           error={fieldError('employeeCount')}
         />
       </FormSection>
@@ -275,7 +395,10 @@ export function BusinessDetailsForm({
           name="monthlyTurnover"
           inputMode="numeric"
           required
-          defaultValue={business === null ? '' : String(business.monthlyTurnover)}
+          value={values.monthlyTurnover}
+          onChange={(event) => {
+            set('monthlyTurnover', event.target.value);
+          }}
           hint="Whole shillings, as an estimate."
           error={fieldError('monthlyTurnover')}
         />
@@ -283,11 +406,10 @@ export function BusinessDetailsForm({
           label="Monthly expenses"
           name="monthlyExpenses"
           inputMode="numeric"
-          defaultValue={
-            business?.monthlyExpenses === null || business?.monthlyExpenses === undefined
-              ? ''
-              : String(business.monthlyExpenses)
-          }
+          value={values.monthlyExpenses}
+          onChange={(event) => {
+            set('monthlyExpenses', event.target.value);
+          }}
           hint="Optional. Leave blank rather than invent a figure."
           error={fieldError('monthlyExpenses')}
         />
@@ -302,7 +424,10 @@ export function BusinessDetailsForm({
               rows={3}
               maxLength={500}
               required
-              defaultValue={business?.loanPurpose ?? ''}
+              value={values.loanPurpose}
+              onChange={(event) => {
+                set('loanPurpose', event.target.value);
+              }}
               aria-invalid={fieldError('loanPurpose') !== undefined}
               className="border-border bg-surface text-text focus-visible:outline-accent aria-invalid:border-danger w-full rounded-lg border p-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2"
             />

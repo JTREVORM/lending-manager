@@ -221,7 +221,9 @@ ten answers vanish. This is not the same list as §5: those fifteen actions rece
 `defaultValue`, which React 19 empties when a Server Action settles — so a refusal costs a
 re-entry rather than a correction.
 
-**21 remaining. 7 complete.** Phase 3 corrected the two assigned to it —
+**14 remaining. 14 complete.** Phase 4 corrected the seven assigned to it — the six loan
+components and the member loan application form; see the table below and §5c for what each
+was losing. Phase 3 corrected the two assigned to it —
 `components/clients/client-remarks.tsx` (both the remark form and the retraction form) and
 `components/clients/client-status-panel.tsx` — and taught `useFormValues` to restore
 **checkboxes** as well as selects, which every later correction on this list now inherits.
@@ -249,16 +251,16 @@ handover until it is empty.**
 | 7 | `components/finance/income-form.tsx` | 5 | opening financial setup | **Not started** |
 | 8 | `components/finance/reconciliation-form.tsx` | 5 | cash and bank reconciliation | **Not started** |
 | 9 | `components/finance/transfer-form.tsx` | 5 | inter-account transfers | **Not started** |
-| 10 | `components/loans/application-details-form.tsx` | 4 | loan applications | **Not started** |
-| 11 | `components/loans/loan-collateral-panel.tsx` | 4 | loan applications | **Not started** |
-| 12 | `components/loans/loan-documents-panel.tsx` | 4 | loan applications | **Not started** |
-| 13 | `components/loans/loan-form.tsx` | 4 | loan applications | **Not started** |
-| 14 | `components/loans/loan-guarantor-section.tsx` | 4 | loan applications | **Not started** |
-| 15 | `components/loans/loan-recovery-panel.tsx` | 4 | recovery and write-off | **Not started** |
+| 10 | `components/loans/application-details-form.tsx` | 4 | loan applications | **Done** (Phase 4) — 19 answers across the salary and business halves, `loanPurpose` among them |
+| 11 | `components/loans/loan-collateral-panel.tsx` | 4 | loan applications | **Done** (Phase 4) — 7 answers |
+| 12 | `components/loans/loan-documents-panel.tsx` | 4 | loan applications | **Done** (Phase 4) — 3 answers. The file itself cannot be restored by any browser; the refusal now says so, as entry 14 of §5 settled for client documents |
+| 13 | `components/loans/loan-form.tsx` | 4 | loan applications | **Done** (Phase 4) — 6 answers: the product, the borrower, the period, the cadence, the date and the notes. The amount and the rate already survived, because the preview holds them |
+| 14 | `components/loans/loan-guarantor-section.tsx` | 4 | loan applications | **Done** (Phase 4) — 16 answers across the consent form (5, including the required acceptance tick) and the external-guarantor capture form (11) |
+| 15 | `components/loans/loan-recovery-panel.tsx` | 4 | recovery and write-off | **Done** (Phase 4) — 7 answers. `notes` is append-only once recorded, so a refusal lost the borrower's own words with no draft to return to |
 | 16 | `components/meetings/meeting-actions-panel.tsx` | 8 | member meetings | **Not started** |
 | 17 | `components/meetings/meeting-minutes-panel.tsx` | 8 | member meetings | **Not started** |
 | 18 | `components/meetings/schedule-meeting-form.tsx` | 8 | member meetings | **Not started** |
-| 19 | `components/member-loans/member-loan-application-form.tsx` | 4 | member lending, closed until Phase 8 activates the policy | **Not started** |
+| 19 | `components/member-loans/member-loan-application-form.tsx` | 4 | member lending | **Done** (Phase 4) — 2 answers: the proposed date and the purpose. The amount and the term already survived |
 | 20 | `components/membership/policy-draft-form.tsx` | 8 | simplified membership settings | **Not started** |
 | 21 | `components/settings/company-form.tsx` | 9 | settings and usability | **Not started** |
 | 22 | `components/settings/product-form.tsx` | 9 | loan products | **Not started** |

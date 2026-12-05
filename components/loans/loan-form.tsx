@@ -5,6 +5,7 @@ import { useActionState, useMemo, useState } from 'react';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
+import { useFormValues } from '@/components/ui/form-values';
 import { Label } from '@/components/ui/label';
 import { FormSection, FullWidth } from '@/components/clients/form-section';
 import { SelectField } from '@/components/clients/select-field';
@@ -150,6 +151,42 @@ export function LoanForm({
       : '',
   );
 
+  /**
+   * Polytos Phase 4, Decision B's second list, entry 13, and the client's §7:
+   * *"Preserve entered information after failed submissions."*
+   *
+   * The amount and the proposed rate already survived, because the preview
+   * needs them in state. Four answers did not: the product, the borrower, the
+   * period, the cadence, the intended disbursement date and the notes. React
+   * 19 empties a form's controls once its action settles, so a refusal left
+   * the borrower unselected and the date blank — and the amount still filled
+   * in, which is worse than an empty form, because it looks finished.
+   *
+   * The notes are the one that costs most. A paragraph the reviewer is meant
+   * to read, retyped from memory on every refusal.
+   *
+   * The product and the period are also driven by `useState` above, because
+   * the rest of the form narrows behind them. Both are kept here as well:
+   * that state drives *the render*, and this drives *what is posted* — the
+   * selects stay uncontrolled and `formRef` restores them after React's
+   * reset, which is the only thing that works. See `useFormValues`.
+   */
+  const { values, set, formRef } = useFormValues(
+    {
+      loanProductId: initialProductId,
+      clientId: loan?.clientId ?? '',
+      loanTermMonths: editing ? String(loan.loanTermMonths) : '1',
+      repaymentFrequency:
+        loan?.repaymentFrequency ??
+        products.find((product) => product.id === initialProductId)
+          ?.defaultRepaymentFrequency ??
+        settings.defaultRepaymentFrequency,
+      proposedDisbursementDate: loan?.proposedDisbursementDate ?? '',
+      notes: loan?.notes ?? '',
+    },
+    state,
+  );
+
   const product = useMemo(
     () => products.find((candidate) => candidate.id === productId),
     [products, productId],
@@ -254,7 +291,7 @@ export function LoanForm({
 
   return (
     <div className="min-w-0 space-y-5">
-      <form action={formAction} className="space-y-4" noValidate>
+      <form ref={formRef} action={formAction} className="space-y-4" noValidate>
         {state?.message !== undefined ? (
           <Alert tone={state.ok ? 'success' : 'danger'}>{state.message}</Alert>
         ) : null}
@@ -277,7 +314,10 @@ export function LoanForm({
                 label: `${candidate.name} (${candidate.code})`,
               }))}
               error={fieldError('loanProductId')}
-              onValueChange={setProductId}
+              onValueChange={(value) => {
+                set('loanProductId', value);
+                setProductId(value);
+              }}
             />
           </FullWidth>
 
@@ -336,6 +376,9 @@ export function LoanForm({
                 })),
               ]}
               error={fieldError('clientId')}
+              onValueChange={(value) => {
+                set('clientId', value);
+              }}
             />
           </FullWidth>
         </FormSection>
@@ -377,7 +420,10 @@ export function LoanForm({
                   : 'Interest reduces each month as the balance falls.'
             }
             error={fieldError('loanTermMonths')}
-            onValueChange={setTermMonths}
+            onValueChange={(value) => {
+              set('loanTermMonths', value);
+              setTermMonths(value);
+            }}
           />
 
           <SelectField
@@ -395,6 +441,9 @@ export function LoanForm({
             }))}
             hint="How often the borrower pays. The collection dates are generated at disbursement."
             error={fieldError('repaymentFrequency')}
+            onValueChange={(value) => {
+              set('repaymentFrequency', value);
+            }}
           />
 
           <Field
@@ -402,9 +451,12 @@ export function LoanForm({
             name="proposedDisbursementDate"
             type="date"
             required
-            defaultValue={loan?.proposedDisbursementDate}
             hint="When the business expects to hand over the money."
             error={fieldError('proposedDisbursementDate')}
+            value={values.proposedDisbursementDate}
+            onChange={(event) => {
+              set('proposedDisbursementDate', event.target.value);
+            }}
           />
 
           {/*
@@ -459,7 +511,10 @@ export function LoanForm({
                 name="notes"
                 rows={3}
                 maxLength={2000}
-                defaultValue={loan?.notes ?? ''}
+                value={values.notes}
+                onChange={(event) => {
+                  set('notes', event.target.value);
+                }}
                 className="border-border bg-surface text-text focus-visible:outline-accent w-full rounded-lg border p-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2"
               />
               <p className="text-text-muted text-sm">

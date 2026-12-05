@@ -7,6 +7,7 @@ import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Field } from '@/components/ui/field';
+import { useFormValues } from '@/components/ui/form-values';
 import { Money } from '@/components/ui/money';
 import { ROUTES } from '@/config/app';
 import { formatUgx, parseUgx } from '@/lib/domain/money';
@@ -87,6 +88,21 @@ export function MemberLoanApplicationForm({
   const [amountText, setAmountText] = useState('');
   const [termMonths, setTermMonths] = useState(1);
 
+  /**
+   * Polytos Phase 4, Decision B's second list, entry 19.
+   *
+   * The amount and the term already survived a refusal — the price preview
+   * needs them in state. Two did not: the proposed disbursement date and the
+   * purpose. Both matter more on this form than their length suggests, because
+   * the refusal a member loan application most often meets is an eligibility
+   * refusal with several reasons attached, so the officer reads a paragraph
+   * and then finds the date blank.
+   */
+  const { values, set, formRef } = useFormValues(
+    { proposedDisbursementDate: businessDate, purpose: '' },
+    state,
+  );
+
   const amount = useMemo(() => {
     try {
       return parseUgx(amountText);
@@ -156,7 +172,7 @@ export function MemberLoanApplicationForm({
       </Card>
 
       {/* --- The form ----------------------------------------------------- */}
-      <form action={formAction} className="min-w-0 space-y-6" noValidate>
+      <form ref={formRef} action={formAction} className="min-w-0 space-y-6" noValidate>
         <input type="hidden" name="clientId" value={eligibility.clientId} />
         <input type="hidden" name="repaymentFrequency" value={cadence} />
 
@@ -244,9 +260,12 @@ export function MemberLoanApplicationForm({
               name="proposedDisbursementDate"
               type="date"
               required
-              defaultValue={businessDate}
               hint="A plan. The repayment schedule is anchored on the day the money actually reaches the member."
               error={state?.fieldErrors?.proposedDisbursementDate?.[0]}
+              value={values.proposedDisbursementDate}
+              onChange={(event) => {
+                set('proposedDisbursementDate', event.target.value);
+              }}
             />
 
             <Field
@@ -256,6 +275,10 @@ export function MemberLoanApplicationForm({
               hint="Optional. What the member says the money is for."
               error={state?.fieldErrors?.purpose?.[0]}
               className="sm:col-span-2"
+              value={values.purpose}
+              onChange={(event) => {
+                set('purpose', event.target.value);
+              }}
             />
           </div>
 

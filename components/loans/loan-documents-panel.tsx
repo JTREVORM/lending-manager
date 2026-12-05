@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Field } from '@/components/ui/field';
+import { useFormValues } from '@/components/ui/form-values';
 import { Label } from '@/components/ui/label';
 import { SelectField } from '@/components/clients/select-field';
 import {
@@ -208,13 +209,41 @@ function UploadForm({
 
   const [kind, setKind] = useState<string>(kinds[0] ?? 'supporting');
 
+  /**
+   * Polytos Phase 4, Decision B's second list, entry 12.
+   *
+   * What it is, whose it is and what it is called were all discarded on a
+   * refusal — so an officer told the file was too large re-chose the kind, the
+   * guarantor and the description as well as the file.
+   *
+   * **The file itself cannot be restored, and nothing here pretends
+   * otherwise.** No browser lets a page refill a file input; that is a
+   * security property, not a gap. Phase 3 met the same wall on
+   * `client-document-panel.tsx` and settled it the same way — entry 14 of this
+   * list — by keeping everything that *can* be kept and saying plainly that
+   * the file must be chosen again. The note below the input says so only when
+   * a submission has actually been refused, because saying it unprompted would
+   * be noise on the common path.
+   */
+  const { values, set, formRef } = useFormValues(
+    {
+      // `string`, not the document-kind union: the hook stores what the
+      // select posts, and a `<select>` posts a string.
+      kind: String(kinds[0] ?? 'supporting'),
+      loanGuarantorId: '',
+      label: '',
+    },
+    state,
+  );
+
   const needsGuarantor = isGuarantorDocumentKind(kind as LoanDocumentKind);
+  const refused = state !== undefined && !state.ok;
 
   return (
     <Card className="min-w-0 space-y-3">
       <h3 className="text-text font-medium">File a document</h3>
 
-      <form action={formAction} className="min-w-0 space-y-4" noValidate>
+      <form ref={formRef} action={formAction} className="min-w-0 space-y-4" noValidate>
         <input type="hidden" name="loanId" value={loanId} />
 
         {state?.message !== undefined ? (
@@ -232,7 +261,10 @@ function UploadForm({
               label: LOAN_DOCUMENT_LABELS[value],
             }))}
             error={state?.fieldErrors?.kind?.[0]}
-            onValueChange={setKind}
+            onValueChange={(value) => {
+              set('kind', value);
+              setKind(value);
+            }}
           />
 
           {needsGuarantor ? (
@@ -248,6 +280,9 @@ function UploadForm({
                 })),
               ]}
               error={state?.fieldErrors?.loanGuarantorId?.[0]}
+              onValueChange={(value) => {
+                set('loanGuarantorId', value);
+              }}
             />
           ) : null}
 
@@ -256,6 +291,10 @@ function UploadForm({
             name="label"
             hint="Optional. What this is, in a few words."
             error={state?.fieldErrors?.label?.[0]}
+            value={values.label}
+            onChange={(event) => {
+              set('label', event.target.value);
+            }}
           />
 
           <div className="min-w-0 space-y-1.5">
@@ -273,6 +312,15 @@ function UploadForm({
             <p className="text-text-muted text-sm">
               A photograph or a PDF, up to 5 MB. The file is checked against its declared
               type.
+              {refused ? (
+                <>
+                  {' '}
+                  <strong className="text-text">
+                    The file has to be chosen again — a browser will not let a page refill
+                    a file input. Everything else you entered has been kept.
+                  </strong>
+                </>
+              ) : null}
             </p>
           </div>
         </div>

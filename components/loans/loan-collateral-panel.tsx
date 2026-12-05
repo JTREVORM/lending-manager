@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Field } from '@/components/ui/field';
+import { useFormValues } from '@/components/ui/form-values';
 import { Money } from '@/components/ui/money';
 import { SelectField } from '@/components/clients/select-field';
 import {
@@ -388,13 +389,35 @@ function RecordForm({ loanId }: { readonly loanId: string }) {
 
   const [itemType, setItemType] = useState<CollateralItemType>('motorcycle');
 
+  /**
+   * Polytos Phase 4, Decision B's second list, entry 11.
+   *
+   * Eight answers used to vanish on a refusal — the description of the item,
+   * its value, the valuation date, the serial, the ownership document and
+   * where it is kept. Security is recorded while the borrower is standing
+   * there reading a logbook aloud, so a refusal cost the whole conversation
+   * again rather than the one correction the message asked for.
+   */
+  const { values, set, formRef } = useFormValues(
+    {
+      itemType: 'motorcycle',
+      description: '',
+      estimatedValue: '',
+      valuedOn: '',
+      serialNumber: '',
+      ownershipDocument: '',
+      location: '',
+    },
+    state,
+  );
+
   const wantsSerial = COLLATERAL_TYPES_WITH_SERIAL.includes(itemType);
 
   return (
     <Card className="min-w-0 space-y-3">
       <h3 className="text-text font-medium">Record security</h3>
 
-      <form action={formAction} className="min-w-0 space-y-4" noValidate>
+      <form ref={formRef} action={formAction} className="min-w-0 space-y-4" noValidate>
         <input type="hidden" name="loanId" value={loanId} />
 
         {state?.message !== undefined ? (
@@ -413,6 +436,10 @@ function RecordForm({ loanId }: { readonly loanId: string }) {
             }))}
             error={state?.fieldErrors?.itemType?.[0]}
             onValueChange={(value) => {
+              // The select stays uncontrolled: `useFormValues` writes the
+              // remembered answer back through `formRef` after React's reset,
+              // so the posted value is its own.
+              set('itemType', value);
               setItemType(value as CollateralItemType);
             }}
           />
@@ -423,6 +450,10 @@ function RecordForm({ loanId }: { readonly loanId: string }) {
             required
             hint="Make, colour, condition — enough to identify it again."
             error={state?.fieldErrors?.description?.[0]}
+            value={values.description}
+            onChange={(event) => {
+              set('description', event.target.value);
+            }}
           />
 
           <Field
@@ -431,6 +462,10 @@ function RecordForm({ loanId }: { readonly loanId: string }) {
             inputMode="numeric"
             required
             error={state?.fieldErrors?.estimatedValue?.[0]}
+            value={values.estimatedValue}
+            onChange={(event) => {
+              set('estimatedValue', event.target.value);
+            }}
           />
 
           <Field
@@ -440,6 +475,10 @@ function RecordForm({ loanId }: { readonly loanId: string }) {
             required
             hint="A valuation with no date is a figure nobody can tell the age of."
             error={state?.fieldErrors?.valuedOn?.[0]}
+            value={values.valuedOn}
+            onChange={(event) => {
+              set('valuedOn', event.target.value);
+            }}
           />
 
           {/* Offered where the item usually carries one. Still optional:
@@ -449,6 +488,10 @@ function RecordForm({ loanId }: { readonly loanId: string }) {
               label="Serial or registration number"
               name="serialNumber"
               error={state?.fieldErrors?.serialNumber?.[0]}
+              value={values.serialNumber}
+              onChange={(event) => {
+                set('serialNumber', event.target.value);
+              }}
             />
           ) : null}
 
@@ -457,6 +500,10 @@ function RecordForm({ loanId }: { readonly loanId: string }) {
             name="ownershipDocument"
             hint="Optional. A receipt, a logbook, a land title number."
             error={state?.fieldErrors?.ownershipDocument?.[0]}
+            value={values.ownershipDocument}
+            onChange={(event) => {
+              set('ownershipDocument', event.target.value);
+            }}
           />
 
           <Field
@@ -464,6 +511,10 @@ function RecordForm({ loanId }: { readonly loanId: string }) {
             name="location"
             hint="Optional. Useful when the business is not holding it."
             error={state?.fieldErrors?.location?.[0]}
+            value={values.location}
+            onChange={(event) => {
+              set('location', event.target.value);
+            }}
           />
         </div>
 
