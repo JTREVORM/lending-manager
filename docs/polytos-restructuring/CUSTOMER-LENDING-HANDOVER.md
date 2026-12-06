@@ -411,7 +411,7 @@ not find it, which is the argument for the rule at the top of `ACCEPTANCE-TEST-M
 The other nine divide three ways. **Three were about what the screen said**: a sentence
 claiming a switch could stop a member withdrawing their own savings, a comparison table
 printing raw ISO dates, and raw enum values on the read-only card a Secretary sees. **Three
-were in the tests**: a controlled checkbox clickable before hydration, five fixture writers
+were in the tests**: a controlled checkbox clickable before hydration, six fixture writers
 leaving `in_force_from` unset, and a `getByText(/saved/i)` that asserted nothing because the
 savings prose already contains the word. **Three were product defects besides the ninth**: the
 two retired policy routes guarded by the capability of the screen that was removed, so an old
