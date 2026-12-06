@@ -414,7 +414,7 @@ None blocking. Recorded for the Owner's attention:
 | Unit and integration | 2,961 passed |
 | Database, all 18 projects | 2,754 passed |
 | Financial certification | 41 identities: 39 pass, 2 explained, 0 fail |
-| The four GitHub Actions gates | **All four green** on `a3c4260`: `database (real PostgreSQL)` · `checks, unit/integration, build` · `browser E2E (production build, fresh seed)` · `security release rehearsal (PostgreSQL 17, real Auth)`. Run 47612047537 |
+| The four GitHub Actions gates | **All four green**: `database (real PostgreSQL)` · `checks, unit/integration, build` · `browser E2E (production build, fresh seed)` · `security release rehearsal (PostgreSQL 17, real Auth)`. Green on `a3c4260`, the last commit that changed code (run 47612047537), and green again on `8b6323b`, which carries this report and the re-captured evidence (run 47620544340). A commit after that one changes this row and nothing else |
 
 ---
 
