@@ -288,7 +288,7 @@ version outside the range requires coordination with the client first.
 
 Everything below was run on the working tree at commit `PENDING_COMMIT`, the head of
 `polytos-customer-lending`. `PHASE-8-HANDOVER.md` §14 carries the same table, and §15 the
-ten defects the phase found.
+eleven defects the phase found.
 
 | Check | Result |
 | --- | --- |
@@ -408,12 +408,14 @@ It was found by `phase3-portal.spec.ts`, the first scenario in the regression th
 member's own screen after an Owner has saved something. 2,086 passing database tests did
 not find it, which is the argument for the rule at the top of `ACCEPTANCE-TEST-MATRIX.md`.
 
-The other nine divide three ways. **Three were about what the screen said**: a sentence
+The other ten divide three ways. **Three were about what the screen said**: a sentence
 claiming a switch could stop a member withdrawing their own savings, a comparison table
-printing raw ISO dates, and raw enum values on the read-only card a Secretary sees. **Three
+printing raw ISO dates, and raw enum values on the read-only card a Secretary sees. **Four
 were in the tests**: a controlled checkbox clickable before hydration, six fixture writers
-leaving `in_force_from` unset, and a `getByText(/saved/i)` that asserted nothing because the
-savings prose already contains the word. **Three were product defects besides the ninth**: the
+leaving `in_force_from` unset, a `getByText(/saved/i)` that asserted nothing because the
+savings prose already contains the word, and a registration fee drawn from a range that
+contained the fee already in force — a one-in-nine-hundred collision CI drew, where the
+product was right to publish nothing and the test wrong to expect a new version. **Three were product defects besides the ninth**: the
 two retired policy routes guarded by the capability of the screen that was removed, so an old
 bookmark gave a Secretary "no access" instead of the redirect; a member with no savings
 account quoted a borrowing ceiling of nought, where the truth is that there is nothing to
@@ -483,7 +485,7 @@ member rather than hidden.
    then stop for my approval."* Do not start Phase 9, do not touch Phase 5–7 — those are
    Track B's — and do not pre-empt anything.
 2. **Phase 8's report is `PHASE-8-HANDOVER.md`.** §13 is the 30 scenarios one by one, §14
-   the verification numbers, §15 the ten defects, §16 the seven limitations, §18 the verdict.
+   the verification numbers, §15 the eleven defects, §16 the seven limitations, §18 the verdict.
    Phase 4's is `PHASE-4-HANDOVER.md`, on the same plan. This section is not the place that
    tracks either.
 3. **The one limitation that gates production acceptance** is Phase 4's first:

@@ -365,8 +365,22 @@ test.describe('an Owner changes the terms', () => {
     const general = section(page, 'General membership');
 
     // A figure this run owns, so the assertion is about this save rather than
-    // about whatever the seed happened to set.
-    const fee = 5000 + (Date.now() % 900);
+    // about whatever the seed happened to set — and one that is certainly a
+    // *change*, which is the part this test turns on.
+    //
+    // It used to be `5000 + (Date.now() % 900)`, and the harness seeds a
+    // registration fee of 5000. One run in nine hundred drew a remainder of
+    // nought, typed the fee that was already in force, and failed on the next
+    // line: a save that changes nothing publishes nothing and returns the
+    // version already in force, which is the documented idempotence of
+    // `publish_membership_terms` and the reason an Owner who opens the screen
+    // and presses Save does not accumulate versions. The product was right and
+    // the test's own figure was wrong. CI drew that value on run
+    // 47616350553 — a one-in-nine-hundred flake that would have come back.
+    //
+    // So the figure is derived from the fee in force rather than from a range
+    // that contains it, and it cannot coincide with it.
+    const fee = Number(seeded.registration_fee) + 1000 + (Date.now() % 900);
 
     await general.getByLabel('Registration fee (UGX)').fill(String(fee));
     await general

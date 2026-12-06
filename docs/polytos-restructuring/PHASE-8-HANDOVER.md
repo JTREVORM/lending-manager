@@ -28,10 +28,10 @@ latest commit and the verdict. It is all here, in that order.
 | Implementation | Complete |
 | Acceptance scenarios | **30 of 30** accounted for — §13 of this document |
 | Browser evidence | 16 screenshots, `evidence/phase-8/`, plus the suite logs in the same directory |
-| Defects found and corrected during the phase | 10 — §15 |
+| Defects found and corrected during the phase | 11 — §15 |
 | Verdict | **PASS**, with the seven limitations §16 states, of which the first three are Phase 4's, preserved as §1 of the order requires — §18 |
 
-The ninth of the ten is the one worth reading first, because it was not in the brief and it
+The ninth of the eleven is the one worth reading first, because it was not in the brief and it
 would have shipped: **a settings save closed the programme to every member already enrolled**
 (§6.2). It was found by the full browser regression, not by 2,086 database tests, and the
 migration that repairs it is the second of the two this phase adds.
@@ -573,6 +573,18 @@ neither did the two `security.spec.ts` guards for a missing data-API URL.
     statement level so that one row exists for ever. Its `updated_by` is nulled with the
     other singletons' when it names a demonstration actor. Found by the `clean-slate`
     project, the last of the nineteen.
+11. **A test typed a figure that was already in force, one run in nine hundred.** The
+    scenario that asserts a save mints a version rather than editing one typed
+    `5000 + (Date.now() % 900)` as the registration fee, and the harness seeds a
+    registration fee of 5000. On a remainder of nought — one run in nine hundred — the Owner
+    typed the fee that was already in force, the save correctly published nothing, and the
+    test failed on the next line. The product was right: a save that changes nothing returns
+    the version in force, which is why an Owner who opens the screen and presses Save does
+    not accumulate versions, and §14's own idempotence claim rests on it. The test's figure
+    was wrong, and it is now derived from the fee in force rather than drawn from a range
+    that contains it, so it cannot coincide. Found by CI's browser gate on run
+    47616350553 — the only one of the eleven that no local run had produced, because the
+    odds are what they are.
 
 **One hazard in the harness, found the hard way and written down rather than left to catch
 the next person.** `tests/e2e/harness/seed.mjs` writes `tests/e2e/harness/fixtures.json`, the
@@ -585,7 +597,7 @@ pointed at. Running the financial certification beside a live regression cost th
 1,356-test run at test 770, and the 66 failures it reported were the artefact, not the
 product. The rule is now in `SESSION-HANDOVER.md` §12 and the detail in
 `CUSTOMER-LENDING-HANDOVER.md` §7. It is a hazard in how the suite is *driven*, not a defect
-in it, which is why it is not counted among the ten.
+in it, which is why it is not counted among the eleven.
 
 **A second hazard in how it is driven, found the same way.** Playwright does not need the
 harness to be running: with the stack down, every spec still loads and the conditional
