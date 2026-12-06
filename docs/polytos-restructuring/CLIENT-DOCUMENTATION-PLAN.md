@@ -1,0 +1,289 @@
+# POLYTOS — Client Documentation and Staff Training Plan
+
+**Structure only.** Prepared 6 December 2026 on `polytos-integration` (Track A `23e084d` +
+Track B `e12e811`), under §10 of the preliminary integration authorization.
+
+**Nothing here is written yet, and nothing here is a screenshot.** §10's instruction is
+explicit: *"Do not finalize screenshots or describe unfinished Phase 7 interfaces as
+complete."* This document is the outline, the role-by-role workflow list, and the
+screenshot register — what has to be captured, from which screen, as which role, and which
+captures must wait.
+
+---
+
+## 1. Why the structure comes before the writing
+
+A manual written against a screen that is about to change is a manual that has to be written
+twice. Three things on the integrated build are still moving:
+
+| Still moving | What it affects |
+| --- | --- |
+| **Phase 7 (F17)** — payment methods are still hardcoded to MTN and Airtel | Every screen that takes money: repayments, membership fees, savings deposits, benefit payments, agency transactions. A manual that lists two mobile networks will be wrong the week F17 lands |
+| **Phase 9** — the usability audit is running now | Labels, empty states, table layouts and the wording of refusals. `PHASE-9-AUDIT.md` |
+| **Phase 6's approval** — delivered, not yet approved by the client | The Agency rail's shape. If the client asks for a change, the Agency chapters change with it |
+
+So the sequence is: structure now (this document), prose once Phase 9's corrections are in,
+screenshots last, and the agency and payment chapters last of all.
+
+---
+
+## 2. What is produced
+
+| Deliverable | Audience | Form |
+| --- | --- | --- |
+| **D1. Owner/Administrator manual** | the business owner | Document, printable |
+| **D2. Manager manual** | branch and operations managers | Document, printable |
+| **D3. Secretary/Treasurer manual** | the counter | Document, printable, and a one-page quick card |
+| **D4. Customer guide** | ordinary clients | One double-sided page, plain language, no system vocabulary |
+| **D5. Member guide** | registered members | The customer guide plus the membership sections |
+| **D6. Opening-a-business runbook** | whoever installs it | Ordered checklist, for one use per installation |
+| **D7. Training pack** | the trainer | Slides, exercises against a demonstration database, and an assessment |
+
+D1–D3 are reference manuals: a person looks something up in them. D4 and D5 are read once.
+D6 is used once and then never again, which is exactly why it must be right. D7 is delivered
+with a demonstration database, never against the live one.
+
+---
+
+## 3. D6 — Opening a business
+
+Ordered, because the order is forced by the product and getting it wrong wastes a day. This
+mirrors Stage 1 to Stage 5 of `FINAL-OPERATIONAL-TEST-PLAN.md` §7, which is deliberate: the
+runbook and the acceptance test should describe the same sequence.
+
+| § | Step | Role | Note for the writer |
+| --- | --- | --- | --- |
+| 6.1 | Apply the migrations to an empty database | installer | 251 migrations. Not a business step; keep it in an appendix |
+| 6.2 | Run the Owner bootstrap, once | installer | It refuses a second run, by design. Say so |
+| 6.3 | First sign-in and the forced password change | Owner | The temporary password is never to be written down in the manual |
+| 6.4 | Company settings: trading name, address, contact | Owner | The trading name then appears in the shell |
+| 6.5 | Finance settings and the branch's cash and bank accounts | Owner | — |
+| 6.6 | Create the Manager and the Secretary/Treasurer | Owner | Each owes a password change on first sign-in |
+| 6.7 | Open the books: capital, evidence, and a second person to verify | Owner + one other | **Two different people are required.** This is not a setting that can be turned off |
+| 6.8 | Membership Settings, all five sections | Owner | Five decisions ship undecided and have no default. The manual must not supply one |
+| 6.9 | **The monthly repayment convention** | Owner | **Write-once.** The manual must say so in bold, with both worked examples, before the reader clicks |
+| 6.10 | Agency: a category, a provider, approval, an agent account, a line, float | Owner + Manager | Registration and approval are deliberately different people |
+| 6.11 | What to check before taking a real customer | Owner | A short list: trial balance at zero, membership available, one test client registered and then removed |
+
+**6.9 is the one irreversible step in the whole runbook.** It gets its own page.
+
+---
+
+## 4. D1 — Owner/Administrator workflows
+
+| # | Workflow | Chapter |
+| --- | --- | --- |
+| O-01 | Sign in, change a password, recover from a lockout | Getting started |
+| O-02 | Configure the company, finance settings and the branch | Setting up |
+| O-03 | Create, suspend and restore a member of staff | Your people |
+| O-04 | Read the audit trail, and what it does and does not record | Your people |
+| O-05 | Record owner's equity and borrowed capital | The books |
+| O-06 | Verify what somebody else recorded — and why you cannot verify your own | The books |
+| O-07 | Read the capital register, and who recorded and verified each entry | The books |
+| O-08 | Configure the membership programme, section by section | Membership |
+| O-09 | Change a membership rule, and read what it means for existing members **before** saving | Membership |
+| O-10 | Read the policy register as history | Membership |
+| O-11 | Disburse an approved loan, and why you cannot approve and disburse the same one | Lending |
+| O-12 | Reverse a posted transaction | Lending |
+| O-13 | Register a provider category, a provider, and approve it | Agency |
+| O-14 | Revise a provider's commission terms, and read the revision history | Agency |
+| O-15 | Place float and set a low-balance threshold | Agency |
+| O-16 | Recognise commission, correct an exception, run a settlement | Agency |
+| O-17 | Trial balance, general ledger, and what to do when they disagree | Reports |
+| O-18 | The collection report, the overdue report and the loan book | Reports |
+| O-19 | Reconciliation, and the second person it needs | Reports |
+| O-20 | What the Owner alone can do, as one page | Reference |
+
+## 5. D2 — Manager workflows
+
+| # | Workflow | Chapter |
+| --- | --- | --- |
+| M-01 | Sign in and the password rules | Getting started |
+| M-02 | Approve or reject a submitted loan, and the reason the rejection must carry | Lending |
+| M-03 | The sixteen reasons an approval is refused, and what to do about each | Lending |
+| M-04 | Approve a savings withdrawal | Savings |
+| M-05 | Assess a benefit claim under the terms it was made under | Benefits |
+| M-06 | Verify a capital contribution somebody else recorded | The books |
+| M-07 | Register an agency provider — and why approval is not yours | Agency |
+| M-08 | Verify a float trade or a cash banking | Agency |
+| M-09 | Second-person reconciliation | Reports |
+| M-10 | What a Manager cannot do, and who to ask | Reference |
+
+## 6. D3 — Secretary/Treasurer workflows
+
+The counter's manual. The largest of the three, because the counter does the most.
+
+| # | Workflow | Chapter |
+| --- | --- | --- |
+| S-01 | Sign in, change a password | Getting started |
+| S-02 | Register a client, with and without an online account | Customers |
+| S-03 | Find and correct a client's record | Customers |
+| S-04 | Create, finish, reset or suspend a customer's online account | Customers |
+| S-05 | Upload a supporting document, and which file types are refused | Customers |
+| S-06 | Register a guarantor and attach them | Lending |
+| S-07 | Prepare, resume, submit and abandon a loan application | Lending |
+| S-08 | The seven things you can do on an application, and when each is available | Lending |
+| S-09 | Record a repayment and give a receipt | Lending |
+| S-10 | Enrol a member: the fee, the receipt, the witness, the savings account | Membership |
+| S-11 | Issue a membership card and read a membership number | Membership |
+| S-12 | Prepare a member loan application | Membership |
+| S-13 | Record a savings deposit; take a withdrawal request | Savings |
+| S-14 | Open a benefit claim and attach its documents | Benefits |
+| S-15 | Record an Agent Banking transaction | Agency |
+| S-16 | Record a Mobile Money transaction and read a masked line number | Agency |
+| S-17 | Take a utility or bill payment | Agency |
+| S-18 | Bank the till's cash | Agency |
+| S-19 | Issue a statement | Reports |
+| S-20 | What the counter cannot do, and who to ask | Reference |
+| S-21 | **Quick card:** the eight things done most often, one line each | Card |
+
+## 7. D4 and D5 — Customer and member guides
+
+Plain language, no system vocabulary, one page each side. The test of these two documents is
+that nobody needs to be trained to read them.
+
+| # | Topic | Guide |
+| --- | --- | --- |
+| C-01 | Signing in the first time, and changing the temporary password | both |
+| C-02 | What your account shows you | both |
+| C-03 | Your loans, your schedule and what you owe | both |
+| C-04 | Your payment history and your receipts | both |
+| C-05 | Getting a statement | both |
+| C-06 | Your notifications, and what they mean | both |
+| C-07 | Forgetting your password — and why you come to the counter for it | both |
+| R-01 | Your membership, and what it entitles you to | member only |
+| R-02 | Your savings and your transaction history | member only |
+| R-03 | Borrowing against your savings | member only |
+| R-04 | Claiming a benefit, and what the business needs from you | member only |
+| R-05 | Your obligations, stated plainly | member only |
+
+## 8. D7 — Training pack
+
+| Session | For | Covers | Length |
+| --- | --- | --- | --- |
+| T1 | all staff | What the system is for; the five roles; why two people are needed for money | 45 min |
+| T2 | the counter | S-02 to S-13, hands-on, on a demonstration database | 3 h |
+| T3 | the counter | S-14 to S-19, hands-on | 2 h |
+| T4 | Managers | M-02 to M-09, including the sixteen refusal reasons | 2 h |
+| T5 | the Owner | O-02 to O-10 and O-17 to O-19 | 3 h |
+| T6 | the Owner | Agency: O-13 to O-16 | 2 h |
+| T7 | all staff | Mistakes: what can be reversed, what cannot, and who to call | 1 h |
+| T8 | all staff | Assessment against T1–T7 | 1 h |
+
+**Rule for the trainer, to be printed on the pack's cover:** training is run on a
+demonstration database. Never on the live one, and never with a real customer's details.
+
+---
+
+## 9. The screenshot register
+
+Every capture needed, with the role it must be taken as and the state the screen must be in.
+**None is taken yet.** Captures marked **HOLD** must not be taken until the phase named has
+landed, because the screen will change.
+
+### 9.1 Ready to capture once Phase 9's corrections are in
+
+| # | Screen | As | State required | For |
+| --- | --- | --- | --- | --- |
+| K-01 | Sign-in | — | empty | all |
+| K-02 | Forced password change | Owner | first sign-in | D6, D1 |
+| K-03 | Dashboard | Owner | a working book | D1 |
+| K-04 | Dashboard | Secretary | a working book | D3 |
+| K-05 | Company settings | Owner | saved | D6 |
+| K-06 | Staff directory | Owner | three staff | D1 |
+| K-07 | New staff form | Owner | empty | D1 |
+| K-08 | Capital registration | Owner | empty | D6, D1 |
+| K-09 | Capital register awaiting a verifier | Manager | one unverified entry | D1, D2 |
+| K-10 | The refusal when you try to verify your own entry | Owner | — | D1 |
+| K-11 | Membership Settings, general section | Owner | fresh install, nothing decided | D6, D1 |
+| K-12 | Membership Settings, the five required decisions | Owner | "Not chosen yet" visible | D6, D1 |
+| K-13 | **The monthly convention, both worked examples** | Owner | unanswered | **D6 §6.9** |
+| K-14 | The refusal when the convention is answered twice | Owner | already answered | D6 |
+| K-15 | Readiness panel: membership available | Owner | all decided | D6 |
+| K-16 | Client registration | Secretary | empty | D3 |
+| K-17 | Client registration with the online-account block | Secretary | filled | D3 |
+| K-18 | Client record, online account panel | Secretary | login exists | D3 |
+| K-19 | Document upload, success | Secretary | one document filed | D3 |
+| K-20 | Document upload, refused file type | Secretary | refusal shown | D3 |
+| K-21 | Membership enrolment | Secretary | empty | D3 |
+| K-22 | Fee receipt | Secretary | issued | D3 |
+| K-23 | Loan application, draft, all seven actions | Secretary | draft | D3 |
+| K-24 | Loan application, submitted, the fourteen facts | Secretary | submitted | D3 |
+| K-25 | Approval screen | Manager | one pending | D2 |
+| K-26 | Approval refused, with the reason | Manager | a blocked application | D2 |
+| K-27 | Disbursement | Owner | one approved | D1 |
+| K-28 | Repayment and its receipt | Secretary | a live loan | D3 |
+| K-29 | Member loan, the ceiling from savings | Secretary | a member with savings | D3 |
+| K-30 | Savings deposit | Secretary | — | D3 |
+| K-31 | Withdrawal request | Secretary | — | D3 |
+| K-32 | Benefit claim, opened | Secretary | — | D3 |
+| K-33 | Benefit claim, assessed | Manager | one open | D2 |
+| K-34 | Trial balance | Owner | a book with activity | D1 |
+| K-35 | General ledger | Owner | several source types | D1 |
+| K-36 | Collection report | Manager | — | D2 |
+| K-37 | Overdue report | Manager | one overdue | D2 |
+| K-38 | Statement | Secretary | — | D3 |
+| K-39 | Portal: my account | customer | a live loan | D4 |
+| K-40 | Portal: my loans and schedule | customer | — | D4 |
+| K-41 | Portal: my payments and receipts | customer | — | D4 |
+| K-42 | Portal: my notifications | customer | one overdue | D4 |
+| K-43 | Portal: my membership | member | enrolled | D5 |
+| K-44 | Portal: my savings | member | deposits recorded | D5 |
+| K-45 | Portal on a phone, navigation open | customer | — | D4, D5 |
+| K-46 | Counter rail on a phone | Secretary | — | D3 |
+
+### 9.2 HOLD — Agency, until Phase 6 is approved
+
+| # | Screen | As | Held because |
+| --- | --- | --- | --- |
+| K-47 | Agency rail, two modules | Owner | Phase 6 is delivered and **not yet approved**; the rail's shape may change |
+| K-48 | Provider category register | Owner | the same |
+| K-49 | Register a category | Owner | the same |
+| K-50 | Provider register | Owner | the same |
+| K-51 | Register a provider | Manager | the same |
+| K-52 | Provider approval | Owner | the same |
+| K-53 | Agent account detail with float | Owner | the same |
+| K-54 | Agent Banking: record a transaction | Secretary | the same |
+| K-55 | Mobile Money: record a transaction | Secretary | the same |
+| K-56 | Mobile Money: register a line | Owner | the same |
+| K-57 | Float trade | Secretary | the same |
+| K-58 | Cash banking | Secretary | the same |
+| K-59 | Commission daily run | Owner | the same |
+| K-60 | Settlement | Owner | the same |
+| K-61 | Agency reports, scoped | Owner | the same |
+
+### 9.3 HOLD — anything showing a payment method, until F17
+
+| # | Screen | Held because |
+| --- | --- | --- |
+| K-28, K-30, K-31 | Repayment, deposit, withdrawal | the method list is hardcoded to MTN and Airtel today; F17 replaces it. A manual printed now would name two networks the business may not use |
+| K-22 | Fee receipt | the same |
+| K-33 | Benefit payment | the same |
+| K-54, K-55 | Agency transactions | the same |
+
+**This is the largest single reason the manuals cannot be finished today**, and it is worth
+saying plainly to the client: eight of the most-used screens in the counter's manual show a
+payment-method list that Phase 7 is about to change.
+
+### 9.4 Rules for every capture
+
+1. **A demonstration database only.** No real customer's name, telephone number, photograph or
+   figure appears in any screenshot. The harness's `+25677210xxxx` range exists for this.
+2. **No credential, ever** — not a temporary password, not a token, not a session cookie in a
+   visible devtools panel.
+3. **Full page**, at a stated viewport, and the viewport named in the caption.
+4. **Three viewports** for anything in D3 and D4: desktop, tablet, phone. The counter works on
+   all three.
+5. **Re-capture after Phase 9**, not before. A screenshot of a defect is a defect in the manual.
+
+---
+
+## 10. What this plan does not claim
+
+- That any of it is written. It is an outline and a register.
+- That any screenshot has been taken. None has.
+- That the Agency chapters can be written. Phase 6 is delivered and unapproved, and Phase 7 is
+  in progress. §9.2 and §9.3 hold for that reason, not for lack of effort.
+- That the five pending business decisions are settled. Q7 (members accepting changed terms),
+  Q8 (a customer's photograph) and Q9 (portfolio import) each change a chapter. The portfolio
+  import in particular has no chapter at all, because the capability does not exist.

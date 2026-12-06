@@ -1,0 +1,122 @@
+================================================================
+ POLYTOS - combined migration verification
+ PRELIMINARY INTEGRATION, 6 December 2026
+ Track A 23e084d4abea41e94c808b56b8b887e594a36dc4
+ Track B e12e811b862627ac34d24571002f103f489808fd
+ merged on polytos-integration.
+
+ Local throwaway databases only. No production database was
+ contacted, no hosted credential was read, and no migration was
+ applied to anything but the four databases named below.
+================================================================
+
+INVENTORY
+  combined migrations on disk ..... 251
+  Track A adds .................... 3
+  Track B adds .................... 5
+  common ancestor 3751574 ......... 243
+  historical migrations modified .. 0
+  duplicate version numbers ....... 0
+
+  baseline (neither track's) ...... 243
+  Track A new ..................... 3  20261204010000_counter_prepares_a_member_loan.sql 20261204020000_membership_settings.sql 20261204030000_terms_reach_the_members_already_enrolled.sql
+  Track B new ..................... 5  20261204120000_capital_cash_vouchers.sql 20261204130000_capital_register_names_its_officers.sql 20261204140000_agency_provider_registration_capability.sql 20261204150000_agency_report_views_provider_category.sql 20261204160000_agency_provider_category_registry.sql
+
+PATH 1 - fresh installation from zero
+  251 of 251 applied to an empty database, ON_ERROR_STOP=1, no error.
+
+PATH 2 - upgrade from the common development baseline, chronological
+  243 baseline, then Track A's 3, then Track B's 5: all applied.
+
+PATH 3 - the same, with the two ranges REVERSED
+  243 baseline, then Track B's 5, then Track A's 3: all applied.
+  The eight migrations are mutually independent.
+
+PATH 4 - upgrade from the released production baseline (pathprod236_test)
+  236 of 251 applied (the released baseline).
+  three staff accounts seeded as production already holds them.
+  then the remaining 15 migrations: all applied.
+
+  Existing staff identity across the upgrade (whole-row md5 of public.profiles):
+    IDENTICAL - no existing profile row changed.
+  Role assignments:
+    IDENTICAL - no existing role assignment changed.
+
+  Capabilities per role, before -> after:
+    client                   3 -> 3
+    manager                  96 -> 100
+    owner_admin              129 -> 133
+    secretary_treasurer      54 -> 63
+
+  Role-permission grants, this upgrade vs a fresh install:
+    299 rows each, byte-identical.
+
+  Configuration records on the upgraded database:
+    branches                       1
+    business_settings              1
+    company_settings               1
+    finance_settings               1
+    loan_products                  6
+    membership_policy_versions     2
+    membership_settings            1
+    agency_provider_categories     7
+    agency_service_providers       9
+    agency_transaction_types       13
+
+SCHEMA EQUIVALENCE
+  pg_dump --schema-only, normalised and sorted, 34,784 lines.
+  (pg_dump's random \restrict nonce is excluded; it differs per dump
+   and is not part of the schema.)
+  de565a79f3a58392d1685c2249b3c56f  n-pathchrono_test.txt
+  de565a79f3a58392d1685c2249b3c56f  n-pathfresh_test.txt
+  de565a79f3a58392d1685c2249b3c56f  n-pathprod236_test.txt
+  de565a79f3a58392d1685c2249b3c56f  n-pathrev_test.txt
+  All four paths produce the identical schema.
+
+HISTORICAL FINANCIAL DATA
+  1. None of the eight new migrations executes a top-level UPDATE,
+     DELETE or TRUNCATE against journal_entries, journal_lines,
+     loan_payments, loans, savings_transactions, savings_accounts,
+     membership_fee_receipts, benefit_payments, agency_transactions,
+     memberships, clients, profiles, user_roles or capital_fundings.
+     Function bodies are excluded from that check, because DML inside a
+     function is that function's behaviour and not something the
+     migration runs.
+
+  2. scripts/verify-policy-upgrade.mjs, run on the merged tree:
+     110 migrations applied over a seeded historical book.
+     26 financial and identity tables compared row by row:
+     ALL 26 BYTE-IDENTICAL before and after.
+     17 loans, 167 payments, 8 memberships, 7 acceptances,
+     1 benefit payment; ledger debits = credits = 17,867,171.
+
+SUBSYSTEM STATE AFTER THE UPGRADE FROM 236
+=== membership settings and the policy register, after the upgrade from 236
+policy versions|2
+of which active|0
+settings singleton rows|1
+enrolment offered|true
+monthly anchor (write-once)|(unanswered)
+monthly cadence active|false
+
+=== capital funding register (Track B Phase 5, Decision A)
+capital_fundings rows|0
+internal_voucher in the evidence constraint|yes
+description required for a voucher|yes
+
+=== agency provider categories (Track B Phase 7 F16)
+seeded categories|7
+all system categories|true
+category is a FK, not a CHECK|yes
+providers citing a category|9
+
+=== financial reconciliation surface
+ledger accounts|60
+journal entries|0
+journal lines|0
+debits = credits|true
+
+  Note: the monthly repayment convention reads (unanswered) by design.
+  It is the business's own write-once decision (D14) and no migration
+  guesses it. An upgraded installation is therefore in the same state a
+  fresh one is: the question is put to the Owner on the settings screen.

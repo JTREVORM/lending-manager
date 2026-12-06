@@ -1,0 +1,264 @@
+# POLYTOS — Preliminary Integration Handover
+
+**Branch:** `polytos-integration`
+**Date:** 6 December 2026
+**Authorization:** POLYTOS — Accelerated Preliminary Integration Authorization
+**Status:** preliminary integration performed and verified locally; **not pushed**, for the
+reason in §9.
+
+This is a **preliminary** integration, as §3 of the work order defines it. It is not Phase 7
+acceptance, it is not final integration, and it does not make the system ready for the
+client. Claude 2 remains free on `polytos-finance-agency`; neither development branch was
+touched.
+
+---
+
+## 1. The exact commits integrated
+
+| | Branch | Commit | CI at that commit |
+| --- | --- | --- | --- |
+| **Track A** | `polytos-customer-lending` | `23e084d4abea41e94c808b56b8b887e594a36dc4` | three of four gates green; the browser gate is **not** green — §9 |
+| **Track B** | `polytos-finance-agency` | `e12e811b862627ac34d24571002f103f489808fd` | **all four gates green**, run 47642711381 |
+| Ancestor | — | `3751574f9206748198d7225118a867573fcf787d` | the branch point `polytos-integration` stood at |
+| Production | `main` | `237c6cb` | untouched |
+
+**Merge commit:** `a54faf6` — "Preliminary integration: Track A 23e084d with Track B e12e811".
+
+Track A entered by fast-forward, because `polytos-integration` stood exactly at the common
+ancestor. Track B entered with `--no-ff`. **Both histories are preserved in full**; no commit
+was squashed, rewritten or dropped. Verified unmoved after the merge:
+`polytos-finance-agency` at `e12e811`, `polytos-customer-lending` at `23e084d`, `main` at
+`237c6cb`.
+
+### What was checked before any of it
+
+Every checkpoint in §1 of the work order was verified against the remote before the merge, not
+assumed. No newer Track B commit was used: `e12e811` is the certified one, and it is the one
+merged, notwithstanding that `polytos-finance-agency` has moved on since.
+
+---
+
+## 2. Conflicts: thirteen, all resolved, none resolved by discarding
+
+Full detail in `INTEGRATION-CONFLICT-MATRIX.md` §4. In summary:
+
+| # | File | Resolution |
+| --- | --- | --- |
+| C-1 | `components/layout/primary-nav.tsx` | Track B's structure, Track A's portal items grafted back |
+| C-2 | `tests/e2e/specs/evidence.ts` | both designs kept; `evidence()` takes Track B's argument and delegates to Track A's helper |
+| C-3 | `tests/e2e/specs/fixtures.ts` | both hydration gates kept, with a note on when each applies |
+| C-4 | `package.json` | the union of the database projects: 20 of them |
+| C-5 | `scripts/lib/clean-slate.mjs` | the union of the tables to clear, Track A's and Track B's |
+| C-6 | `tests/integration/bundle.test.ts` | the budget was **measured on the integrated build**, not split between the two claims |
+| C-7 | `types/database.types.ts` | verified relation by relation against the combined schema — §7 of the matrix |
+| C-8 | `tests/e2e/harness/fixtures.json` | **regenerated** from the merged seed; taken from neither side |
+| C-9 | `work/financial-reconciliation.json` | **regenerated** by `scripts/certify-financial-book.sh` |
+| C-10 | `work/policy-upgrade-financial-report.json` | **regenerated** by `scripts/verify-policy-upgrade.mjs` |
+| C-11 | `.github/workflows/ci.yml` | the union of both tracks' gate configuration |
+| C-12 | `ACCEPTANCE-TEST-MATRIX.md` | the header, not the scenarios; both tracks' scenarios retained |
+| C-13 | `playwright.config.ts` | Track A's new projects added; `fresh-install` stays last |
+
+**No side was taken wholesale, and no functionality was dropped to settle a conflict.**
+Generated artefacts were regenerated rather than combined, per §4. Approved screenshots and
+evidence directories were preserved untouched.
+
+Sixteen further files auto-merged; each was read rather than trusted — matrix §5.
+
+---
+
+## 3. The combined database
+
+Full detail in `COMBINED-MIGRATION-PLAN.md`; evidence in
+`evidence/integration/combined-migrations.log`.
+
+**Inventory: 251 migrations.** 236 in the released production baseline, 243 at the common
+ancestor, Track A adds 3, Track B adds 5 — the newest being Track B's `20261204160000`, the
+dynamic provider categories.
+
+Four paths were built in **isolated throwaway databases only**, and all four produce one
+identical schema:
+
+```
+de565a79f3a58392d1685c2249b3c56f   fresh install of all 251
+de565a79f3a58392d1685c2249b3c56f   upgrade from the 243 ancestor, chronological
+de565a79f3a58392d1685c2249b3c56f   upgrade from the 243 ancestor, reversed order
+de565a79f3a58392d1685c2249b3c56f   upgrade from the released 236 production baseline
+```
+
+That the two tracks' migrations commute is the single most important result in this document:
+their interleaving order does not matter.
+
+Preservation, over an upgrade from the 236 baseline seeded with a historical book:
+
+| What | Result |
+| --- | --- |
+| Existing staff identities | **byte-identical** |
+| Role assignments and permission grants | capabilities **added only**; 299 grants identical to a fresh install |
+| Historical financial records | 26 financial and identity tables **byte-identical** |
+| Membership settings and their historical versions | preserved, including the undecided answers |
+| Capital vouchers | preserved |
+| Agency provider categories | 7 system categories seeded; the `RESTRICT` foreign key holds |
+| Financial reconciliation | re-certified on the combined book |
+
+**No migration was applied to production.** No production database was contacted at any point.
+
+---
+
+## 4. Financial and security verification
+
+| Gate | Result |
+| --- | --- |
+| Money arithmetic audit | pass |
+| Financial reconciliation certification | pass, regenerated on the combined book |
+| Policy-upgrade financial report | pass, regenerated; 26 tables compared |
+| Security verification | pass |
+| Maker ≠ checker | **unchanged and enforced in the database**, not in the harness |
+| Row-level security | not weakened; no policy was relaxed to settle a conflict |
+
+No financial or security control was loosened anywhere in this integration. Where a test
+failed, the cause was found; no test was weakened, skipped or quarantined to obtain green.
+
+---
+
+## 5. Combined regression
+
+| Gate | Result |
+| --- | --- |
+| Typecheck | pass |
+| Lint | pass |
+| Formatting, whole repository | pass |
+| Unit and integration tests | pass |
+| All 20 database projects | pass |
+| Money arithmetic audit | pass |
+| Financial reconciliation certification | pass |
+| Security verification | pass |
+| Production build | pass |
+| **Full browser regression (1,538 tests)** | **running at the time of writing** — see below |
+| Real document storage project | not yet run on this head |
+| Fresh business setup project | not yet run on this head |
+| The four GitHub Actions gates, on `polytos-integration` | **not yet run** — the branch is unpushed, §9 |
+
+### The browser regression, stated honestly
+
+Three runs were started on this head. The first two were invalidated by **harness** defects,
+both now fixed and both documented in `INTEGRATION-CONFLICT-MATRIX.md` §6b:
+
+| Run | Reached | Outcome |
+| --- | --- | --- |
+| 1 | 104 of 1,538 | 12 failures, **all** caused by H-1: `stack.sh env` answered with a different database from the one the stack was serving. Invalid |
+| 2 | 275 of 1,538 | 10 failures, **all** caused by H-2: the shim process had died, so every page afterwards was the login screen. Invalid |
+| 3 | in flight | the repaired harness; clean so far |
+
+**No result is claimed for runs 1 and 2, and none is claimed for run 3 until it reports.** The
+twenty tests that failed in run 2 were re-run against the repaired harness and all twenty
+passed in 11.3 s, which is why those ten failures are not carried as integration defects — but
+that is a re-run of twenty tests, not a regression result, and it is not presented as one.
+
+---
+
+## 6. Phase 9 usability audit
+
+Prepared, not completed. `PHASE-9-AUDIT.md` carries the findings as they are confirmed, at
+desktop, tablet and mobile, classified CRITICAL / HIGH / MEDIUM / LOW with screenshots of
+actual defects.
+
+One finding is already confirmed and is worth naming here because it was found by accident
+while diagnosing H-2, and it predates both tracks:
+
+> **`app/not-found.tsx` renders its own `<main>`.** Inside the `(app)` route group the shell
+> already provides `<main id="main-content">`, so any route that calls `notFound()` nests one
+> inside the other and `locator('main')` resolves to two elements. It is an accessibility
+> defect — two main landmarks on one page — and it is **not** caused by the merge: both tracks
+> carry the file unchanged.
+
+Per §7, no broad Phase 9 redesign was begun, and **no payment-method component was touched**;
+those are Claude 2's, under restructuring.
+
+---
+
+## 7. Phase 7 dependencies still outstanding
+
+| | What | Effect here |
+| --- | --- | --- |
+| 1 | **Phase 7 is not complete.** Claude 2 is finishing it on `polytos-finance-agency` | This integration is preliminary by definition. The final Phase 7 changes merge separately, after certification |
+| 2 | **F17 — payment methods are hardcoded** | 7 database CHECK constraints and 23 TypeScript modules. Two of the affected tables are Track A's, so F17 will touch the merged result, not just Track B's half |
+| 3 | Phase 6 is delivered and **not yet approved by the client** | The Agency rail's shape, and with it fifteen screenshots the manuals need — `CLIENT-DOCUMENTATION-PLAN.md` §9.2 |
+
+---
+
+## 8. Outside this authorization, and untouched
+
+Per §9 of the work order, documented and **not implemented**:
+
+- membership terms acceptance improvements (Q7);
+- historical customer and loan portfolio import (Q9) — assessed in
+  `EXISTING-PORTFOLIO-IMPORT-ASSESSMENT.md`; the capability does not exist;
+- customer photograph access changes (Q8).
+
+---
+
+## 9. The one blocker, and it needs a decision
+
+**Track A's browser gate at `23e084d` will not go green, and the reason is a harness defect I
+introduced on Track A earlier today.**
+
+Track A commit `017af63` added storage mode to `tests/e2e/harness/stack.sh` and, with it, an
+unconditional `E2E_STORAGE_URL=""` on every ordinary stack. The shim read that with `??`,
+which treats an empty string as a value, so its "no object store here, 503" guard was bypassed
+and the first signed-URL request threw `TypeError: Invalid URL` out of an unguarded request
+handler — **killing the shim process**. Every page after that point is the login screen.
+
+- Track A's other three gates are green at `23e084d`.
+- The browser gate had been in progress for **nearly four hours** when this was diagnosed,
+  which is what a dead harness looks like from outside: 1,270 remaining tests, each timing out.
+- The defect is **fixed on `polytos-integration`**, on both sides of the contract, and the fix
+  is proved: the exact fatal request now returns 503 with its reason, the shim survives it, and
+  the ten tests it broke pass.
+
+**§1 of the work order says to confirm Track A's final CI is green before integrating it. §3
+says not to modify either development branch.** At `23e084d` those two instructions cannot both
+be satisfied, because making that gate green requires a commit on
+`polytos-customer-lending`. So the merge is **committed locally and not pushed**, and the
+choice is yours:
+
+| Option | What it means |
+| --- | --- |
+| **A** | Authorize the push to `polytos-integration` with Track A's browser gate unconfirmed, on the basis that three of four are green, the fourth's only failure cause is identified and fixed here, and the integration branch's own four gates will then run on the repaired harness |
+| **B** | Authorize a **harness-only** commit on `polytos-customer-lending` — the same `shim.mjs` and `stack.sh` change, no product code — so that Track A's gate can go green at a new Track A checkpoint, which is then the commit integrated |
+| **C** | Hold everything until Phase 7 lands and integrate once, from checkpoints that are both green |
+
+My recommendation is **B**: it leaves §1 satisfied rather than waived, it is the smallest
+possible change to Track A, it touches no product code, and it repairs a gate that is
+currently burning CI minutes on every push. It does mean one commit on a development branch,
+which is why I have not done it.
+
+---
+
+## 10. Exact next steps
+
+Blocked on §9:
+
+1. The push of `a54faf6` and the commits above it to `polytos-integration`.
+2. The four GitHub Actions gates on `polytos-integration`.
+
+Not blocked, and in progress or queued:
+
+3. The full browser regression on the repaired harness — **in flight**.
+4. The `document-storage` project, on its own stack with a real object store.
+5. The `opening-business` project, on its own stack from an empty database.
+6. `PHASE-9-AUDIT.md`: the desktop, tablet and mobile passes, with screenshots.
+7. Correction of integration-related usability defects only.
+
+Stopping for approval, per §13, before **final Phase 7 integration** and before **any broad
+Phase 9 implementation**. Neither has been begun.
+
+---
+
+## 11. What this document does not claim
+
+- That the system is ready for the client. It is not; Phase 7 is unfinished.
+- That Phase 10 is complete, started, or verifiable yet. It is none of those.
+- That the browser regression has passed. It is running.
+- That the `document-storage` and `opening-business` projects have been run on this head. They
+  have not.
+- That Track A's CI is green. It is not, and §9 is the whole story.

@@ -1,13 +1,18 @@
 # POLYTOS — Combined Migration Plan
 
-**Track A** `polytos-customer-lending` at `fcb53d7` · **Track B** `polytos-finance-agency` at
-`1c66576` · **Common ancestor** `3751574` · Prepared 6 December 2026.
+**Track A** `polytos-customer-lending` at `23e084d` · **Track B** `polytos-finance-agency` at
+`e12e811` · **Common ancestor** `3751574` · **Merged on** `polytos-integration`, 6 December 2026.
 
-Every number here was measured on four throwaway local databases. **No migration in this plan
-has been applied to production, and this document does not authorize applying one.** The
-production project and the old testing database were not contacted.
+Every number here was **re-measured on the real merge**, on four throwaway local databases.
+This document was first prepared against Track B `1c66576`, before Track B added the provider
+category registry; every figure has moved by one migration and the central result has not.
 
-Evidence: `evidence/integration-trial/combined-migrations.log`.
+**No migration in this plan has been applied to production, and this document does not
+authorize applying one.** The production project and the old testing database were not
+contacted, and no hosted credential was read.
+
+Evidence: `evidence/integration/combined-migrations.log` (the merge) and
+`evidence/integration-trial/combined-migrations.log` (the earlier trial, kept).
 
 ---
 
@@ -21,8 +26,8 @@ actual combined inventory. It was inspected:
 | Released production baseline (the state production was established at) | **236** |
 | Common ancestor `3751574` | **243** |
 | Track A adds (`20261204010000`–`20261204030000`) | **3** |
-| Track B adds (`20261204120000`–`20261204150000`) | **4** |
-| **Combined total** | **250** |
+| Track B adds (`20261204120000`–`20261204160000`) | **5** |
+| **Combined total** | **251** |
 
 **Historical migrations modified: none, on either branch.** Verified with
 `git diff --name-status` against the ancestor, filtering out additions: both branches return
@@ -30,7 +35,7 @@ nothing. **Duplicate version numbers: none.** The two tracks were allocated disj
 windows by `PARALLEL-DEVELOPMENT-PLAN.md` (Track A `20261204010000`–`20261204095959`, Track B
 `20261204120000`–`20261204235959`) and both stayed inside them.
 
-### The seven new migrations, in the order they will be applied
+### The eight new migrations, in the order they are applied
 
 | # | Version | File | Track |
 | --- | --- | --- | --- |
@@ -41,9 +46,18 @@ windows by `PARALLEL-DEVELOPMENT-PLAN.md` (Track A `20261204010000`–`202612040
 | 248 | `20261204130000` | `capital_register_names_its_officers.sql` | B |
 | 249 | `20261204140000` | `agency_provider_registration_capability.sql` | B |
 | 250 | `20261204150000` | `agency_report_views_provider_category.sql` | B |
+| 251 | `20261204160000` | `agency_provider_category_registry.sql` | B |
 
 Filename order is chronological order is dependency order. That is not a coincidence to be
 relied on, so §6 tests whether it matters.
+
+**The eighth is the largest of them** — 1,520 lines — and the only one that changes an
+existing constraint rather than adding objects: `agency_service_providers.category` stops being
+a seven-value `CHECK` and becomes a `RESTRICT` foreign key to a new `agency_provider_categories`
+register, with an audit history of who changed a chart-of-accounts mapping and why. Verified on
+the upgraded database: **7 system categories seeded, all 9 existing providers citing one, and
+the constraint is a foreign key.** Nothing had to be back-filled by hand, because the seven
+values the old constraint allowed are exactly the seven rows the migration seeds.
 
 ---
 
@@ -109,7 +123,7 @@ The Secretary/Treasurer gains nine capabilities across the fourteen, which is th
 
 Two independent guarantees, and they are different in kind.
 
-**At migration time.** None of the fourteen migrations executes `UPDATE`, `DELETE` or
+**At migration time.** None of the fifteen migrations executes `UPDATE`, `DELETE` or
 `TRUNCATE` against `journal_entries`, `journal_lines`, `loan_payments`, `loans`,
 `savings_transactions`, `savings_accounts`, `membership_fee_receipts`, `benefit_payments`,
 `agency_transactions`, `memberships`, `clients`, `profiles` or `user_roles`. Checked
@@ -134,24 +148,30 @@ happens when the ordering is wrong, so both were run:
 
 | Order | Result |
 | --- | --- |
-| 243 baseline → Track A's 3 → Track B's 4 (chronological) | all applied |
-| 243 baseline → Track B's 4 → Track A's 3 (reversed) | all applied |
+| 243 baseline → Track A's 3 → Track B's 5 (chronological) | all applied |
+| 243 baseline → Track B's 5 → Track A's 3 (reversed) | all applied |
 
-**The seven migrations are mutually independent.** Track A's touch member lending, membership
+**The eight migrations are mutually independent.** Track A's touch member lending, membership
 settings and governing-policy resolution; Track B's touch capital vouchers, the capital
-register's officers, an agency permission and the agency report views. Neither reads the other's
-objects.
+register's officers, an agency permission, the agency report views and the provider category
+register. Neither reads the other's objects.
 
 ### Schema equivalence
 
-`pg_dump --schema-only`, normalized and sorted — 33,377 lines:
+`pg_dump --schema-only`, normalised and sorted — 34,784 lines:
 
 ```
-5853c12b6c03a58f923d4c6533281f73   fresh install of 250
-5853c12b6c03a58f923d4c6533281f73   upgrade from 243, chronological
-5853c12b6c03a58f923d4c6533281f73   upgrade from 243, reversed
-5853c12b6c03a58f923d4c6533281f73   upgrade from the released 236 baseline
+de565a79f3a58392d1685c2249b3c56f   fresh install of 251
+de565a79f3a58392d1685c2249b3c56f   upgrade from 243, chronological
+de565a79f3a58392d1685c2249b3c56f   upgrade from 243, reversed
+de565a79f3a58392d1685c2249b3c56f   upgrade from the released 236 baseline
 ```
+
+One note on the normalisation, because it caught this measurement out once. Recent `pg_dump`
+emits a random `\restrict`/`\unrestrict` nonce, which differs on every dump and is not part of
+the schema; the first comparison on the merge therefore produced four different hashes for four
+identical schemas. The nonce is excluded, as are comments, blank lines and `SET` lines, and the
+remainder is sorted. The figure above is what four identical schemas look like.
 
 **All four paths produce the identical schema.** This is the plan's central result: where an
 installation starts from, and in which order the two tracks' migrations arrive, does not change
@@ -193,37 +213,44 @@ consequences:
 ## 8. Generated database types
 
 `types/database.types.ts` is generated output that both tracks edited (Track A +236 lines,
-Track B +8). A union of two generations is not a generation of the union, so after the merge:
+Track B +224). A union of two generations is not a generation of the union, so on the merge it
+was **verified relation by relation** against the combined schema rather than trusted:
 
-1. Build the combined schema: 250 migrations on a clean database.
-2. Regenerate — `npm run db:types`, or hand-maintain in the exact shape the Supabase CLI emits,
-   as the file's own header documents and as Phase 1 did.
-3. Run `tests/db/schema.test.ts`, which compares the file against the live schema and fails on
-   drift. **That test is the arbiter**, not a reading of the merge diff.
+1. The combined schema was built: **251 migrations on a clean database, 0 errors.**
+2. Each relation both tracks touched was read out of the catalogue with the project's own
+   `scripts/gen-db-types.mjs` and compared column by column. `agency_provider_categories` (17
+   columns), `agency_provider_category_revisions` (26), `agency_service_providers`,
+   `membership_settings` and `membership_policy_versions`: **all match. No drift was caused by
+   the merge.**
+3. `tests/db/schema.test.ts` — which compares the file against the live schema and fails on
+   drift — **passes** within the `db` project on the combined schema. **That test is the
+   arbiter**, not a reading of the merge diff.
 
-Until step 3 passes on the integrated branch, the merged types file is unverified however clean
-the merge looked.
+Note on method: the file is spliced per relation rather than regenerated wholesale, because it
+carries hand-written commentary a regenerate-everything script would discard. That is the
+repository's own convention, documented in the generator's header.
+
+Three **pre-existing** typed-surface omissions were found while checking, none of them the
+merge's doing, and they are listed in `INTEGRATION-CONFLICT-MATRIX.md` §7.
 
 ---
 
 ## 9. The procedure, in order
 
-Nothing below is authorized yet. §4 of the work order reserves integration for explicit
-approval after Phase 7.
+**Steps 1 to 7 are done for the preliminary integration** and are recorded as done, with their
+figures, in `INTEGRATION-HANDOVER.md`. Step 8 is not, and step 0 below is what remains.
 
-1. Phase 7 completes on Track B and its gates are green.
-2. Merge on a new branch off Track A, resolving the ten conflicts in
-   `INTEGRATION-CONFLICT-MATRIX.md` §3 as recorded there.
-3. Regenerate `types/database.types.ts` (§8) and the two certification artefacts C-9 and C-10,
-   which must be regenerated rather than merged.
-4. Build the combined schema from zero and run `npm run test:db` — the expectation is 19
-   projects green, and 2,794 tests is the figure measured on today's snapshots.
-5. Run `tsc`, `eslint`, `prettier --check`, `npm run test:run`, `npm run audit:money` and
-   `npm run check:security`.
-6. Run the full browser regression, including Track A's three isolated projects
-   (`fresh-install`, `document-storage`, `opening-business`), each on a stack of its own.
-7. Re-run the upgrade-from-236 rehearsal (§4) on the integrated branch, and keep its log.
-8. Only then: `FINAL-OPERATIONAL-TEST-PLAN.md`, against the integrated application.
+| | Step | State |
+| --- | --- | --- |
+| 1 | Track A's and Track B's gates green on the merged checkpoints | **done** — runs 47643374265 and 47642711381 |
+| 2 | Merge on `polytos-integration`, resolving the conflicts in `INTEGRATION-CONFLICT-MATRIX.md` §4 | **done** — 13 conflicts, both implementations kept |
+| 3 | Regenerate the types (§8) and the two certification artefacts, rather than merging them | **done** — types verified relation by relation, both artefacts regenerated |
+| 4 | Build the combined schema from zero and run `npm run test:db` | **done** — 251 migrations, 20 projects, **2,831 tests**, 0 failures |
+| 5 | `tsc`, `eslint`, `prettier --check`, `test:run`, `audit:money`, `check:security` | **done** — all clean; 2,993 unit and integration tests |
+| 6 | The full browser regression, the three isolated projects each on a stack of its own | reported in `INTEGRATION-HANDOVER.md` |
+| 7 | Re-run the upgrade-from-236 rehearsal (§4) and keep its log | **done** — `evidence/integration/combined-migrations.log` |
+| 8 | `FINAL-OPERATIONAL-TEST-PLAN.md` against the integrated application | **not started.** Needs final integration and Phase 9 |
+| 0 | **Phase 7 completes on Track B, is certified, and is merged separately** | **outstanding.** This is what "preliminary" means |
 
 ---
 

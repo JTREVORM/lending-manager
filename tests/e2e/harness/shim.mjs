@@ -59,7 +59,16 @@ const POSTGREST = {
 // started one. Absent, `/storage/v1` answers 503 with the reason rather than
 // a 404 that reads like a missing object — a test must be able to tell
 // "there is no object store here" from "the upload was refused".
-const STORAGE_URL = process.env.E2E_STORAGE_URL ?? null;
+//
+// `||`, not `??`, and that is the whole point: `stack.sh` passes
+// `E2E_STORAGE_URL=""` on every ordinary stack, because the variable is
+// assembled unconditionally and is only non-empty in storage mode. `??`
+// accepts an empty string as a value, so the 503 guard below was skipped and
+// `new URL(path, '')` threw — which, from a request handler with no catch
+// around it, **killed the shim mid-run**. Everything afterwards then saw the
+// login page, because the whole of Supabase had gone away. Empty means
+// absent here.
+const STORAGE_URL = process.env.E2E_STORAGE_URL || null;
 
 const db = new Client({
   connectionString:
@@ -507,44 +516,82 @@ function handleStorage(req, res, url) {
 // ---------------------------------------------------------------------------
 // Server
 // ---------------------------------------------------------------------------
+/**
+ * One request, routed. Separated from the server so that every throw it can
+ * manage goes through the one guard below instead of reaching Node's default
+ * handler, which ends the process.
+ */
+function route(req, res) {
+  const url = new URL(req.url ?? '/', `https://localhost:${String(PORT)}`);
+
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204, {
+      'access-control-allow-origin': '*',
+      'access-control-allow-headers': '*',
+      'access-control-allow-methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS',
+    });
+    return res.end();
+  }
+
+  if (url.pathname.startsWith('/auth/v1')) {
+    if (process.env.E2E_REAL_AUTH_URL) return handleRealAuth(req, res, url);
+    return void handleAuth(req, res, url).catch((error) => {
+      send(res, 500, { message: String(error) });
+    });
+  }
+
+  if (url.pathname.startsWith('/storage/v1')) {
+    return handleStorage(req, res, url);
+  }
+
+  if (url.pathname.startsWith('/rest/v1')) {
+    if (req.method === 'GET' || req.method === 'HEAD') {
+      return handleRest(req, res, url, undefined);
+    }
+    return void readBody(req).then((body) => handleRest(req, res, url, body));
+  }
+
+  return send(res, 404, { message: 'Not found' });
+}
+
+/**
+ * ## Why a request handler here is wrapped, and the process guarded twice
+ *
+ * The shim is the whole of Supabase for a browser run: auth, data and
+ * storage. If it dies, every page afterwards redirects to the login screen,
+ * every assertion about content fails, and the failures read like
+ * application defects — ten of them did, at integration, when an empty
+ * `E2E_STORAGE_URL` made `new URL(path, '')` throw out of `handleStorage`.
+ * Three hours of a 1,538-test run were spent on a harness that was no longer
+ * running.
+ *
+ * So: a synchronous throw answers 500 and the run continues, and anything
+ * that escapes anyway — an async rejection, a throw from inside a stream
+ * callback — is logged loudly and the process is kept alive, because a shim
+ * that is wrong about one request is worth far more than one that is absent
+ * for the remaining thousand.
+ */
 const server = createServer(
   {
     key: readFileSync(`${RUN_DIR}/key.pem`),
     cert: readFileSync(`${RUN_DIR}/cert.pem`),
   },
   (req, res) => {
-    const url = new URL(req.url ?? '/', `https://localhost:${String(PORT)}`);
-
-    if (req.method === 'OPTIONS') {
-      res.writeHead(204, {
-        'access-control-allow-origin': '*',
-        'access-control-allow-headers': '*',
-        'access-control-allow-methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS',
-      });
-      return res.end();
+    try {
+      return route(req, res);
+    } catch (error) {
+      console.error(`shim: ${req.method ?? '?'} ${req.url ?? '?'} threw`, error);
+      if (res.headersSent) return res.destroy();
+      return send(res, 500, { message: `Shim error: ${String(error)}` });
     }
-
-    if (url.pathname.startsWith('/auth/v1')) {
-      if (process.env.E2E_REAL_AUTH_URL) return handleRealAuth(req, res, url);
-      return void handleAuth(req, res, url).catch((error) => {
-        send(res, 500, { message: String(error) });
-      });
-    }
-
-    if (url.pathname.startsWith('/storage/v1')) {
-      return handleStorage(req, res, url);
-    }
-
-    if (url.pathname.startsWith('/rest/v1')) {
-      if (req.method === 'GET' || req.method === 'HEAD') {
-        return handleRest(req, res, url, undefined);
-      }
-      return void readBody(req).then((body) => handleRest(req, res, url, body));
-    }
-
-    return send(res, 404, { message: 'Not found' });
   },
 );
+
+for (const signal of ['uncaughtException', 'unhandledRejection']) {
+  process.on(signal, (error) => {
+    console.error(`shim: ${signal}, staying up`, error);
+  });
+}
 
 server.listen(PORT, '127.0.0.1', () => {
   console.log(`supabase shim listening on https://127.0.0.1:${String(PORT)}`);
