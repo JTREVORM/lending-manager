@@ -410,7 +410,7 @@ None blocking. Recorded for the Owner's attention:
 | Suite | Figure |
 | --- | --- |
 | Phase 6's own browser scenarios | **120 passed, 0 failed** — P6-01…P6-35 at 1440×900, 768×1024 and 390×844, plus P6-W1…P6-W9 on desktop, plus the sign-in setup |
-| Full Playwright regression | **1,324 passed, 0 failed, 54 skipped** of 1,378 — the whole suite, every project, against the production build on a fresh seed, in 34.3 minutes. The 54 skipped are the `*.write.spec.ts` files the `mobile` project excludes by configuration, as in every earlier phase |
+| Full Playwright regression | **1,324 passed, 0 failed, 54 skipped** of 1,378 — the whole suite, every project, against the production build on a fresh seed. Run twice independently and identically: 34.3 minutes in GitHub Actions, 29.7 minutes on this container. The 54 skipped are the `*.write.spec.ts` files the `mobile` project excludes by configuration, as in every earlier phase |
 | Unit and integration | 2,961 passed |
 | Database, all 18 projects | 2,754 passed |
 | Financial certification | 41 identities: 39 pass, 2 explained, 0 fail |
