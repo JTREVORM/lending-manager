@@ -10,7 +10,7 @@
 7 (dynamic providers and service configuration).
 **Reserved migration range** `20261204120000` – `20261204235959`. Track A holds
 `20261204010000` – `20261204095959`; nothing is written into it from here.
-**Last updated** 5 December 2026
+**Last updated** 6 December 2026
 
 ---
 
@@ -29,9 +29,12 @@ Per-phase acceptance detail lives in the phase reports beside it
 
 ## 1. Authorized scope right now
 
-**Phase 5 only.** Phases 6 and 7 are read and understood (§5 below records what they
-require and the one architectural constraint that affects their order), and
-**not started**. The client stops Track B for approval at the end of Phase 5.
+**Phase 6, and nothing beyond it.** Phase 5 is complete, verified and approved. Phase 6
+is **delivered and awaiting the client's approval** — the phase report is
+`PHASE-6-HANDOVER.md`, the architecture inspection that preceded it is
+`PHASE-6-ARCHITECTURE.md`, and the forty-four browser scenarios are in
+`ACCEPTANCE-TEST-MATRIX.md` §1B. **Phase 7 is not started and is not authorized**: the
+client's Phase 6 authorization ends "Stop for my approval before beginning Phase 7".
 
 ---
 
@@ -126,18 +129,31 @@ made to cover both. See `PHASE-5-HANDOVER.md`.
 | `20261204120000` | `capital_cash_vouchers.sql` | Decision A. Admits `internal_voucher` to the evidence vocabulary (forward-only `drop constraint` + `add constraint`); adds the `capital_voucher` reference scope so `next_reference()` issues `CV2600001`; adds a partial unique index on a voucher's reference and a CHECK requiring its description; `create or replace` of `capital_funding_accounts_guard()` to refuse a bank destination for a voucher; `create or replace` of `record_capital_funding()` with its **12-parameter signature unchanged**. Does **not** weaken `capital_fundings_evidence_not_blank`. | 5 | Applied, fresh + upgrade verified |
 | `20261204130000` | `capital_register_names_its_officers.sql` | D7. `create or replace` of the `capital_funding_register` view, adding `recorded_by`, `verified_by`, `rejected_by`, `reversed_by` — profile ids already on the table — so the screen can withhold an action the separation of duties would refuse instead of offering a button that always fails. Same name, same `security_invoker`, same grants, every existing column in place. | 5 | Applied, fresh + upgrade verified |
 
+| `20261204140000` | `agency_provider_registration_capability.sql` | Decision D4. Adds the capability `agency:provider_registration` and grants it to `manager` and `owner_admin`; `create or replace` of `register_agency_provider()` and `revise_agency_provider_terms()` so their authorisation clause admits it **as well as** `agency:providers`, so nobody who may call them today loses the right. Grants nothing else: the float facility, provider activation, deactivation and `set_agency_service_limit` still require `agency:providers`, which stays the Owner's. Closing assertions check the grant arrived, that the Manager did **not** gain `agency:providers`, that the four approval and activation functions still require it, and that `approve_agency_provider_terms()` still raises SD001 on its own registrant. | 6 | Applied, fresh + upgrade verified |
+| `20261204150000` | `agency_report_views_provider_category.sql` | §6/§9. `create or replace` of six provider-scoped report views — `agency_commission_report`, `agency_payables_report`, `agency_float_statement_register`, `agency_commission_settlement_register`, `agency_payable_settlement_register`, `agency_variance_report` — adding `provider_category` as a trailing column so a module's reports can exclude the other module in the database rather than on the screen. `security_invoker` restated on all six; the two aggregates' `GROUP BY` extended; the variance report's cash half carries `null::text`. Closing assertions require the column on all six, `security_invoker` on all six, no `anon` grant, and **no** category column on the three cross-module cash registers. | 6 | Applied, fresh + upgrade verified |
+
 **Objects modified:** `public.capital_fundings` (two CHECK constraints replaced, one
 added, one partial unique index added), `public.reference_formats` (one row),
 `public.capital_funding_accounts_guard()`, `public.record_capital_funding(...)`,
-`public.capital_funding_register`.
+`public.capital_funding_register`; and for Phase 6: `public.permissions` and
+`public.role_permissions` (one capability, two grants),
+`public.register_agency_provider(...)`, `public.revise_agency_provider_terms(...)`, and
+the six report views named above. No historical migration was modified.
 
 **Dependencies:** both depend on `20261121000400_capital_funding.sql`;
 `20261204120000` also on `20261010000100_branches_and_ledger.sql` for
 `reference_formats` and `next_reference`. Apply in version order — both touch
 `capital_fundings`.
 
+**Phase 6 dependencies:** `20261204140000` depends on
+`20261121000200_agency_provider_registration.sql` (the functions it replaces and the
+SD001 rule it asserts) and on the permissions tables; `20261204150000` depends on the
+Phase 4C/4E view definitions it replaces. Apply in version order.
+
 **Paths verified:** fresh install from zero on `lending_trackb_test`, clean; upgrade from
-the development baseline on `lending_trackb`, clean.
+the development baseline on `lending_trackb`, clean. Both Phase 6 migrations were applied
+the same two ways, and the whole database suite — 18 projects — passes against the
+result.
 `config/database-security-baseline.json` is unchanged, because
 `record_capital_funding`'s signature did not move;
 `scripts/check-database-security.mjs` reports "No unreviewed privileged exposure".
@@ -161,6 +177,19 @@ functions touched, the overlap risk and what integration needs.
 | `tests/e2e/specs/fixtures.ts` | Every form in this product is a controlled React form, and the browser suite interacts the instant a navigation returns. An interaction dispatched before React hydrates reaches no handler and is then undone by React's first render — silently. Two tests lost that race in the local full regression of 5 December 2026. | **Added** `awaitHydration(page)` and `visit(page, path)`, and **extended** the exported `test` so the `page` fixture's `goto` waits for hydration. Nothing else touched. | Low — additive, plus one wrapper around `page.goto` | **Track A's specs gain the fix without changing.** Only a page a spec opens itself with `browser.newContext()` is left out; `visit` covers those, one line per call site, no coordination needed. |
 | `tests/e2e/specs/cash-sufficiency.write.spec.ts` | One of those two failures was here: `recordDeposit()` lost `fromAccountId` to the race, submitted a deposit with no source account, and waited thirty seconds for a row the server had rightly refused to write. | **Changed** 11 navigations to `visit(page, path)`, plus the import. No assertion, timeout, selector or boundary changed. | Low — mechanical, 11 lines | Keep the `visit` form on conflict. A `goto` returning from a merge is not broken, only racy again. |
 | `tests/e2e/specs/hydration-gate.spec.ts` | **New file.** The regression guard: it throttles the renderer 8× through the DevTools protocol so the race happens on demand, then asserts the first interaction survives — once after `visit`, once after a plain `page.goto`. Verified red with the gate disabled. | Two tests, desktop only, writing nothing — one per half of the fix. | None — new file | None. |
+
+### Phase 6's shared files
+
+| File | Reason | Functions / definitions | Overlap with Track A | Integration note |
+| --- | --- | --- | --- | --- |
+| `components/layout/nav-items.ts` | §6.1 **is** a change to the rail: two groups of three in place of three groups, twelve loose Agent Banking entries and nine forbidden "Consolidated Agency Reports" entries. | The agency branch is replaced by the two modules declared in `lib/agency/modules.ts`. The per-provider and per-line sub-branches, and the two database reads they ran on every authenticated page, are gone. Every other module's entries are untouched. | **Medium — this is the file both tracks' navigation lives in.** Only the agency branch moved. | On conflict, keep both sides: Track A's module entries and the agency branch from here. The agency entries are generated from `lib/agency/modules.ts`, so the merge resolution is one import plus one spread. |
+| `components/layout/primary-nav.tsx`, `components/layout/app-shell.tsx` | They threaded the per-provider agency branches through the shell; there is nothing to thread now. | The agency-specific props and the `lib/data/agency-nav.ts` read are removed. `lib/data/agency-nav.ts` is **deleted**. | Low — the removed props were agency-only | None. |
+| `lib/permissions/permissions.ts` | Decision D4 needs a capability. | **Added** `agency:provider_registration` and its two grants. Nothing existing moved; `agency:providers` keeps every grant it had. | Low — additive | `tests/db/permissions.test.ts` holds this file identical to `public.role_permissions`, so the migration and this file must land together. |
+| `lib/auth/routing.ts`, `lib/auth/guard.ts` | The provider screens must admit the new capability, or D4 grants a right to a screen that still refuses. | The provider route accepts `agency:provider_registration` or `agency:providers`. No guard's refusal destination changed. | Low | None. |
+| `lib/supabase/proxy.ts` | The module's section list must mark the screen being read without shipping JavaScript — the browser bundle budget refused the Client Component at 737 KB against a 736 KB cap. | **Added** `SEARCH_HEADER` (`x-lending-search`) and one `requestHeaders.set` beside the pathname header that was already set. Display only: `tests/integration/agency-navigation.test.tsx` asserts `lib/auth/guard.ts` and `lib/auth/context.ts` never read it. | Low — additive, one header | Keep both headers on conflict. A guard that started reading this header would be an authorization input taken from a display convenience. |
+| `playwright.config.ts` | §6 asks for the Phase 6 scenarios at three widths, and the `tablet` project runs a named list. | One more alternative, `phase6-agency`, in the `tablet` project's `testMatch`. The regex still ends `\.spec\.ts$`, so the write half stays desktop-only. | Low — one token | Same as Phase 5's entry: keep every alternative. |
+| `components/agency/filter-chips.tsx` | Track B's own file, recorded here because the change is visible on screens outside the agency module that use the same chips. §6.1 folds twenty-one destinations into a section list, and that list *is* these chips, so on a phone they stopped being a filter row and became the module's navigation — at 30px, below the 44px the reference sets for a tap target. | The chip now carries the two densities every other control in this product uses: `min-h-touch` on a phone, the compact chip from `md` up. No label, href, `aria-current` or colour changed. | Low — one component, agency-only | None. Note the contrast with `components/ui/button.tsx` below: there the **test** was wrong, because the application's own standard relaxes to 36px for a mouse. Here the application was below its own standard at the width that matters. |
+| Programme documents | The client's Phase 6 §7 requires the progress, migrations, shared-file changes, test results and continuation instructions to be recorded, and §6 requires the scenario outcomes. | `PHASE-6-HANDOVER.md` (new) and `PHASE-6-ARCHITECTURE.md` carry the detail. Additions were also made to `ACCEPTANCE-TEST-MATRIX.md` (a new §1B, and a regenerated §4 capability table), `MASTER-ROADMAP.md` (the Phase 6 status block), `ROLE-PERMISSION-MATRIX.md` (the new capability and the corrected D4 note) and `DECISION-LOG.md` (D4 and Decision C marked implemented). | **Medium — §0 of this document says these four are Track A's to combine.** | Every addition is additive and confined to a Phase 6 section or to a table that `scripts/print-role-matrix.mts` regenerates. On conflict, prefer Track A's structure and re-apply the Phase 6 sections into it. |
 
 **Not changed, and the reason recorded:** `optionalField` in `lib/validation/common.ts`
 discards the inner schema's message (see `PHASE-5-HANDOVER.md` §10.1). It is a real,
@@ -263,12 +292,13 @@ relaxing, and none was relaxed.
 
 ---
 
-## 5. Phases 6 and 7 — read, understood, not started
+## 5. Phase 6 as built, and Phase 7 — read, understood, not started
 
-Recorded now because the client requires Phase 7's architecture to be designed before
-Phase 6 is built, so the agency interfaces are not built twice.
+Recorded first because the client required Phase 7's architecture to be designed before
+Phase 6 was built, so the agency interfaces would not be built twice. Phase 6 is now
+built to this shape; `PHASE-6-HANDOVER.md` is the implementation record.
 
-### The approved final navigation
+### The approved final navigation — delivered
 
 ```
 Agency
@@ -282,10 +312,23 @@ Agency
     Reports
 ```
 
-Exactly two groups, no third category. Utilities and bill payments (Yaka, NWSC, GOtv,
-DStv, school fees) fold into **Agent Banking** — Decision D2. Float, commission,
-settlement and reconciliation stay reachable inside the appropriate section rather than
-becoming navigation of their own.
+Exactly two groups, no third category. Float, commission, settlement and reconciliation
+stay reachable inside the appropriate section rather than becoming navigation of their
+own.
+
+**As built, and a defect found on the way.** D2 folds utilities and bill payments (Yaka,
+NWSC, GOtv, DStv, school fees) into Agent Banking, and that is what ships. But
+`categoriesForScope('banking')` returned `['agency_banking']` alone, so five of the seven
+`provider_category` values — utility, school fees, TV subscription, airtime and other —
+belonged to **neither** module. That was survivable while a third group existed to show
+everything; folding that group in, as §6.1 requires, would have left a Yaka payment and a
+school-fees collection in no module's reports at all.
+
+The two modules therefore partition all seven, exactly as D2 says: **Mobile Money is
+`mobile_money`, Agent Banking is every other category.** A unit test asserts the
+partition is disjoint and total; scenario P6-19 asserts it against the live registry. It
+is one function, `categoriesForModule` in `lib/agency/modules.ts`, if the split ever
+needs to move.
 
 ### Phase 7 constraints that bind Phase 6's design
 
@@ -320,6 +363,16 @@ is merged to `main` or to `polytos-integration`, and nothing is deployed to Verc
 
 ## 7. Status
 
+**Phase 6 — delivered and verified, awaiting the client's approval.** The phase report is
+`PHASE-6-HANDOVER.md`; the forty-four browser scenarios and their outcomes are in
+`ACCEPTANCE-TEST-MATRIX.md` §1B. Two migrations, `20261204140000` and `20261204150000`.
+Three defects were found during the phase, all in work it touched, each fixed with a
+regression that fails against the defect: six unscoped report views, five
+`provider_category` values in neither module, and the provider terms revision form
+submitting nothing at all because an uncontrolled picker fought the hook that restores a
+form's answers. The last of those is the one to remember — it is invisible to every test
+that is not a browser, which is why the client's §6 forbids claiming a pass from SQL.
+
 **Phase 5 — complete and verified. Verdict PASS**, recorded with its figures in
 `PHASE-5-HANDOVER.md` §1 and §11.3. All four GitHub Actions gates are green on
 `571d87e`, the last commit touching code, tests or migrations (CI run 47508392922), and
@@ -334,10 +387,12 @@ figures and the full analysis of the database-gate failure.
 
 ### Where to resume
 
-**Phase 6 is not started and is not authorized.** The client stops Track B for approval
-at the end of Phase 5. §5 above records what Phases 6 and 7 require and the one
-architectural constraint that fixes their order — Phase 7's provider model has to be
-designed before Phase 6 builds the agency interfaces, or they are built twice.
+**Phase 7 is not started and is not authorized.** The client's Phase 6 authorization ends
+"Stop for my approval before beginning Phase 7". §5 above records what Phase 7 requires;
+the real gaps are F16 (`provider_category` is a `CHECK`, so a new *category* needs a
+migration — a new *provider* does not) and F17 (`mtn_mobile_money` and `airtel_money`
+hardcoded in `lib/domain/payment.ts`, in the low-balance settings and as fixed columns).
+`PHASE-6-ARCHITECTURE.md` §7 names both with their call sites.
 
 For another account picking this track up:
 
@@ -346,14 +401,21 @@ For another account picking this track up:
   and Phase 4 is authorized for Track A's replacement account. **Do not modify Track A's
   branch.**
 - Reserved migration range `20261204120000`–`20261204235959`, of which
-  `20261204120000` and `20261204130000` are used. The next Track B migration takes
-  `20261204140000` or later.
+  `20261204120000`, `20261204130000`, `20261204140000` and `20261204150000` are used.
+  The next Track B migration takes `20261204160000` or later.
+- **The agency module boundary lives in `lib/agency/modules.ts`** — the rail, the
+  sections, the labels and the `provider_category` sets, all in one declaration, read by
+  the screens and by the parity tests. Phase 7 changes the category split there, once.
+- **A form that keeps its answers must not hold an uncontrolled picker.**
+  `tests/integration/form-select-restore.test.ts` is the static sweep over every
+  component that uses `useFormValues`; `PHASE-6-HANDOVER.md` §5 explains the failure mode,
+  which produces a button that does nothing and says nothing.
 - **Before writing any migration that adds a reference scope, read §4a.** A new scope
   must be classified in `scripts/lib/clean-slate.mjs`. The fast guard
   `tests/unit/clean-slate-coverage.test.ts` now catches it, but the decision — reset or
   preserve — is still a judgement about whether the table it numbers is emptied.
 - **Verify with `npm run test:db`, never with a single project.** §4a explains why. The
-  full chain is eighteen projects and 2,744 tests at this commit.
+  full chain is eighteen projects, 2,754 cases at this commit.
 - **A browser test that fails on a field set earlier in the test is probably the
   hydration race, not a defect.** Read §4b. If the page is one the spec opened for itself
   with `browser.newContext()`, replace that navigation with `visit` from

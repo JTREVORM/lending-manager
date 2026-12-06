@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-05T08:41:52.156Z",
+  "checkedAt": "2026-12-06T04:42:49.908Z",
   "mode": "certification",
   "certified": true,
   "totals": {
@@ -477,7 +477,7 @@
       "name": "the business time zone is Africa/Kampala",
       "subjects": null,
       "status": "PASS",
-      "detail": "business_timezone() = Africa/Kampala, session TimeZone = Etc/UTC, business_date() = 2026-12-05",
+      "detail": "business_timezone() = Africa/Kampala, session TimeZone = Etc/UTC, business_date() = 2026-12-06",
       "left": null,
       "right": null,
       "difference": null,

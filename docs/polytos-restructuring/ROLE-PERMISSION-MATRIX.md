@@ -2,7 +2,9 @@
 
 **Phase 2 deliverable (§2.1).** Supersedes the Phase 1 snapshot in this file.
 
-**Branch** `ccr-0c30cbdc-1gvsu9` · **Last regenerated** 3 December 2026
+**Branch** `polytos-finance-agency` · **Last regenerated** 6 December 2026, from
+`scripts/print-role-matrix.mts`. That run also picked up `clients:create_login` and
+`clients:manage_login`, which Phase 3 added and which this document had been missing.
 
 The capability table in §4 is **generated from source**, not written by hand:
 
@@ -20,8 +22,8 @@ payments"* — and for the whole of Phase 1 it could do the third and neither of
 two. A hand-maintained document had been telling the truth about the intention and
 nothing about the system.
 
-**Totals:** client 3 · Secretary/Treasurer 60 · Manager 97 · Owner/Administrator 130 ·
-of **131** capabilities.
+**Totals:** client 3 · Secretary/Treasurer 62 · Manager 100 · Owner/Administrator 133 ·
+of **134** capabilities.
 
 *Phase 1 totals, for comparison: client 3 · Secretary/Treasurer 54 · Manager 96 ·
 Owner/Administrator 129 · of 130.*
@@ -188,16 +190,29 @@ verify, reverse and deactivate** relevant records. This is that table.
 | Verify an agency transaction | ✘ | ✔ | ✔ |
 | Reverse an agency transaction | ✘ | ✔ | ✔ |
 | Settle, reconcile | ✘ | ✔ | ✔ |
-| Register an agency provider | ✘ | ✘ | ✔ |
+| Register an agency provider | ✘ | ✔ | ✔ |
+| Revise the terms of a provider nobody has approved | ✘ | ✔ | ✔ |
 | Approve provider terms, activate a provider | ✘ | ✘ | ✔ |
+| Approve a float facility, set a service limit | ✘ | ✘ | ✔ |
 | Change finance thresholds or accounts | ✘ | ✘ | ✔ |
 
-> **The agency row is the F4 deadlock.** `agency:providers` and
-> `agency:provider_approval` are both the Owner's, and the approval functions refuse the
-> registrant (SQLSTATE SD001). With one Owner there is no sequence of actions by any
-> combination of existing staff that produces a live provider. The recommended correction
-> is Decision D4 — give the Manager `agency:providers` — and it is **awaiting the client's
-> confirmation** (open question Q1). Phase 2 did not touch it.
+> **The agency row was the F4 deadlock, and Phase 6 broke it.** `agency:providers` and
+> `agency:provider_approval` were both the Owner's, and the approval functions refuse the
+> registrant (SQLSTATE SD001), so with one Owner no sequence of actions by any combination
+> of existing staff produced a live provider. Decision **D4** is approved and implemented
+> by `20261204140000`.
+>
+> It is implemented **narrower than the decision's wording**, as §4 of the Phase 6
+> authorization required: the Manager holds the new `agency:provider_registration`, not
+> `agency:providers`. The audit of the latter found twelve functions behind it, three of
+> which are not registration — the float facility, provider activation, and
+> `set_agency_service_limit`, which sets an unbounded `max_single_transaction`. A Manager
+> already holds `agency:verify_high_value`, so granting them the ceiling as well would
+> let one person raise their own limit and then verify the transaction they posted under
+> it. SD001 would not catch that, because nothing about it is an approval.
+>
+> SD001 itself is unchanged: the registrant may not approve, whoever they are. Proved on
+> screen by scenario P6-W5.
 
 ### Administration
 
@@ -263,6 +278,7 @@ Secretary/Treasurer) and `loans:cancel_draft` (new, held by all three staff role
 | agency:correct | · | Y | Y |
 | agency:float_trade | Y | Y | Y |
 | agency:provider_approval | · | · | Y |
+| agency:provider_registration | · | Y | Y |
 | agency:providers | · | · | Y |
 | agency:reconcile | · | Y | Y |
 | agency:reports | Y | Y | Y |
@@ -298,8 +314,10 @@ Secretary/Treasurer) and `loans:cancel_draft` (new, held by all three staff role
 | clients:archive | · | · | Y |
 | clients:blacklist | · | · | Y |
 | clients:create | Y | Y | Y |
+| clients:create_login | Y | Y | Y |
 | clients:documents | · | Y | Y |
 | clients:link_auth | · | · | Y |
+| clients:manage_login | Y | Y | Y |
 | clients:remarks_create | · | Y | Y |
 | clients:remarks_view | Y | Y | Y |
 | clients:status | · | Y | Y |
@@ -437,7 +455,7 @@ the entire module."* These are those.
 | --- | --- | --- | --- |
 | `member_loans:create` | Secretary/Treasurer, to prepare a member loan | 4 | **See the note below — this one needs the client's word.** |
 | `clients:link_auth` | Whoever creates a customer login at registration | 3 | F5: no interface exists to create or link a customer login at all. The capability is Owner-only and the action `linkClientProfileAction` is referenced by no component. Granting it now would grant access to a screen that does not exist. |
-| `agency:providers` | Manager, to break the F4 deadlock | 6 | Decision D4, awaiting confirmation (Q1). |
+| ~~`agency:providers`~~ | Manager, to break the F4 deadlock | 6 | **Settled in Phase 6, and not this way.** Decision D4 is approved and implemented as the narrower `agency:provider_registration`; `agency:providers` stays the Owner's. See the agency note in §2 and `PHASE-6-HANDOVER.md` §4. |
 | `membership:update` | Secretary, to correct a membership detail | 8 | Not in the client's §2.2 list. Membership settings are being redesigned; the correction path should be designed with the new screens rather than against the old ones. |
 
 ### The `member_loans:create` question — for the client

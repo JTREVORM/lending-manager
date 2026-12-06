@@ -4,7 +4,12 @@
 **Baseline inspected** `6039b97d7b9c38976de025c8af43909647430cf3` on `polytos-finance-agency`
 (the approved Phase 5 commit).
 **Date** 5 December 2026.
-**Status** Architecture recorded. **Implementation not started** — see §9.
+**Status** Architecture recorded, and **implemented**. The implementation record,
+including the three defects this inspection did not predict, is
+[`PHASE-6-HANDOVER.md`](./PHASE-6-HANDOVER.md). §9 below is left exactly as it was
+written on 5 December 2026, before implementation: it is the evidence that the
+environment was verified first, as §1 of the authorization requires, and it would be
+worth nothing rewritten after the fact.
 
 This record exists because §3 requires the inspection to precede implementation, and
 because §3 also forbids building "temporary hardcoded screens that will need to be

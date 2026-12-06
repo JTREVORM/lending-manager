@@ -294,5 +294,5 @@ that lose nothing recorded as such rather than quietly dropped.
 | Q3 | The original restructuring specification, verbatim | Supplied in conversation; never committed. Phases 3–10 of `MASTER-ROADMAP.md` are reconstructed from the Phase 1 audit's citations. |
 | Q4 | Acceptance Scenarios A–G | Referenced by the audit, enumerated nowhere. Phase 10 cannot be scoped without them. |
 | Q2 | Whether capital or agency transactions exist in production | Production was never contacted, by instruction. Changes the Decision A migration and back-fill plan. |
-| Q1 | Confirmation of Decision D4 | Phase 6 cannot produce a live provider without it. |
+| ~~Q1~~ | Confirmation of Decision D4 | **Closed.** The client approved D4 in the Phase 6 authorization of 5 December 2026 and it is implemented by `20261204140000` — narrower than its wording, as §4 of that authorization required: the Manager holds `agency:provider_registration`, not `agency:providers`. See `PHASE-6-HANDOVER.md` §4. |
 | Q5 | Phase 8 policy architecture design approval | Must be brought to the client before implementation. |
