@@ -309,6 +309,12 @@ ten defects the phase found.
 | Full browser regression suite | **1,302 passed, 53 skipped, 1 failed** (22.5 min), against a freshly built stack and a fresh seed. The one failure was a hydration race in a Phase-14-era recovery spec, not a product defect; it is fixed and the spec re-run passes |
 | Four GitHub Actions CI gates | **PENDING_CI** |
 
+The 53 skips are accounted for exactly, measured per project rather than assumed: 16 are
+the real-Auth release rehearsal, which runs in the security gate; 31 are viewport
+conditionals in `navigation.spec.ts`, each width asserting the layout it owns; 5 are the
+*on a phone* measurements in `member-loans.spec.ts`; 1 is the portal's laptop-width test.
+No spec is disabled. `PHASE-8-HANDOVER.md` §14 carries the table and the arithmetic.
+
 ### Phase 4 — accepted, preserved
 
 Everything below was run on the working tree at commit `2392200`, the then-head of

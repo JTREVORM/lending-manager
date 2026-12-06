@@ -516,6 +516,24 @@ Run on commit `PENDING_COMMIT`, 6 December 2026.
 | `--project=fresh-install`, own installation | 11 passed |
 | The four GitHub Actions gates | **PENDING_CI** |
 
+Every one of the 53 skips in that regression is a declared conditional with a printed
+reason, and they account for the figure exactly — there is no disabled spec and no test
+quietly switched off:
+
+| Skips | Where, and the condition |
+| --- | --- |
+| 16 | `real-auth.release.spec.ts`, its 8 tests on the desktop and mobile projects: the whole file stands down unless `E2E_REAL_AUTH_BINARY` names the pinned Auth build. That is the *security release rehearsal* gate's job, and it runs there |
+| 31 | Viewport-conditional blocks in `navigation.spec.ts`: the 11 tests of the phone-and-tablet drawer are narrow-only, so they stand down at 1440px, and the 20 tests of the desktop rail, keyboard reach and the Agency branch are wide-only, so they stand down at 390px. Each width asserts the layout it is responsible for |
+| 5 | `member-loans.spec.ts`, the *on a phone* block: five sideways-scroll and card-layout measurements that are meaningful only on the mobile project, so they stand down on desktop |
+| 1 | `portal.spec.ts`, the laptop-width test that the portal is not one column stretched across 1440px — meaningless at 390px, so it stands down there |
+
+Measured, not inferred: the suite was listed with `--reporter=json` (1,356 tests across
+`setup`, `desktop`, `tablet`, `mobile` and `fresh-install`) and the conditional guards were
+evaluated per project; 16 + 31 + 5 + 1 is 53, and the remaining 1,303 tests are the 1,302
+that passed and the one that failed. In particular the two `reports.spec.ts` guards for a
+report with no seeded rows did not fire — every report in the seeded book had rows — and
+neither did the two `security.spec.ts` guards for a missing data-API URL.
+
 ---
 
 ## 15. Defects found and corrected during the phase
@@ -567,7 +585,19 @@ pointed at. Running the financial certification beside a live regression cost th
 1,356-test run at test 770, and the 66 failures it reported were the artefact, not the
 product. The rule is now in `SESSION-HANDOVER.md` §12 and the detail in
 `CUSTOMER-LENDING-HANDOVER.md` §7. It is a hazard in how the suite is *driven*, not a defect
-in it, which is why it is not counted among the nine.
+in it, which is why it is not counted among the ten.
+
+**A second hazard in how it is driven, found the same way.** Playwright does not need the
+harness to be running: with the stack down, every spec still loads and the conditional
+guards still evaluate, which is how the skip accounting in §14 was measured. What also
+happens is that any spec that writes a screenshot writes it, and the evidence directories
+are inside the repository — a diagnostic run of `navigation.spec.ts` overwrote a committed
+Phase 3 screenshot with a picture of a page that had no server behind it. The file was
+restored from git before anything was committed, and the rule is: a run made to interrogate
+the suite rather than to test the product is a run whose `git status` must be read
+afterwards, and any evidence file it touched restored with `git checkout --`. Phase 3's and
+Phase 8's screenshots are the approved evidence of accepted work, and §16 of the work order
+requires them preserved.
 
 Two further corrections are not defects in the product but in what the repository *said*:
 four documentation comments that the ninth fix made untrue (the retired transitions page,
@@ -605,13 +635,22 @@ work order requires.
    acceptances.** It is no longer needed for the terms to reach existing members — that is
    §6.2 — but a business that wants each member's recorded acceptance of a change still
    reaches the four transition functions through an authorized officer rather than a screen.
-6. **The `fresh-install` Playwright project skips itself on the shared stack.** The monthly
-   repayment convention can only be answered once (D14), and the shared seed has already
-   answered it, so on that stack the project reports a skip carrying the three commands that
-   run it properly rather than a failure. It was run properly — 11 passed, on
-   `lending_fresh_e2e` — and the commands are in §5 of this document. A reader of a plain
-   `npx playwright test` summary will see those 11 as skipped, and should not read that as
-   untested.
+6. **The `fresh-install` Playwright project depends on running last.** The monthly
+   repayment convention can be answered only once (D14), and the project answers it. On a
+   shared stack brought up fresh it is able to: `seed.mjs` never writes `month_anchor`, and
+   `stack.sh up` drops and recreates the database, so the question arrives open. The project
+   is last in `playwright.config.ts` and the runner uses one worker, so in a plain
+   `npx playwright test` it answers the question only after every suite that needs it open
+   has finished — which is why the full regression is green, and it was measured that way,
+   not assumed: in the certification regression those five tests ran and passed, and the
+   53 skips are accounted for in §14 without them. It is an ordering dependency rather than
+   a guarantee. A project reordered above it, or a second run against a database that was
+   not recreated, would see the question already answered; the second case lands on the
+   project's own guard, which skips with the three commands that run it properly, and the
+   first would surface as eligibility scenarios in `member-loans.spec.ts` failing on terms
+   they expect to be open. The phase's evidence does not rest on the ordering: the suite was
+   also run on an installation of its own, `lending_fresh_e2e` — 11 passed, the project's
+   five tests and the six sign-ins it depends on — by the commands in §5.
 7. **`certification-responsive.spec.ts` writes this phase's three-viewport evidence.** If
    that sweep is ever narrowed, the evidence stops being captured; it is named here so the
    dependency is visible.

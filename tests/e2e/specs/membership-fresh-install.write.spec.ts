@@ -52,13 +52,28 @@ test.beforeAll(async () => {
   // than left to surface as four confusing failures in four different places
   // on the second run.
   //
-  // Skipped rather than failed, because the shared stack every other suite
-  // runs against is seeded with the question already answered — `seed.mjs`
-  // leaves nine decisions open and this is not one of them — so a plain
-  // `npx playwright test`, and therefore CI, reaches this project on a
-  // database it cannot be run on. A red run there would say "the write-once
-  // decision is broken" when what is true is "this suite needs its own
-  // installation", and the handover records where and when it was run.
+  // Skipped rather than failed, because a second run reaches the project on a
+  // database it cannot be run on, and a red run there would say "the
+  // write-once decision is broken" when what is true is "this suite needs an
+  // installation that has not answered the question yet".
+  //
+  // What actually happens on the shared stack, measured rather than assumed:
+  // `seed.mjs` never writes `month_anchor`, so a stack brought up fresh
+  // (`stack.sh up` drops and recreates the database) arrives with the question
+  // open, this project runs there, and it answers the question for that
+  // database. It is last in the project list in `playwright.config.ts` and the
+  // runner uses one worker, so in a plain `npx playwright test` it answers the
+  // question after every suite that needs it open has already finished — which
+  // is why the full regression is green rather than in spite of it. That is an
+  // ordering dependency, not a guarantee: a project reordered above this one,
+  // or a second run against a database that was not recreated, sees the
+  // question already answered. The second case lands here and reports the
+  // remedy below; the first would show as eligibility scenarios in
+  // `member-loans.spec.ts` failing on terms they expect to be open.
+  //
+  // The phase's own evidence does not rely on any of that. It was run on an
+  // installation of its own, `lending_fresh_e2e`, by the three commands in the
+  // skip message, and `PHASE-8-HANDOVER.md` §5 records where and when.
   const frequency = await queryHarnessOne<{ month_anchor: string | null }>(
     "select month_anchor from public.repayment_frequencies where key = 'monthly'",
   );

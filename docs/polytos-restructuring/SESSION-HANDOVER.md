@@ -384,6 +384,11 @@ full browser regression        1,302 passed, 53 skipped, 1 failed (a test race, 
 
 CI on `PENDING_COMMIT`: **PENDING_CI**.
 
+The 53 skips in the regression are all declared conditionals, counted per project and
+adding to 53 exactly: 16 real-Auth rehearsal tests that belong to the security gate, 31
+viewport conditionals in `navigation.spec.ts`, the 5 phone-only measurements in
+`member-loans.spec.ts`, and the portal's 1 laptop-width test. Nothing is switched off.
+
 `test:db` is now **19** projects rather than 18: Phase 8 added `membership-settings`.
 The security certification needed 13 new entries in
 `config/database-security-baseline.json`, one for each SECURITY DEFINER function Phase 8
