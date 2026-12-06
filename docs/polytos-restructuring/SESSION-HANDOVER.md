@@ -4,7 +4,7 @@
 pick the project up from here.
 
 **Last updated** 6 December 2026
-**Updated at commit** `PENDING_COMMIT` on `polytos-customer-lending` — **Phases 1, 2, 3
+**Updated at commit** `dc808df` on `polytos-customer-lending` — **Phases 1, 2, 3
 and 4 are approved. Phase 8 is complete, signed off as PASS, and awaits the client's
 acceptance. Nothing else is authorized for Track A:** the client's instruction is
 *"Complete Phase 8 only, then stop for my approval."* Track B passed **Phase 5** (PASS on
@@ -116,7 +116,7 @@ git log --oneline -5 origin/ccr-0c30cbdc-1gvsu9
 | **Phase 3 — client and member login accounts** | `PHASE-3-HANDOVER.md` §1–§10, commits `8a2f330` … `7b84b16` | The provisioning layer, the counter's screens and §5 |
 | **Phase 3 — the customer and membership portal, and its acceptance suite** | `PHASE-3-HANDOVER.md` §11–§15, `CUSTOMER-LENDING-HANDOVER.md`, commits `fc82f65` … `f6695fe` | **Approved** by the client, 5 Dec 2026 |
 | **Phase 4 — loan applications and member lending** | `PHASE-4-HANDOVER.md`, commits `21439c2` … `9f6bd92` | **Accepted** by the client, 5 Dec 2026, conditional on the CI certification, which passed. Three limitations preserved — §16 of the Phase 8 handover restates them |
-| **Phase 8 — Membership Settings replaces the policy workflow** | `PHASE-8-HANDOVER.md`, commits `6016f38` … `PENDING_COMMIT` | **Verified in a browser. PASS. Awaiting the client's acceptance** |
+| **Phase 8 — Membership Settings replaces the policy workflow** | `PHASE-8-HANDOVER.md`, commits `6016f38` … `dc808df` | **Verified in a browser. PASS. Awaiting the client's acceptance** |
 | The contract between the two parallel tracks | `PARALLEL-DEVELOPMENT-PLAN.md`, commit `74df1d3` | In force |
 
 ---
@@ -363,7 +363,7 @@ Both paths the client requires were run, and the logs are committed:
 
 ## 7. Tests executed, and the actual results
 
-### Phase 8 — 6 December 2026, branch head `PENDING_COMMIT`
+### Phase 8 — 6 December 2026, branch head `dc808df`
 
 ```
 typecheck                      clean
@@ -382,7 +382,7 @@ fresh-install project          11 passed, on an installation of its own
 full browser regression        1,302 passed, 53 skipped, 1 failed (a test race, fixed)
 ```
 
-CI on `PENDING_COMMIT`: **PENDING_CI**.
+CI on `dc808df`: **All four green** — run 47620220518 on `dc808df`: `checks, unit/integration, build`, `database (real PostgreSQL)`, `security release rehearsal (PostgreSQL 17, real Auth)` and `browser E2E (production build, fresh seed)`.
 
 The 53 skips in the regression are all declared conditionals, counted per project and
 adding to 53 exactly: 16 real-Auth rehearsal tests that belong to the security gate, 31

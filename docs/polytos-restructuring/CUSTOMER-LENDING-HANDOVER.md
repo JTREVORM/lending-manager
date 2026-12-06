@@ -286,7 +286,7 @@ version outside the range requires coordination with the client first.
 
 ### Phase 8 — the current phase
 
-Everything below was run on the working tree at commit `PENDING_COMMIT`, the head of
+Everything below was run on the working tree at commit `dc808df`, the head of
 `polytos-customer-lending`. `PHASE-8-HANDOVER.md` §14 carries the same table, and §15 the
 eleven defects the phase found.
 
@@ -307,7 +307,7 @@ eleven defects the phase found.
 | Browser evidence captured | **16 screenshots** and 3 run logs, `docs/polytos-restructuring/evidence/phase-8/` |
 | `--project=fresh-install`, on its own installation | **11 passed** |
 | Full browser regression suite | **1,302 passed, 53 skipped, 1 failed** (22.5 min), against a freshly built stack and a fresh seed. The one failure was a hydration race in a Phase-14-era recovery spec, not a product defect; it is fixed and the spec re-run passes |
-| Four GitHub Actions CI gates | **PENDING_CI** |
+| Four GitHub Actions CI gates | **All four green** — run 47620220518 on `dc808df`: `checks, unit/integration, build`, `database (real PostgreSQL)`, `security release rehearsal (PostgreSQL 17, real Auth)` and `browser E2E (production build, fresh seed)` |
 
 The 53 skips are accounted for exactly, measured per project rather than assumed: 16 are
 the real-Auth release rehearsal, which runs in the security gate; 31 are viewport
