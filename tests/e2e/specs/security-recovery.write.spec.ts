@@ -1,4 +1,11 @@
-import { expect, expectNoErrorBoundary, fixtures, stateFile, test } from './fixtures';
+import {
+  expect,
+  expectNoErrorBoundary,
+  fixtures,
+  stateFile,
+  test,
+  waitForHydration,
+} from './fixtures';
 
 /**
  * Phase 14 — Debt & Security, in a browser.
@@ -176,6 +183,9 @@ test.describe('working a loan in arrears', () => {
     const recovery = page.locator('section[aria-labelledby="recovery-heading"]');
     await expect(recovery).toBeVisible();
 
+    // The same reveal, and so the same race as in the promise test below.
+    await waitForHydration(page, 'section[aria-labelledby="recovery-heading"] select');
+
     await recovery.getByLabel(/^What was done/).selectOption('call');
     await recovery.getByLabel(/^What came of it/).selectOption('no_answer');
     await recovery.getByLabel(/^Follow up on/).fill(businessTomorrow());
@@ -197,6 +207,16 @@ test.describe('working a loan in arrears', () => {
     await expectNoErrorBoundary(page);
 
     const recovery = page.locator('section[aria-labelledby="recovery-heading"]');
+
+    // The two fields below are revealed by React, from this select's own
+    // onChange. `selectOption` on a select the server has sent but React has
+    // not yet claimed sets the DOM value and fires no React event, so the
+    // reveal never happens and the test fails on a page that is perfectly
+    // correct. It failed exactly once in 1,356, under the load of a full
+    // regression, and passed on its own — which is the signature of this race
+    // rather than of a defect. Phase 8 found the same race on a controlled
+    // checkbox and added this helper for it.
+    await waitForHydration(page, 'section[aria-labelledby="recovery-heading"] select');
 
     await recovery.getByLabel(/^What was done/).selectOption('promise');
 
