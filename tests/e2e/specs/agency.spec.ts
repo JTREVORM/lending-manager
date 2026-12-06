@@ -464,8 +464,15 @@ test.describe('who may reach what', () => {
       await expectNoErrorBoundary(page);
 
       // The float-model control needs `agency:providers`, which they do not
-      // hold, so it is not on the screen for them.
-      await expect(page.getByText(/money model/i)).toHaveCount(0);
+      // hold, so it is not on the screen for them. Matched by its heading
+      // rather than by the words "money model": the register's own table has
+      // a Money model column, which a Manager may read and which is not a
+      // control at all.
+      await expect(
+        page.getByRole('heading', {
+          name: /correct a provisional provider’s money model/i,
+        }),
+      ).toHaveCount(0);
 
       // And opening an agent account is still the Owner's.
       await page.goto('/agency/lines?module=banking');

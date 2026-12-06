@@ -1,5 +1,4 @@
-import Link from 'next/link';
-
+import { RowLink } from '@/components/ui/row-link';
 import { cn } from '@/lib/utils/cn';
 
 /**
@@ -39,6 +38,23 @@ import { cn } from '@/lib/utils/cn';
  * `text-xs` with `py-1.5` a chip is 30px tall, which is below the floor the
  * reference sets for a thing somebody taps at a counter. Scenario P6-29
  * measures it at all three widths.
+ *
+ * ## Why a chip is a `RowLink` and not a `Link`
+ *
+ * `RowLink` is `Link` with `prefetch={false}`. A chip row is a *choice* — the
+ * reader takes one of it, not twenty — and prefetching every option downloads
+ * a report nobody asked for. The reporting hub is the worst case: nine
+ * sections, three scopes, four periods and a chip per registered provider, so
+ * a default `<Link>` had the browser fetch around twenty report payloads on
+ * arrival, each of which runs a dozen view reads on the server. Measured at
+ * 56 requests on `/agency/reports` against a 55 budget, and the number grew
+ * with every provider somebody registered — a budget that a row of data can
+ * push over is not a budget.
+ *
+ * This is the same trade `app/(app)/reports/page.tsx` made in Phase 9 for the
+ * same reason, in the same words: "one of these is rendered per report and
+ * per period chip, and prefetching all of them cost a field officer a dozen
+ * report pages of airtime for the one they open."
  */
 export interface FilterChip {
   readonly href: string;
@@ -60,7 +76,7 @@ export function FilterChips({
       </p>
       <div className="flex min-w-0 flex-wrap gap-1.5">
         {options.map((option) => (
-          <Link
+          <RowLink
             key={option.href}
             href={option.href}
             aria-current={option.active ? 'page' : undefined}
@@ -73,7 +89,7 @@ export function FilterChips({
             )}
           >
             {option.label}
-          </Link>
+          </RowLink>
         ))}
       </div>
     </div>

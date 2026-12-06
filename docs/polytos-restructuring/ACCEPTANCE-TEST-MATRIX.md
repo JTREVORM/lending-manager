@@ -246,6 +246,8 @@ engine read.
 | The terms revision form submitting nothing | P6-W2 reads the revised rate back off the register. Against the uncontrolled provider picker the form never submits, so it fails. `tests/integration/form-select-restore.test.ts` is the static sweep, checked to fail on the commit before the fix | **Verified** |
 | F14 — "Register an agent account" with no form | P6-05 and P6-31 open both Register screens and require the fields and the submit button | **Verified** |
 | F12 — Mobile Money unreachable | P6-03 reaches the Mobile Money counter from the rail itself, not by URL | **Verified** |
+| A 30px filter chip on a phone | P6-29 measures every chip's rendered height at 390×844, 768×1024 and 1440×900 against the 44px touch floor and the 32px pointer floor. Against `text-xs`/`py-1.5` it fails at the phone width and passes at the other two, which is the defect exactly | **Verified** |
+| The section list prefetching every section | `performance.spec.ts › /agency/reports` measures requests in the browser. §6.1 turned the chip row into the module's navigation, so a default `<Link>` had the browser fetch around twenty report payloads on arrival: 56 requests against a 55 budget, growing by one with every provider registered. `RowLink` is the fix; the budget is the reproduction, and it was not raised | **Verified** |
 
 ---
 

@@ -305,7 +305,12 @@ test.describe('1. Navigation', () => {
     browser,
   }) => {
     await signedIn(browser, 'owner', async (page) => {
-      await page.goto('/agency/banking/accounts?category=agency_banking');
+      // The module's own overview, which carries the "Configured banking
+      // providers" register. Before Phase 6 this assertion was made against
+      // the rail, which grafted a branch per bank into the sidebar; §6.1
+      // names a rail of six entries and forbids that, so the list of banks
+      // is read where it belongs — on a screen — rather than in navigation.
+      await page.goto('/agency/banking');
       await expectNoErrorBoundary(page);
 
       // A bank with no agent account must still appear. The seed carries one
@@ -330,6 +335,13 @@ test.describe('1. Navigation', () => {
       await page.goto('/');
       const rail = page.getByRole('navigation', { name: 'Main navigation' });
       await rail.getByRole('button', { name: 'Agency', exact: true }).click();
+      // A group renders its links only while it is open, so both are opened
+      // before the rail is read. A test that skipped this would find no
+      // links at all and would pass its first assertion for the wrong
+      // reason.
+      for (const group of ['Agent Banking', 'Mobile Money']) {
+        await rail.getByRole('button', { name: group, exact: true }).click();
+      }
 
       // Registration is not theirs, in either module. Hiding it is not the
       // protection — the route guard and the database are — but a rail that
@@ -361,9 +373,19 @@ test.describe('2. Agent Banking', () => {
       await page.goto('/agency/banking');
       await expectNoErrorBoundary(page);
 
-      // The position it is supposed to lead with.
-      for (const figure of [/float/i, /cash/i, /pending/i]) {
-        await expect(page.getByText(figure).first(), String(figure)).toBeVisible();
+      // The position it is supposed to lead with, read inside `main`.
+      //
+      // Phase 6 is why this is scoped and why the third figure changed. The
+      // overview leads with electronic float held, commission owed by banks
+      // and customer deposits today. The assertion used to look for
+      // "pending" anywhere on the page, and what satisfied it was the rail's
+      // own "Pending verification" entry — so it passed while testing the
+      // navigation rather than the screen. §6.1 moved that entry into the
+      // module's sections, and the overview itself has no `?module=`, so the
+      // accident stopped happening.
+      const main = page.locator('main');
+      for (const figure of [/float/i, /cash/i, /commission/i]) {
+        await expect(main.getByText(figure).first(), String(figure)).toBeVisible();
       }
 
       // And the module boundary: no Mobile Money provider may appear here.

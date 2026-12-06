@@ -455,6 +455,16 @@ export interface AgencyLineCommissionRow {
   readonly providerId: string;
   readonly providerCode: string;
   readonly providerName: string;
+  /**
+   * The provider's category, which is what says whether this row is a bank
+   * agent account or a Mobile Money line.
+   *
+   * Both views already carry it — it is what `categories` filters on — and a
+   * screen showing both kinds needs it per row rather than per screen. Phase
+   * 6 found the alternative: the unscoped register called every card an
+   * "agent account", Mobile Money lines included.
+   */
+  readonly providerCategory: AgencyProviderCategory;
   readonly branchId: string;
   readonly branchCode: string;
   readonly tillName: string;

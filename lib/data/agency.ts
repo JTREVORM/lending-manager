@@ -812,6 +812,9 @@ function mapLineCommission(r: Record<string, unknown>): AgencyLineCommissionRow 
     providerId: str(r.provider_id),
     providerCode: str(r.provider_code),
     providerName: str(r.provider_name),
+    providerCategory: isAgencyProviderCategory(r.provider_category)
+      ? r.provider_category
+      : 'other',
     branchId: str(r.branch_id),
     branchCode: str(r.branch_code),
     tillName: str(r.till_name),

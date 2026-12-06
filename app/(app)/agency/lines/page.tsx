@@ -198,10 +198,17 @@ export default async function AgencyAgentLinesPage({
             // close button found by its label alone would otherwise be
             // ambiguous between the lines on the screen — to a screen
             // reader as much as to a test.
+            //
+            // The word comes from the row's own category and not from the
+            // screen's module, because this screen has a third state: no
+            // `?module=` at all, where it lists both kinds. Naming those
+            // cards from the screen called a Mobile Money line an "agent
+            // account" — and quietly renamed the card every existing test
+            // and every screen reader addresses it by.
             <Card
               key={l.floatAccountId}
               role="group"
-              aria-label={`Agent ${accountWord === 'line' ? 'line' : 'account'} ${l.label ?? l.tillName}`}
+              aria-label={`Agent ${l.providerCategory === 'mobile_money' ? 'line' : 'account'} ${l.label ?? l.tillName}`}
             >
               <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-2">
                 <h2 className="text-sm font-semibold">
@@ -248,10 +255,21 @@ export default async function AgencyAgentLinesPage({
               ) : (
                 <div className="mt-3 min-w-0 space-y-4">
                   <AgentLineUpdateForm line={l} />
+                  {/* The word comes from the row, exactly as the card's
+                      name does and for the same reason. These controls act
+                      on one agent position, so "Suspend this agent account
+                      or line" — the screen's word on an unscoped visit — was
+                      asking the reader which of the two they were looking
+                      at, in a button whose whole job is to be unambiguous.
+                      A Mobile Money card says "Suspend this line" again,
+                      which is what it said before this screen learned to
+                      list both kinds. */}
                   <AgentLineSuspension
                     line={l}
                     obligations={obligations.get(l.floatAccountId) ?? null}
-                    accountWord={accountWord}
+                    accountWord={
+                      l.providerCategory === 'mobile_money' ? 'line' : 'agent account'
+                    }
                   />
                 </div>
               )}

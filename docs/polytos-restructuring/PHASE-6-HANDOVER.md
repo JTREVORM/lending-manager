@@ -252,6 +252,41 @@ the database could have caused.
 
 ---
 
+## 5A. Three further defects, each found by a gate rather than by reading
+
+All three were corrected in this phase, under §6's "correct minor defects immediately".
+None of them required a decision, and none of them was reached by relaxing a check.
+
+**1. A 30px filter chip on a phone.** §6.1 folds each module's twenty-one float,
+commission, settlement and reconciliation screens into the section list that
+`AgencyModuleNav` renders, and that list *is* `FilterChips`. So on a phone the chip row
+stopped being a filter and became the module's navigation — while still being styled
+`text-xs` with `py-1.5`, which renders 30px tall, below the 44px floor the reference sets
+for a thing somebody taps at a counter. Scenario **P6-29** measures every chip at all
+three widths and failed at 390×844 only, which is the defect exactly. The chip now carries
+the same two densities every other control in this application does: `min-h-touch` on a
+phone, the compact chip from `md` up.
+
+**2. The section list prefetching every section.** The same change had a cost nobody had
+measured: `<Link>` prefetches by default, so a chip row of nine sections, three scopes,
+four periods and one chip per registered provider had the browser fetch around twenty
+report payloads on arrival — each of which runs a dozen view reads on the server, for a
+report the reader had not asked for. `performance.spec.ts › /agency/reports` measured **56
+requests against its 55 budget**, and the figure grew by one with every provider somebody
+registered: a budget a row of data can push over is not a budget. The chips are now
+`RowLink`, which is `<Link prefetch={false}>` — the same trade `app/(app)/reports/page.tsx`
+made in Phase 9, for the same reason and in almost the same words. **The budget was not
+raised.** All sixty per-page measurements pass at both widths.
+
+**3. An agent line card naming its own kind from the screen instead of the row.**
+`/agency/lines` lists both kinds of agent position and had been labelling every card
+"Agent line …", because the screen — not the row — decided the noun. A bank account is not
+a line. `AgencyLineCommissionRow` now carries `providerCategory`, which both views already
+returned and nothing had been reading, and the card names itself from it. Found by
+`agency-money.write.spec.ts`, which addresses a card by its accessible name.
+
+---
+
 ## 6. Migrations
 
 Track B's reserved range is `20261204120000`–`20261204235959`. Phase 5 used
@@ -362,9 +397,11 @@ None blocking. Recorded for the Owner's attention:
    proposed terms and no further. A company with one Owner still needs that Owner for the
    approval, the facility and the go-live, which is what D4 asked for and what SD001
    requires.
-3. **`tests/e2e/harness/fixtures.json` churns.** It is written by the browser harness's
-   seed, so every stack start rewrites its row ids. It is committed as produced, as in
-   earlier phases.
+3. **`tests/e2e/harness/fixtures.json` churns and is deliberately left uncommitted.**
+   `tests/e2e/harness/seed.mjs` rewrites its row ids on every stack start, so a local
+   run's copy is noise — and a gratuitous conflict with Track A over a generated file.
+   Phase 5 and `FINANCE-AGENCY-HANDOVER.md` §4 take the same line; Phase 6 keeps it, and
+   `git restore tests/e2e/harness/fixtures.json` is part of preparing each commit.
 
 ---
 
