@@ -4,19 +4,31 @@
 pick the project up from here.
 
 **Last updated** 6 December 2026
-**Updated at commit** `fcb53d7` on `polytos-customer-lending` — **Phases 1, 2, 3, 4 and 8
-are accepted by the client.** Phase 8 was accepted on 6 December 2026 on the four green
-gates of run 47623610062. What followed it, and what this file was last updated for, is
-**integration preparation and the authorized closure of the outstanding verification
-gaps** — not a new phase. **Integration itself is not authorized**; it needs the client's
-explicit approval after Track B completes Phase 7. Track B passed **Phase 5** (PASS on
-`6039b97`, run 47511207385), has delivered **Phase 6** (`1c66576`) and is proceeding with
-Phase 7 on its own branch.
+**Updated at commit** `0b3f949` on **`polytos-integration`** — **Phases 1, 2, 3, 4 and 8 are
+accepted by the client.** Phase 8 was accepted on 6 December 2026 on the four green gates of
+run 47623610062. Track B passed **Phase 5** (PASS on `6039b97`, run 47511207385), has
+delivered **Phase 6** (`1c66576`) and is completing **Phase 7** on its own branch.
 
-**The five integration-preparation deliverables are the current reading order for anyone
-resuming Track A:** `INTEGRATION-READINESS-REPORT.md`, `INTEGRATION-CONFLICT-MATRIX.md`,
+**Preliminary integration is authorized and has been performed.** `polytos-integration` now
+carries Track A `23e084d` merged with the certified Track B checkpoint `e12e811` — both
+histories preserved in full, neither development branch touched, Claude 2 still free on
+`polytos-finance-agency`. It is *preliminary*, which means exactly this: **Phase 7 is not
+finished, and its final changes merge separately after certification.** Final integration and
+any broad Phase 9 implementation are **not authorized** and have not been begun.
+
+**If you are resuming, read `INTEGRATION-HANDOVER.md` first** — it carries the exact commits
+integrated, the thirteen conflicts and their resolutions, the combined database result, what
+has and has not been run, and the one blocker that needs a decision (§9: the merge is
+committed locally and **not pushed**, because Track A's browser gate at `23e084d` will not go
+green on a harness defect introduced on Track A earlier today and fixed here). Then
+`INTEGRATION-CONFLICT-MATRIX.md`, `COMBINED-MIGRATION-PLAN.md`,
+`FINAL-OPERATIONAL-TEST-PLAN.md`, `CLIENT-DOCUMENTATION-PLAN.md` and `PHASE-9-AUDIT.md`.
+
+**The five integration-preparation deliverables, written before the merge and still
+accurate as history:** `INTEGRATION-READINESS-REPORT.md`, `INTEGRATION-CONFLICT-MATRIX.md`,
 `COMBINED-MIGRATION-PLAN.md`, `FINAL-OPERATIONAL-TEST-PLAN.md`,
-`EXISTING-PORTFOLIO-IMPORT-ASSESSMENT.md`.
+`EXISTING-PORTFOLIO-IMPORT-ASSESSMENT.md`. The second, third and fourth have since been
+rewritten for the performed merge.
 
 **The project is now in parallel development on two branches.** Read
 `PARALLEL-DEVELOPMENT-PLAN.md` to learn which track owns what, then the handover for the
