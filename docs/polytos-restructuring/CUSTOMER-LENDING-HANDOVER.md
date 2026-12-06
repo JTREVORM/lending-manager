@@ -296,7 +296,7 @@ ten defects the phase found.
 | `npx eslint .` | Clean |
 | `npx prettier --check .` | Clean — repository-wide |
 | `npm run test:run` (unit + integration) | **2,936 passed**, 101 files. In CI 6 skip — the bundle-budget tests, which run before the build exists |
-| `npm run test:db` | **PENDING_DB** — now **19** projects, not 18: Phase 8 added `membership-settings` |
+| `npm run test:db` | **2,762 passed**, 111 files, 0 failed — now **19** projects, not 18: Phase 8 added `membership-settings` |
 | `npm run audit:money` | **No hazard.** 294 financial files; scanner verified against a positive control |
 | `npm run certify:financial` | **41 identities: 39 pass, 2 explained, 0 vacuous, 0 fail** |
 | `npm run check:security` | **No unreviewed privileged exposure** — 13 new baseline entries, each with a classification and a reason |
@@ -306,7 +306,7 @@ ten defects the phase found.
 | Phase 8 browser acceptance | **30 / 30 scenarios**, desktop; the settings screen also at tablet and mobile |
 | Browser evidence captured | **16 screenshots** and 3 run logs, `docs/polytos-restructuring/evidence/phase-8/` |
 | `--project=fresh-install`, on its own installation | **11 passed** |
-| Full browser regression suite | **PENDING_BROWSER** |
+| Full browser regression suite | **1,302 passed, 53 skipped, 1 failed** (22.5 min), against a freshly built stack and a fresh seed. The one failure was a hydration race in a Phase-14-era recovery spec, not a product defect; it is fixed and the spec re-run passes |
 | Four GitHub Actions CI gates | **PENDING_CI** |
 
 ### Phase 4 — accepted, preserved

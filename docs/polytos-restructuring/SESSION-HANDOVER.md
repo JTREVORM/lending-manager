@@ -370,7 +370,7 @@ typecheck                      clean
 lint                           clean
 format:check                   clean (repository-wide)
 unit + integration             2,936 passed                   (101 files)
-database, all 19 projects      PENDING_DB
+database, all 19 projects      2,762 passed, 111 files, 0 failed
 money arithmetic audit         no hazard, 294 financial files
 financial certification        41 identities: 39 pass, 2 explained, 0 fail
 security certification         "No unreviewed privileged exposure"
@@ -379,7 +379,7 @@ migrations, from zero          246 into an empty database, 0 errors
 migrations, upgrade + repeat   244 baseline, the two Phase 8 files, then both again
 browser acceptance             30 / 30 Phase 8 scenarios
 fresh-install project          11 passed, on an installation of its own
-full browser regression        PENDING_BROWSER
+full browser regression        1,302 passed, 53 skipped, 1 failed (a test race, fixed)
 ```
 
 CI on `PENDING_COMMIT`: **PENDING_CI**.

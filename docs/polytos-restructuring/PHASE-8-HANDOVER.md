@@ -505,14 +505,14 @@ Run on commit `PENDING_COMMIT`, 6 December 2026.
 | `npm run lint` | clean |
 | `npm run format:check` | clean — all matched files |
 | `npx vitest run --project unit --project integration` | **2,936 passed**, 101 files |
-| `npm run test:db` — all **19** database projects | **PENDING_DB**. Nineteen, not eighteen: Phase 8 added `membership-settings` |
+| `npm run test:db` — all **19** database projects | **2,762 passed**, 111 files, 0 failed. Nineteen, not eighteen: Phase 8 added `membership-settings` |
 | Fresh installation — migrations from empty | **246 applied, 0 errors** |
 | Upgrade from the Phase 4 baseline | **Passed**, and both Phase 8 migrations apply twice with the same result |
 | `npm run audit:money` | **No hazard.** 294 financial files; all five engines reach only integer/BigInt money helpers; 6 acknowledged non-money exemptions; scanner verified against a positive control |
 | `npm run certify:financial` | **41 identities: 39 pass, 2 explained, 0 vacuous, 0 fail** |
 | `npm run check:security` | **No unreviewed privileged exposure** — after 13 new baseline entries, one per Phase 8 SECURITY DEFINER function, each with a classification and a reason |
 | `npx next build` | clean, 118 chunks, 739 KB gzipped against the 744 KB budget |
-| Full browser regression | **PENDING_BROWSER** |
+| Full browser regression | **1,302 passed, 53 skipped, 1 failed** (22.5 min), on a freshly built stack and a fresh seed. The one failure was a hydration race in a Phase-14-era recovery spec rather than a product defect — §15; it is fixed, the spec re-run passes, and CI's browser gate is the full re-verification |
 | `--project=fresh-install`, own installation | 11 passed |
 | The four GitHub Actions gates | **PENDING_CI** |
 
