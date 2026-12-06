@@ -133,9 +133,9 @@ failed, the cause was found; no test was weakened, skipped or quarantined to obt
 | Financial reconciliation certification | pass |
 | Security verification | pass |
 | Production build | pass |
-| **Full browser regression (1,538 tests)** | **running at the time of writing** — see below |
-| Real document storage project | not yet run on this head |
-| Fresh business setup project | not yet run on this head |
+| **Full browser regression (1,538 tests)** | **1,448 passed, 1 failed, 89 skipped, in 30.4 min.** The single failure was test isolation, not a defect — see below |
+| Real document storage project, on a stack with a real object store | **not yet run on this head** |
+| Fresh business setup project, on a stack opening from empty | **not yet run on this head** |
 | The four GitHub Actions gates, on `polytos-integration` | **not yet run** — the branch is unpushed, §9 |
 
 ### The browser regression, stated honestly
@@ -147,12 +147,46 @@ both now fixed and both documented in `INTEGRATION-CONFLICT-MATRIX.md` §6b:
 | --- | --- | --- |
 | 1 | 104 of 1,538 | 12 failures, **all** caused by H-1: `stack.sh env` answered with a different database from the one the stack was serving. Invalid |
 | 2 | 275 of 1,538 | 10 failures, **all** caused by H-2: the shim process had died, so every page afterwards was the login screen. Invalid |
-| 3 | in flight | the repaired harness; clean so far |
+| 3 | **all 1,538** | **1,448 passed, 1 failed, 89 skipped, 30.4 min.** The run that counts |
 
-**No result is claimed for runs 1 and 2, and none is claimed for run 3 until it reports.** The
-twenty tests that failed in run 2 were re-run against the repaired harness and all twenty
-passed in 11.3 s, which is why those ten failures are not carried as integration defects — but
-that is a re-run of twenty tests, not a regression result, and it is not presented as one.
+**No result is claimed for runs 1 and 2.** Run 3 is the result, and it covers all seven
+Playwright projects: `setup` 6, `desktop` 832, `tablet` 90, `mobile` 572, `opening-business`
+19, `document-storage` 16, `fresh-install` 5.
+
+### The one failure, and why it is not an integration defect
+
+`pwa.spec.ts:323` — "a shared counter machine › the next person's pages are not the previous
+person's" — timed out waiting to leave `/login`. The page snapshot shows why, and it is the
+application being right:
+
+> Too many sign-in attempts. Wait a few minutes and try again.
+
+The sign-in limiter allows eight attempts in five minutes **per IP**, and every spec in a run
+shares one IP. `auth.spec.ts` deliberately spends twelve attempts proving the limiter refuses
+the ninth. Whether the shared-counter block — which signs in four times for real — could sign
+in at all therefore depended on which of the two ran first in the window. Before the merge the
+order happened to be kind. Afterwards it was not: Track B's agency specs sit alphabetically
+between them and changed the timing.
+
+**Corrected, and corrected the way the repository already does it.** The block now resets its
+own sign-in budget in `beforeEach`, exactly as `auth.spec.ts` and `security.spec.ts` have
+always done — both of which carry a comment saying they spend attempts deliberately and so
+start from a clean budget. `pwa.spec.ts` was the one block that signed in for real without
+doing so.
+
+**Nothing was weakened to get this green.** The limiter is unchanged, and that it refuses the
+ninth attempt is still proved by `auth.spec.ts`. Verified by re-running all three specs that
+touch sign-in limits together — `pwa`, `auth` and `security`: **63 passed**, including
+"repeated wrong guesses are eventually refused by the limiter" and the export-budget tests.
+
+### What run 3 does not cover
+
+`document-storage` and `opening-business` ran inside it, but on an **ordinary** stack: no
+object store, and a database that was already seeded rather than an installation opening for
+the first time. Those two projects each need a stack of their own —
+`E2E_STORAGE=1` and `E2E_OPENING_BUSINESS=1` — and until they have had one, §6's "real document
+storage tests" and "fresh business setup tests" are **not** satisfied by this run. They are the
+next thing to run, not a result already in hand.
 
 ---
 

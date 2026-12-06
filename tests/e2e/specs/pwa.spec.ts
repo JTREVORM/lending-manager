@@ -1,6 +1,7 @@
 import {
   expect,
   expectNoErrorBoundary,
+  resetRateLimits,
   signIn,
   signOut,
   stateFile,
@@ -284,6 +285,22 @@ test.describe('a shared counter machine', () => {
   // §104–106. Not a storage state: these sign in and out for real, because
   // what is being tested is what sign-out leaves behind.
   test.use({ storageState: { cookies: [], origins: [] } });
+
+  // Four real sign-ins across this block, against a limiter that allows eight
+  // in five minutes **per IP** — and every spec in the run shares one IP.
+  // `auth.spec.ts` deliberately spends twelve attempts proving the limiter
+  // refuses the ninth, so whether this block can sign in at all depended on
+  // which of the two ran first. Before integration the order happened to be
+  // kind; afterwards it was not, and this block failed with "Too many
+  // sign-in attempts" — the application behaving exactly correctly.
+  //
+  // So it starts from a clean budget, the same way `auth.spec.ts` and
+  // `security.spec.ts` already do. Nothing here asserts anything about the
+  // limiter, and nothing here weakens it: that it refuses the ninth attempt
+  // is proved in `auth.spec.ts`, which resets its own budget for the purpose.
+  test.beforeEach(async () => {
+    await resetRateLimits();
+  });
 
   test('signing out leaves nothing of the previous person behind', async ({ page }) => {
     await signIn(page, 'owner');
