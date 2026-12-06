@@ -5,6 +5,7 @@ import {
   getAgencyCashBankings,
   getAgencyCashCounts,
   getAgencyCommission,
+  getAgencyCategoryModules,
   getAgencyCommissionDaily,
   getAgencyCommissionSettlements,
   getAgencyMoneyConsolidated,
@@ -93,7 +94,16 @@ export async function GET(request: Request): Promise<Response> {
   const params: Record<string, string> = {};
   for (const [key, value] of url.searchParams.entries()) params[key] = value;
 
-  const filter = readAgencyReportFilter(params, BUSINESS_TIMEZONE);
+  // Phase 7, F16. The export applies the same `provider_category` predicate
+  // the screen does, resolved from the same registry — so a file exported from
+  // an Agent Banking report holds exactly the rows the screen showed, for any
+  // set of configured categories.
+  const categoryModules = await getAgencyCategoryModules();
+  const filter = readAgencyReportFilter(
+    params,
+    BUSINESS_TIMEZONE,
+    categoryModules.ok ? categoryModules.rows : [],
+  );
 
   if (filter.error !== null) {
     return new Response(

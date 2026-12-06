@@ -16,6 +16,8 @@ import {
 } from '@/lib/finance/actions';
 import {
   CAPITAL_EVIDENCE_KIND_LABELS,
+  type CapitalEvidenceKind,
+  isExternalCapitalEvidence,
   type LedgerAccountOption,
 } from '@/lib/domain/finance';
 
@@ -127,11 +129,28 @@ export function RecordCapitalForm({
 
   const kind = values.fundingKind;
 
+  // Phase 5, Decision A. Cash handed over in person has no slip, transfer or
+  // cheque, so it is evidenced by an internal voucher instead — and the form
+  // asks a different question for each case.
+  const externalEvidence = isExternalCapitalEvidence(
+    values.evidenceKind as CapitalEvidenceKind,
+  );
+
   // Said before the form is filled in rather than after it is submitted. A
   // null count is "could not tell", which is not a reason to warn anybody.
   const noOneCanVerify = otherVerifierCount === 0;
 
   const capitalAccounts = kind === 'equity' ? equityAccounts : borrowingAccounts;
+
+  // Phase 5, Decision A. An internal voucher evidences cash handed over in
+  // person, so the money is in the till; `capital_funding_accounts_guard()`
+  // refuses a bank destination for one. The picker is narrowed to match,
+  // because offering an account the entry cannot use is offering a refusal —
+  // and a picker whose only option disappears is worse than one that explains
+  // itself, so the warning below covers the case where no till is configured.
+  const allowedDestinations = externalEvidence
+    ? destinations
+    : destinations.filter((account) => account.cashKind !== 'bank');
 
   // What the server said about each field, if anything. Until this hotfix the
   // form threw this away and showed only the banner, so "check the
@@ -146,11 +165,13 @@ export function RecordCapitalForm({
   const missingAccounts =
     destinations.length === 0
       ? 'No cash or bank account is configured yet, so there is nowhere for capital to land. An Owner or Administrator sets these up under Finance settings.'
-      : capitalAccounts.length === 0
-        ? kind === 'equity'
-          ? 'No equity account is configured yet, so an owner’s contribution has nothing to credit. An Owner or Administrator sets these up under Finance settings.'
-          : 'No borrowing account is configured yet, so a loan to the business has nothing to credit. An Owner or Administrator sets these up under Finance settings.'
-        : null;
+      : allowedDestinations.length === 0
+        ? 'No cash account is configured yet, so there is nowhere for cash received in person to land. An Owner or Administrator sets one up under Finance settings — or, if this money was banked, choose the bank’s own transfer or deposit slip above instead.'
+        : capitalAccounts.length === 0
+          ? kind === 'equity'
+            ? 'No equity account is configured yet, so an owner’s contribution has nothing to credit. An Owner or Administrator sets these up under Finance settings.'
+            : 'No borrowing account is configured yet, so a loan to the business has nothing to credit. An Owner or Administrator sets these up under Finance settings.'
+          : null;
 
   return (
     <>
@@ -212,14 +233,17 @@ export function RecordCapitalForm({
                   capitalAccountId: '',
                 });
               }}
+              hint="The owner’s own money covers both the money the business was opened with and every contribution made since. Borrowed money is somebody else’s and has to be repaid, so it is recorded differently."
               options={[
                 {
                   value: 'equity',
-                  label: 'The owner’s own money — not repayable, no interest',
+                  label:
+                    'The owner’s own money — opening or additional, not repayable, no interest',
                 },
                 {
                   value: 'borrowing',
-                  label: 'Borrowed — repayable, and it may carry interest',
+                  label:
+                    'Borrowed by the business — repayable, and it may carry interest',
                 },
               ]}
             />
@@ -250,10 +274,15 @@ export function RecordCapitalForm({
             name="destinationAccountId"
             required
             placeholder="Choose an account"
+            hint={
+              externalEvidence
+                ? undefined
+                : 'Cash received in person goes into a cash account, not a bank account. If it was banked, record the bank’s own reference instead.'
+            }
             value={values.destinationAccountId}
             error={errorFor('destinationAccountId')}
             onChange={(event) => set('destinationAccountId', event.target.value)}
-            options={accountOptions(destinations)}
+            options={accountOptions(allowedDestinations)}
           />
 
           <SelectField
@@ -279,34 +308,74 @@ export function RecordCapitalForm({
           />
 
           <SelectField
-            label="Evidence"
+            label="What is the evidence"
             name="evidenceKind"
             required
             value={values.evidenceKind}
             error={errorFor('evidenceKind')}
-            onChange={(event) => set('evidenceKind', event.target.value)}
+            onChange={(event) => {
+              const next = event.target.value;
+              // Switching to a voucher narrows the destination picker to the
+              // till, so a bank account already chosen is no longer an option
+              // the form offers. Leaving it selected would submit a value the
+              // picker does not show and meet a refusal the operator cannot
+              // see the cause of.
+              const banked = destinations.some(
+                (account) =>
+                  account.id === values.destinationAccountId &&
+                  account.cashKind === 'bank',
+              );
+              merge({
+                evidenceKind: next,
+                ...(next === 'internal_voucher' && banked
+                  ? { destinationAccountId: '' }
+                  : {}),
+              });
+            }}
             options={Object.entries(CAPITAL_EVIDENCE_KIND_LABELS).map(
               ([value, label]) => ({ value, label }),
             )}
           />
 
-          <Field
-            label="Evidence reference"
-            name="evidenceReference"
-            required
-            hint="The number on the slip, transfer or cheque. It is what the verifying Owner checks against."
-            value={values.evidenceReference}
-            error={errorFor('evidenceReference')}
-            onChange={(event) => set('evidenceReference', event.target.value)}
-          />
+          {/* Phase 5, Decision A. Which field is asked for, and whether it is
+              required, follows the kind of evidence — because the two cases
+              are genuinely different questions. An external document has a
+              number printed on it and only the operator can read it off. A
+              voucher has whatever number POLYTOS issues, so asking for it as
+              a required field was asking for a number that does not exist,
+              and the only way to answer was to invent one. */}
+          {externalEvidence ? (
+            <Field
+              label="Reference on the document"
+              name="evidenceReference"
+              required
+              hint="The number printed on the slip, transfer, cheque or receipt. It is what the verifying Owner checks against."
+              value={values.evidenceReference}
+              error={errorFor('evidenceReference')}
+              onChange={(event) => set('evidenceReference', event.target.value)}
+            />
+          ) : (
+            <Field
+              label="Voucher number"
+              name="evidenceReference"
+              hint="Leave blank and POLYTOS will issue one. Type a number only if you are using a voucher from a paper book."
+              value={values.evidenceReference}
+              error={errorFor('evidenceReference')}
+              onChange={(event) => set('evidenceReference', event.target.value)}
+            />
+          )}
 
           {kind === 'borrowing' ? (
             <>
+              {/* A percentage, as the agreement with the lender is written.
+                  This field used to ask for basis points — "1200 is 12%" —
+                  which is trade jargon, and a Manager who had agreed 12%
+                  would type 12 and record 0.12%. */}
               <Field
-                label="Interest rate"
+                label="Interest rate (% a year)"
                 name="interestRateBps"
-                inputMode="numeric"
-                hint="In basis points: 1200 is 12%. Leave blank if none is agreed."
+                inputMode="decimal"
+                hint="For example 12, or 12.5. Leave blank if no interest was agreed."
                 value={values.interestRateBps}
                 error={errorFor('interestRateBps')}
                 onChange={(event) => set('interestRateBps', event.target.value)}
@@ -315,6 +384,7 @@ export function RecordCapitalForm({
                 label="Repayable by"
                 name="repaymentDueOn"
                 type="date"
+                hint="Leave blank if no date was agreed."
                 value={values.repaymentDueOn}
                 error={errorFor('repaymentDueOn')}
                 onChange={(event) => set('repaymentDueOn', event.target.value)}
@@ -323,9 +393,21 @@ export function RecordCapitalForm({
           ) : null}
 
           <div className="sm:col-span-2">
+            {/* Required for a voucher, and only for a voucher. For every
+                other kind there is a document to check the entry against, so
+                a note is helpful; for a voucher the note *is* the evidence,
+                which is a stricter demand than any external kind faces. The
+                database says the same thing
+                (`capital_fundings_voucher_has_description`). */}
             <Field
-              label="Note"
+              label={externalEvidence ? 'Note (optional)' : 'How the cash was received'}
               name="description"
+              required={!externalEvidence}
+              hint={
+                externalEvidence
+                  ? undefined
+                  : 'Who handed the cash over, where, and who witnessed it. This is the evidence for a cash voucher, so it is kept permanently.'
+              }
               value={values.description}
               error={errorFor('description')}
               onChange={(event) => set('description', event.target.value)}

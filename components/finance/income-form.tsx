@@ -5,7 +5,8 @@ import { useActionState } from 'react';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { Field } from '@/components/ui/field';
+import { Field, SelectField } from '@/components/ui/field';
+import { useFormValues } from '@/components/ui/form-values';
 import { recordIncomeAction, type FinanceActionResult } from '@/lib/finance/actions';
 import type { BusinessDate } from '@/lib/domain/datetime';
 import type { LedgerAccountSummary } from '@/lib/domain/finance';
@@ -24,12 +25,42 @@ export interface IncomeFormProps {
   readonly today: BusinessDate;
 }
 
+/** Everything the form collects, as the controls hold it. */
+interface IncomeFormValues {
+  incomeAccountId: string;
+  receivingAccountId: string;
+  amount: string;
+  incomeDate: string;
+  payer: string;
+  externalReference: string;
+  description: string;
+}
+
 /** Recording a fee or other non-loan income. */
 export function IncomeForm({ categories, cashAccounts, today }: IncomeFormProps) {
   const [result, submit, pending] = useActionState<
     FinanceActionResult | undefined,
     FormData
   >(recordIncomeAction, undefined);
+
+  // Decision B §5b, item 7. This form already marked its fields; what it did
+  // not do was keep them. Every control held its answer with `defaultValue`
+  // or not at all, and React 19 empties an uncontrolled Server Action form
+  // when the action settles — so an operator who mistyped the amount was
+  // shown which field was wrong on a form that had just discarded the other
+  // six answers.
+  const { values, set, formRef } = useFormValues<IncomeFormValues>(
+    {
+      incomeAccountId: categories[0]?.accountId ?? '',
+      receivingAccountId: cashAccounts[0]?.accountId ?? '',
+      amount: '',
+      incomeDate: today,
+      payer: '',
+      externalReference: '',
+      description: '',
+    },
+    result,
+  );
 
   if (result?.ok === true) {
     return (
@@ -41,54 +72,36 @@ export function IncomeForm({ categories, cashAccounts, today }: IncomeFormProps)
   }
 
   return (
-    <form action={submit} className="min-w-0 space-y-4">
+    <form ref={formRef} action={submit} className="min-w-0 space-y-4">
       {result?.ok === false ? <Alert tone="danger">{result.message}</Alert> : null}
 
       <Card>
         <div className="grid min-w-0 gap-4 sm:grid-cols-2">
-          <div className="min-w-0">
-            <label
-              htmlFor="incomeAccountId"
-              className="text-text mb-1.5 block text-sm font-medium"
-            >
-              Category
-            </label>
-            <select
-              id="incomeAccountId"
-              name="incomeAccountId"
-              required
-              defaultValue={categories[0]?.accountId ?? ''}
-              className="border-border bg-surface text-text focus:outline-accent min-h-11 w-full rounded-lg border px-3 text-sm focus:outline-2 focus:outline-offset-2"
-            >
-              {categories.map((category) => (
-                <option key={category.accountId} value={category.accountId}>
-                  {category.name}
-                </option>
-              ))}
-            </select>
-          </div>
+          <SelectField
+            label="Category"
+            name="incomeAccountId"
+            required
+            value={values.incomeAccountId}
+            error={result?.fieldErrors?.incomeAccountId?.[0]}
+            onChange={(event) => set('incomeAccountId', event.target.value)}
+            options={categories.map((category) => ({
+              value: category.accountId,
+              label: category.name,
+            }))}
+          />
 
-          <div className="min-w-0">
-            <label
-              htmlFor="receivingAccountId"
-              className="text-text mb-1.5 block text-sm font-medium"
-            >
-              Received into
-            </label>
-            <select
-              id="receivingAccountId"
-              name="receivingAccountId"
-              required
-              defaultValue={cashAccounts[0]?.accountId ?? ''}
-              className="border-border bg-surface text-text focus:outline-accent min-h-11 w-full rounded-lg border px-3 text-sm focus:outline-2 focus:outline-offset-2"
-            >
-              {cashAccounts.map((account) => (
-                <option key={account.accountId} value={account.accountId}>
-                  {account.name}
-                </option>
-              ))}
-            </select>
-          </div>
+          <SelectField
+            label="Received into"
+            name="receivingAccountId"
+            required
+            value={values.receivingAccountId}
+            error={result?.fieldErrors?.receivingAccountId?.[0]}
+            onChange={(event) => set('receivingAccountId', event.target.value)}
+            options={cashAccounts.map((account) => ({
+              value: account.accountId,
+              label: account.name,
+            }))}
+          />
 
           <Field
             label="Amount"
@@ -96,6 +109,8 @@ export function IncomeForm({ categories, cashAccounts, today }: IncomeFormProps)
             inputMode="numeric"
             autoComplete="off"
             required
+            value={values.amount}
+            onChange={(event) => set('amount', event.target.value)}
             error={result?.fieldErrors?.amount?.[0]}
             hint="Whole shillings."
           />
@@ -105,7 +120,8 @@ export function IncomeForm({ categories, cashAccounts, today }: IncomeFormProps)
             name="incomeDate"
             type="date"
             required
-            defaultValue={today}
+            value={values.incomeDate}
+            onChange={(event) => set('incomeDate', event.target.value)}
             max={today}
             error={result?.fieldErrors?.incomeDate?.[0]}
           />
@@ -114,6 +130,8 @@ export function IncomeForm({ categories, cashAccounts, today }: IncomeFormProps)
             label="Received from (optional)"
             name="payer"
             autoComplete="off"
+            value={values.payer}
+            onChange={(event) => set('payer', event.target.value)}
             error={result?.fieldErrors?.payer?.[0]}
           />
 
@@ -121,6 +139,8 @@ export function IncomeForm({ categories, cashAccounts, today }: IncomeFormProps)
             label="Reference (optional)"
             name="externalReference"
             autoComplete="off"
+            value={values.externalReference}
+            onChange={(event) => set('externalReference', event.target.value)}
             error={result?.fieldErrors?.externalReference?.[0]}
           />
 
@@ -129,6 +149,8 @@ export function IncomeForm({ categories, cashAccounts, today }: IncomeFormProps)
               label="Description"
               name="description"
               required
+              value={values.description}
+              onChange={(event) => set('description', event.target.value)}
               error={result?.fieldErrors?.description?.[0]}
               hint="What the money was for."
             />

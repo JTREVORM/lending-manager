@@ -29,6 +29,11 @@ export interface CapitalRegisterProps {
   readonly otherVerifierCount: number | null;
   readonly canVerify: boolean;
   readonly canReverse: boolean;
+  /**
+   * The signed-in officer's profile id, so a row can tell whether this is
+   * their own entry. Phase 5: see "Why an action is sometimes withheld".
+   */
+  readonly viewerProfileId: string;
   readonly className?: string;
 }
 
@@ -66,6 +71,29 @@ export interface CapitalRegisterProps {
  * years old — that is how an opening balance is recorded here. The entry date
  * is the accounting date, which is always the day the funding was verified,
  * because this system has no backdated posting.
+ *
+ * ## Why an action is sometimes withheld, with the reason written out
+ *
+ * The separation of duties is enforced in the database: the officer who
+ * recorded an entry may neither verify nor reject it, and the officer who
+ * verified one may not reverse it. Both rules are CHECK constraints as well
+ * as function raises, and Phase 5 does not touch either.
+ *
+ * What Phase 5 changes is that the register now knows who those officers
+ * were. It previously had their names and not their ids, so it could not
+ * tell whose entry a row was, and offered every officer every control:
+ * pressing one produced a refusal that was correct and looked like a fault.
+ *
+ * The worst case was reversal. `capital:reverse` is the Owner's, and in a
+ * business with one Owner every posted entry was verified by the only person
+ * who could reverse it — so the "Reverse" button on a posted entry could
+ * never succeed. That is a dead-end action, and a dead-end action in a
+ * financial screen teaches staff that refusals are noise.
+ *
+ * So each row compares the viewer against the officer and, where the answer
+ * is already known, says what it is instead of offering the control. No
+ * permission is widened and no constraint is relaxed: the database would
+ * refuse exactly as before if anything reached it.
  */
 export function CapitalRegister({
   fundings,
@@ -76,6 +104,7 @@ export function CapitalRegister({
   canRecord,
   canVerify,
   canReverse,
+  viewerProfileId,
   otherVerifierCount,
   className,
 }: CapitalRegisterProps) {
@@ -228,33 +257,47 @@ export function CapitalRegister({
                 )}
 
                 {canVerify && funding.status === 'submitted' ? (
-                  <div className="min-w-0 space-y-2">
-                    {/* The register view carries the recorder's name but not
-                        their id, so the screen cannot tell whether this is the
-                        viewer's own entry. Rather than guess from a label, it
-                        states the rule and lets the database answer: both
-                        actions refuse the recorder by name. */}
-                    <p className="text-text-muted text-xs">
-                      Recorded by {funding.recordedByLabel}. Whoever recorded an entry can
-                      neither verify nor reject it.
+                  funding.recordedBy === viewerProfileId ? (
+                    <p className="text-text-muted mt-2 text-xs">
+                      You recorded this entry, so you cannot verify or reject it. Ask
+                      another Owner or Administrator to check it against the evidence and
+                      post it.
                     </p>
-                    <VerifyCapitalForm fundingId={funding.fundingId} />
-                    <CapitalReasonForm
-                      fundingId={funding.fundingId}
-                      label="Reject"
-                      hint="Posts nothing, and cannot be undone: record it again if the evidence turns up."
-                      action="reject"
-                    />
-                  </div>
+                  ) : (
+                    <div className="min-w-0 space-y-2">
+                      <p className="text-text-muted text-xs">
+                        Recorded by {funding.recordedByLabel}. Check the amount and the
+                        evidence before posting it.
+                      </p>
+                      <VerifyCapitalForm fundingId={funding.fundingId} />
+                      <CapitalReasonForm
+                        fundingId={funding.fundingId}
+                        label="Reject"
+                        hint="Posts nothing, and cannot be undone: record it again if the evidence turns up."
+                        action="reject"
+                      />
+                    </div>
+                  )
                 ) : null}
 
                 {canReverse && funding.status === 'verified' ? (
-                  <CapitalReasonForm
-                    fundingId={funding.fundingId}
-                    label="Reverse"
-                    hint="Posts the contra. Refused if the money has already been lent out."
-                    action="reverse"
-                  />
+                  funding.verifiedBy === viewerProfileId ? (
+                    <p className="text-text-muted mt-2 text-xs">
+                      You verified this entry, so you cannot reverse it. A reversal
+                      changes the balance sheet, so it is checked by somebody other than
+                      whoever posted it: another Owner or Administrator has to do it.
+                      {canRecord
+                        ? ' If the figure is wrong and nobody else can reverse it, record the correction as a separate entry for another officer to verify.'
+                        : ''}
+                    </p>
+                  ) : (
+                    <CapitalReasonForm
+                      fundingId={funding.fundingId}
+                      label="Reverse"
+                      hint="Posts the contra. Refused if the money has already been lent out."
+                      action="reverse"
+                    />
+                  )
                 ) : null}
               </article>
             ))}

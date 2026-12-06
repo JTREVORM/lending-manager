@@ -312,7 +312,7 @@ that lose nothing recorded as such rather than quietly dropped.
 | Q3 | The original restructuring specification, verbatim | Supplied in conversation; never committed. Phases 3–10 of `MASTER-ROADMAP.md` are reconstructed from the Phase 1 audit's citations. |
 | Q4 | Acceptance Scenarios A–G | Referenced by the audit, enumerated nowhere. Phase 10 cannot be scoped without them. |
 | Q2 | Whether capital or agency transactions exist in production | Production was never contacted, by instruction. Changes the Decision A migration and back-fill plan. |
-| Q1 | Confirmation of Decision D4 | Phase 6 cannot produce a live provider without it. **Track B's** to resolve, with Phase 6. |
+| ~~Q1~~ | Confirmation of Decision D4 | **Closed.** The client approved D4 in the Phase 6 authorization of 5 December 2026 and it is implemented by `20261204140000` — narrower than its wording, as §4 of that authorization required: the Manager holds `agency:provider_registration`, not `agency:providers`. See `PHASE-6-HANDOVER.md` §4. |
 | Q7 | Whether members must record acceptance of changed terms, and on what footing | A contractual question, not a technical one. Options A–E in `INTEGRATION-READINESS-REPORT.md` §4.4; C and D recommended. Raised 6 Dec 2026. |
 | Q8 | Whether a customer may read their own photograph in the portal | Currently refused by design. Raised 6 Dec 2026. `INTEGRATION-READINESS-REPORT.md` §4.2. |
 | Q9 | The scope of the existing-portfolio import, and the six questions it depends on | `EXISTING-PORTFOLIO-IMPORT-ASSESSMENT.md` §B.6. Raised 6 Dec 2026. |

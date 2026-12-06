@@ -20,12 +20,12 @@
 import { z } from 'zod';
 
 import {
-  basisPointsFromText,
   businessDateSchema,
   isBlank,
   nonEmptyString,
   optionalField,
   optionalString,
+  percentageRateFromText,
   ugxAmountFromText,
   uuidSchema,
 } from './common';
@@ -33,14 +33,27 @@ import {
 /**
  * An interest rate on money the business has borrowed, as it is typed in.
  *
- * The form's hint asks for basis points, so that is what is parsed — see
- * `basisPointsFromText` for why reading this off a form through the bare
- * numeric schema refused every rate anybody could enter.
+ * A **percentage**, because that is what the agreement with the lender is
+ * written in and what the staff of a one-Owner lending business think in. It
+ * is converted to integer basis points here and stored as basis points, which
+ * is unchanged. See `percentageRateFromText` for why the form stopped asking
+ * for basis points, and `basisPointsFromText` beside it for why reading a rate
+ * off a form through the bare numeric schema refused every rate anybody could
+ * enter.
  */
-const capitalInterestRateSchema = basisPointsFromText({
-  empty: 'Enter the rate, or leave it blank if none was agreed.',
+const capitalInterestRateSchema = percentageRateFromText({
+  // Optional: a loan to the business on which no interest was agreed is
+  // ordinary, and the equity form does not render this control at all.
+  blank: { optional: true },
   malformed:
-    'Enter a whole number of basis points, for example 1200 for 12%. Do not type a percent sign or a decimal.',
+    'Enter the rate as a percentage, for example 12 or 12.5. Two decimal places at most.',
+  // The column's own CHECK is `interest_rate_bps <= 100000`, which is 1,000%.
+  // The form refuses above that rather than letting the database do it, so the
+  // refusal names the field and the limit in the words the form used.
+  max: {
+    percent: 1000,
+    message: 'Enter a rate of 1,000% or less. Check the figure in the agreement.',
+  },
 });
 
 /**
@@ -265,13 +278,18 @@ export const recordCapitalFundingSchema = z
       'cash_deposit',
       'cheque',
       'mobile_money',
+      'internal_voucher',
       'other',
     ]),
-    evidenceReference: nonEmptyString('Evidence reference', 120).refine(
-      (value) => value.trim().length >= 2,
-      { message: 'Enter the reference on the slip, transfer or cheque.' },
-    ),
-    interestRateBps: optionalField(capitalInterestRateSchema),
+    // Optional *at the field*, and then required by the refinement below for
+    // every kind that has an external document. Phase 5, Decision A: cash
+    // handed over in person has no slip, transfer or cheque, so the only way
+    // to satisfy a flatly required reference was to invent one.
+    evidenceReference: optionalString(120),
+    // Not wrapped in `optionalField`: it handles its own blank, so a
+    // mistyped rate reports what is wrong with it instead of "Invalid
+    // input". See `percentageRateFromText`.
+    interestRateBps: capitalInterestRateSchema,
     repaymentDueOn: optionalField(businessDateSchema),
     description: optionalString(500),
     idempotencyKey: uuidSchema,
@@ -288,6 +306,35 @@ export const recordCapitalFundingSchema = z
       path: ['interestRateBps'],
       error:
         'A contribution of the owner’s own money is not repayable and carries no interest. Record it as a borrowing if it is a loan to the business.',
+    },
+  )
+  // Phase 5, Decision A. Nothing is relaxed for a bank transfer, a cheque, a
+  // mobile money transfer, cash paid in over a bank counter or any other
+  // external document: each of those has a reference printed on it and must
+  // carry it. The relaxation is scoped to the one kind that has no document of
+  // its own, exactly as the decision's stated limit requires.
+  .refine(
+    (value) =>
+      value.evidenceKind === 'internal_voucher' ||
+      (!isBlank(value.evidenceReference) &&
+        String(value.evidenceReference).trim().length >= 2),
+    {
+      path: ['evidenceReference'],
+      error:
+        'Enter the reference printed on the slip, transfer, cheque or receipt. If this was cash handed over in person, choose “Cash received in person” above instead — POLYTOS will issue a voucher number for it.',
+    },
+  )
+  // And the voucher is held to a *stricter* standard than the external kinds,
+  // not a looser one: it is the only evidence the contribution will ever have,
+  // so it has to say what happened. The database requires this too
+  // (`capital_fundings_voucher_has_description`); it is restated here so the
+  // refusal marks the field instead of arriving as a constraint violation.
+  .refine(
+    (value) => value.evidenceKind !== 'internal_voucher' || !isBlank(value.description),
+    {
+      path: ['description'],
+      error:
+        'Describe how the cash was received — who handed it over, where, and who witnessed it. For a cash voucher this is the evidence, so it cannot be left blank.',
     },
   )
   .refine((value) => value.destinationAccountId !== value.capitalAccountId, {

@@ -7,8 +7,17 @@ import { Card, CardHeader } from '@/components/ui/card';
 import { PageHeader } from '@/components/ui/page-header';
 import { ROUTES } from '@/config/app';
 import { guardPermission } from '@/lib/auth/guard';
-import { getAgencyProviders, getAgencyTransactions } from '@/lib/data/agency';
+import {
+  getAgencyProviders,
+  getAgencyTransactions,
+  getCategoriesForModule,
+} from '@/lib/data/agency';
 import { AGENCY_STATUSES, isAgencyStatus, type AgencyStatus } from '@/lib/domain/agency';
+import {
+  AGENCY_MODULE_META,
+  readAgencyModule,
+  type AgencyModule,
+} from '@/lib/agency/modules';
 
 type SearchParams = Record<string, string | string[] | undefined>;
 
@@ -24,6 +33,7 @@ type SearchParams = Record<string, string | string[] | undefined>;
 function readFilter(params: SearchParams): {
   readonly providerCode: string | null;
   readonly status: AgencyStatus | null;
+  readonly agencyModule: AgencyModule | null;
 } {
   const provider = params.provider;
   const status = params.status;
@@ -34,6 +44,12 @@ function readFilter(params: SearchParams): {
         ? provider
         : null,
     status: isAgencyStatus(status) ? status : null,
+    // Phase 6 §6.1. The register is one of the five screens that narrows by
+    // module: the Transaction history section of Agent Banking shows no Mobile
+    // Money transaction and the Mobile Money one shows no bank's, because the
+    // read carries that module's `provider_category` values rather than
+    // because a heading says so.
+    agencyModule: readAgencyModule(params),
   };
 }
 
@@ -42,11 +58,12 @@ export async function generateMetadata({
 }: {
   readonly searchParams: Promise<SearchParams>;
 }): Promise<{ readonly title: string }> {
-  const { providerCode } = readFilter(await searchParams);
+  const { providerCode, agencyModule } = readFilter(await searchParams);
+  const where = agencyModule === null ? 'Agency' : AGENCY_MODULE_META[agencyModule].label;
   return {
     title:
       providerCode === null
-        ? 'Transaction history'
+        ? `${where} — transaction history`
         : `${providerCode} transaction history`,
   };
 }
@@ -76,9 +93,12 @@ export default async function AgencyHistoryPage({
   await guardPermission(ROUTES.agencyHistory, 'agency:reports');
   const filter = readFilter(await searchParams);
 
+  const categories = await getCategoriesForModule(filter.agencyModule);
+
   const [rows, providers] = await Promise.all([
     getAgencyTransactions({
       limit: 200,
+      ...(categories === null ? {} : { categories }),
       ...(filter.providerCode === null ? {} : { providerCode: filter.providerCode }),
       ...(filter.status === null ? {} : { statuses: [filter.status] }),
     }),
@@ -97,6 +117,10 @@ export default async function AgencyHistoryPage({
     const query = new URLSearchParams();
     const code = next.provider === undefined ? filter.providerCode : next.provider;
     const state = next.status === undefined ? filter.status : next.status;
+    // The module travels with every chip. Dropping it would silently widen
+    // the register to both modules the first time the reader narrowed by
+    // provider or state, which is the opposite of what they asked for.
+    if (filter.agencyModule !== null) query.set('module', filter.agencyModule);
     if (code !== null) query.set('provider', code);
     if (state !== null) query.set('status', state);
     const text = query.toString();
@@ -106,7 +130,11 @@ export default async function AgencyHistoryPage({
   return (
     <div className="min-w-0 space-y-4">
       <PageHeader
-        eyebrow="Agency"
+        eyebrow={
+          filter.agencyModule === null
+            ? 'Agency'
+            : AGENCY_MODULE_META[filter.agencyModule].label
+        }
         icon={Receipt}
         title={
           provider === null ? 'Transaction history' : `${provider.name} transactions`
@@ -127,11 +155,13 @@ export default async function AgencyHistoryPage({
                   label: 'Every provider',
                   active: filter.providerCode === null,
                 },
-                ...providers.rows.map((p) => ({
-                  href: href({ provider: p.code }),
-                  label: p.name,
-                  active: filter.providerCode === p.code,
-                })),
+                ...providers.rows
+                  .filter((p) => categories === null || categories.includes(p.category))
+                  .map((p) => ({
+                    href: href({ provider: p.code }),
+                    label: p.name,
+                    active: filter.providerCode === p.code,
+                  })),
               ]}
             />
           ) : null}

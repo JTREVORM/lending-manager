@@ -5,6 +5,7 @@ import {
   DeactivateForm,
   FacilityForm,
   RegisterProviderForm,
+  ReviseTermsForm,
   ThresholdForm,
   type CategoryOption,
   type FormOption,
@@ -16,6 +17,7 @@ import { Money } from '@/components/ui/money';
 import {
   activationBlockers,
   type AgencyAgentAccountRegisterRow,
+  type AgencyProviderCategoryRow,
   type AgencyProviderReadinessRow,
   type AgencyServiceTypeRow,
   type OperatingBranchOption,
@@ -23,23 +25,42 @@ import {
 import { cn } from '@/lib/utils/cn';
 
 /**
- * The seven categories the chart of accounts is organised by, and the account
- * each one's commission lands in.
+ * The categories a provider may be registered into, as the register has them.
  *
- * Server-side, so the words and the account codes are not in the browser's
- * bundle. The mapping itself is the database's — `agency_category_income_code()`
- * is the authority and refuses anything else — and this is the same table
- * written for a reader.
+ * ## What this replaced, and why
+ *
+ * Until Phase 7 this was a literal array of seven objects — the seven codes,
+ * seven labels and seven income account codes, compiled in. That was F16's
+ * fourth copy of the list, and the one with teeth: an Owner who registered
+ * "Insurance premiums" in the register would open this screen and not find
+ * it, because the dropdown was a constant. The migration was gone and the
+ * screen still needed one.
+ *
+ * So the categories arrive as a prop, read from
+ * `agency_provider_category_register` by the page. The words and the account
+ * codes are still assembled on the server, so nothing here enters the
+ * browser's bundle — which is the reason this file is a Server Component at
+ * all — and the income account shown against each choice is the one the
+ * database will actually post to, because it is the row's own column rather
+ * than a transcription of `agency_category_income_code()`'s `CASE`.
+ *
+ * A retired category is not offered: `register_agency_provider()` refuses
+ * one, so offering it would be offering a refusal.
  */
-const CATEGORIES: readonly CategoryOption[] = [
-  { id: 'agency_banking', label: 'Agent banking — a partner bank', income: '4520' },
-  { id: 'mobile_money', label: 'Mobile money', income: '4510' },
-  { id: 'utility', label: 'A utility — water, electricity', income: '4530' },
-  { id: 'school_fees', label: 'School fees collection', income: '4540' },
-  { id: 'tv_subscription', label: 'TV subscription', income: '4550' },
-  { id: 'airtime_data', label: 'Airtime and data', income: '4560' },
-  { id: 'other', label: 'Something else', income: '4590' },
-];
+export function categoryOptions(
+  categories: readonly AgencyProviderCategoryRow[],
+): readonly CategoryOption[] {
+  return categories
+    .filter((category) => category.isActive)
+    .map((category) => ({
+      id: category.code,
+      label:
+        category.description === null
+          ? category.name
+          : `${category.name} — ${category.description}`,
+      income: category.incomeAccountCode,
+    }));
+}
 
 /**
  * The two models, the two recognition points and the two commission sources,
@@ -69,11 +90,33 @@ const COMMISSION_SOURCES: readonly FormOption[] = [
 
 export interface ProviderProvisioningProps {
   readonly readiness: readonly AgencyProviderReadinessRow[];
+  /**
+   * The categories a provider may be registered into — F16.
+   *
+   * Empty is a real state and not an error: a business that has retired every
+   * category it does not use has no category to register into until it
+   * registers one, and the form says so rather than offering nothing silently.
+   */
+  readonly categories: readonly AgencyProviderCategoryRow[];
   readonly agentAccounts: readonly AgencyAgentAccountRegisterRow[];
   readonly serviceTypes: readonly AgencyServiceTypeRow[];
   readonly branches: readonly OperatingBranchOption[];
-  /** Holds `agency:providers`: may register and configure. */
+  /**
+   * Holds `agency:providers`: may configure the things that are not a
+   * proposal — a service ceiling, a threshold, an agent account, a float
+   * model. The Owner's alone, both before Phase 6 and after it.
+   */
   readonly canConfigure: boolean;
+  /**
+   * Holds `agency:provider_registration` or `agency:providers`: may register a
+   * provider and revise the terms of one nobody has approved yet.
+   *
+   * Separate from `canConfigure` because decision D4 separated them. The
+   * Manager holds this and not that, which is the whole of the correction: a
+   * provider can be prepared by the staff a small business has, and approving
+   * it still takes somebody else.
+   */
+  readonly canPropose: boolean;
   /** Holds `agency:provider_approval`: may approve terms, the facility, go-live. */
   readonly canApprove: boolean;
   readonly className?: string;
@@ -130,10 +173,12 @@ function termsPhrase(provider: AgencyProviderReadinessRow): string {
  */
 export function ProviderProvisioning({
   readiness,
+  categories,
   agentAccounts,
   serviceTypes,
   branches,
   canConfigure,
+  canPropose,
   canApprove,
   className,
 }: ProviderProvisioningProps) {
@@ -274,7 +319,7 @@ export function ProviderProvisioning({
         )}
       </Card>
 
-      {canConfigure ? (
+      {canPropose ? (
         <Card>
           <CardHeader
             title="Register a bank or other provider"
@@ -294,11 +339,50 @@ export function ProviderProvisioning({
             why neither it nor an agent account&rsquo;s name can be changed afterwards.
           </p>
           <RegisterProviderForm
-            categories={CATEGORIES}
+            categories={categoryOptions(categories)}
             floatModels={FLOAT_MODELS}
             commissionModels={COMMISSION_MODELS}
             commissionSources={COMMISSION_SOURCES}
           />
+        </Card>
+      ) : null}
+
+      {/*
+        Decision C. The action this calls has existed since the operational
+        tasks and nothing called it, so a mistyped commission rate could only
+        be corrected by a migration. It sits next to registration because it
+        is the same act continued: correcting a proposal nobody has approved.
+      */}
+      {canPropose ? (
+        <Card>
+          <CardHeader
+            title="Revise a provider’s proposed terms"
+            description="Correct the commission, the agreement reference or how commission is computed — before anybody approves it."
+          />
+          <Alert tone="info" className="mb-3">
+            Only while the terms are still awaiting approval. Once they are approved they
+            are the terms every posting cites, and amending a live partner&rsquo;s
+            commission is a re-negotiation rather than an edit: it needs the provider
+            taken out of service and its new terms approved on their own merits.{' '}
+            <strong>
+              Nothing here touches commission already earned on a posted transaction
+            </strong>{' '}
+            — the rate in force is written onto each transaction when it posts.
+          </Alert>
+          {approveOptions.length === 0 ? (
+            <p className="text-text-muted text-sm">
+              No provider is awaiting approval, so there are no proposed terms to revise.
+              {confirmed.length === 0
+                ? ''
+                : ` ${String(confirmed.length)} ${confirmed.length === 1 ? 'provider has' : 'providers have'} approved terms, which are not edited here.`}
+            </p>
+          ) : (
+            <ReviseTermsForm
+              options={approveOptions}
+              commissionModels={COMMISSION_MODELS}
+              commissionSources={COMMISSION_SOURCES}
+            />
+          )}
         </Card>
       ) : null}
 

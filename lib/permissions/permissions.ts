@@ -694,6 +694,31 @@ export const PERMISSIONS = [
    */
   'agency:provider_approval',
   /**
+   * Register an agency provider, and propose or correct its commercial terms
+   * while it is still provisional.
+   *
+   * The Manager's and the Owner's, by decision D4. Narrower than
+   * `agency:providers` on purpose, and the audit that produced it is in
+   * migration `20261204140000`: twelve functions require `agency:providers`
+   * and only two of them are this proposal. The other ten create ledger
+   * accounts, move a provider between float models, open and close agent
+   * lines, and set the service ceiling and the high-value verification bar.
+   *
+   * `set_agency_service_limit()` is the one that decides the shape. It writes
+   * `max_single_transaction`, which is what the posting engine refuses past,
+   * and the Manager already holds `agency:write`, `agency:verify` and
+   * `agency:verify_high_value`. One role that could both raise the ceiling and
+   * record against it is not "preparing a provider registration".
+   *
+   * What this capability can reach is inert: `register_agency_provider()`
+   * writes the row provisional and inactive, and
+   * `revise_agency_provider_terms()` refuses a provider whose terms are
+   * approved. Nothing may be posted against either until an Owner — not the
+   * registrant — approves the terms, approves the facility and authorizes the
+   * provider to transact.
+   */
+  'agency:provider_registration',
+  /**
    * Verify an agency transaction above its service's approval threshold.
    *
    * The Manager's and the Owner's. The approved policy is an **independent
@@ -1192,6 +1217,11 @@ export const ROLE_PERMISSIONS: Readonly<Record<RoleKey, readonly Permission[]>> 
     // providers and approve a reconciliation. Two are withheld. Reopening a
     // closed day (`agency:reverse_cross_day`) and defining the providers
     // themselves (`agency:providers`) are the Owner's.
+    //
+    // Phase 6 decision D4 adds the third thing a Manager may now do:
+    // `agency:provider_registration`, which proposes a provider and proposes
+    // what it pays. Not `agency:providers`, which would have carried the
+    // service ceiling with it — see the capability's own note.
     'agency:write',
     'agency:verify',
     'agency:reverse',
@@ -1200,6 +1230,8 @@ export const ROLE_PERMISSIONS: Readonly<Record<RoleKey, readonly Permission[]>> 
     'agency:reconcile',
     'agency:float_trade',
     'agency:reports',
+
+    'agency:provider_registration',
 
     // The approved threshold policy: an independent Manager or Owner, never
     // the officer who recorded the transaction. See the capability's note.
@@ -1365,6 +1397,7 @@ export const ROLE_PERMISSIONS: Readonly<Record<RoleKey, readonly Permission[]>> 
     'agency:float_trade',
     'agency:reconcile',
     'agency:providers',
+    'agency:provider_registration',
     'agency:provider_approval',
     'agency:verify_high_value',
     'agency:commission_exception',

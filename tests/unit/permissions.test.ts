@@ -473,6 +473,12 @@ describe('authorization matrix', () => {
     // duties inside the database is between two *people* holding these, not
     // between two roles.
     'agency:provider_approval': ['owner_admin'],
+    // Phase 6, decision D4. The narrow half of `agency:providers`: propose a
+    // provider and propose what it pays. The Manager holds this and not
+    // `agency:providers`, which still carries the service ceiling, the
+    // high-value threshold, the float model and agent-line administration —
+    // see migration 20261204140000 for the audit that drew the line here.
+    'agency:provider_registration': ['manager', 'owner_admin'],
     // The approved policy: an independent Manager or Owner. Owner-only was a
     // guess at decision L and migration 20261122000100 corrected it.
     'agency:verify_high_value': ['manager', 'owner_admin'],

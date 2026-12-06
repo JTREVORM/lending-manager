@@ -1,4 +1,4 @@
-import { Settings2 } from 'lucide-react';
+import { Landmark, Settings2, Smartphone } from 'lucide-react';
 
 import { AgencyReadError } from '@/components/agency/read-failure';
 
@@ -14,18 +14,40 @@ import { PageHeader } from '@/components/ui/page-header';
 import { EmptyTableRow } from '@/components/ui/states';
 import { ROUTES } from '@/config/app';
 import { contextCan } from '@/lib/auth/context';
-import { guardPermission } from '@/lib/auth/guard';
+import { guardAnyPermission } from '@/lib/auth/guard';
 import {
   getAgencyAgentAccountRegister,
+  getAgencyCategoryNames,
+  getAgencyProviderCategories,
   getAgencyProviderReadiness,
   getAgencyProviders,
   getAgencyServiceTypes,
   getLiabilityAccountOptions,
   getOperatingBranches,
+  getCategoriesForModule,
 } from '@/lib/data/agency';
+import {
+  AGENCY_MODULE_META,
+  agencyModuleReportsHref,
+  readAgencyModule,
+} from '@/lib/agency/modules';
 import { providerBlockedReason } from '@/lib/domain/agency';
 
-export const metadata = { title: 'Providers and services' };
+type ParamRecord = Readonly<Record<string, string | string[] | undefined>>;
+
+export async function generateMetadata({
+  searchParams,
+}: {
+  readonly searchParams: Promise<ParamRecord>;
+}): Promise<{ readonly title: string }> {
+  const agencyModule = readAgencyModule(await searchParams);
+  return {
+    title:
+      agencyModule === null
+        ? 'Providers and services'
+        : AGENCY_MODULE_META[agencyModule].registerLabel,
+  };
+}
 
 /**
  * The commercial terms every posting is computed from, and how a partner
@@ -89,10 +111,33 @@ function ratePercent(bps: number): string {
   return `${String(whole)}.${String(fraction).padStart(2, '0')}%`;
 }
 
-export default async function AgencyProvidersPage() {
-  const context = await guardPermission(ROUTES.agencyProviders, 'agency:providers');
+export default async function AgencyProvidersPage({
+  searchParams,
+}: {
+  readonly searchParams: Promise<ParamRecord>;
+}) {
+  // Phase 6, decision D4. The Manager holds `agency:provider_registration`
+  // and the Owner holds that and `agency:providers`, so the screen admits
+  // either — and each panel below checks which of the two the reader has.
+  const context = await guardAnyPermission(ROUTES.agencyProviders, [
+    'agency:provider_registration',
+    'agency:providers',
+  ]);
 
-  const [providers, types, liabilities, readiness, agentAccounts, branches] =
+  // §6.1's "Register Bank" and "Register Line" are this screen under two
+  // names. They are not two screens because a bank agent account and a Mobile
+  // Money line are one row of `agency_provider_float_accounts` — the finding
+  // that makes Phase 6 a navigation phase rather than a data-model one — and
+  // two provisioning screens over one table would be two sets of readiness
+  // counts that can disagree.
+  const params = await searchParams;
+  const agencyModule = readAgencyModule(params);
+  const meta = agencyModule === null ? null : AGENCY_MODULE_META[agencyModule];
+  const categories = await getCategoriesForModule(agencyModule);
+  const inModule = (category: string): boolean =>
+    categories === null || categories.includes(category);
+
+  const [providers, types, liabilities, readiness, agentAccounts, branches, registry] =
     await Promise.all([
       getAgencyProviders(),
       getAgencyServiceTypes(),
@@ -100,15 +145,41 @@ export default async function AgencyProvidersPage() {
       getAgencyProviderReadiness(),
       getAgencyAgentAccountRegister(),
       getOperatingBranches(context.profileId),
+      // F16. The categories the registration form offers, read rather than
+      // compiled in. Narrowed to the module when the screen is being read
+      // inside one, so "Register Bank" does not offer a wallet category.
+      getAgencyProviderCategories({
+        activeOnly: true,
+        ...(agencyModule === null ? {} : { agencyModule }),
+      }),
     ]);
+
+  // Every category's display name, retired ones included. The register above
+  // is the *choices*; this is the *labels*, and they are not the same list: a
+  // provider registered into a category that has since been retired still has
+  // to read as that category's name rather than as a bare code.
+  const categoryNames = await getAgencyCategoryNames();
 
   const header = (
     <PageHeader
-      eyebrow="Agency Banking"
-      icon={Settings2}
-      title="Providers and services"
+      eyebrow={meta?.label ?? 'Agency'}
+      icon={
+        agencyModule === 'mobile_money'
+          ? Smartphone
+          : agencyModule === 'banking'
+            ? Landmark
+            : Settings2
+      }
+      title={meta?.registerLabel ?? 'Providers and services'}
       description="The terms every commission figure is computed from."
-      back={{ href: ROUTES.agency, label: 'Agency Services' }}
+      back={
+        agencyModule === null
+          ? { href: ROUTES.agency, label: 'Agency Services' }
+          : {
+              href: agencyModuleReportsHref(agencyModule),
+              label: `${meta?.label ?? ''} reports`,
+            }
+      }
     />
   );
 
@@ -126,7 +197,17 @@ export default async function AgencyProvidersPage() {
   }
   if (!providers.ok || !types.ok) return null;
 
-  const thresholded = types.rows.filter((t) => t.requiresApprovalAbove !== null);
+  // Everything below is this module's, when a module was asked for. The
+  // provider rows carry the category and the service rows carry their
+  // provider, so both narrowings are a predicate rather than a second query.
+  const moduleProviders = providers.rows.filter((p) => inModule(p.category));
+  const moduleProviderIds = new Set(moduleProviders.map((p) => p.id));
+  const moduleTypes =
+    agencyModule === null
+      ? types.rows
+      : types.rows.filter((t) => moduleProviderIds.has(t.providerId));
+
+  const thresholded = moduleTypes.filter((t) => t.requiresApprovalAbove !== null);
 
   return (
     <div className="min-w-0 space-y-4">
@@ -155,10 +236,10 @@ export default async function AgencyProvidersPage() {
               </tr>
             </thead>
             <tbody>
-              {providers.rows.length === 0 ? (
+              {moduleProviders.length === 0 ? (
                 <EmptyTableRow colSpan={6}>No provider is registered.</EmptyTableRow>
               ) : (
-                providers.rows.map((p) => {
+                moduleProviders.map((p) => {
                   const blocked = providerBlockedReason(p);
                   return (
                     <TableRow key={p.id}>
@@ -166,7 +247,7 @@ export default async function AgencyProvidersPage() {
                         <span className="font-mono text-xs">{p.code}</span>
                       </TableCell>
                       <TableCell>{p.name}</TableCell>
-                      <TableCell>{p.category}</TableCell>
+                      <TableCell>{categoryNames.get(p.category) ?? p.category}</TableCell>
                       <TableCell>
                         {p.floatModel === 'provider_float'
                           ? 'Electronic float'
@@ -250,10 +331,10 @@ export default async function AgencyProvidersPage() {
               </tr>
             </thead>
             <tbody>
-              {types.rows.length === 0 ? (
+              {moduleTypes.length === 0 ? (
                 <EmptyTableRow colSpan={7}>No service type is configured.</EmptyTableRow>
               ) : (
-                types.rows.map((t) => (
+                moduleTypes.map((t) => (
                   <TableRow key={t.id}>
                     <TableCell header>
                       <span className="font-mono text-xs">{t.code}</span>
@@ -312,49 +393,68 @@ export default async function AgencyProvidersPage() {
         not read.
       */}
       <ProviderProvisioning
-        readiness={readiness.ok ? readiness.rows : []}
-        agentAccounts={agentAccounts.ok ? agentAccounts.rows : []}
-        serviceTypes={types.rows}
+        readiness={readiness.ok ? readiness.rows.filter((r) => inModule(r.category)) : []}
+        categories={registry.ok ? registry.rows : []}
+        agentAccounts={
+          agentAccounts.ok
+            ? agentAccounts.rows.filter((a) => inModule(a.providerCategory))
+            : []
+        }
+        serviceTypes={moduleTypes}
         branches={branches.ok ? branches.row.choices : []}
         canConfigure={contextCan(context, 'agency:providers')}
+        canPropose={
+          contextCan(context, 'agency:provider_registration') ||
+          contextCan(context, 'agency:providers')
+        }
         canApprove={contextCan(context, 'agency:provider_approval')}
       />
 
       {readiness.ok ? null : <AgencyReadError failure={readiness} />}
 
-      <Card>
-        <CardHeader
-          title="Correct a provisional provider's money model"
-          description="Whether the provider advances electronic float, or the company holds the customer's cash and owes it onward."
-        />
+      {/*
+        The Owner's, and not the Manager's. Decision D4 widened who may propose
+        a provider; where a provider's money sits is an accounting
+        classification that decides what gets posted next, and
+        `set_agency_provider_float_model()` still requires `agency:providers`.
+        A form rendered for somebody the database will refuse is the defect
+        Phase 1 found eighteen times over, so it is not rendered.
+      */}
+      {contextCan(context, 'agency:providers') ? (
+        <Card>
+          <CardHeader
+            title="Correct a provisional provider's money model"
+            description="Whether the provider advances electronic float, or the company holds the customer's cash and owes it onward."
+          />
 
-        <Alert tone="warning" className="mb-3">
-          <p>
-            <strong>This is a configuration correction, not a financial one.</strong> No
-            posted entry is altered, and the change is refused for any provider that holds
-            float, owes anything on its payable, or has a posted or in-flight transaction.
-            What it governs is what gets posted next.
-          </p>
-          <p className="mt-2">
-            The commercial detail each bank still owes us is separate and is not settled
-            by this control: the float facility&rsquo;s limit and terms, the commission
-            rate per transaction type, when commission is paid, and which bank account the
-            float is drawn against. A provider stays provisional until those are confirmed
-            and approved, and a provisional provider cannot be posted against.
-          </p>
-        </Alert>
+          <Alert tone="warning" className="mb-3">
+            <p>
+              <strong>This is a configuration correction, not a financial one.</strong> No
+              posted entry is altered, and the change is refused for any provider that
+              holds float, owes anything on its payable, or has a posted or in-flight
+              transaction. What it governs is what gets posted next.
+            </p>
+            <p className="mt-2">
+              The commercial detail each bank still owes us is separate and is not settled
+              by this control: the float facility&rsquo;s limit and terms, the commission
+              rate per transaction type, when commission is paid, and which bank account
+              the float is drawn against. A provider stays provisional until those are
+              confirmed and approved, and a provisional provider cannot be posted against.
+            </p>
+          </Alert>
 
-        {/*
+          {/*
           A failed liability read is not a reason to withhold the panel. Moving a
           provider *to* `cash_payable` needs a liability account named and would
           have nothing to offer; moving one to `provider_float` — the direction
           the Owner's decision 1 is actually about — needs no account at all.
         */}
-        <FloatModelCorrectionForm
-          providers={providers.rows}
-          liabilities={liabilities.ok ? liabilities.rows : []}
-        />
-      </Card>
+          <FloatModelCorrectionForm
+            providers={moduleProviders}
+            liabilities={liabilities.ok ? liabilities.rows : []}
+          />
+        </Card>
+      ) : null}
     </div>
   );
 }

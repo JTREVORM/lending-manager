@@ -219,14 +219,18 @@ describe('navigation items', () => {
       // in `lib/agency/reporting.ts` and read by `readAgencyReportFilter` —
       // which the hub and its export route both call, so the page and the
       // file cannot disagree about what a filter means.
-      [ROUTES.agencyReports]: [...AGENCY_REPORT_PARAMS],
+      // Phase 6 adds `module` to that list. The hub is each module's Reports
+      // entry, and `paramsWithModuleScope` on the page resolves the module
+      // into the scope the filter reads — so a link carrying only the module
+      // reports on that module rather than on the whole business.
+      [ROUTES.agencyReports]: [...AGENCY_REPORT_PARAMS, 'module'],
       // The transaction register, narrowed to one provider. The rail carries
       // one of these per configured Mobile Money network.
-      [ROUTES.agencyHistory]: ['provider', 'status'],
+      [ROUTES.agencyHistory]: ['provider', 'status', 'module'],
       // The bank agent account register, narrowed to one bank. A route per
       // bank would be a route that has to be created when a bank is
       // registered.
-      [ROUTES.agencyBankingAccounts]: ['provider'],
+      [ROUTES.agencyBankingAccounts]: ['provider', 'category'],
       // The transfers screen is scoped to one provider, because a transfer's
       // two ends must belong to one provider and offering the cross-provider
       // pair would teach the wrong model.
@@ -236,6 +240,14 @@ describe('navigation items', () => {
       // Mobile Money line are one row of `agency_provider_float_accounts`,
       // and `readCategory` on the page is what reads this.
       [ROUTES.agencyStaffing]: ['category'],
+      // Phase 6 §6.1. The two modules are views of these screens rather than
+      // screens of their own: one counter records a deposit whatever the
+      // provider is, and one provisioning screen registers a bank or a Mobile
+      // Money network. `readAgencyModule` on each page is what reads this.
+      [ROUTES.agencyRecord]: ['module'],
+      [ROUTES.agencyProviders]: ['module'],
+      [ROUTES.agencyPending]: ['module'],
+      [ROUTES.agencyLines]: ['module'],
     };
 
     for (const item of NAV_ITEMS) {
@@ -1202,19 +1214,19 @@ describe('the menu across the server/client boundary', () => {
       The module list is resolved here, on the client side, rather than
       received as a prop.
 
-      It used to be `NAV_MODULES` imported directly. The rail now goes through
-      `visibleNavModules`, which reads `NAV_MODULES` and applies the capability
-      filter in one place — and `withAgencyNavData`, which grafts the
-      data-driven branches onto the result. What matters is unchanged and is
-      what this asserts: the thing holding the Lucide icons is reached by an
-      import on this side of the boundary, never handed across it.
+      It used to be `NAV_MODULES` imported directly, then `visibleNavModules`
+      plus `withAgencyNavData` — which grafted the Agency module's per-bank and
+      per-line branches, read from the database, onto the filtered result.
+      Phase 6 §6.1 names six Agency entries and none of them is a per-bank
+      branch, so the graft is gone and `visibleNavModules` is the whole of it.
+      What matters is unchanged and is what this asserts: the thing holding the
+      Lucide icons is reached by an import on this side of the boundary, never
+      handed across it.
     */
     expect(nav).toMatch(
       /import \{[\s\S]*?visibleNavModules[\s\S]*?\} from '\.\/nav-items'/,
     );
-    expect(nav).toMatch(
-      /import \{[\s\S]*?withAgencyNavData[\s\S]*?\} from '\.\/nav-items'/,
-    );
+    expect(nav).not.toContain('withAgencyNavData');
     expect(nav).toContain("menu === 'portal'");
   });
 
@@ -1246,21 +1258,21 @@ describe('the menu across the server/client boundary', () => {
     expect(props).toContain('permissions:');
     expect(props).not.toContain('NavItem[]');
     /*
-      The Agency redesign added a fourth prop, and it is the one that most
-      needed this test.
+      The Agency redesign added a fourth prop — `agency`, the configured banks,
+      Mobile Money networks and agent accounts, read from the database by the
+      shell and handed across this boundary as strings and string unions.
+      Phase 6 took it away with the branches it fed, so the boundary is back
+      to three strings and an array of strings, and the safest version of this
+      test is the one that says so.
 
-      The rail's Agency branch shows the configured banks, the Mobile Money
-      networks and the agent accounts registered against each, and all three
-      are read from the database by the shell — which is a Server Component.
-      So something does now cross this boundary, and `AgencyNavData` is
-      deliberately strings and string unions only: an id, a label, a status.
-
-      Had a dynamic branch been given a Lucide icon of its own, it would have
-      been a component crossing the boundary and every page in the application
-      would have failed to render. `NavGroup` documents that; this asserts the
-      prop's type is not one that holds icons.
+      The rule it was protecting still holds and is still worth asserting: a
+      Lucide icon is a React component, and had one ever been attached to a
+      data-driven branch it would have crossed this boundary and taken every
+      page in the application down with it. Nothing of that shape may appear
+      in these props.
     */
-    expect(props).toContain('agency?:');
+    expect(props).not.toContain('agency?:');
+    expect(props).not.toContain('AgencyNavData');
     expect(props).not.toContain('NavGroup[]');
     expect(props).not.toContain('NavModule[]');
   });

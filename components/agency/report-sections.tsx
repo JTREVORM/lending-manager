@@ -83,12 +83,44 @@ export interface AgencyReportData {
 }
 
 /** The period and scope a report covers, stated above every one of them. */
+/**
+ * Sections whose figures include records that belong to no provider.
+ *
+ * Phase 6 §6 and §9 scope a module's reports to its own
+ * `provider_category` — transactions, commission, settlements and provider
+ * float statements all carry one, and `20261204150000` made that a predicate
+ * the database applies. Three records do not and cannot: a till's physical
+ * cash count, a branch's deposit of its cash, and a branch's daily cash
+ * movement. A drawer of notes is not any provider's, and attributing one to
+ * whichever module asked would invent a fact the count does not contain.
+ *
+ * So those figures appear in both modules, and the two sections that show
+ * them say so. The alternative — showing them silently under a module's
+ * heading — is the kind of unstated scope this project treats as a reporting
+ * defect rather than a wording choice.
+ */
+const CROSS_MODULE_SECTIONS: ReadonlySet<string> = new Set([
+  'cash-float',
+  'reconciliation',
+]);
+
 export function ReportScopeLine({ filter }: { readonly filter: AgencyReportFilter }) {
+  const crossModule = filter.scope !== 'all' && CROSS_MODULE_SECTIONS.has(filter.section);
+
   return (
-    <p className="text-text-muted text-xs">
-      {agencyScopeLabel(filter)} · {agencyPeriodLabel(filter)} · {filter.range.from} to{' '}
-      {filter.range.to}
-    </p>
+    <div className="min-w-0 space-y-1">
+      <p className="text-text-muted text-xs">
+        {agencyScopeLabel(filter)} · {agencyPeriodLabel(filter)} · {filter.range.from} to{' '}
+        {filter.range.to}
+      </p>
+      {crossModule ? (
+        <p className="text-text-muted text-xs">
+          Physical cash counts, cash banked and daily cash movement are a branch&rsquo;s
+          and a till&rsquo;s, not a provider&rsquo;s, so those figures are the same in
+          both modules. Everything else here is this module&rsquo;s alone.
+        </p>
+      ) : null}
+    </div>
   );
 }
 
@@ -227,7 +259,7 @@ function Overview({
         {data.accounts.ok ? (
           <AgentAccountTable
             rows={accounts}
-            category={filter.scope === 'banking' ? 'agency_banking' : 'mobile_money'}
+            agencyModule={filter.scope === 'mobile_money' ? 'mobile_money' : 'banking'}
             caption="Agency accounts and lines"
             emptyMessage="No agent account or agent line is registered in this scope yet."
           />

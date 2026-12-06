@@ -1,11 +1,12 @@
 'use client';
 
-import { useActionState, useMemo, useState } from 'react';
+import { useActionState, useMemo } from 'react';
 
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { Field } from '@/components/ui/field';
+import { Field, SelectField } from '@/components/ui/field';
+import { useFormValues } from '@/components/ui/form-values';
 import { Money } from '@/components/ui/money';
 import {
   submitReconciliationAction,
@@ -19,6 +20,14 @@ export interface ReconciliationFormProps {
   readonly cashAccounts: readonly LedgerAccountSummary[];
   readonly today: BusinessDate;
   readonly requiresReview: boolean;
+}
+
+/** Everything the form collects, as the controls hold it. */
+interface ReconciliationFormValues {
+  accountId: string;
+  businessDate: string;
+  countedBalance: string;
+  explanation: string;
 }
 
 /**
@@ -47,16 +56,30 @@ export function ReconciliationForm({
     FormData
   >(submitReconciliationAction, undefined);
 
-  const [accountId, setAccountId] = useState<string>(cashAccounts[0]?.accountId ?? '');
-  const [countedText, setCountedText] = useState('');
-
-  const account = useMemo(
-    () => cashAccounts.find((a) => a.accountId === accountId),
-    [cashAccounts, accountId],
+  // Decision B §5b, item 8. The account and the count were already React
+  // state, because the variance panel is derived from them live. The date and
+  // the explanation were not, and React 19 empties an uncontrolled Server
+  // Action form when the action settles — so the explanation of a difference,
+  // which is the one answer on this form that takes thought to write, was the
+  // one a refusal discarded.
+  const { values, set, formRef } = useFormValues<ReconciliationFormValues>(
+    {
+      accountId: cashAccounts[0]?.accountId ?? '',
+      businessDate: today,
+      countedBalance: '',
+      explanation: '',
+    },
+    result,
   );
 
-  const counted = Number(countedText.replace(/[,\s]/g, ''));
-  const validCount = Number.isSafeInteger(counted) && counted >= 0 && countedText !== '';
+  const account = useMemo(
+    () => cashAccounts.find((a) => a.accountId === values.accountId),
+    [cashAccounts, values.accountId],
+  );
+
+  const counted = Number(values.countedBalance.replace(/[,\s]/g, ''));
+  const validCount =
+    Number.isSafeInteger(counted) && counted >= 0 && values.countedBalance !== '';
   const variance = validCount && account !== undefined ? counted - account.balance : null;
 
   if (result?.ok === true) {
@@ -69,34 +92,24 @@ export function ReconciliationForm({
   }
 
   return (
-    <form action={submit} className="min-w-0 space-y-4">
+    <form ref={formRef} action={submit} className="min-w-0 space-y-4">
       {result?.ok === false ? <Alert tone="danger">{result.message}</Alert> : null}
 
       <Card>
         <div className="grid min-w-0 gap-4 sm:grid-cols-2">
           <div className="min-w-0">
-            <label
-              htmlFor="accountId"
-              className="text-text mb-1.5 block text-sm font-medium"
-            >
-              Account
-            </label>
-            <select
-              id="accountId"
+            <SelectField
+              label="Account"
               name="accountId"
               required
-              value={accountId}
-              onChange={(event) => {
-                setAccountId(event.target.value);
-              }}
-              className="border-border bg-surface text-text focus:outline-accent min-h-11 w-full rounded-lg border px-3 text-sm focus:outline-2 focus:outline-offset-2"
-            >
-              {cashAccounts.map((cash) => (
-                <option key={cash.accountId} value={cash.accountId}>
-                  {cash.name}
-                </option>
-              ))}
-            </select>
+              value={values.accountId}
+              error={result?.fieldErrors?.accountId?.[0]}
+              onChange={(event) => set('accountId', event.target.value)}
+              options={cashAccounts.map((cash) => ({
+                value: cash.accountId,
+                label: cash.name,
+              }))}
+            />
             {account !== undefined ? (
               <p className="text-text-muted mt-1 text-xs">
                 The ledger says <Money amount={account.balance} />
@@ -109,7 +122,8 @@ export function ReconciliationForm({
             name="businessDate"
             type="date"
             required
-            defaultValue={today}
+            value={values.businessDate}
+            onChange={(event) => set('businessDate', event.target.value)}
             max={today}
             error={result?.fieldErrors?.businessDate?.[0]}
           />
@@ -120,10 +134,8 @@ export function ReconciliationForm({
             inputMode="numeric"
             autoComplete="off"
             required
-            value={countedText}
-            onChange={(event) => {
-              setCountedText(event.target.value);
-            }}
+            value={values.countedBalance}
+            onChange={(event) => set('countedBalance', event.target.value)}
             error={result?.fieldErrors?.countedBalance?.[0]}
             hint="What is actually there. Zero is a valid answer."
           />
@@ -132,6 +144,8 @@ export function ReconciliationForm({
             label="Explanation (optional)"
             name="explanation"
             autoComplete="off"
+            value={values.explanation}
+            onChange={(event) => set('explanation', event.target.value)}
             error={result?.fieldErrors?.explanation?.[0]}
             hint="Needed if the count differs."
           />

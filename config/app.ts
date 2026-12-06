@@ -286,6 +286,19 @@ export const ROUTES = {
   agencyExceptions: '/agency/exceptions',
   agencyProviders: '/agency/providers',
   /**
+   * Phase 7, F16. The provider category register.
+   *
+   * Deliberately not a `?section=` of `/agency/providers`. A category is not
+   * a provider: it is the accounting classification a provider is registered
+   * *into*, it decides which of the two Agency modules that provider's
+   * transactions are reported under, and configuring one is the Owner's
+   * (`agency:providers`) where registering a provider is now also the
+   * Manager's (`agency:provider_registration`). Two authorities on one
+   * screen would mean a screen the Manager reaches and half of which refuses
+   * them, which is the Phase 1 defect.
+   */
+  agencyCategories: '/agency/categories',
+  /**
    * Phase 4E. The Mobile Money screens.
    *
    * `/agency/money` is the provider-and-line view of the same postings the

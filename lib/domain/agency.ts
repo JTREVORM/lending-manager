@@ -455,6 +455,16 @@ export interface AgencyLineCommissionRow {
   readonly providerId: string;
   readonly providerCode: string;
   readonly providerName: string;
+  /**
+   * The provider's category, which is what says whether this row is a bank
+   * agent account or a Mobile Money line.
+   *
+   * Both views already carry it — it is what `categories` filters on — and a
+   * screen showing both kinds needs it per row rather than per screen. Phase
+   * 6 found the alternative: the unscoped register called every card an
+   * "agent account", Mobile Money lines included.
+   */
+  readonly providerCategory: AgencyProviderCategory;
   readonly branchId: string;
   readonly branchCode: string;
   readonly tillName: string;
@@ -708,14 +718,137 @@ export interface BankingStaffOption {
 // ---------------------------------------------------------------------------
 
 /**
- * The categories `agency_service_providers.category` admits.
+ * What a provider category is, now that it is a row.
  *
- * Declared here as the single list the navigation, the banking screens and the
- * Mobile Money screens all read, so "which providers are banks" is one answer
- * in one place rather than a predicate written three times. The values are the
- * database's own CHECK from Phase 4A and are not invented here.
+ * Phase 7 (F16) replaced the seven-value `CHECK` on
+ * `agency_service_providers.category` with `agency_provider_categories`: one
+ * row per category, carrying the module it belongs to, the two accounting
+ * accounts a provider of it posts through, which float models and directions
+ * it admits, and whether it is still offered. A new category is a row the
+ * Owner writes on a screen, not a migration.
+ *
+ * So the type is `string`. Nothing in this application may branch on a
+ * category's value, because the set is open — which is the whole of F16. What
+ * code may do with a category is look it up, and that is what
+ * `AgencyProviderCategoryRow` is for.
  */
-export const AGENCY_PROVIDER_CATEGORIES = [
+export type AgencyProviderCategory = string;
+
+/** One row of `agency_provider_categories`, as a screen reads it. */
+export interface AgencyProviderCategoryRow {
+  readonly id: string;
+  readonly code: AgencyProviderCategory;
+  readonly name: string;
+  readonly description: string | null;
+  /** `banking` or `mobile_money`: the module assignment §3 requires. */
+  readonly agencyModule: string;
+  readonly incomeAccountCode: string;
+  /** The account's own name, so the screen need not look it up a second time. */
+  readonly incomeAccountName: string | null;
+  readonly payableAccountCode: string;
+  readonly payableAccountName: string | null;
+  readonly allowsProviderFloat: boolean;
+  readonly allowsCashPayable: boolean;
+  readonly allowedDirections: readonly string[];
+  readonly isActive: boolean;
+  /** One of the seven that predate Phase 7. Its code cannot be changed. */
+  readonly isSystem: boolean;
+  readonly sortOrder: number;
+  /** How many providers are registered under it, for the Owner's screen. */
+  readonly providerCount: number;
+  /**
+   * How many of those are live.
+   *
+   * Separate from `providerCount` because retiring a category is refused
+   * nothing on this count but reads very differently to an Owner: "3
+   * providers, none live" is a category that was configured and never used,
+   * and "3 providers, 3 live" is one the counter depends on.
+   */
+  readonly activeProviderCount: number;
+}
+
+/** One row of `agency_provider_category_revisions` — §3's audit history. */
+export interface AgencyProviderCategoryRevisionRow {
+  readonly id: string;
+  readonly categoryCode: string;
+  readonly revision: number;
+  readonly action: 'registered' | 'revised' | 'activated' | 'deactivated';
+  readonly changedAt: string;
+  readonly changedByName: string | null;
+  readonly reason: string | null;
+  /** Each pair is `[what it was, what it became]`, omitted when unchanged. */
+  readonly changes: readonly {
+    readonly field: string;
+    readonly from: string;
+    readonly to: string;
+  }[];
+}
+
+/**
+ * The four `agency_transaction_types.direction` values the posting engine
+ * implements.
+ *
+ * This list is NOT dynamic and is not meant to be. §5 of the Phase 7
+ * authorization is explicit: "New services must use supported, validated
+ * accounting behaviors. Do not allow arbitrary journal formulas or
+ * unrestricted account mappings that could corrupt the ledger." A direction is
+ * a posting shape somebody wrote and tested — a deposit debits the float and
+ * credits the till, a withdrawal does the reverse — so a fifth direction is a
+ * fifth posting function, which is code. A category chooses a subset of these
+ * four; it cannot add to them, and the database says the same.
+ */
+export const AGENCY_SERVICE_DIRECTIONS = [
+  'deposit',
+  'withdrawal',
+  'payment',
+  'transfer',
+] as const;
+export type AgencyServiceDirection = (typeof AGENCY_SERVICE_DIRECTIONS)[number];
+
+export function isAgencyServiceDirection(
+  value: unknown,
+): value is AgencyServiceDirection {
+  return (
+    typeof value === 'string' &&
+    (AGENCY_SERVICE_DIRECTIONS as readonly string[]).includes(value)
+  );
+}
+
+export const AGENCY_SERVICE_DIRECTION_LABELS: Readonly<
+  Record<AgencyServiceDirection, string>
+> = {
+  deposit: 'Deposit — the customer hands cash over the counter',
+  withdrawal: 'Withdrawal — the customer takes cash out',
+  payment: 'Payment — the customer settles a bill with a third party',
+  transfer: 'Transfer — money moves between two accounts',
+};
+
+/**
+ * Whether a string is shaped like a category code.
+ *
+ * Phase 7. It cannot answer whether the category *exists* — that is a database
+ * question, and a function in this module that pretended to answer it would be
+ * the compiled-in list F16 removed. What it answers is whether a value read
+ * off a URL or a form is a plausible code at all, which is the check a route
+ * parameter needs before it is used in a query.
+ */
+export function isAgencyProviderCategoryCode(
+  value: unknown,
+): value is AgencyProviderCategory {
+  return typeof value === 'string' && /^[a-z][a-z0-9_]{1,31}$/.test(value);
+}
+
+/**
+ * The seven categories the database is seeded with.
+ *
+ * Kept for exactly two purposes, and not as a vocabulary: the seed assertions
+ * in `tests/db`, and the two modules' default roster category in
+ * `lib/agency/modules.ts`, which has to name *a* category to open the
+ * registered-accounts screen on. Nothing reads it to decide what a category
+ * list contains, and `tests/integration/no-provider-hardcoding.test.ts`
+ * asserts that no screen does.
+ */
+export const SEEDED_AGENCY_PROVIDER_CATEGORIES = [
   'mobile_money',
   'agency_banking',
   'utility',
@@ -724,27 +857,6 @@ export const AGENCY_PROVIDER_CATEGORIES = [
   'airtime_data',
   'other',
 ] as const;
-export type AgencyProviderCategory = (typeof AGENCY_PROVIDER_CATEGORIES)[number];
-
-export function isAgencyProviderCategory(
-  value: unknown,
-): value is AgencyProviderCategory {
-  return (
-    typeof value === 'string' &&
-    (AGENCY_PROVIDER_CATEGORIES as readonly string[]).includes(value)
-  );
-}
-
-/** How a category is written on a screen. */
-export const AGENCY_CATEGORY_LABELS: Readonly<Record<AgencyProviderCategory, string>> = {
-  mobile_money: 'Mobile Money',
-  agency_banking: 'Agent Banking',
-  utility: 'Utilities',
-  school_fees: 'School fees',
-  tv_subscription: 'TV subscriptions',
-  airtime_data: 'Airtime & data',
-  other: 'Other services',
-};
 
 /**
  * One agent account or agent line, with its identity and today's position.
@@ -773,11 +885,18 @@ export interface AgencyAgentAccountRow extends AgencyMoneyLineRow {
  * screen serving both would otherwise have to pick one word and be wrong half
  * the time.
  */
-export function agentAccountNoun(category: AgencyProviderCategory): {
+export function agentAccountNoun(agencyModule: string): {
   readonly singular: string;
   readonly plural: string;
 } {
-  return category === 'mobile_money'
+  // Phase 7, F16. Decided by the module, not by a category's name.
+  //
+  // This tested `category === 'mobile_money'`, which was the same answer while
+  // that was the only category in the Mobile Money module. With categories as
+  // rows, a business that registers a second wallet category would have had
+  // its lines called "agent accounts" — and §3 forbids deciding module
+  // membership by a name. The module is what a line is a line of.
+  return agencyModule === 'mobile_money'
     ? { singular: 'agent line', plural: 'agent lines' }
     : { singular: 'agent account', plural: 'agent accounts' };
 }

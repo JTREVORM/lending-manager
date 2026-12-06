@@ -60,6 +60,14 @@ export const REFERENCE_SCOPES = [
   // shape is what matters, and a document a person reads out loud should look
   // like the ones beside it.
   'capital_funding',
+  // Phase 5, Decision A. An internal capital voucher: the business's own
+  // numbered record of cash a contributor handed over in person, where there
+  // is no bank slip, transfer or cheque to quote. Five digits like the
+  // funding it evidences. It is deliberately a *different* prefix from
+  // `capital_funding`, because the two numbers appear side by side on one
+  // register row and a reader has to be able to tell which is the document
+  // and which is the evidence.
+  'capital_voucher',
   // Polytos Phase 1. Membership numbers, e.g. MB260001.
   'membership',
   // Polytos Phase 2. Each document the membership and savings workflows
@@ -110,6 +118,7 @@ export const REFERENCE_SCOPE_LABELS: Readonly<Record<ReferenceScope, string>> = 
   reconciliation: 'Daily counts',
   bank_deposit: 'Bank deposits',
   capital_funding: 'Capital introduced',
+  capital_voucher: 'Capital vouchers',
   membership: 'Memberships',
   membership_fee: 'Registration fee receipts',
   savings_account: 'Savings accounts',
@@ -163,6 +172,7 @@ export const REFERENCE_FORMAT_DEFAULTS: Readonly<
   bank_deposit: { scope: 'bank_deposit', prefix: 'BD', padding: 5 },
   // 'CF' for capital funding.
   capital_funding: { scope: 'capital_funding', prefix: 'CF', padding: 5 },
+  capital_voucher: { scope: 'capital_voucher', prefix: 'CV', padding: 5 },
   // Padded to four like loans and payments rather than three like clients: a
   // membership number is quoted on a card and in a meeting register, and
   // widening it later would put two shapes into circulation.

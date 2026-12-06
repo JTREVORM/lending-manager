@@ -1003,7 +1003,12 @@ export async function recordCapitalFundingAction(
     p_funder_name: input.funderName,
     p_funded_on: input.fundedOn,
     p_evidence_kind: input.evidenceKind,
-    p_evidence_reference: input.evidenceReference,
+    // Empty string rather than null, so the twelve-parameter signature of
+    // `record_capital_funding()` is unchanged and nothing in the generated
+    // database types has to move. The function reads it through
+    // `nullif(btrim(coalesce(...)), '')`, so a blank arrives as null and a
+    // voucher number is issued. Phase 5, Decision A.
+    p_evidence_reference: input.evidenceReference ?? '',
     p_idempotency_key: input.idempotencyKey,
     p_interest_rate_bps: input.interestRateBps ?? null,
     p_repayment_due_on: input.repaymentDueOn ?? null,
@@ -1018,9 +1023,38 @@ export async function recordCapitalFundingAction(
   revalidateFinance();
   revalidatePath(ROUTES.capital);
 
+  const recordId = typeof data === 'string' ? data : undefined;
+
+  // Phase 5, Decision A. When POLYTOS issued the voucher number, the operator
+  // has to write that number on the paper voucher before it leaves their
+  // desk, so the number is read back and said in the confirmation rather than
+  // left for them to find in the register. Only on that one path, and a
+  // failure to read it is not a failure to record: the funding is already
+  // written, and the register shows the number either way.
+  let issuedVoucher: string | null = null;
+  if (
+    input.evidenceKind === 'internal_voucher' &&
+    (input.evidenceReference ?? '').trim() === '' &&
+    recordId !== undefined
+  ) {
+    const { data: row, error: readError } = await supabase
+      .from('capital_funding_register')
+      .select('evidence_reference')
+      .eq('funding_id', recordId)
+      .maybeSingle();
+
+    if (readError !== null) {
+      logger.warn('A capital voucher was issued but could not be read back.', {
+        code: readError.code,
+      });
+    } else if (typeof row?.evidence_reference === 'string') {
+      issuedVoucher = row.evidence_reference;
+    }
+  }
+
   return {
     ok: true,
-    recordId: typeof data === 'string' ? data : undefined,
+    recordId,
     // Said plainly: an Owner who believes the balance sheet already carries
     // this will reconcile against a figure that is not there.
     //
@@ -1030,7 +1064,9 @@ export async function recordCapitalFundingAction(
     // business with one Owner that it needed to hire another, and the screen
     // around it said the opposite.
     message:
-      'Capital recorded. Nothing has posted yet: an Owner or Administrator other than you must check it against the evidence.',
+      issuedVoucher === null
+        ? 'Capital recorded. Nothing has posted yet: an Owner or Administrator other than you must check it against the evidence.'
+        : `Capital recorded as voucher ${issuedVoucher}. Write that number on the voucher and file it. Nothing has posted yet: an Owner or Administrator other than you must check it against the voucher.`,
   };
 }
 

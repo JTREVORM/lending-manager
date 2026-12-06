@@ -1,31 +1,37 @@
 /**
- * The Agency rail: three branches, data-driven, and authorised at every depth.
+ * The Agency rail: exactly two modules, nothing lost behind them.
  *
  * ## What these protect
  *
- * The redesign's whole claim is that the Agency module is now a tree whose
- * shape comes from the business rather than from this repository: Agent
- * Banking and Mobile Money are separate branches, each configured bank and
- * each Mobile Money network is a branch built from the provider register, and
- * each registered agent account or line is a destination under its provider.
+ * Phase 6 §6.1 names the rail in full — two groups, three entries each, and
+ * nothing else — and in the same breath forbids getting there by deletion:
+ * "Float, commission, settlement and reconciliation screens must be
+ * **preserved as tabs or sections, not deleted**."
  *
- * Every one of those sentences is falsifiable, and the ways it could quietly
- * become false are specific:
+ * Those two requirements pull against each other, and the way they quietly
+ * stop being met is specific:
  *
- *   * a provider code hard-coded somewhere, so a bank registered next year
- *     does not appear;
- *   * a destination in the rail whose route guards a capability the entry does
- *     not declare, so the rail offers a refusal;
- *   * a branch that survives the capability filter for a reader who may see
- *     nothing in it — which happened, and is the reason
- *     `visibleNavGroup` distinguishes "no data" from "not yours";
- *   * an icon on a data-driven branch, which would be a React component
- *     crossing the server/client boundary and would fail every page in the
- *     application.
+ *   * a fourth group, or a fourth entry, creeping back into a module;
+ *   * one of the twenty-seven destinations the rail used to carry disappearing
+ *     with the branch it hung off, which is deletion by refactor;
+ *   * an entry whose route guards a capability the entry does not declare, so
+ *     the rail offers a refusal — which is F12 and F15, what Phase 1 found;
+ *   * a provider code written into the navigation, so a bank registered next
+ *     year does not appear;
+ *   * the two modules overlapping or leaving a gap in `provider_category`, so
+ *     a Yaka payment shows in both modules' reports or in neither.
  *
- * `tests/integration/navigation.test.tsx` holds the rail's general
- * guarantees — permission-to-route parity over every entry, the module filter,
- * the boundary. This file is about the Agency tree in particular.
+ * Every test here is one of those. `tests/integration/navigation.test.tsx`
+ * holds the rail's general guarantees — permission-to-route parity over every
+ * entry, the module filter, the boundary; this file is about the Agency tree
+ * and the fold-in behind it.
+ *
+ * ## The fold-in is asserted against a written-down list
+ *
+ * `BEFORE_PHASE_6` below is every destination the rail offered before this
+ * phase, copied from the declaration it replaced. It is the only honest way to
+ * assert "nothing was deleted": a test that read the current tree and found it
+ * self-consistent would pass just as well after an entry was dropped.
  */
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -34,20 +40,24 @@ import { join } from 'node:path';
 import {
   NAV_ITEMS,
   NAV_MODULES,
-  activeNavGroupIds,
-  currentNavItem,
   groupItems,
   moduleItems,
+  navPath,
   visibleNavModules,
-  withAgencyNavData,
-  type AgencyNavData,
   type NavGroup,
   type NavModule,
 } from '@/components/layout/nav-items';
 import { ROUTES } from '@/config/app';
 import { permissionForPath } from '@/lib/auth/routing';
 import { ROLE_PERMISSIONS } from '@/lib/permissions';
-import { navPath } from '@/components/layout/nav-items';
+import {
+  AGENCY_MODULES,
+  agencyModuleEntries,
+  agencyModuleSections,
+  categoriesForModule,
+} from '@/lib/agency/modules';
+import { categoriesForScope } from '@/lib/agency/reporting';
+import { SEEDED_AGENCY_PROVIDER_CATEGORIES } from '@/lib/domain/agency';
 
 /** The Agency module, as declared. */
 function agencyModule(): NavModule {
@@ -57,197 +67,354 @@ function agencyModule(): NavModule {
 }
 
 function groupById(groups: readonly NavGroup[], id: string): NavGroup {
-  for (const group of groups) {
-    if (group.id === id) return group;
-    const deeper = group.groups === undefined ? null : findDeep(group.groups, id);
-    if (deeper !== null) return deeper;
-  }
-  throw new Error(`no group ${id}`);
-}
-
-function findDeep(groups: readonly NavGroup[], id: string): NavGroup | null {
-  for (const group of groups) {
-    if (group.id === id) return group;
-    const deeper = group.groups === undefined ? null : findDeep(group.groups, id);
-    if (deeper !== null) return deeper;
-  }
-  return null;
+  const found = groups.find((group) => group.id === id);
+  if (found === undefined) throw new Error(`no group ${id}`);
+  return found;
 }
 
 /**
- * Two banks and two networks, one of each with no account registered.
+ * Every destination the Agency rail offered before Phase 6.
  *
- * Deliberately not MTN and Airtel: a fixture naming the real providers would
- * pass just as well against an implementation that had their codes written
- * into it, which is the exact failure these tests exist to catch.
+ * Twenty-seven of them: Agent Banking's twelve direct entries, the four under
+ * "Banks & Agent Accounts", Mobile Money's two, and the nine of the forbidden
+ * "Consolidated Agency Reports" group. Query strings are kept where the old
+ * entry carried one, because `?section=commission` and `?section=settlements`
+ * were separate destinations and dropping either would be a deletion.
  */
-const FIXTURE: AgencyNavData = {
-  banks: [
-    {
-      code: 'TESTBANK_A',
-      name: 'Test Bank A',
-      accounts: [
-        {
-          id: '11111111-1111-4111-8111-111111111111',
-          label: 'Main counter',
-          status: 'active',
-        },
-        {
-          id: '22222222-2222-4222-8222-222222222222',
-          label: 'Market branch',
-          status: 'suspended',
-        },
-      ],
-    },
-    { code: 'TESTBANK_B', name: 'Test Bank B', accounts: [] },
-  ],
-  mobileMoney: [
-    {
-      code: 'TESTNET_1',
-      name: 'Test Network One',
-      accounts: [
-        { id: '33333333-3333-4333-8333-333333333333', label: 'Line 1', status: 'active' },
-        { id: '44444444-4444-4444-8444-444444444444', label: 'Line 2', status: 'closed' },
-      ],
-    },
-    { code: 'TESTNET_2', name: 'Test Network Two', accounts: [] },
-  ],
-};
+const BEFORE_PHASE_6: readonly string[] = [
+  // Agent Banking, direct
+  ROUTES.agencyBanking,
+  ROUTES.agencyRecord,
+  ROUTES.agencyPending,
+  ROUTES.agencyHistory,
+  ROUTES.agencyReplenish,
+  ROUTES.agencyTransfers,
+  ROUTES.agencyCashBanking,
+  ROUTES.agencyCommission,
+  ROUTES.agencyPayables,
+  ROUTES.agencyCashCount,
+  ROUTES.agencyFloatCount,
+  `${ROUTES.agencyReports}?scope=banking`,
+  // Banks & Agent Accounts
+  ROUTES.agencyBankingAccounts,
+  ROUTES.agencyProviders,
+  ROUTES.agencyLines,
+  `${ROUTES.agencyStaffing}?category=agency_banking`,
+  // Mobile Money
+  ROUTES.agencyMoney,
+  `${ROUTES.agencyStaffing}?category=mobile_money`,
+  // Consolidated Agency Reports
+  ROUTES.agencyReports,
+  `${ROUTES.agencyReports}?section=transactions`,
+  `${ROUTES.agencyReports}?section=cash-float`,
+  `${ROUTES.agencyReports}?section=commission`,
+  `${ROUTES.agencyReports}?section=settlements`,
+  `${ROUTES.agencyReports}?section=reconciliation`,
+  `${ROUTES.agencyReports}?section=performance`,
+  ROUTES.agencyExceptions,
+  `${ROUTES.agencyReports}?section=export`,
+];
 
-const OWNER = ROLE_PERMISSIONS.owner_admin;
-
-/** The Agency module as the Owner sees it, with the fixture grafted on. */
-function ownerAgency(data: AgencyNavData = FIXTURE): NavModule {
-  const modules = withAgencyNavData(visibleNavModules(OWNER), data);
-  const block = modules.find((m) => m.id === 'agency');
-  if (block === undefined) throw new Error('the Owner cannot see the Agency module');
-  return block;
+/** Everything Phase 6 offers: the six rail entries plus both modules' sections. */
+function offeredAfterPhase6(): readonly string[] {
+  return [
+    ...moduleItems(agencyModule()).map((item) => item.href),
+    ...AGENCY_MODULES.flatMap((id) =>
+      agencyModuleSections(id).map((section) => section.href),
+    ),
+  ];
 }
 
-describe('the Agency rail — its shape', () => {
-  it('has exactly three branches and no loose entries of its own', () => {
+describe('the Agency rail — the shape §6.1 asks for', () => {
+  it('has exactly two groups and no loose entries of its own', () => {
     const block = agencyModule();
 
-    // No direct items: every Agency destination belongs to one of the three
-    // branches, and a loose row above them would belong to none of them.
     expect(block.items).toHaveLength(0);
     expect((block.groups ?? []).map((g) => g.id)).toEqual([
       'agency-banking',
       'agency-money',
-      'agency-consolidated',
     ]);
   });
 
-  it('offers no destination twice anywhere in the module', () => {
-    /*
-      Two rows on one href would both claim to be the open page, which is the
-      one thing the active-route resolver cannot recover from.
+  it('gives each module exactly the three entries, in order, under the asked-for names', () => {
+    const groups = agencyModule().groups ?? [];
 
-      The desktop rail's own E2E test asserts this across the modules, but it
-      collects the links each module renders when open — and the Agency
-      module's destinations live inside branches that are closed at that
-      moment, so it now sees none of them. This is where that property is
-      held for this module, over the whole grafted tree, branches included.
-    */
-    const hrefs = moduleItems(ownerAgency()).map((item) => item.href);
+    const banking = groupById(groups, 'agency-banking');
+    expect(banking.label).toBe('Agent Banking');
+    expect(banking.groups ?? []).toHaveLength(0);
+    expect(banking.items.map((i) => i.label)).toEqual([
+      'Record Transaction',
+      'Register Bank',
+      'Reports',
+    ]);
 
-    expect(hrefs.length).toBeGreaterThan(30);
+    const money = groupById(groups, 'agency-money');
+    expect(money.label).toBe('Mobile Money');
+    expect(money.groups ?? []).toHaveLength(0);
+    // F12: Mobile Money carried Overview and Line authorisations only. Both
+    // `/agency/record` and `/agency/lines` existed and were reachable by
+    // typing the URL; neither was in this branch.
+    expect(money.items.map((i) => i.label)).toEqual([
+      'Record Transaction',
+      'Register Line',
+      'Reports',
+    ]);
+  });
+
+  it('is rid of the third group', () => {
+    // "Consolidated Agency Reports", nine entries, seven of them `?section=`
+    // views of one screen. §6.1: "The third top-level group must go."
+    const ids = (agencyModule().groups ?? []).map((g) => g.id);
+    expect(ids).not.toContain('agency-consolidated');
+  });
+
+  it('offers no destination twice in the rail', () => {
+    const hrefs = moduleItems(agencyModule()).map((item) => item.href);
+    expect(hrefs).toHaveLength(6);
     expect(new Set(hrefs).size, 'the Agency rail offers one href twice').toBe(
       hrefs.length,
     );
   });
 
-  it('separates Agent Banking from Mobile Money, with no destination in both', () => {
+  it('shares no href between the two modules', () => {
     const groups = agencyModule().groups ?? [];
-    const banking = groupById(groups, 'agency-banking');
-    const money = groupById(groups, 'agency-money');
+    const banking = new Set(
+      groupItems(groupById(groups, 'agency-banking')).map((i) => i.href),
+    );
 
-    const bankingHrefs = new Set(groupItems(banking).map((i) => i.href));
-    const moneyHrefs = groupItems(money).map((i) => i.href);
-
-    // The counter is shared by design — one engine records a deposit whatever
-    // the provider is — so it is in Agent Banking and reached from there. What
-    // must not happen is the same *href* appearing in both branches, which
-    // would light two rows at once and tell the reader they are in two places.
-    for (const href of moneyHrefs) {
-      expect(bankingHrefs.has(href), `${href} is in both branches`).toBe(false);
+    for (const item of groupItems(groupById(groups, 'agency-money'))) {
+      expect(banking.has(item.href), `${item.href} is in both modules`).toBe(false);
     }
   });
 
-  it('puts the client-requested operations in the Agent Banking branch', () => {
-    const banking = groupById(agencyModule().groups ?? [], 'agency-banking');
-    const hrefs = banking.items.map((i) => i.href);
+  it("carries each module's own scope on its Reports entry", () => {
+    const groups = agencyModule().groups ?? [];
 
-    // §3's Agent Banking list, by route. Overview, the counter, the
-    // verification queue, history, float top-ups, transfers, cash banking,
-    // commissions, settlements, reconciliation and the banking reports.
+    const banking = groupById(groups, 'agency-banking').items.find(
+      (i) => i.label === 'Reports',
+    );
+    const money = groupById(groups, 'agency-money').items.find(
+      (i) => i.label === 'Reports',
+    );
+
+    // Both parameters, and both are read. `scope` is what
+    // `readAgencyReportFilter` turns into the category predicate; `module` is
+    // what keeps the section list on the screen once the reader is there.
+    expect(banking?.href).toBe(`${ROUTES.agencyReports}?module=banking&scope=banking`);
+    expect(money?.href).toBe(
+      `${ROUTES.agencyReports}?module=mobile_money&scope=mobile_money`,
+    );
+  });
+});
+
+describe('the Agency rail — nothing was deleted to simplify it', () => {
+  it('still offers every destination it offered before Phase 6', () => {
+    /*
+      The assertion this file exists for. §6.1 forbids deleting legitimate
+      functionality to reach the required shape, and the way that happens is
+      not a decision — it is a branch being removed and its contents going
+      with it.
+
+      Matching is on path and on `section`, because `section` is the one
+      parameter that made two old entries different destinations: seven of the
+      forbidden group's nine were `?section=` views of one screen, and dropping
+      any of them would be a deletion that a path-only comparison would miss.
+
+      `scope`, `category` and `module` are not compared. All three are the
+      module narrowing this phase introduces — an Agent Banking reader gets
+      `?scope=banking` where the consolidated group gave them nothing — so
+      requiring them to match would assert that Phase 6 did not happen.
+    */
+    const keys = (href: string): string => {
+      const [path, query = ''] = href.split('?');
+      const section = new URLSearchParams(query).get('section') ?? '';
+      return `${String(path)}?section=${section}`;
+    };
+
+    const offered = new Set(offeredAfterPhase6().map(keys));
+    const missing = BEFORE_PHASE_6.filter((href) => !offered.has(keys(href)));
+
+    expect(missing, `Phase 6 dropped: ${missing.join(', ')}`).toEqual([]);
+  });
+
+  it('keeps the float, commission, settlement and reconciliation screens as sections', () => {
+    // §6.1 names these four in particular. Each must be a section of a module,
+    // not a rail entry and not absent.
+    const sections = new Set(
+      AGENCY_MODULES.flatMap((id) =>
+        agencyModuleSections(id).map((section) => navPath(section.href)),
+      ),
+    );
+
     for (const href of [
-      ROUTES.agencyBanking,
-      ROUTES.agencyRecord,
-      ROUTES.agencyPending,
-      ROUTES.agencyHistory,
       ROUTES.agencyReplenish,
       ROUTES.agencyTransfers,
-      ROUTES.agencyCashBanking,
       ROUTES.agencyCommission,
       ROUTES.agencyPayables,
       ROUTES.agencyCashCount,
       ROUTES.agencyFloatCount,
     ]) {
-      expect(hrefs, href).toContain(href);
+      expect(sections, href).toContain(href);
     }
   });
 
-  it('gives the consolidated reports a section each, and an export centre', () => {
-    const reports = groupById(agencyModule().groups ?? [], 'agency-consolidated');
-    const hrefs = reports.items.map((i) => i.href);
-
-    for (const section of [
-      'transactions',
-      'cash-float',
-      'commission',
-      'settlements',
-      'reconciliation',
-      'performance',
-      'export',
-    ]) {
-      expect(hrefs, section).toContain(`${ROUTES.agencyReports}?section=${section}`);
+  it('offers every section through a route that guards the capability it declares', () => {
+    // The parity guarantee, extended to the folded-in sections. The rail's own
+    // entries are covered by `navigation.test.tsx`; these are not in the rail
+    // and would otherwise be unchecked — which is how a section could offer a
+    // refusal.
+    for (const agencyModule of AGENCY_MODULES) {
+      for (const section of agencyModuleSections(agencyModule)) {
+        expect(permissionForPath(navPath(section.href)), section.href).toBe(
+          section.permission,
+        );
+      }
     }
+  });
 
-    // The overview, and the audit/exception report, which has a screen of its
-    // own rather than a section.
-    expect(hrefs).toContain(ROUTES.agencyReports);
-    expect(hrefs).toContain(ROUTES.agencyExceptions);
+  it('separates the register of accounts from the act of opening one, which is F14', () => {
+    // F14: "Register an agent account" pointed at `/agency/banking/accounts`,
+    // which rendered no form at all. The configuration group now offers the
+    // register and the registration separately, and the latter points at a
+    // screen with the form on it.
+    for (const agencyModule of AGENCY_MODULES) {
+      const paths = agencyModuleSections(agencyModule)
+        .filter((s) => s.group === 'Configuration')
+        .map((s) => navPath(s.href));
+
+      expect(paths).toContain(ROUTES.agencyProviders);
+      expect(paths).toContain(ROUTES.agencyBankingAccounts);
+      expect(paths).toContain(ROUTES.agencyLines);
+      expect(paths).toContain(ROUTES.agencyStaffing);
+    }
   });
 });
 
-describe('the Agency rail — the data-driven branches', () => {
-  it('names no provider code in the source', () => {
+describe('the Agency rail — the two modules partition the categories', () => {
+  /*
+    Phase 7 (F16) made a category a row of `agency_provider_categories`, each
+    carrying its own `agency_module`. So the partition is no longer a rule this
+    file can check against a compiled-in list of seven — it is a property of
+    the registry, and `tests/db/agency-provisioning.test.ts` checks it against
+    the real table.
+
+    What these tests check is what remains this module's responsibility: that
+    `categoriesForModule` reads the assignment it is given and invents nothing,
+    in both directions and for a category nobody has seen. The registry below
+    is a fixture, and deliberately includes a category that did not exist
+    before Phase 7 — `insurance`, in Agent Banking — and a second Mobile Money
+    category, which is the case the old rule got wrong.
+  */
+  const REGISTRY = [
+    { code: 'mobile_money', agencyModule: 'mobile_money' },
+    { code: 'wallet_second', agencyModule: 'mobile_money' },
+    { code: 'agency_banking', agencyModule: 'banking' },
+    { code: 'utility', agencyModule: 'banking' },
+    { code: 'school_fees', agencyModule: 'banking' },
+    { code: 'tv_subscription', agencyModule: 'banking' },
+    { code: 'airtime_data', agencyModule: 'banking' },
+    { code: 'other', agencyModule: 'banking' },
+    { code: 'insurance', agencyModule: 'banking' },
+  ] as const;
+
+  it('leaves no category in both modules and none in neither', () => {
     /*
-      The strongest assertion in this file, and the bluntest.
+      §9's rule in both directions: Agent Banking reports exclude Mobile Money
+      and Mobile Money reports exclude Agent Banking. That is only a complete
+      rule if the two sets partition the configured categories — otherwise a
+      `utility` provider's transactions appear in neither module, which is what
+      happened while `categoriesForScope('banking')` returned
+      `['agency_banking']` alone and a third rail group existed to show the
+      rest.
 
-      Every other test here would pass against an implementation with STANBIC,
-      MTN_MOMO or AIRTEL_MONEY written into the navigation, because the
-      fixtures would still graft on correctly beside them. This reads the file.
-
-      `agency-nav.ts` names the two *categories* — `agency_banking` and
-      `mobile_money` — which is the point: a category is the database's own
-      vocabulary and admits providers nobody has registered yet. A provider
-      code is a specific business, and naming one is how STANBIC becomes the
-      only bank the application can ever have.
+      Phase 6 made it true by a rule over seven values. Phase 7 makes it true
+      by construction: `agency_module` is `not null` and admits exactly the two
+      modules, so there is no third place for a category to fall into and no
+      category that two modules can both claim.
     */
-    // Comments are stripped first. The files explain the rule by naming the
-    // provider it exists to protect against — "hard-coding it is how STANBIC
-    // becomes the only bank the application can ever have" — and prose
-    // describing the rule is not a breach of it. What this asserts is that no
-    // provider code appears in anything that *runs*.
+    const banking = new Set(categoriesForModule('banking', REGISTRY));
+    const money = new Set(categoriesForModule('mobile_money', REGISTRY));
+
+    for (const { code } of REGISTRY) {
+      const inBanking = banking.has(code);
+      const inMoney = money.has(code);
+      expect(inBanking && inMoney, `${code} is in both modules`).toBe(false);
+      expect(inBanking || inMoney, `${code} is in neither module`).toBe(true);
+    }
+  });
+
+  it('covers every seeded category, so no historical provider loses its module', () => {
+    const covered = new Set([
+      ...categoriesForModule('banking', REGISTRY),
+      ...categoriesForModule('mobile_money', REGISTRY),
+    ]);
+
+    for (const code of SEEDED_AGENCY_PROVIDER_CATEGORIES) {
+      expect(covered, `${code} is in no module`).toContain(code);
+    }
+  });
+
+  it('agrees with the reporting hub about what each module covers', () => {
+    // Two statements of one fact would drift, and the drift would be a report
+    // whose heading says Agent Banking over rows the module does not own.
+    for (const agencyModule of AGENCY_MODULES) {
+      const scope = agencyModule === 'mobile_money' ? 'mobile_money' : 'banking';
+      expect([...categoriesForScope(scope, REGISTRY)].sort()).toEqual(
+        [...categoriesForModule(agencyModule, REGISTRY)].sort(),
+      );
+    }
+  });
+
+  it('puts the utilities in Agent Banking, as D2 says', () => {
+    const banking = categoriesForModule('banking', REGISTRY);
+    for (const category of ['utility', 'school_fees', 'tv_subscription'] as const) {
+      expect(banking, category).toContain(category);
+    }
+  });
+
+  it('reads a second Mobile Money category into Mobile Money', () => {
+    /*
+      The case Phase 6's rule got wrong, and the reason F16 had to move the
+      assignment into the data. "Mobile Money is `mobile_money`, Agent Banking
+      is everything else" would have filed a second wallet category — a
+      business adding a third network, or a second operator's agent line — into
+      Agent Banking, where its lines would have been called agent accounts and
+      its transactions reported under the wrong module.
+    */
+    expect(categoriesForModule('mobile_money', REGISTRY)).toEqual([
+      'mobile_money',
+      'wallet_second',
+    ]);
+    expect(categoriesForModule('banking', REGISTRY)).not.toContain('wallet_second');
+  });
+
+  it('invents no module for a category the registry does not hold', () => {
+    // An empty registry means "nothing is configured", which must read as an
+    // empty module rather than as every category — a screen showing rows it
+    // was not given would be the F12 defect in reverse.
+    expect(categoriesForModule('banking', [])).toEqual([]);
+    expect(categoriesForModule('mobile_money', [])).toEqual([]);
+  });
+});
+
+describe('the Agency rail — no provider is named in it', () => {
+  it('names no provider code in anything that runs', () => {
+    /*
+      The bluntest assertion here, and the one the others cannot make. Every
+      test above would pass against an implementation with STANBIC, MTN_MOMO or
+      AIRTEL_MONEY written into the navigation. This reads the files.
+
+      Comments are stripped first: they explain the rule by naming the provider
+      it protects against, and prose describing a rule is not a breach of it.
+    */
     const withoutComments = (source: string): string =>
       source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
 
     for (const file of [
       'components/layout/nav-items.ts',
       'components/layout/primary-nav.tsx',
-      'lib/data/agency-nav.ts',
+      'components/agency/module-nav.tsx',
+      'lib/agency/modules.ts',
     ]) {
       const code = withoutComments(readFileSync(join(process.cwd(), file), 'utf8'));
       for (const provider of ['STANBIC', 'MTN_MOMO', 'AIRTEL_MONEY']) {
@@ -256,247 +423,297 @@ describe('the Agency rail — the data-driven branches', () => {
     }
   });
 
-  it('builds a branch per configured bank, under Banks & Agent Accounts', () => {
-    const banks = groupById(ownerAgency().groups ?? [], 'agency-banking-banks');
-
-    expect((banks.groups ?? []).map((g) => g.label)).toEqual([
-      'Test Bank A',
-      'Test Bank B',
-    ]);
-  });
-
-  it('builds a branch per Mobile Money network, each with its own operations', () => {
-    const money = groupById(ownerAgency().groups ?? [], 'agency-money');
-
-    expect((money.groups ?? []).map((g) => g.label)).toEqual([
-      'Test Network One',
-      'Test Network Two',
-    ]);
-
-    const one = groupById(money.groups ?? [], 'agency-money-TESTNET_1');
-    const hrefs = one.items.map((i) => i.href);
-
-    // §3's Mobile Money list for a provider: a dashboard, transactions, float,
-    // commissions, reconciliation and that provider's reports. Every one of
-    // them carries the provider's own code, which is what makes this one
-    // screen rather than two that would drift.
-    expect(hrefs).toContain(`${ROUTES.agencyMoney}/TESTNET_1`);
-    expect(hrefs).toContain(`${ROUTES.agencyHistory}?provider=TESTNET_1`);
-    expect(hrefs).toContain(`${ROUTES.agencyMoney}/TESTNET_1/commission`);
-    expect(hrefs).toContain(`${ROUTES.agencyMoney}/TESTNET_1/statements`);
-    expect(hrefs).toContain(`${ROUTES.agencyReports}?provider=TESTNET_1`);
-  });
-
-  it('lists each registered line under its provider, at its own page', () => {
-    const lines = groupById(ownerAgency().groups ?? [], 'agency-money-TESTNET_1-lines');
-
-    expect(lines.items.map((i) => i.href)).toEqual([
-      `${ROUTES.agencyAccounts}/33333333-3333-4333-8333-333333333333`,
-      `${ROUTES.agencyAccounts}/44444444-4444-4444-8444-444444444444`,
-    ]);
-  });
-
-  it('says in the label when a line takes no new business', () => {
-    // A rail where a suspended line looks exactly like a trading one means the
-    // first anybody hears of it is a refusal at the counter.
-    const lines = groupById(ownerAgency().groups ?? [], 'agency-money-TESTNET_1-lines');
-    expect(lines.items.map((i) => i.label)).toEqual(['Line 1', 'Line 2 — closed']);
-
-    const bankA = groupById(ownerAgency().groups ?? [], 'agency-bank-TESTBANK_A');
-    expect(bankA.items.map((i) => i.label)).toContain('Market branch — suspended');
-  });
-
-  it('shows a configured provider with no accounts, with an empty state', () => {
-    // A bank the Owner configured and has not yet staffed must not look
-    // identical to a bank nobody set up.
-    const bankB = groupById(ownerAgency().groups ?? [], 'agency-bank-TESTBANK_B');
-    expect(bankB.emptyLabel).toBeDefined();
-    // It still carries the register link for this bank, so the branch is not
-    // a dead end.
-    expect(bankB.items.map((i) => i.href)).toEqual([
-      `${ROUTES.agencyBankingAccounts}?provider=TESTBANK_B`,
-    ]);
-
-    const net2 = groupById(ownerAgency().groups ?? [], 'agency-money-TESTNET_2-lines');
-    expect(net2.items).toHaveLength(0);
-    expect(net2.emptyLabel).toBe('No agent line registered yet');
-  });
-
-  it('invents nothing when nothing is configured', () => {
-    // The requirement in terms: "Do not invent MTN or Airtel lines simply to
-    // populate the menu."
-    const block = ownerAgency({ banks: [], mobileMoney: [] });
-
-    const banks = groupById(block.groups ?? [], 'agency-banking-banks');
-    expect(banks.groups ?? []).toHaveLength(0);
-    expect(banks.emptyLabel).toBe('No bank is configured yet');
-
-    const money = groupById(block.groups ?? [], 'agency-money');
-    expect(money.groups ?? []).toHaveLength(0);
-
-    // And the branch is still reachable, with its registration action, so the
-    // Owner can act on the emptiness.
-    expect(banks.items.map((i) => i.href)).toContain(ROUTES.agencyProviders);
-  });
-
-  it('carries no icon on a data-driven branch', () => {
-    /*
-      A Lucide icon is a React component, and a component cannot cross the
-      Server/Client boundary — React Server Components refuses it at render
-      time and the error takes down the whole page. The dynamic branches are
-      built from data the shell read, so an icon on one would be exactly that.
-    */
-    const check = (group: NavGroup): void => {
-      if (group.id.startsWith('agency-bank-') || group.id.startsWith('agency-money-')) {
-        expect(group.icon, group.id).toBeUndefined();
-      }
-      for (const child of group.groups ?? []) check(child);
-    };
-
-    for (const group of ownerAgency().groups ?? []) check(group);
+  it('names no provider in the rail it produces', () => {
+    for (const item of moduleItems(agencyModule())) {
+      expect(item.href).not.toMatch(/provider=/);
+    }
   });
 });
 
 describe('the Agency rail — authorization', () => {
-  it('declares, for every destination at every depth, the capability its route guards', () => {
-    /*
-      The parity guarantee, applied to the dynamic entries as well.
-
-      `navigation.test.tsx` asserts this over `NAV_ITEMS`, which is the static
-      tree. The branches built from the database are not in `NAV_ITEMS` — they
-      cannot be, they do not exist until a request reads them — so the same
-      assertion is made here over a grafted tree.
-    */
-    for (const item of moduleItems(ownerAgency())) {
+  it('declares, for every entry, the capability its route guards', () => {
+    for (const item of moduleItems(agencyModule())) {
       expect(permissionForPath(navPath(item.href)), item.href).toBe(item.permission);
     }
   });
 
   it('keeps every Agency destination in the flat NAV_ITEMS the parity test reads', () => {
-    // `NAV_ITEMS` used to be `block.items` alone. Leaving it that way after
-    // the rail grew a third level would have dropped every Agency destination
-    // out of the parity test — silently, by passing.
     const flat = new Set(NAV_ITEMS.map((i) => i.href));
     for (const item of moduleItems(agencyModule())) {
       expect(flat, item.href).toContain(item.href);
     }
   });
 
-  it('shows a borrower no Agency branch at all', () => {
-    // A borrower holds no agency capability. The branch must not survive on
-    // an empty state: "Mobile Money exists and is empty" is both untrue and
-    // none of their business.
-    const modules = withAgencyNavData(
-      visibleNavModules(ROLE_PERMISSIONS.client),
-      FIXTURE,
-    );
+  it('shows a borrower no Agency module at all', () => {
+    const modules = visibleNavModules(ROLE_PERMISSIONS.client);
     expect(modules.map((m) => m.id)).not.toContain('agency');
   });
 
-  it('gives a Secretary/Treasurer the counter and not the configuration', () => {
+  it('gives a Secretary/Treasurer the counter in both modules and neither registration', () => {
     const permissions = ROLE_PERMISSIONS.secretary_treasurer;
-    const modules = withAgencyNavData(visibleNavModules(permissions), FIXTURE);
-    const agency = modules.find((m) => m.id === 'agency');
+    const agency = visibleNavModules(permissions).find((m) => m.id === 'agency');
     expect(agency).toBeDefined();
 
     const hrefs = agency === undefined ? [] : moduleItems(agency).map((i) => i.href);
 
-    // They record transactions and cash bankings: both need `agency:write`.
-    expect(hrefs).toContain(ROUTES.agencyRecord);
-    expect(hrefs).toContain(ROUTES.agencyCashBanking);
-
-    // They do not configure providers or register accounts: `agency:providers`
-    // is the Owner's.
-    expect(permissions).not.toContain('agency:providers');
-    expect(hrefs).not.toContain(ROUTES.agencyProviders);
-    expect(hrefs).not.toContain(ROUTES.agencyLines);
-
-    // Nor do they fund float, which needs `agency:settlements`.
-    expect(hrefs).not.toContain(ROUTES.agencyReplenish);
-  });
-
-  it('gives a Manager the verification and reversal work', () => {
-    const permissions = ROLE_PERMISSIONS.manager;
-    const modules = withAgencyNavData(visibleNavModules(permissions), FIXTURE);
-    const agency = modules.find((m) => m.id === 'agency');
-    const hrefs = agency === undefined ? [] : moduleItems(agency).map((i) => i.href);
-
-    expect(hrefs).toContain(ROUTES.agencyPending);
-    expect(hrefs).toContain(ROUTES.agencyReplenish);
-    expect(hrefs).toContain(ROUTES.agencyTransfers);
-    // Configuration is still the Owner's.
-    expect(hrefs).not.toContain(ROUTES.agencyProviders);
-  });
-
-  it('hides a branch nobody in it can reach, rather than emptying it', () => {
-    // The configuration branch's three entries need `agency:providers` or
-    // `agency:reports`. A Secretary holds `agency:reports`, so the branch
-    // survives — with the two Owner-only entries gone, not greyed out.
-    const banks = groupById(
-      withAgencyNavData(
-        visibleNavModules(ROLE_PERMISSIONS.secretary_treasurer),
-        FIXTURE,
-      ).find((m) => m.id === 'agency')?.groups ?? [],
-      'agency-banking-banks',
+    // Both modules' counters, and both modules' reports. Before Phase 6 the
+    // Mobile Money branch offered this role nothing it could act on.
+    expect(hrefs).toContain(`${ROUTES.agencyRecord}?module=banking`);
+    expect(hrefs).toContain(`${ROUTES.agencyRecord}?module=mobile_money`);
+    expect(hrefs).toContain(`${ROUTES.agencyReports}?module=banking&scope=banking`);
+    expect(hrefs).toContain(
+      `${ROUTES.agencyReports}?module=mobile_money&scope=mobile_money`,
     );
 
-    expect(banks.items.map((i) => i.href)).toEqual([ROUTES.agencyBankingAccounts]);
+    // Registration is not theirs, in either module.
+    expect(permissions).not.toContain('agency:provider_registration');
+    expect(hrefs.filter((h) => navPath(h) === ROUTES.agencyProviders)).toEqual([]);
+  });
+
+  it('gives a Manager both registration entries, which is decision D4', () => {
+    const permissions = ROLE_PERMISSIONS.manager;
+    const agency = visibleNavModules(permissions).find((m) => m.id === 'agency');
+    const hrefs = agency === undefined ? [] : moduleItems(agency).map((i) => i.href);
+
+    // The deadlock F4 recorded: with `agency:providers` the Owner's alone and
+    // every approval function refusing the registrant, one Owner and one
+    // Manager could never produce a live provider.
+    expect(permissions).toContain('agency:provider_registration');
+    expect(hrefs).toContain(`${ROUTES.agencyProviders}?module=banking`);
+    expect(hrefs).toContain(`${ROUTES.agencyProviders}?module=mobile_money`);
+
+    // And what did not move with it.
+    expect(permissions).not.toContain('agency:providers');
+    expect(permissions).not.toContain('agency:provider_approval');
+  });
+
+  it('offers a Secretary/Treasurer no configuration section, which would refuse them', () => {
+    // P2-15's rule, applied to the fold-in: no link leads to a refusal. This
+    // role holds neither `agency:providers` nor `agency:settlements` nor
+    // `agency:provider_registration`, so the only configuration section it may
+    // reach is the read-only register.
+    const permissions: readonly string[] = ROLE_PERMISSIONS.secretary_treasurer;
+
+    expect(permissions).not.toContain('agency:reconcile');
+    expect(permissions).not.toContain('agency:providers');
+    expect(permissions).not.toContain('agency:settlements');
+    expect(permissions).not.toContain('agency:provider_registration');
+
+    for (const agencyModule of AGENCY_MODULES) {
+      const reachable = agencyModuleSections(agencyModule)
+        .filter(
+          (section) =>
+            permissions.includes(section.permission) &&
+            (section.requires ?? []).every((extra) => permissions.includes(extra)),
+        )
+        .filter((section) => section.group === 'Configuration')
+        .map((section) => navPath(section.href));
+
+      expect(reachable).toEqual([ROUTES.agencyBankingAccounts]);
+    }
+  });
+
+  it('offers an Owner every section of both modules', () => {
+    const permissions: readonly string[] = ROLE_PERMISSIONS.owner_admin;
+
+    for (const agencyModule of AGENCY_MODULES) {
+      for (const section of agencyModuleSections(agencyModule)) {
+        expect(permissions, section.label).toContain(section.permission);
+      }
+    }
+  });
+
+  it('offers the category register in both modules, to the Owner alone', () => {
+    // F16. The register is reachable from either module's Configuration list,
+    // because a category's module is the thing being configured there: a
+    // module-scoped register would hide exactly the rows an Owner moving a
+    // category between modules has to see.
+    for (const agencyModule of AGENCY_MODULES) {
+      const section = agencyModuleSections(agencyModule).find(
+        (entry) => navPath(entry.href) === ROUTES.agencyCategories,
+      );
+      expect(section, `${agencyModule} offers no category register`).toBeDefined();
+      expect(section?.group).toBe('Configuration');
+      // Not `agency:provider_registration`. D4 let the Manager prepare a
+      // provider; a category names the income account every commission on its
+      // providers is recognised in, so it stayed with the Owner.
+      expect(section?.permission).toBe('agency:providers');
+    }
+
+    const manager: readonly string[] = ROLE_PERMISSIONS.manager;
+    expect(manager).not.toContain('agency:providers');
+    for (const agencyModule of AGENCY_MODULES) {
+      const reachable = agencyModuleSections(agencyModule)
+        .filter((section) => manager.includes(section.permission))
+        .map((section) => navPath(section.href));
+      expect(reachable).not.toContain(ROUTES.agencyCategories);
+    }
+  });
+
+  it('declares the same capability on an entry and on its section', () => {
+    // The three rail entries are also sections, so a reader who opens a module
+    // screen sees the entry they arrived by marked as current. Two
+    // declarations of one destination must agree about who may reach it.
+    for (const agencyModule of AGENCY_MODULES) {
+      const sections = agencyModuleSections(agencyModule);
+      for (const entry of agencyModuleEntries(agencyModule)) {
+        const section = sections.find((s) => s.href === entry.href);
+        expect(section, `${entry.href} is not a section of its own module`).toBeDefined();
+        expect(section?.permission).toBe(entry.permission);
+      }
+    }
   });
 });
 
-describe('the Agency rail — which branches open', () => {
-  it('opens every branch on the path to the page being viewed', () => {
-    /*
-      Arriving at a line's page should reveal the line under its provider under
-      Mobile Money — three headers. A reader who had to open three branches to
-      find where they already are is being asked to navigate to their own
-      location, and a branch whose parent is closed is not visible however open
-      it claims to be.
-    */
-    const block = ownerAgency();
-    const lineHref = `${ROUTES.agencyAccounts}/33333333-3333-4333-8333-333333333333`;
+// ===========================================================================
+describe('the module travels with every section link', () => {
+  /**
+   * Why every link, including the ones to screens that do not filter by it.
+   *
+   * §6.1 requires the float, commission, settlement and reconciliation screens
+   * to survive as sections of their module. A section list that disappeared
+   * the moment one of them was opened would have deleted them from the module
+   * in the only sense that matters to the officer using it: the rail no longer
+   * carries them, so there would be no way back except the rail's three
+   * entries. `AgencyModuleNav` reads `?module=` on every agency screen, which
+   * is why every link carries it.
+   */
+  for (const agencyModule of AGENCY_MODULES) {
+    it(`carries ?module=${agencyModule} on every one of its sections`, () => {
+      for (const section of agencyModuleSections(agencyModule)) {
+        const query = new URLSearchParams(section.href.split('?')[1] ?? '');
+        expect(query.get('module'), section.href).toBe(agencyModule);
+      }
+    });
 
-    const current = currentNavItem(moduleItems(block), lineHref, null);
-    expect(current?.href).toBe(lineHref);
+    it(`carries ?module=${agencyModule} on all three rail entries`, () => {
+      for (const entry of agencyModuleEntries(agencyModule)) {
+        const query = new URLSearchParams(entry.href.split('?')[1] ?? '');
+        expect(query.get('module'), entry.href).toBe(agencyModule);
+      }
+    });
+  }
 
-    expect(activeNavGroupIds(block, current)).toEqual([
-      'agency-money',
-      'agency-money-TESTNET_1',
-      'agency-money-TESTNET_1-lines',
-    ]);
+  /**
+   * And the other half of the claim: carrying the parameter is not a claim to
+   * filter by it.
+   *
+   * These six screens narrow their rows to the module's
+   * `provider_category` values. Every other screen in the module is an
+   * operation on a named account — a top-up, a transfer, a cash count — and
+   * asks which account it is about, so none of them reads the parameter and
+   * none of their figures changes with it. If a seventh screen starts
+   * filtering by module, or one of these six stops, this list is where it is
+   * recorded.
+   */
+  const NARROWS_BY_MODULE: readonly string[] = [
+    'app/(app)/agency/record/page.tsx',
+    'app/(app)/agency/providers/page.tsx',
+    'app/(app)/agency/pending/page.tsx',
+    'app/(app)/agency/history/page.tsx',
+    // F14. One RPC opens a bank agent account and a Mobile Money line, so one
+    // screen does too — showing that module's providers and accounts, and
+    // that module's word for them.
+    'app/(app)/agency/lines/page.tsx',
+    // The hub resolves the module into the reporting scope, which is what
+    // `readAgencyReportFilter` turns into the category predicate.
+    'app/(app)/agency/reports/page.tsx',
+  ];
+
+  const source = (file: string) => readFileSync(join(process.cwd(), file), 'utf8');
+
+  /**
+   * The file with its comments taken out.
+   *
+   * These pages explain at length *why* they name no provider — one of them
+   * recalls that adding Equity or Centenary used to mean a hand-written
+   * migration — and a test that read the prose would fail on the explanation
+   * rather than on the code. What matters is that no provider name reaches a
+   * filter, a label or a branch.
+   */
+  const code = (file: string) =>
+    source(file)
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/^\s*\/\/.*$/gm, '');
+
+  it('reads the module on exactly the screens that narrow by it', () => {
+    for (const file of NARROWS_BY_MODULE) {
+      const text = source(file);
+      expect(
+        /readAgencyModule|paramsWithModuleScope/.test(text),
+        `${file} must read ?module=`,
+      ).toBe(true);
+    }
   });
 
-  it('opens the bank branch on the path to a bank agent account', () => {
-    const block = ownerAgency();
-    const accountHref = `${ROUTES.agencyAccounts}/11111111-1111-4111-8111-111111111111`;
-    const current = currentNavItem(moduleItems(block), accountHref, null);
+  it('narrows those screens by category rather than by a provider name', () => {
+    // The requirement behind D1: "All providers and supported services must be
+    // retrieved dynamically from the existing registry. Do not hardcode
+    // provider names." A module filter written as a list of codes would be
+    // exactly that, and would leave a provider registered next year invisible.
+    for (const file of NARROWS_BY_MODULE) {
+      const text = code(file);
+      for (const name of ['MTN', 'Airtel', 'Centenary', 'Stanbic', 'Equity']) {
+        expect(text, `${file} names ${name}`).not.toContain(name);
+      }
+    }
+  });
+});
 
-    expect(activeNavGroupIds(block, current)).toEqual([
-      'agency-banking',
-      'agency-banking-banks',
-      'agency-bank-TESTBANK_A',
-    ]);
+// ===========================================================================
+/**
+ * The section list is navigation, and navigation here ships no JavaScript.
+ *
+ * `AgencyModuleNav` renders twenty-four links on every screen inside a module.
+ * Written as a Client Component — reading `usePathname` and `useSearchParams`
+ * — it measured a kilobyte over the total bundle budget in
+ * `tests/integration/bundle.test.ts`, which would have meant raising that
+ * budget to send the browser code that renders markup the server already has.
+ * The counter runs on a phone, and `filter-chips.tsx` records why every filter
+ * in this module is a link rather than a control.
+ *
+ * So the path and the query reach it from the proxy's own headers instead.
+ * Both halves of that are asserted at the source level, because neither can be
+ * caught by rendering: these tests run in jsdom, where a Client Component
+ * works perfectly.
+ */
+describe('the section list across the server/client boundary', () => {
+  const read = (path: string) => readFileSync(join(process.cwd(), path), 'utf8');
+
+  it('renders the sections on the server', () => {
+    const nav = read('components/agency/module-nav.tsx');
+
+    expect(nav.slice(0, 40)).not.toContain('use client');
+    // The two hooks that made it client code. Either one brings the component
+    // and everything it imports into the browser bundle.
+    expect(nav).not.toContain('useSearchParams');
+    expect(nav).not.toContain('usePathname');
   });
 
-  it('opens only the outer branch for an operation that is not in one', () => {
-    const block = ownerAgency();
-    const current = currentNavItem(moduleItems(block), ROUTES.agencyCashBanking, null);
-    expect(activeNavGroupIds(block, current)).toEqual(['agency-banking']);
+  it('takes the path and the query from the proxy, which overwrites both', () => {
+    const proxy = read('lib/supabase/proxy.ts');
+
+    // Set, not appended, and from the framework's own parsed URL — so a
+    // client that sends `x-lending-search` cannot make a layout believe it is
+    // in a module it is not in.
+    expect(proxy).toContain('requestHeaders.set(SEARCH_HEADER, request.nextUrl.search)');
+    expect(proxy).toContain(
+      'requestHeaders.set(PATHNAME_HEADER, request.nextUrl.pathname)',
+    );
+
+    const layout = read('app/(app)/agency/layout.tsx');
+    expect(layout.slice(0, 40)).not.toContain('use client');
+    expect(layout).toContain('SEARCH_HEADER');
+    expect(layout).toContain('PATHNAME_HEADER');
   });
 
-  it('lights exactly one entry for a reporting section', () => {
-    // Nine entries share the `/agency/reports` prefix and differ only by
-    // `?section=`. Two lit rows would tell the reader they are in two places.
-    const block = ownerAgency();
-    const params = new URLSearchParams('section=commission');
-    const current = currentNavItem(moduleItems(block), ROUTES.agencyReports, params);
-
-    expect(current?.href).toBe(`${ROUTES.agencyReports}?section=commission`);
-  });
-
-  it('lights the overview, not a section, when no section is asked for', () => {
-    const block = ownerAgency();
-    const current = currentNavItem(moduleItems(block), ROUTES.agencyReports, null);
-    expect(current?.href).toBe(ROUTES.agencyReports);
+  it('keeps the forwarded query out of every authorization decision', () => {
+    // The header is read for display. If a capability check or a data read
+    // ever took its value, a crafted header would be an input to
+    // authorization, which is the one thing a navigation convenience must
+    // never become. The pages narrow their rows from their own `searchParams`.
+    for (const file of ['lib/auth/guard.ts', 'lib/auth/context.ts']) {
+      expect(read(file), file).not.toContain('SEARCH_HEADER');
+    }
   });
 });

@@ -285,8 +285,29 @@ describe('the whole file, not just its heading', () => {
 });
 
 describe('the Agency report filter', () => {
+  /*
+    Phase 7 (F16). `readAgencyReportFilter` takes the category registry so it
+    can stay pure: a URL is parsed without a database read, and the scope's
+    `provider_category` predicate still comes from the rows the Owner
+    configured rather than from a list compiled into the application.
+
+    The fixture holds the seven seeded categories plus two that did not exist
+    before Phase 7 — a second Mobile Money category and an Agent Banking one —
+    because those are the cases the old compiled-in rule got wrong.
+  */
+  const REGISTRY = [
+    { code: 'mobile_money', agencyModule: 'mobile_money' },
+    { code: 'wallet_second', agencyModule: 'mobile_money' },
+    { code: 'agency_banking', agencyModule: 'banking' },
+    { code: 'utility', agencyModule: 'banking' },
+    { code: 'school_fees', agencyModule: 'banking' },
+    { code: 'tv_subscription', agencyModule: 'banking' },
+    { code: 'airtime_data', agencyModule: 'banking' },
+    { code: 'other', agencyModule: 'banking' },
+    { code: 'insurance', agencyModule: 'banking' },
+  ] as const;
   it('defaults to the overview, every provider and this month', () => {
-    const filter = readAgencyReportFilter({}, ZONE);
+    const filter = readAgencyReportFilter({}, ZONE, REGISTRY);
 
     expect(filter.section).toBe('overview');
     expect(filter.scope).toBe('all');
@@ -327,7 +348,7 @@ describe('the Agency report filter', () => {
 
   it('reads every section the hub declares', () => {
     for (const section of AGENCY_REPORT_SECTIONS) {
-      expect(readAgencyReportFilter({ section }, ZONE).section).toBe(section);
+      expect(readAgencyReportFilter({ section }, ZONE, REGISTRY).section).toBe(section);
     }
   });
 
@@ -338,6 +359,7 @@ describe('the Agency report filter', () => {
     const filter = readAgencyReportFilter(
       { section: 'nonsense', scope: 'nonsense', provider: 'not a code', account: 'x' },
       ZONE,
+      REGISTRY,
     );
 
     expect(filter.section).toBe('overview');
@@ -347,12 +369,12 @@ describe('the Agency report filter', () => {
   });
 
   it('accepts a provider code of the database’s own shape, and nothing else', () => {
-    expect(readAgencyReportFilter({ provider: 'TESTNET_1' }, ZONE).providerCode).toBe(
-      'TESTNET_1',
-    );
+    expect(
+      readAgencyReportFilter({ provider: 'TESTNET_1' }, ZONE, REGISTRY).providerCode,
+    ).toBe('TESTNET_1');
     for (const bad of ['testnet', 'A', 'HAS SPACE', 'has-dash', '']) {
       expect(
-        readAgencyReportFilter({ provider: bad }, ZONE).providerCode,
+        readAgencyReportFilter({ provider: bad }, ZONE, REGISTRY).providerCode,
         bad,
       ).toBeNull();
     }
@@ -362,6 +384,7 @@ describe('the Agency report filter', () => {
     const filter = readAgencyReportFilter(
       { period: 'custom', from: 'not-a-date', to: 'also-not' },
       ZONE,
+      REGISTRY,
     );
 
     // The hub and the export route both show this instead of the report. A
@@ -371,16 +394,36 @@ describe('the Agency report filter', () => {
   });
 
   it('maps a scope to provider categories without naming a provider', () => {
-    expect(categoriesForScope('banking')).toEqual(['agency_banking']);
-    expect(categoriesForScope('mobile_money')).toEqual(['mobile_money']);
+    // Phase 6 §6.1. `banking` was `['agency_banking']` alone, which left
+    // `utility`, `school_fees`, `tv_subscription`, `airtime_data` and `other`
+    // in neither module's scope — survivable only while a third rail group
+    // existed to show everything. Folding that group into the two modules
+    // made it a defect: a Yaka payment would have appeared in no module's
+    // reports at all. Decision D2 puts the `cash_payable` billers inside
+    // Agent Banking, so the two scopes now partition the categories.
+    expect(categoriesForScope('banking', REGISTRY)).toContain('agency_banking');
+    expect(categoriesForScope('banking', REGISTRY)).toContain('utility');
+    expect(categoriesForScope('banking', REGISTRY)).toContain('school_fees');
+    expect(categoriesForScope('banking', REGISTRY)).not.toContain('mobile_money');
+    // Phase 7: a second wallet category belongs to Mobile Money because its
+    // row says so, which is the case the old "everything else is Agent
+    // Banking" rule filed under the wrong module.
+    expect(categoriesForScope('mobile_money', REGISTRY)).toEqual([
+      'mobile_money',
+      'wallet_second',
+    ]);
+    expect(categoriesForScope('banking', REGISTRY)).not.toContain('wallet_second');
 
     // `all` is every category rather than "no filter", so a provider in a
     // category nobody expected is counted in the consolidated report instead
     // of silently vanishing from it.
-    const all = categoriesForScope('all');
+    const all = categoriesForScope('all', REGISTRY);
     expect(all).toContain('agency_banking');
     expect(all).toContain('mobile_money');
     expect(all).toContain('utility');
+    // Including one registered after Phase 7, which is the requirement: a new
+    // category appears in the consolidated report without a code change.
+    expect(all).toContain('insurance');
   });
 });
 

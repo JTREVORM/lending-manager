@@ -18,6 +18,7 @@ import 'server-only';
  */
 
 import { logger } from '@/lib/logger';
+import { categoriesForModule, type AgencyModule } from '@/lib/agency/modules';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { toBusinessDate } from '@/lib/domain/datetime';
 import { toUgx } from '@/lib/domain/money';
@@ -53,13 +54,15 @@ import {
   type AgencyTransactionRow,
   type AgencyVarianceRow,
   isAgencyCashBankingStatus,
-  isAgencyProviderCategory,
+  isAgencyProviderCategoryCode,
   type AgencyAgentAccountRow,
   type AgencyAgentAccountRegisterRow,
   type AgencyProviderReadinessRow,
   type AgencyCashBankingRow,
   type AgencyCashBankingStatus,
   type AgencyProviderCategory,
+  type AgencyProviderCategoryRow,
+  type AgencyProviderCategoryRevisionRow,
   type BankAccountOption,
   type BankingStaffOption,
   type AgencyAccountOperatorRow,
@@ -307,7 +310,7 @@ function mapTransaction(r: Record<string, unknown>): AgencyTransactionRow {
     submittedBy: strOrNull(r.submitted_by),
     verifiedBy: strOrNull(r.verified_by),
     revision: intOrNull(r.revision),
-    providerCategory: isAgencyProviderCategory(r.provider_category)
+    providerCategory: isAgencyProviderCategoryCode(r.provider_category)
       ? r.provider_category
       : null,
     branchName: strOrNull(r.branch_name),
@@ -322,13 +325,30 @@ function mapTransaction(r: Record<string, unknown>): AgencyTransactionRow {
 // 3. Commission earned, received and outstanding
 // ---------------------------------------------------------------------------
 
-export async function getAgencyCommission(): Promise<AgencyRows<AgencyCommissionRow>> {
+/**
+ * Narrow a provider-scoped report read to one module's categories.
+ *
+ * Phase 6 §6 and §9 make the separation a hard rule in both directions, and
+ * `20261204150000` put `provider_category` on the six views behind the
+ * reporting hub so that the rule is a predicate the database applies rather
+ * than a filter applied to rows already cut short by a `limit`. Filtering
+ * after the limit would have been the subtler bug: an Agent Banking report
+ * would have shown fewer rows than exist, with nothing saying so.
+ */
+export async function getAgencyCommission(options?: {
+  readonly categories?: readonly AgencyProviderCategory[];
+}): Promise<AgencyRows<AgencyCommissionRow>> {
   const supabase = await createSupabaseServerClient();
-  const { data, error } = await supabase
+  let query = supabase
     .from('agency_commission_summary')
     .select('*')
     .order('provider_name');
 
+  if (options?.categories !== undefined) {
+    query = query.in('provider_category', [...options.categories]);
+  }
+
+  const { data, error } = await query;
   if (error !== null || data === null) return failed('the commission position', error);
 
   return {
@@ -351,13 +371,17 @@ export async function getAgencyCommission(): Promise<AgencyRows<AgencyCommission
 // 4. Provider payables and remittances
 // ---------------------------------------------------------------------------
 
-export async function getAgencyPayables(): Promise<AgencyRows<AgencyPayableRow>> {
+export async function getAgencyPayables(options?: {
+  readonly categories?: readonly AgencyProviderCategory[];
+}): Promise<AgencyRows<AgencyPayableRow>> {
   const supabase = await createSupabaseServerClient();
-  const { data, error } = await supabase
-    .from('agency_payable_summary')
-    .select('*')
-    .order('provider_name');
+  let query = supabase.from('agency_payable_summary').select('*').order('provider_name');
 
+  if (options?.categories !== undefined) {
+    query = query.in('provider_category', [...options.categories]);
+  }
+
+  const { data, error } = await query;
   if (error !== null || data === null) return failed('what is owed to providers', error);
 
   return {
@@ -384,6 +408,7 @@ export async function getAgencyVariances(options?: {
   readonly kind?: 'cash' | 'float';
   readonly status?: 'open' | 'reconciled';
   readonly limit?: number;
+  readonly categories?: readonly AgencyProviderCategory[];
 }): Promise<AgencyRows<AgencyVarianceRow>> {
   const supabase = await createSupabaseServerClient();
   let query = supabase
@@ -394,6 +419,15 @@ export async function getAgencyVariances(options?: {
 
   if (options?.kind !== undefined) query = query.eq('reconciliation_kind', options.kind);
   if (options?.status !== undefined) query = query.eq('status', options.status);
+  // A cash count belongs to no provider, so its `provider_category` is null.
+  // Dropping those from a module's report would hide every physical cash
+  // variance from both modules at once — so the predicate keeps them and
+  // excludes only the *other* module's float statements. See the migration's
+  // own note on `agency_variance_report`.
+  if (options?.categories !== undefined) {
+    const list = options.categories.join(',');
+    query = query.or(`provider_category.is.null,provider_category.in.(${list})`);
+  }
 
   const { data, error } = await query;
   if (error !== null || data === null)
@@ -512,6 +546,330 @@ export async function getAgencyProviders(): Promise<AgencyRows<AgencyProviderRow
   };
 }
 
+/**
+ * The provider categories, as rows.
+ *
+ * Phase 7, F16. This is what replaced the seven-value list that used to live
+ * in `lib/domain/agency.ts`. Every screen that needs to know what categories
+ * exist, which module one belongs to, or what a category is called reads it
+ * from here — so registering a category makes it appear everywhere at once,
+ * which is the whole requirement.
+ *
+ * `providerCount` is counted in the database rather than by a second read, so
+ * the Owner's screen can say "3 providers" beside a category it is offering to
+ * retire without a query per row.
+ */
+export async function getAgencyProviderCategories(options?: {
+  readonly activeOnly?: boolean;
+  readonly agencyModule?: string;
+}): Promise<AgencyRows<AgencyProviderCategoryRow>> {
+  const supabase = await createSupabaseServerClient();
+  let query = supabase
+    .from('agency_provider_category_register')
+    .select(
+      'id, code, name, description, agency_module, income_account_code, income_account_name, payable_account_code, payable_account_name, allows_provider_float, allows_cash_payable, allowed_directions, is_active, is_system, sort_order, provider_count, active_provider_count',
+    )
+    .order('sort_order')
+    .order('name');
+
+  if (options?.activeOnly === true) query = query.eq('is_active', true);
+  if (options?.agencyModule !== undefined) {
+    query = query.eq('agency_module', options.agencyModule);
+  }
+
+  const { data, error } = await query;
+
+  if (error !== null || data === null) {
+    return failed('the provider categories', error);
+  }
+
+  return {
+    ok: true,
+    rows: data.map((r) => ({
+      id: str(r.id),
+      code: str(r.code),
+      name: str(r.name),
+      description: strOrNull(r.description),
+      agencyModule: str(r.agency_module),
+      incomeAccountCode: str(r.income_account_code),
+      incomeAccountName: strOrNull(r.income_account_name),
+      payableAccountCode: str(r.payable_account_code),
+      payableAccountName: strOrNull(r.payable_account_name),
+      allowsProviderFloat: r.allows_provider_float === true,
+      allowsCashPayable: r.allows_cash_payable === true,
+      allowedDirections: Array.isArray(r.allowed_directions)
+        ? r.allowed_directions.map((value) => String(value))
+        : [],
+      isActive: r.is_active === true,
+      isSystem: r.is_system === true,
+      sortOrder: num(r.sort_order),
+      providerCount: num(r.provider_count),
+      activeProviderCount: num(r.active_provider_count),
+    })),
+  };
+}
+
+/**
+ * The accounts a provider category may be mapped to.
+ *
+ * Two lists, from one query, filtered to exactly what
+ * `agency_provider_category_accounts_guard()` accepts — active, postable, of
+ * the right type, and carrying no cash kind — intersected with the code
+ * ranges the column's own `CHECK` allows: 45xx for the commission income and
+ * 22xx for the payable.
+ *
+ * ## Why the filter is written here as well as in the trigger
+ *
+ * §5 of the authorization: "Do not allow arbitrary journal formulas or
+ * unrestricted account mappings that could corrupt the ledger." The trigger
+ * is the control and refuses anything else whatever this function offers. But
+ * a dropdown listing every ledger account would be a dropdown where the
+ * Owner's most likely mistake — 1010 Branch cash, which *is* postable — looks
+ * like a valid answer, and a refusal after the fact teaches less than an
+ * option that was never there. The cash-kind exclusion is the one that
+ * matters: an agency commission credited to a till would move a cash figure
+ * that no cash count could ever reconcile.
+ *
+ * If the guard ever takes a fourth condition this list goes on offering a
+ * choice that is then refused, which is the drift worth naming here rather
+ * than discovering in a browser.
+ */
+export async function getAgencyCategoryAccountOptions(): Promise<
+  | {
+      readonly ok: true;
+      readonly income: readonly LiabilityAccountOption[];
+      readonly payable: readonly LiabilityAccountOption[];
+    }
+  | AgencyReadFailure
+> {
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase
+    .from('ledger_accounts')
+    .select('id, code, name, branch_id, account_type, cash_kind')
+    .in('account_type', ['income', 'liability'])
+    .eq('is_postable', true)
+    .eq('status', 'active')
+    .is('cash_kind', null)
+    .order('code', { ascending: true });
+
+  if (error !== null || data === null) {
+    return failed('the accounts a category may post through', error);
+  }
+
+  const income: LiabilityAccountOption[] = [];
+  const payable: LiabilityAccountOption[] = [];
+
+  for (const r of data) {
+    const code = str(r.code);
+    const option: LiabilityAccountOption = {
+      id: str(r.id),
+      code,
+      name: str(r.name),
+      branchId: strOrNull(r.branch_id),
+    };
+    if (r.account_type === 'income' && /^45[0-9]{2}$/.test(code)) income.push(option);
+    if (r.account_type === 'liability' && /^22[0-9]{2}$/.test(code)) payable.push(option);
+  }
+
+  return { ok: true, income, payable };
+}
+
+/**
+ * Which module each category belongs to, as the pure functions want it.
+ *
+ * `categoriesForModule` and `categoriesForScope` used to answer from a
+ * compiled-in list. They now take this, so they stay pure — a URL is parsed
+ * without touching the database — while the answer comes from the registry.
+ */
+export async function getAgencyCategoryModules(): Promise<
+  AgencyRows<{ readonly code: string; readonly agencyModule: string }>
+> {
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase
+    .from('agency_provider_categories')
+    .select('code, agency_module')
+    .order('sort_order');
+
+  if (error !== null || data === null) {
+    return failed('the provider categories', error);
+  }
+
+  return {
+    ok: true,
+    rows: data.map((r) => ({
+      code: str(r.code),
+      agencyModule: str(r.agency_module),
+    })),
+  };
+}
+
+/**
+ * What each configured category is called, for a label on a screen.
+ *
+ * Phase 7. This replaced `AGENCY_CATEGORY_LABELS`, a seven-key record keyed by
+ * the union type F16 removed. A map rather than a lookup function because the
+ * screens that want it want it once and then read it per row.
+ *
+ * A code the registry does not hold reads back as itself rather than as
+ * "Other services": a category that has just been registered must not be
+ * mislabelled, and a code on screen is at least true.
+ */
+export async function getAgencyCategoryNames(): Promise<ReadonlyMap<string, string>> {
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase
+    .from('agency_provider_categories')
+    .select('code, name');
+
+  if (error !== null || data === null) return new Map();
+
+  return new Map(data.map((r) => [str(r.code), str(r.name)]));
+}
+
+/**
+ * The category codes in one module, or `null` for a screen outside a module.
+ *
+ * Phase 7. The five module-scoped screens each need this and nothing else from
+ * the registry, so they call this rather than reading the whole of it: it is
+ * the one-line replacement for the `categoriesForModule(module)` they called
+ * before F16, with the registry read where a read belongs.
+ *
+ * A failed read returns `null`, which those screens already treat as "do not
+ * narrow". That is the safe direction: an unnarrowed list shows the reader
+ * more than their module and is visibly wrong, where an empty list would show
+ * them nothing and look like a module with no providers in it.
+ */
+export async function getCategoriesForModule(
+  agencyModule: AgencyModule | null,
+): Promise<readonly string[] | null> {
+  if (agencyModule === null) return null;
+
+  const registry = await getAgencyCategoryModules();
+  if (!registry.ok) return null;
+
+  return categoriesForModule(agencyModule, registry.rows);
+}
+
+/** One category's audit history — §3's "Audit history", on the screen. */
+export async function getAgencyProviderCategoryRevisions(options?: {
+  /** One category's history. Omitted, the whole register's, newest first. */
+  readonly categoryCode?: string;
+  readonly limit?: number;
+}): Promise<AgencyRows<AgencyProviderCategoryRevisionRow>> {
+  const supabase = await createSupabaseServerClient();
+  let query = supabase
+    .from('agency_provider_category_history')
+    .select(
+      'id, category_code, revision, action, changed_at, changed_by_name, reason, previous_name, new_name, previous_description, new_description, previous_agency_module, new_agency_module, previous_income_account_code, new_income_account_code, previous_payable_account_code, new_payable_account_code, previous_allows_provider_float, new_allows_provider_float, previous_allows_cash_payable, new_allows_cash_payable, previous_allowed_directions, new_allowed_directions, previous_is_active, new_is_active',
+    );
+
+  if (options?.categoryCode !== undefined) {
+    query = query.eq('category_code', options.categoryCode);
+  }
+
+  // Newest first across the register, which for one category is its revisions
+  // in reverse order and for all of them is the configuration log. `changed_at`
+  // leads because revision numbers are per category: ordering by revision alone
+  // would interleave two categories' first changes with each other.
+  const { data, error } = await query
+    .order('changed_at', { ascending: false })
+    .order('revision', { ascending: false })
+    .limit(options?.limit ?? 200);
+
+  if (error !== null || data === null) {
+    return failed('the category history', error);
+  }
+
+  return { ok: true, rows: data.map(mapCategoryRevision) };
+}
+
+/** How a revision row is read as a list of what changed. */
+const CATEGORY_REVISION_FIELDS: readonly {
+  readonly field: string;
+  readonly previous: string;
+  readonly next: string;
+}[] = [
+  { field: 'Name', previous: 'previous_name', next: 'new_name' },
+  { field: 'Description', previous: 'previous_description', next: 'new_description' },
+  { field: 'Module', previous: 'previous_agency_module', next: 'new_agency_module' },
+  {
+    field: 'Commission account',
+    previous: 'previous_income_account_code',
+    next: 'new_income_account_code',
+  },
+  {
+    field: 'Payable account',
+    previous: 'previous_payable_account_code',
+    next: 'new_payable_account_code',
+  },
+  {
+    field: 'Admits electronic float',
+    previous: 'previous_allows_provider_float',
+    next: 'new_allows_provider_float',
+  },
+  {
+    field: "Admits the customer's cash",
+    previous: 'previous_allows_cash_payable',
+    next: 'new_allows_cash_payable',
+  },
+  {
+    field: 'Service directions',
+    previous: 'previous_allowed_directions',
+    next: 'new_allowed_directions',
+  },
+  { field: 'Offered', previous: 'previous_is_active', next: 'new_is_active' },
+];
+
+/**
+ * A revision's before or after value, as a sentence fragment.
+ *
+ * `unknown` in, because a revision row carries text, booleans and arrays in
+ * the same shape and the screen shows all three the same way. Anything that is
+ * none of those is not a value this history records, so it reads as absent
+ * rather than as `[object Object]`.
+ */
+function revisionValue(value: unknown): string {
+  if (value === null || value === undefined) return '—';
+  if (typeof value === 'boolean') return value ? 'yes' : 'no';
+  if (Array.isArray(value)) return value.map((entry) => String(entry)).join(', ');
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number') return String(value);
+  return '—';
+}
+
+function mapCategoryRevision(
+  r: Record<string, unknown>,
+): AgencyProviderCategoryRevisionRow {
+  const action = str(r.action);
+
+  return {
+    id: str(r.id),
+    categoryCode: str(r.category_code),
+    revision: num(r.revision),
+    action:
+      action === 'registered' ||
+      action === 'revised' ||
+      action === 'activated' ||
+      action === 'deactivated'
+        ? action
+        : 'revised',
+    changedAt: str(r.changed_at),
+    changedByName: strOrNull(r.changed_by_name),
+    reason: strOrNull(r.reason),
+    // Only the fields that moved. A history that listed every field on every
+    // row would bury the one thing the reader came to find.
+    changes: CATEGORY_REVISION_FIELDS.filter((entry) => {
+      const before = r[entry.previous];
+      const after = r[entry.next];
+      if (before === undefined && after === undefined) return false;
+      return revisionValue(before) !== revisionValue(after);
+    }).map((entry) => ({
+      field: entry.field,
+      from: revisionValue(r[entry.previous]),
+      to: revisionValue(r[entry.next]),
+    })),
+  };
+}
+
 export async function getAgencyServiceTypes(options?: {
   readonly providerId?: string;
 }): Promise<AgencyRows<AgencyServiceTypeRow>> {
@@ -605,6 +963,7 @@ export async function getAgencyCashCounts(options?: {
 export async function getAgencyFloatStatements(options?: {
   readonly statuses?: readonly AgencyReconciliationStatus[];
   readonly limit?: number;
+  readonly categories?: readonly AgencyProviderCategory[];
 }): Promise<AgencyRows<AgencyFloatStatementRow>> {
   const supabase = await createSupabaseServerClient();
   let query = supabase
@@ -616,6 +975,10 @@ export async function getAgencyFloatStatements(options?: {
 
   if (options?.statuses !== undefined && options.statuses.length > 0) {
     query = query.in('status', [...options.statuses]);
+  }
+
+  if (options?.categories !== undefined) {
+    query = query.in('provider_category', [...options.categories]);
   }
 
   const { data, error } = await query;
@@ -655,14 +1018,21 @@ export async function getAgencyFloatStatements(options?: {
 
 export async function getAgencyCommissionSettlements(options?: {
   readonly limit?: number;
+  readonly categories?: readonly AgencyProviderCategory[];
 }): Promise<AgencyRows<AgencyCommissionSettlementRow>> {
   const supabase = await createSupabaseServerClient();
-  const { data, error } = await supabase
+  let query = supabase
     .from('agency_commission_settlement_register')
     .select('*')
     .order('settlement_date', { ascending: false })
     .order('created_at', { ascending: false })
     .limit(options?.limit ?? 50);
+
+  if (options?.categories !== undefined) {
+    query = query.in('provider_category', [...options.categories]);
+  }
+
+  const { data, error } = await query;
 
   if (error !== null || data === null) {
     return failed('the commission remittances received', error);
@@ -692,14 +1062,21 @@ export async function getAgencyCommissionSettlements(options?: {
 
 export async function getAgencyPayableSettlements(options?: {
   readonly limit?: number;
+  readonly categories?: readonly AgencyProviderCategory[];
 }): Promise<AgencyRows<AgencyPayableSettlementRow>> {
   const supabase = await createSupabaseServerClient();
-  const { data, error } = await supabase
+  let query = supabase
     .from('agency_payable_settlement_register')
     .select('*')
     .order('settlement_date', { ascending: false })
     .order('created_at', { ascending: false })
     .limit(options?.limit ?? 50);
+
+  if (options?.categories !== undefined) {
+    query = query.in('provider_category', [...options.categories]);
+  }
+
+  const { data, error } = await query;
 
   if (error !== null || data === null) {
     return failed('the remittances paid to providers', error);
@@ -762,6 +1139,9 @@ function mapLineCommission(r: Record<string, unknown>): AgencyLineCommissionRow 
     providerId: str(r.provider_id),
     providerCode: str(r.provider_code),
     providerName: str(r.provider_name),
+    providerCategory: isAgencyProviderCategoryCode(r.provider_category)
+      ? r.provider_category
+      : 'other',
     branchId: str(r.branch_id),
     branchCode: str(r.branch_code),
     tillName: str(r.till_name),
@@ -904,7 +1284,7 @@ export async function getAgencyMoneyConsolidated(options?: {
       providerId: str(r.provider_id),
       providerCode: str(r.provider_code),
       providerName: str(r.provider_name),
-      providerCategory: isAgencyProviderCategory(r.provider_category)
+      providerCategory: isAgencyProviderCategoryCode(r.provider_category)
         ? r.provider_category
         : 'mobile_money',
       branchId: str(r.branch_id),
@@ -1172,9 +1552,18 @@ export async function getOperatingBranches(profileId: string): Promise<
 // Agent accounts and agent lines — one reader, two modules
 // ---------------------------------------------------------------------------
 
-/** A provider category the view must have produced, or the honest fallback. */
+/**
+ * A provider category the view must have produced.
+ *
+ * Phase 7 (F16) made the set open, so this no longer falls back to `other`
+ * when it sees a value it does not recognise — there is nothing to recognise
+ * against any more, and a fallback would have relabelled a newly registered
+ * category's rows as "Other services" on every screen. It falls back only when
+ * the view produced no category at all, which means a provider row the join
+ * missed, and `''` is readable as the absence it is.
+ */
 function category(value: unknown): AgencyProviderCategory {
-  return isAgencyProviderCategory(value) ? value : 'other';
+  return isAgencyProviderCategoryCode(value) ? value : '';
 }
 
 function mapAgentAccount(r: Record<string, unknown>): AgencyAgentAccountRow {
@@ -1716,7 +2105,7 @@ export async function getAgencyCommissionDaily(options?: {
       providerId: str(r.provider_id),
       providerCode: str(r.provider_code),
       providerName: str(r.provider_name),
-      providerCategory: isAgencyProviderCategory(r.provider_category)
+      providerCategory: isAgencyProviderCategoryCode(r.provider_category)
         ? r.provider_category
         : 'mobile_money',
       branchId: str(r.branch_id),

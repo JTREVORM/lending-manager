@@ -196,7 +196,13 @@ test.describe('capital', () => {
         funder: 'Centenary Bank',
         fundedOn: '2026-11-03',
         reference: ref('CBA/LOAN'),
-        rate: '1200',
+        // Phase 5, D5. This was '1200' — basis points, because the form used
+        // to ask for basis points and told the operator "1200 is 12%". The
+        // client's requirement 10 forbids showing trade jargon to ordinary
+        // staff, so the form now asks for a percentage and converts. The
+        // typed value changes; the stored value below does not, which is the
+        // point and is why the assertion is untouched.
+        rate: '12',
         repayBy: '2027-11-03',
       });
       await page.getByRole('button', { name: /^Record capital$/ }).click();

@@ -139,8 +139,15 @@ const config = defineConfig({
       // rebuilt: its action panel, its outstanding requirements and its
       // review all have to be reachable at the width where a two-column
       // layout has to decide.
+      // `phase5-capital` because Phase 5 §6 asks the same of the capital
+      // workflow, and `phase6-agency` because Phase 6 asks it of the
+      // restructured Agency rail. Both are the read-only halves of their
+      // suites: the write halves own the ledger and run once, on desktop.
+      //
+      // Integration: this list is the union of both tracks'. Neither track's
+      // viewport requirement is dropped to resolve the overlap.
       testMatch:
-        /(?:policy-update|certification-responsive|phase2-authorization|phase3-portal|phase4-lending)\.spec\.ts$/,
+        /(?:policy-update|certification-responsive|phase2-authorization|phase3-portal|phase4-lending|phase5-capital|phase6-agency)\.spec\.ts$/,
       use: {
         ...devices['Desktop Chrome'],
         ...browser,

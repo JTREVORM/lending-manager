@@ -32,10 +32,8 @@ import {
   type ReportPeriod,
 } from '@/lib/domain/reporting';
 import { resolveReportRange, singleParam, type ParamRecord } from '@/lib/reports/filters';
-import {
-  AGENCY_PROVIDER_CATEGORIES,
-  type AgencyProviderCategory,
-} from '@/lib/domain/agency';
+import { type AgencyProviderCategory } from '@/lib/domain/agency';
+import { categoriesForModule, type AgencyCategoryModule } from './modules';
 import { ROUTES } from '@/config/app';
 import type { AgencyPerformanceRow } from '@/lib/reports/agency-fields';
 
@@ -168,17 +166,33 @@ export const AGENCY_SCOPE_LABELS: Readonly<Record<AgencyReportScope, string>> = 
 /**
  * The provider categories a scope covers.
  *
- * `all` returns every category rather than `undefined`, so a caller never has
- * to special-case "no filter" — and so a provider in a category nobody
- * expected (`utility`, `school_fees`) is counted in the consolidated report
- * instead of silently vanishing from it.
+ * `all` returns every configured category rather than `undefined`, so a caller
+ * never has to special-case "no filter" — and so a provider in a category
+ * nobody expected is counted in the consolidated report instead of silently
+ * vanishing from it.
+ *
+ * ## Why it takes the registry
+ *
+ * This used to answer from `AGENCY_PROVIDER_CATEGORIES`, a seven-value list in
+ * `lib/domain/agency.ts`. Phase 7 (F16) made a category a row, so the list is
+ * a database read and this function takes it as an argument — which keeps the
+ * function pure, so a URL can still be parsed without touching the database,
+ * while the answer comes from the registry.
+ *
+ * Before Phase 6, `banking` returned `['agency_banking']` alone, which left
+ * `utility`, `school_fees`, `tv_subscription`, `airtime_data` and `other` in
+ * neither module's scope and therefore in no report. That defect is now
+ * structurally impossible for a different reason than Phase 6's: every
+ * category carries its own `agency_module`, which is `not null` and admits
+ * exactly the two modules, so a category cannot be in neither.
  */
 export function categoriesForScope(
   scope: AgencyReportScope,
+  categories: readonly AgencyCategoryModule[],
 ): readonly AgencyProviderCategory[] {
-  if (scope === 'banking') return ['agency_banking'];
-  if (scope === 'mobile_money') return ['mobile_money'];
-  return AGENCY_PROVIDER_CATEGORIES;
+  if (scope === 'banking') return categoriesForModule('banking', categories);
+  if (scope === 'mobile_money') return categoriesForModule('mobile_money', categories);
+  return categories.map((category) => category.code);
 }
 
 // ---------------------------------------------------------------------------
@@ -272,6 +286,7 @@ function grainOf(params: ParamRecord): AgencyReportGrain {
 export function readAgencyReportFilter(
   params: ParamRecord,
   timeZone: string,
+  categories: readonly AgencyCategoryModule[],
 ): AgencyReportFilter {
   const sectionRaw = singleParam(params, 'section');
   const section = isAgencyReportSection(sectionRaw) ? sectionRaw : 'overview';
@@ -284,7 +299,7 @@ export function readAgencyReportFilter(
   return {
     section,
     scope,
-    categories: categoriesForScope(scope),
+    categories: categoriesForScope(scope, categories),
     providerCode: providerCode(params),
     accountId: uuid(params, 'account'),
     branchId: uuid(params, 'branch'),

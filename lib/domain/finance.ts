@@ -480,16 +480,67 @@ export const CAPITAL_FUNDING_STATUS_LABELS: Readonly<
 };
 
 export type CapitalEvidenceKind =
-  'bank_transfer' | 'cash_deposit' | 'cheque' | 'mobile_money' | 'other';
+  | 'bank_transfer'
+  | 'cash_deposit'
+  | 'cheque'
+  | 'mobile_money'
+  | 'internal_voucher'
+  | 'other';
 
+/**
+ * What the evidence for a capital contribution is.
+ *
+ * ## Why `internal_voucher` exists — Phase 5, Decision A
+ *
+ * Every other kind on this list is a document somebody else produced, and it
+ * carries a reference printed on it. `internal_voucher` is the one kind that
+ * does not: cash handed to the business in person has no slip, no transfer
+ * and no cheque, so POLYTOS issues the voucher number itself.
+ *
+ * Before this the list had no such kind, and a legitimate cash contribution
+ * could only be recorded by typing an invented number into a field labelled
+ * "the number on the slip, transfer or cheque" — which is worse than no
+ * record, because the next person to read it believes there is a bank
+ * document to check it against.
+ *
+ * ## The labels say which side of that line each kind is on
+ *
+ * `cash_deposit` reads "Cash paid in at the bank", not "Cash deposit". It is
+ * an *external* kind: paying cash in over a bank counter produces a deposit
+ * slip with a number on it. An operator reading "Cash deposit" beside "Bank
+ * transfer" would reasonably pick it for cash handed over at the office,
+ * which is the one case it is not for — so the label names the bank.
+ */
 export const CAPITAL_EVIDENCE_KIND_LABELS: Readonly<Record<CapitalEvidenceKind, string>> =
   {
     bank_transfer: 'Bank transfer',
-    cash_deposit: 'Cash deposit',
+    cash_deposit: 'Cash paid in at the bank (deposit slip)',
     cheque: 'Cheque',
-    mobile_money: 'Mobile money',
-    other: 'Other',
+    mobile_money: 'Mobile money transfer',
+    internal_voucher: 'Cash received in person (internal voucher)',
+    other: 'Another document with a reference on it',
   };
+
+/**
+ * The kinds whose reference is printed on a document the business did not
+ * produce, and must therefore be supplied by whoever records the entry.
+ *
+ * Decision A relaxed nothing for these. The list is exported so the form, the
+ * validation schema and the tests all read the same rule rather than each
+ * restating "everything except a voucher".
+ */
+export const CAPITAL_EXTERNAL_EVIDENCE_KINDS: readonly CapitalEvidenceKind[] = [
+  'bank_transfer',
+  'cash_deposit',
+  'cheque',
+  'mobile_money',
+  'other',
+];
+
+/** Whether this evidence kind points at a document the business did not issue. */
+export function isExternalCapitalEvidence(kind: CapitalEvidenceKind): boolean {
+  return kind !== 'internal_voucher';
+}
 
 export function isCapitalFundingKind(value: unknown): value is CapitalFundingKind {
   return value === 'equity' || value === 'borrowing';
@@ -510,6 +561,7 @@ export function isCapitalEvidenceKind(value: unknown): value is CapitalEvidenceK
     value === 'cash_deposit' ||
     value === 'cheque' ||
     value === 'mobile_money' ||
+    value === 'internal_voucher' ||
     value === 'other'
   );
 }
@@ -544,8 +596,20 @@ export interface CapitalFundingRow {
   readonly capitalAccountCode: string;
   readonly capitalAccountName: string;
   readonly recordedByLabel: string;
+  /**
+   * Who recorded it, by profile id.
+   *
+   * A label is not an identity: two members of staff may share a name, and
+   * it is free text written at the moment of the act. The id is here so the
+   * register can compare the signed-in person against the officer and
+   * withhold an action the separation of duties would refuse, rather than
+   * offering a button that always fails. Phase 5.
+   */
+  readonly recordedBy: string | null;
   readonly recordedAt: string | null;
   readonly verifiedByLabel: string | null;
+  /** Who verified it, by profile id. See `recordedBy`. */
+  readonly verifiedBy: string | null;
   readonly verifiedAt: string | null;
   readonly verificationNote: string | null;
   readonly rejectedByLabel: string | null;
@@ -584,4 +648,14 @@ export interface LedgerAccountOption {
   readonly id: string;
   readonly code: string;
   readonly name: string;
+  /**
+   * For a destination account, what kind of money place it is.
+   *
+   * Optional, because the equity and borrowing pickers are credit accounts
+   * and have none. Present on destinations so a picker can offer only the
+   * accounts the entry being recorded is allowed to use — Phase 5, Decision
+   * A: money evidenced by an internal cash voucher must land in the till, and
+   * a picker that offered the bank account would be offering a refusal.
+   */
+  readonly cashKind?: 'cash_at_hand' | 'bank';
 }

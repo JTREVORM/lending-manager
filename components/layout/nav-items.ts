@@ -20,6 +20,11 @@ import {
 import type { LucideIcon } from 'lucide-react';
 
 import { ROUTES } from '@/config/app';
+import {
+  AGENCY_MODULE_META,
+  agencyModuleEntries,
+  type AgencyModuleEntry,
+} from '@/lib/agency/modules';
 import type { Permission } from '@/lib/permissions';
 
 /**
@@ -294,6 +299,25 @@ export const NOTIFICATIONS_ITEM: NavItem = {
  * that were asked for and left out because this system has nothing behind
  * them yet.
  */
+/**
+ * One of a module's three §6.1 entries, as a rail row.
+ *
+ * The entry itself is declared in `lib/agency/modules.ts`, beside the sections
+ * that fold in behind it, so the rail and the in-module navigation are one
+ * list read twice rather than two lists maintained separately. All this adds
+ * is the delivery phase, which is a property of the rail and not of the
+ * module.
+ */
+function moduleNavItem(entry: AgencyModuleEntry): NavItem {
+  return {
+    href: entry.href,
+    label: entry.label,
+    permission: entry.permission,
+    ...(entry.requires === undefined ? {} : { requires: entry.requires }),
+    phase: 6,
+  };
+}
+
 export const NAV_MODULES: readonly NavModule[] = [
   {
     id: 'clients',
@@ -1056,253 +1080,70 @@ export const NAV_MODULES: readonly NavModule[] = [
   },
   {
     /*
-      AGENCY — three branches, because the business has three.
+      AGENCY — exactly two modules, because the client's §6.1 names two.
 
-      The flat fourteen-entry list this replaces made a counter screen, a
-      provider register and a Mobile Money dashboard siblings, which told a
-      reader that recording a customer's deposit, configuring a bank and
-      reading a network's position are the same kind of act. They are not,
-      and the client's confirmed requirements say so: Agent Banking and
-      Mobile Money are separate operational modules, and the consolidated
-      reports are a third thing that reads across both.
+      What this replaces, and why. The rail carried three top-level groups:
+      Agent Banking with twelve direct entries and a nested branch of four,
+      Mobile Money with two, and "Consolidated Agency Reports" with nine. The
+      client's §6.1 asks for this instead, and for nothing else:
 
-      Every destination below already existed or is added by this redesign,
-      and each one leads to a page that renders something. Several are
-      filtered views of a screen that already reads the filter — the
-      reporting hub's seven sections, the account register narrowed to one
-      bank — because, as the note on `NavItem` says, a label does not earn a
-      route.
+          Agency
+          ├── Agent Banking
+          │   ├── Record Transaction
+          │   ├── Register Bank
+          │   └── Reports
+          └── Mobile Money
+              ├── Record Transaction
+              ├── Register Line
+              └── Reports
 
-      The per-bank, per-provider and per-line branches are **not** here. They
-      are built from the database by `agencyNavGroups()`, because which banks
-      are configured and which lines are registered is business data. Nothing
-      in this file names STANBIC, MTN or Airtel.
+      Three things were wrong beyond the shape. Mobile Money had no Record
+      Transaction and no Register Line although both screens existed and were
+      reachable by typing the URL (F12). "Register an agent account" pointed
+      at a screen that rendered no form (F14). And seven of the nine
+      consolidated entries were `?section=` views of one screen, which is a
+      branch of a rail standing in for a tab strip.
+
+      Nothing is deleted to get here — §6.1 forbids that in terms: "Float,
+      commission, settlement and reconciliation screens must be **preserved as
+      tabs or sections, not deleted**." All twenty-seven destinations survive.
+      The six entries below are the rail; the other twenty-one are offered by
+      `AgencyModuleNav` on every screen inside the module that owns them.
+
+      Both the entries and the sections come from `lib/agency/modules.ts`, so
+      the rail and the screens cannot disagree about what the module offers.
+      That is how F12 and F14 happened: two lists of the same thing, edited
+      separately.
+
+      The per-bank, per-provider and per-line branches that used to hang off
+      these groups are gone from the rail and have not been lost. Which banks
+      are configured and which lines are registered is business data and still
+      is: it is read by the register, the roster, the provider selectors and
+      the reports' own provider filter, which is where a reader acts on it.
+      Putting it in the rail cost a database read on every authenticated page
+      in the application and produced a tree §6.1 does not describe. Nothing
+      in this file names STANBIC, MTN or Airtel, and nothing in it ever did.
     */
     id: 'agency',
     label: 'Agency',
     icon: Network,
-    // No direct entries: every Agency destination belongs to one of the three
-    // branches, and a loose row above them would belong to none of them.
+    // No direct entries: every Agency destination belongs to one of the two
+    // modules, and a loose row above them would belong to neither.
     items: [],
     groups: [
       {
         id: 'agency-banking',
-        label: 'Agent Banking',
+        label: AGENCY_MODULE_META.banking.label,
         icon: Landmark,
-        items: [
-          {
-            href: ROUTES.agencyBanking,
-            label: 'Overview',
-            permission: 'agency:reports',
-            phase: 4,
-          },
-          {
-            // The counter. Shared with Mobile Money deliberately: a deposit
-            // is recorded by one engine whatever the provider is, and a
-            // second counter screen would be a second posting path.
-            href: ROUTES.agencyRecord,
-            label: 'Record transaction',
-            permission: 'agency:write',
-            phase: 4,
-          },
-          {
-            href: ROUTES.agencyPending,
-            label: 'Pending verification',
-            permission: 'agency:reports',
-            phase: 4,
-          },
-          {
-            href: ROUTES.agencyHistory,
-            label: 'Transaction history',
-            permission: 'agency:reports',
-            phase: 4,
-          },
-          {
-            href: ROUTES.agencyReplenish,
-            label: 'Float top-ups',
-            permission: 'agency:settlements',
-            phase: 4,
-          },
-          {
-            href: ROUTES.agencyTransfers,
-            label: 'Account transfers',
-            permission: 'agency:float_trade',
-            phase: 4,
-          },
-          {
-            href: ROUTES.agencyCashBanking,
-            label: 'Cash banking',
-            permission: 'agency:write',
-            phase: 4,
-          },
-          {
-            href: ROUTES.agencyCommission,
-            label: 'Commissions',
-            permission: 'agency:reports',
-            phase: 4,
-          },
-          {
-            href: ROUTES.agencyPayables,
-            label: 'Settlements',
-            permission: 'agency:reports',
-            phase: 4,
-          },
-          {
-            href: ROUTES.agencyCashCount,
-            label: 'Cash reconciliation',
-            permission: 'agency:reconcile',
-            phase: 4,
-          },
-          {
-            href: ROUTES.agencyFloatCount,
-            label: 'Float reconciliation',
-            permission: 'agency:reconcile',
-            phase: 4,
-          },
-          {
-            // The reporting hub, narrowed to the banking providers. The hub
-            // reads `scope`, so this is a view of a screen rather than a
-            // second report.
-            href: `${ROUTES.agencyReports}?scope=banking`,
-            label: 'Banking reports',
-            permission: 'agency:reports',
-            phase: 4,
-            prefetch: false,
-          },
-        ],
-        groups: [
-          {
-            id: 'agency-banking-banks',
-            label: 'Banks & Agent Accounts',
-            items: [
-              {
-                href: ROUTES.agencyBankingAccounts,
-                label: 'All banks & accounts',
-                permission: 'agency:reports',
-                phase: 4,
-              },
-              {
-                // Registering a bank is configuration, not counter work, and
-                // it is the Owner's: `agency:providers`. It sits here because
-                // this is where a reader discovers there is no bank yet.
-                href: ROUTES.agencyProviders,
-                label: 'Register a bank',
-                permission: 'agency:providers',
-                phase: 4,
-              },
-              {
-                href: ROUTES.agencyLines,
-                label: 'Register an agent account',
-                permission: 'agency:providers',
-                phase: 4,
-              },
-              {
-                // The Owner's decision 2, client Rule 6. Scoped to this
-                // module by a query parameter rather than given a route of
-                // its own, for the reason the reporting hub gives: one
-                // roster serves both modules because a bank agent account
-                // and a Mobile Money line are one row, and two screens over
-                // one table are two sets of counts that can disagree.
-                href: `${ROUTES.agencyStaffing}?category=agency_banking`,
-                label: 'Account authorisations',
-                permission: 'agency:settlements',
-                phase: 4,
-              },
-            ],
-            emptyLabel: 'No bank is configured yet',
-          },
-        ],
+        items: agencyModuleEntries('banking').map(moduleNavItem),
+        emptyLabel: 'No bank is configured yet',
       },
       {
         id: 'agency-money',
-        label: 'Mobile Money',
+        label: AGENCY_MODULE_META.mobile_money.label,
         icon: Smartphone,
-        items: [
-          {
-            href: ROUTES.agencyMoney,
-            label: 'Overview',
-            permission: 'agency:reports',
-            phase: 4,
-          },
-          {
-            // The same screen as under Agent Banking, scoped to the lines.
-            // See the note there.
-            href: `${ROUTES.agencyStaffing}?category=mobile_money`,
-            label: 'Line authorisations',
-            permission: 'agency:settlements',
-            phase: 4,
-          },
-        ],
-        // MTN and Airtel are built from the provider register, below.
+        items: agencyModuleEntries('mobile_money').map(moduleNavItem),
         emptyLabel: 'No Mobile Money provider is configured yet',
-      },
-      {
-        id: 'agency-consolidated',
-        label: 'Consolidated Agency Reports',
-        icon: ChartColumn,
-        items: [
-          {
-            href: ROUTES.agencyReports,
-            label: 'Overview',
-            permission: 'agency:reports',
-            phase: 4,
-          },
-          {
-            href: `${ROUTES.agencyReports}?section=transactions`,
-            label: 'Transaction reports',
-            permission: 'agency:reports',
-            phase: 4,
-            prefetch: false,
-          },
-          {
-            href: `${ROUTES.agencyReports}?section=cash-float`,
-            label: 'Cash & float reports',
-            permission: 'agency:reports',
-            phase: 4,
-            prefetch: false,
-          },
-          {
-            href: `${ROUTES.agencyReports}?section=commission`,
-            label: 'Commission reports',
-            permission: 'agency:reports',
-            phase: 4,
-            prefetch: false,
-          },
-          {
-            href: `${ROUTES.agencyReports}?section=settlements`,
-            label: 'Settlement reports',
-            permission: 'agency:reports',
-            phase: 4,
-            prefetch: false,
-          },
-          {
-            href: `${ROUTES.agencyReports}?section=reconciliation`,
-            label: 'Reconciliation reports',
-            permission: 'agency:reports',
-            phase: 4,
-            prefetch: false,
-          },
-          {
-            href: `${ROUTES.agencyReports}?section=performance`,
-            label: 'Agent performance',
-            permission: 'agency:reports',
-            phase: 4,
-            prefetch: false,
-          },
-          {
-            href: ROUTES.agencyExceptions,
-            label: 'Audit & exception reports',
-            permission: 'agency:reports',
-            phase: 4,
-          },
-          {
-            href: `${ROUTES.agencyReports}?section=export`,
-            label: 'Export centre',
-            permission: 'agency:reports',
-            phase: 4,
-            prefetch: false,
-          },
-        ],
       },
     ],
   },
@@ -1984,206 +1825,4 @@ export function activeNavGroupIds(
   };
 
   return walk(module.groups ?? []);
-}
-
-// ---------------------------------------------------------------------------
-// The Agency branch's data-driven groups
-// ---------------------------------------------------------------------------
-
-/**
- * One agent account or agent line, as the rail needs it.
- *
- * Plain serialisable data, resolved on the server and passed through the
- * shell: no React component, no Lucide icon, nothing that cannot cross the
- * Server/Client boundary. The masked number is the only form of the MSISDN
- * that reaches a screen.
- */
-export interface AgencyNavAccount {
-  readonly id: string;
-  readonly label: string;
-  readonly status: 'active' | 'suspended' | 'closed';
-}
-
-/** One configured provider, with the accounts registered against it. */
-export interface AgencyNavProvider {
-  readonly code: string;
-  readonly name: string;
-  readonly accounts: readonly AgencyNavAccount[];
-}
-
-/**
- * The banks and the Mobile Money networks the rail should show.
- *
- * Two lists rather than one with a category on each entry, because the two
- * modules render them differently: a bank's accounts hang off the shared
- * "Banks & Agent Accounts" branch, while each Mobile Money network is a
- * branch of its own with its own operations beneath it.
- */
-export interface AgencyNavData {
-  readonly banks: readonly AgencyNavProvider[];
-  readonly mobileMoney: readonly AgencyNavProvider[];
-}
-
-/** Nothing configured, or nothing readable. The rail still renders. */
-export const EMPTY_AGENCY_NAV: AgencyNavData = { banks: [], mobileMoney: [] };
-
-/**
- * One account's entry: its own detail page.
- *
- * A suspended or closed account says so in the label. The alternative is a
- * rail where a line that takes no new business looks exactly like one that
- * does, and the first time anybody finds out is when the counter refuses a
- * transaction on it. `NavItem` carries no status field and should not grow
- * one for this: the fact belongs to the label because it is part of what the
- * destination *is*.
- *
- * `agency:reports` because that is what the detail route guards, and
- * `prefetch: false` because the page reads a per-account aggregate — opening a
- * provider with eight lines should not fire eight of them.
- */
-function accountItem(account: AgencyNavAccount): NavItem {
-  const suffix =
-    account.status === 'suspended'
-      ? ' — suspended'
-      : account.status === 'closed'
-        ? ' — closed'
-        : '';
-
-  return {
-    href: `${ROUTES.agencyAccounts}/${account.id}`,
-    label: `${account.label}${suffix}`,
-    permission: 'agency:reports',
-    phase: 4,
-    prefetch: false,
-  };
-}
-
-/**
- * A provider's own branch under Mobile Money: its operations, then its lines.
- *
- * Every operation is a view of a screen that already exists and already reads
- * the filter, which is why there is one provider screen rather than an MTN one
- * and an Airtel one. The provider code is in the href, so this function knows
- * nothing about which networks the business uses.
- */
-function mobileMoneyProviderGroup(provider: AgencyNavProvider): NavGroup {
-  const base = `${ROUTES.agencyMoney}/${provider.code}`;
-
-  return {
-    id: `agency-money-${provider.code}`,
-    label: provider.name,
-    items: [
-      { href: base, label: 'Dashboard', permission: 'agency:reports', phase: 4 },
-      {
-        href: `${ROUTES.agencyHistory}?provider=${provider.code}`,
-        label: 'Transactions',
-        permission: 'agency:reports',
-        phase: 4,
-        prefetch: false,
-      },
-      {
-        href: `${base}#float-trades`,
-        label: 'Float management',
-        permission: 'agency:reports',
-        phase: 4,
-        prefetch: false,
-      },
-      {
-        href: `${base}/commission`,
-        label: 'Commissions',
-        permission: 'agency:reports',
-        phase: 4,
-        prefetch: false,
-      },
-      {
-        href: `${base}/statements`,
-        label: 'Reconciliation',
-        permission: 'agency:reports',
-        phase: 4,
-        prefetch: false,
-      },
-      {
-        href: `${ROUTES.agencyReports}?provider=${provider.code}`,
-        label: `${provider.name} reports`,
-        permission: 'agency:reports',
-        phase: 4,
-        prefetch: false,
-      },
-    ],
-    groups: [
-      {
-        id: `agency-money-${provider.code}-lines`,
-        label: 'Agent lines',
-        items: provider.accounts.map(accountItem),
-        // Not "no lines": a reader who sees this needs to know the provider is
-        // configured and the lines are not, which is a different problem from
-        // a provider nobody has set up.
-        emptyLabel: 'No agent line registered yet',
-      },
-    ],
-  };
-}
-
-/** A bank's branch: its registered agent accounts, and each account's page. */
-function bankGroup(bank: AgencyNavProvider): NavGroup {
-  return {
-    id: `agency-bank-${bank.code}`,
-    label: bank.name,
-    items: [
-      {
-        // The register, narrowed to this bank. A filtered view of a screen
-        // that reads the filter, not a route per bank.
-        href: `${ROUTES.agencyBankingAccounts}?provider=${bank.code}`,
-        label: 'Registered agent accounts',
-        permission: 'agency:reports',
-        phase: 4,
-        prefetch: false,
-      },
-      ...bank.accounts.map(accountItem),
-    ],
-    emptyLabel: 'No agent account registered yet',
-  };
-}
-
-/**
- * The Agency module, with its data-driven branches grafted on.
- *
- * Pure: it takes the static tree and the data and returns a new tree, so the
- * static declaration stays the single statement of what the module offers and
- * this stays the single statement of how the data hangs off it. The rail
- * calls it after the capability filter, so an account a reader may not see
- * never reaches a group.
- *
- * A provider with no accounts still gets its branch — with an empty state
- * inside. That is the requirement's "show a meaningful empty state and a
- * permitted registration action" rather than silently omitting a bank the
- * Owner has configured and is waiting to use.
- */
-export function withAgencyNavData(
-  modules: readonly NavModule[],
-  data: AgencyNavData,
-): readonly NavModule[] {
-  return modules.map((module) => {
-    if (module.id !== 'agency') return module;
-
-    return {
-      ...module,
-      groups: (module.groups ?? []).map((group) => {
-        if (group.id === 'agency-banking') {
-          return {
-            ...group,
-            groups: (group.groups ?? []).map((child) =>
-              child.id === 'agency-banking-banks'
-                ? { ...child, groups: data.banks.map(bankGroup) }
-                : child,
-            ),
-          };
-        }
-        if (group.id === 'agency-money') {
-          return { ...group, groups: data.mobileMoney.map(mobileMoneyProviderGroup) };
-        }
-        return group;
-      }),
-    };
-  });
 }

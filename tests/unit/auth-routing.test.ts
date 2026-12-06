@@ -43,6 +43,21 @@ describe('permissionForPath', () => {
     expect(permissionForPath(`${ROUTES.users}/new`)).toBe('users:view');
   });
 
+  it('guards the category register with the Owner\u2019s capability', () => {
+    // Phase 7, F16. `/agency/providers` guards the narrower
+    // `agency:provider_registration` the Manager holds; the category register
+    // must not inherit that by sitting beside it, because a category names the
+    // income account every commission on its providers is recognised in.
+    expect(permissionForPath(ROUTES.agencyCategories)).toBe('agency:providers');
+    expect(permissionForPath(ROUTES.agencyProviders)).toBe(
+      'agency:provider_registration',
+    );
+
+    // And the two prefixes do not swallow each other, which is the failure a
+    // route named `/agency/providers/categories` would have had.
+    expect(ROUTES.agencyCategories.startsWith(`${ROUTES.agencyProviders}/`)).toBe(false);
+  });
+
   it('prefers the more specific prefix', () => {
     // `/account/password` must resolve through `/account`, not through `/`.
     expect(permissionForPath(ROUTES.changePassword)).toBe('account:view');

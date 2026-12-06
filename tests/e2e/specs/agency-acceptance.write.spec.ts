@@ -216,7 +216,24 @@ async function balanceOf(code: string): Promise<number> {
 // ===========================================================================
 
 test.describe('1. Navigation', () => {
-  test('[1.1] the rail shows AGENCY with its three branches and no flat list', async ({
+  /*
+    Phase 6 rewrote these four.
+
+    They were written against the Phase 4 rail — three branches including
+    "Consolidated Agency Reports", a branch per registered provider, and a
+    "Banks & Agent Accounts" branch under Agent Banking. §6.1 names a rail of
+    six entries and forbids that structure, so a test asserting it would now
+    be asserting the defect.
+
+    What each scenario was *for* is unchanged and is what is asserted below:
+    no flat list under Agency; the modules reach their providers from the
+    register rather than from a hard-coded list; a bank with no agent account
+    still appears; and a Secretary is offered nothing they would be refused.
+    Every one still reads the database for the names, so a provider
+    registered later is covered without editing this file.
+  */
+
+  test('[1.1] the rail shows AGENCY with two groups and no flat list', async ({
     browser,
   }) => {
     await signedIn(browser, 'owner', async (page) => {
@@ -226,19 +243,22 @@ test.describe('1. Navigation', () => {
       await expect(agency).toHaveAttribute('aria-expanded', 'false');
       await agency.click();
 
-      for (const branch of [
-        'Agent Banking',
-        'Mobile Money',
-        'Consolidated Agency Reports',
-      ]) {
+      for (const group of ['Agent Banking', 'Mobile Money']) {
         await expect(
-          rail.getByRole('button', { name: branch, exact: true }),
-          branch,
+          rail.getByRole('button', { name: group, exact: true }),
+          group,
         ).toBeVisible();
       }
 
+      // The forbidden third group, gone — and its nine entries folded into
+      // each module's section list rather than deleted, which
+      // `phase6-agency.spec.ts` asserts destination by destination.
+      await expect(
+        rail.getByRole('button', { name: 'Consolidated Agency Reports', exact: true }),
+      ).toHaveCount(0);
+
       // "No flat list": the old rail put fourteen destinations directly under
-      // Agency. Every destination now sits inside a branch, so Agency itself
+      // Agency. Every destination now sits inside a group, so Agency itself
       // offers no links of its own.
       const agencyPanel = page.locator(
         `#${String(await agency.getAttribute('aria-controls'))}`,
@@ -247,41 +267,37 @@ test.describe('1. Navigation', () => {
     });
   });
 
-  test('[1.2] Mobile Money lists providers from the database, each with its lines', async ({
+  test('[1.2] Mobile Money reaches every configured network, from the database', async ({
     browser,
   }) => {
     await signedIn(browser, 'owner', async (page) => {
-      await page.goto('/');
-      const rail = page.getByRole('navigation', { name: 'Main navigation' });
-      await rail.getByRole('button', { name: 'Agency', exact: true }).click();
-      const money = rail.getByRole('button', { name: 'Mobile Money', exact: true });
-      await money.click();
+      // The rail no longer carries a branch per network — §6.1 names three
+      // entries and none of them is one. The networks are where they are
+      // acted on: the module's own counter, which offers each live network's
+      // services and nothing from the other module.
+      await page.goto('/agency/record?module=mobile_money');
+      await expectNoErrorBoundary(page);
 
-      const panel = page.locator(`#${String(await money.getAttribute('aria-controls'))}`);
-      const providers = panel.getByRole('button');
-      expect(await providers.count()).toBeGreaterThanOrEqual(2);
-
-      // Taken from the database rather than named here: the test asserts the
-      // structure, and which networks exist is the register's business.
-      const names = await providers.allTextContents();
       const configured = await queryHarness<{ name: string }>(
         `select name from public.agency_service_providers
-          where category = 'mobile_money' and is_active`,
+          where category = 'mobile_money' and is_active and not is_provisional`,
       );
       expect(configured.length).toBeGreaterThanOrEqual(2);
+
+      const body = (await page.locator('main').textContent()) ?? '';
       for (const row of configured) {
         expect(
-          names.some((label) => label.includes(row.name)),
-          `${row.name} is configured but absent from the rail`,
+          body.includes(row.name),
+          `${row.name} is configured but absent from the Mobile Money counter`,
         ).toBe(true);
       }
 
-      // Expand one and reach its lines.
-      await providers.first().click();
-      const providerPanel = page.locator(
-        `#${String(await providers.first().getAttribute('aria-controls'))}`,
-      );
-      await expect(providerPanel.getByRole('link').first()).toBeVisible();
+      // And its own Register Line screen, which F12 said the module had no
+      // way to reach.
+      const sections = page.getByRole('navigation', { name: 'Mobile Money sections' });
+      await expect(
+        sections.getByRole('link', { name: 'Register Line', exact: true }),
+      ).toBeVisible();
     });
   });
 
@@ -289,64 +305,58 @@ test.describe('1. Navigation', () => {
     browser,
   }) => {
     await signedIn(browser, 'owner', async (page) => {
-      await page.goto('/');
-      const rail = page.getByRole('navigation', { name: 'Main navigation' });
-      await rail.getByRole('button', { name: 'Agency', exact: true }).click();
-      await rail.getByRole('button', { name: 'Agent Banking', exact: true }).click();
-
-      const banks = rail.getByRole('button', {
-        name: 'Banks & Agent Accounts',
-        exact: true,
-      });
-      await expect(banks).toBeVisible();
-      await banks.click();
+      // The module's own overview, which carries the "Configured banking
+      // providers" register. Before Phase 6 this assertion was made against
+      // the rail, which grafted a branch per bank into the sidebar; §6.1
+      // names a rail of six entries and forbids that, so the list of banks
+      // is read where it belongs — on a screen — rather than in navigation.
+      await page.goto('/agency/banking');
+      await expectNoErrorBoundary(page);
 
       // A bank with no agent account must still appear. The seed carries one
-      // on purpose — a provisional bank holding no float — and a rail that
-      // dropped it would look exactly like a bank nobody had configured.
-      const panel = page.locator(`#${String(await banks.getAttribute('aria-controls'))}`);
+      // on purpose — a provisional bank holding no float — and a register
+      // that dropped it would look exactly like a bank nobody configured.
       const emptyBank = await queryHarnessOne<{ name: string }>(
         `select p.name from public.agency_service_providers p
-          where p.category = 'agency_banking' and p.is_active
+          where p.category = 'agency_banking'
             and not exists (select 1 from public.agency_provider_float_accounts f
                              where f.provider_id = p.id)
           order by p.name limit 1`,
       );
       await expect(
-        panel.getByText(emptyBank.name, { exact: false }).first(),
-        `${emptyBank.name} has no account and vanished from the rail`,
+        page.getByText(emptyBank.name, { exact: false }).first(),
+        `${emptyBank.name} has no account and vanished from the register`,
       ).toBeVisible();
     });
   });
 
-  test('[1.4] a Secretary sees no Owner-only Agency entry', async ({ browser }) => {
+  test('[1.4] a Secretary is offered no Owner-only Agency entry', async ({ browser }) => {
     await signedIn(browser, 'secretary', async (page) => {
       await page.goto('/');
       const rail = page.getByRole('navigation', { name: 'Main navigation' });
       await rail.getByRole('button', { name: 'Agency', exact: true }).click();
-      await rail.getByRole('button', { name: 'Agent Banking', exact: true }).click();
-      const banks = rail.getByRole('button', {
-        name: 'Banks & Agent Accounts',
-        exact: true,
-      });
-
-      // The two Owner-only destinations under this branch. Hiding them is not
-      // the protection — step 6.8 and the route guard are — but a rail that
-      // offered them would invite a refusal.
-      if (await banks.isVisible()) {
-        await banks.click();
+      // A group renders its links only while it is open, so both are opened
+      // before the rail is read. A test that skipped this would find no
+      // links at all and would pass its first assertion for the wrong
+      // reason.
+      for (const group of ['Agent Banking', 'Mobile Money']) {
+        await rail.getByRole('button', { name: group, exact: true }).click();
       }
-      await expect(
-        rail.getByRole('link', { name: 'Register a bank', exact: true }),
-      ).toHaveCount(0);
-      await expect(
-        rail.getByRole('link', { name: 'Account authorisations', exact: true }),
-      ).toHaveCount(0);
 
-      // And she does reach the counter work she is for.
+      // Registration is not theirs, in either module. Hiding it is not the
+      // protection — the route guard and the database are — but a rail that
+      // offered it would invite a refusal, which is F12 and F15 in one.
+      for (const entry of ['Register Bank', 'Register Line']) {
+        await expect(
+          rail.getByRole('link', { name: entry, exact: true }),
+          entry,
+        ).toHaveCount(0);
+      }
+
+      // And they do reach the counter work they are for, in both modules.
       await expect(
-        rail.getByRole('link', { name: 'Record transaction', exact: true }),
-      ).toBeVisible();
+        rail.getByRole('link', { name: 'Record Transaction', exact: true }),
+      ).toHaveCount(2);
     });
   });
 });
@@ -363,9 +373,19 @@ test.describe('2. Agent Banking', () => {
       await page.goto('/agency/banking');
       await expectNoErrorBoundary(page);
 
-      // The position it is supposed to lead with.
-      for (const figure of [/float/i, /cash/i, /pending/i]) {
-        await expect(page.getByText(figure).first(), String(figure)).toBeVisible();
+      // The position it is supposed to lead with, read inside `main`.
+      //
+      // Phase 6 is why this is scoped and why the third figure changed. The
+      // overview leads with electronic float held, commission owed by banks
+      // and customer deposits today. The assertion used to look for
+      // "pending" anywhere on the page, and what satisfied it was the rail's
+      // own "Pending verification" entry — so it passed while testing the
+      // navigation rather than the screen. §6.1 moved that entry into the
+      // module's sections, and the overview itself has no `?module=`, so the
+      // accident stopped happening.
+      const main = page.locator('main');
+      for (const figure of [/float/i, /cash/i, /commission/i]) {
+        await expect(main.getByText(figure).first(), String(figure)).toBeVisible();
       }
 
       // And the module boundary: no Mobile Money provider may appear here.

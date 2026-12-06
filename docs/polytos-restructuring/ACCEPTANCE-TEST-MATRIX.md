@@ -2,15 +2,17 @@
 
 Every business workflow that must pass before the system is accepted.
 
-**Last updated** 6 December 2026 · **Branch** `polytos-customer-lending`
-(Track A; contains every commit of `ccr-128be40c-1h8ogb` and of `ccr-0c30cbdc-1gvsu9`, the
-transitions being recorded in `SESSION-HANDOVER.md`)
+**Last updated** 6 December 2026 · **Branch** `polytos-integration`, which now carries
+Track A `23e084d` and Track B `e12e811`. Track A's sections were recorded on
+`polytos-customer-lending` and Track B's on `polytos-finance-agency`; branch transitions are
+recorded in `SESSION-HANDOVER.md`.
 
-**This matrix covers Track A, branch by branch.** The plan for the **integrated**
-application — Track A and Track B combined — is `FINAL-OPERATIONAL-TEST-PLAN.md`. Every
-integrated scenario there is marked `NOT VERIFIED` and must stay so until the branches are
-actually combined, under the client's authorization, and tested. Nothing in this matrix may
-be read across to the integrated build.
+**Every section of this matrix was verified on one track's branch, not on the combined
+build.** That remains true after preliminary integration: a scenario proven on Track A was
+proven against Track A's schema, navigation and capability set, and the combination is a
+state neither track ever built. The plan for the **integrated** application is
+`FINAL-OPERATIONAL-TEST-PLAN.md`, where every integrated scenario is marked `NOT VERIFIED`.
+Nothing here may be read across to the integrated build.
 
 ## Columns
 
@@ -444,6 +446,94 @@ manifest or asserted on. The 16 screenshots are at
 `docs/polytos-restructuring/evidence/phase-8/`, named `p8-<scenario>-<slug>.png` and
 `p8-s1-membership-settings--<viewport>.png`. Every name, phone number and figure in them is
 invented. There is no customer in any of them.
+
+---
+
+## 1B. Phase 6 — mandatory acceptance scenarios
+
+The thirty-five Phase 6 scenarios, plus the nine write workflows behind decisions D4 and
+C. The authorization asks for "all 35 Phase 6 browser acceptance scenarios specified in
+the project roadmap and original authorization"; the roadmap states Phase 6 as
+requirements (§6.1, §6.2, F4, F11, F12, F14, Decision C) rather than as a numbered list,
+so each scenario below names the obligation it answers.
+
+Every one is a browser workflow against the production Next.js build, the real PostgREST
+and the real database authorization layer, signed in as the seeded Owner/Administrator,
+Manager and Secretary/Treasurer accounts. **No scenario claims a pass from SQL or an
+RPC**: SQL appears only to read back what a form did.
+
+Read-only scenarios: `tests/e2e/specs/phase6-agency.spec.ts`, run at all three viewports.
+Write scenarios: `tests/e2e/specs/phase6-agency.write.spec.ts`, desktop only — they
+register providers and approve terms, which is state the readiness gate and the posting
+engine read.
+
+| # | Role | Workflow | Expected outcome | Actual outcome | §  | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| P6-01 | Owner | Opens Agency in the rail | Two groups, Agent Banking and Mobile Money; no "Consolidated Agency Reports" | Two groups; the third group absent | §6.1 | **Verified** |
+| P6-02 | Owner | Reads each group's entries | Exactly three: Record Transaction, Register, Reports | Exactly three in each, no buttons inside a group | §6.1 | **Verified** |
+| P6-03 | Owner | Reaches the Mobile Money counter from the rail | The counter opens | Opens on `/agency/record?module=mobile_money` | F12 | **Verified** |
+| P6-04 | Owner | Opens both counters | Each offers only its own module's providers | Each counter offers its own module and names none of the other's providers | §6.1 | **Verified** |
+| P6-05 | Owner | Opens both Register screens | A form, not an empty screen | Registration form present and complete in both modules | F14 | **Verified** |
+| P6-06 | Owner | Opens both Reports entries | Each headed with its module | Headed "Agent Banking" and "Mobile Money" respectively | §6.1 | **Verified** |
+| P6-07 | Owner | Looks for every pre-Phase-6 destination | All preserved as sections, none deleted | All twenty-one offered inside a module | §6.1 | **Verified** |
+| P6-08 | Owner | Follows every section the rail offers | Each opens; none refuses | Every section opened; no refusal, no error boundary | F11 | **Verified** |
+| P6-09 | Owner | Clicks into a float screen | The section list survives the trip | `?module=` is carried, so the sections remain | §6.1 | **Verified** |
+| P6-10 | Owner | Looks for the four protected groups | Float, commission, settlement, reconciliation offered in both modules | All four present in both | §6.1 | **Verified** |
+| P6-11 | Owner | Reads a section | The list marks the screen being read | `aria-current="page"` on exactly one chip | §6.1 | **Verified** |
+| P6-12 | Owner | Reads every module link | No link names a provider | No provider name in any href or label | §3 | **Verified** |
+| P6-13 | Owner | Reads an Agent Banking report | Names no Mobile Money provider | None named | §9 | **Verified** |
+| P6-14 | Owner | Reads a Mobile Money report | Names no Agent Banking provider | None named | §9 | **Verified** |
+| P6-15 | Owner | Transaction report, both modules | Each excludes the other | Excluded in both directions, by a database predicate | §9 | **Verified** |
+| P6-16 | Owner | Commission report, both modules | Each excludes the other | Excluded in both directions — this was unscoped at the baseline | §9 | **Verified** |
+| P6-17 | Owner | Settlement report, both modules | Each excludes the other | Excluded in both directions — also unscoped at the baseline | §9 | **Verified** |
+| P6-18 | Owner | Reads the cash and reconciliation sections | They say they are cross-module | The scope line says a cash count is a branch's and a till's, not a provider's | §9 | **Verified** |
+| P6-19 | Owner | Compares the two modules against the registry | Every provider belongs to exactly one module | All seven categories partitioned; no provider in neither | §6.1 | **Verified** |
+| P6-20 | Owner | Opens the pending queue and the history | Each is its module's | Scoped by `provider_category`, titled by module | §6.1 | **Verified** |
+| P6-21 | Owner | Opens the account register in each module | Lines in one, banks in the other | Wording and rows follow the module | F14 | **Verified** |
+| P6-22 | Manager | Opens the registration screen | Reaches it — the deadlock refused this | Opens, headed "Register Bank" | F4 / D4 | **Verified** |
+| P6-23 | Manager | Reads the registration screen | Proposal controls offered; configuration controls not | Register and revise cards present; no money-model, facility, limit or activation card | D4 | **Verified** |
+| P6-24 | Manager | Tries the screen that opens an agent account | Refused | Refused with an explanation | D4 | **Verified** |
+| P6-25 | Manager | Follows every section offered them | None refuses | No refusal | F12 | **Verified** |
+| P6-26 | Secretary | Reads the rail | Counter in both modules, registration in neither | Counter offered in both; no Register entry | §6.2 | **Verified** |
+| P6-27 | Secretary | Follows every section offered them | None refuses | No refusal | F12 | **Verified** |
+| P6-28 | Secretary | Looks for the reconciliation sections | Not offered at all | Absent — they need `agency:reconcile` | F12 | **Verified** |
+| P6-29 | All | Reads the section list at this width | Fits the viewport, hit-testable | No sideways spill; every chip hit-testable at 1440, 768 and 390 | §6 | **Verified** |
+| P6-30 | All | Uses the counter at this width | Usable | Usable at all three widths | §6 | **Verified** |
+| P6-31 | All | Uses the registration screen at this width | Every field reachable | All fields and the submit button on screen at all three widths | §6 / F14 | **Verified** |
+| P6-32 | All | Reads the module reports at this width | Fits the viewport | No sideways spill at any width | §6 | **Verified** |
+| P6-33 | All | Goes from registration to the account register | Reachable | Reachable in both modules | F14 | **Verified** |
+| P6-34 | All | Follows a section link | The module is still named | Module heading and sections preserved | §6.1 | **Verified** |
+| P6-35 | All | Visits `/agency` with no module | Behaves as it did before Phase 6 | Unscoped visit still works; no module nav rendered | §6.1 | **Verified** |
+| P6-W1 | Manager | Registers a provider through the form | Row created, provisional and inactive, registrant recorded | Created through the form; `is_provisional`, not `is_active`, registrant is the Manager | D4 | **Verified** |
+| P6-W2 | Manager | Revises the terms they proposed | Rate and reference change, no developer involved | Rate 300 → 30 bps and the reference updated, read back from the register on screen | Decision C | **Verified** |
+| P6-W3 | Owner | Approves what the Manager registered | Provider leaves provisional; approver ≠ registrant | Confirmed; `registered_by <> terms_approved_by`; approver is the Owner | D4 | **Verified** |
+| P6-W4 | Manager | Looks for the approval control | Not offered; the row stays provisional | No approval or activation card; row untouched | D4 | **Verified** |
+| P6-W5 | Owner | Tries to approve their own registration | Refused on screen, SD001 preserved | Refused with the separation-of-duties sentence; the row stays provisional | §4 / SD001 | **Verified** |
+| P6-W6 | Manager | Tries to revise a confirmed provider's terms | Not offered | Confirmed providers absent from the revision picker | Decision C | **Verified** |
+| P6-W7 | Manager | Revises only the rate | The commission model and source are unchanged | Both left as they were; "Leave as it is" is the first option on each | Decision C | **Verified** |
+| P6-W8 | Manager | Submits a rate the database refuses | Refusal names the field; nothing is lost or changed | The typed value survives; the stored rate is unchanged | F15 | **Verified** |
+| P6-W9 | Manager | Revises terms after transactions have posted | Commission already earned is untouched | Every posted transaction still carries the rate it posted at | §5 | **Verified** |
+
+### Viewport coverage
+
+| Viewport | What ran there | Status |
+| --- | --- | --- |
+| Desktop 1440×900 | P6-01 … P6-35 and P6-W1 … P6-W9 | **Verified** |
+| Tablet 768×1024 | P6-01 … P6-35 | **Verified** |
+| Mobile 390×844 | P6-01 … P6-35, with the navigation drawer rather than the rail | **Verified** |
+
+### Defect-reproduction requirement
+
+| Finding | Reproduction against the defect | Status |
+| --- | --- | --- |
+| F4 — the provider activation deadlock | P6-W1 → P6-W3 are the sequence that was impossible before `20261204140000`: a Manager proposes, the Owner approves, neither is the other. Against the pre-D4 grants P6-22 and P6-W1 fail at the screen | **Verified** |
+| The six unscoped report views | P6-16 and P6-17 read a module's commission and settlement reports and require the other module absent. Against the pre-`20261204150000` views both fail | **Verified** |
+| `categoriesForScope` leaving five categories in neither module | P6-19 compares both modules against the live registry; the unit partition test asserts disjoint and total | **Verified** |
+| The terms revision form submitting nothing | P6-W2 reads the revised rate back off the register. Against the uncontrolled provider picker the form never submits, so it fails. `tests/integration/form-select-restore.test.ts` is the static sweep, checked to fail on the commit before the fix | **Verified** |
+| F14 — "Register an agent account" with no form | P6-05 and P6-31 open both Register screens and require the fields and the submit button | **Verified** |
+| F12 — Mobile Money unreachable | P6-03 reaches the Mobile Money counter from the rail itself, not by URL | **Verified** |
+| A 30px filter chip on a phone | P6-29 measures every chip's rendered height at 390×844, 768×1024 and 1440×900 against the 44px touch floor and the 32px pointer floor. Against `text-xs`/`py-1.5` it fails at the phone width and passes at the other two, which is the defect exactly | **Verified** |
+| The section list prefetching every section | `performance.spec.ts › /agency/reports` measures requests in the browser. §6.1 turned the chip row into the module's navigation, so a default `<Link>` had the browser fetch around twenty report payloads on arrival: 56 requests against a 55 budget, growing by one with every provider registered. `RowLink` is the fix; the budget is the reproduction, and it was not raised | **Verified** |
 
 ---
 

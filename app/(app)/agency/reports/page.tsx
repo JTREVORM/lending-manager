@@ -1,4 +1,4 @@
-import { FileBarChart } from 'lucide-react';
+import { FileBarChart, Landmark, Smartphone } from 'lucide-react';
 
 import { AgencyReportFilters } from '@/components/agency/report-filters';
 import {
@@ -14,6 +14,7 @@ import {
   getAgencyAgentAccounts,
   getAgencyCashBankings,
   getAgencyCashCounts,
+  getAgencyCategoryModules,
   getAgencyCashMovement,
   getAgencyCommission,
   getAgencyCommissionDaily,
@@ -31,14 +32,28 @@ import {
   readAgencyReportFilter,
   type ParamRecord,
 } from '@/lib/agency/reporting';
+import {
+  AGENCY_MODULE_META,
+  moduleForScope,
+  paramsWithModuleScope,
+} from '@/lib/agency/modules';
 
 export async function generateMetadata({
   searchParams,
 }: {
   readonly searchParams: Promise<ParamRecord>;
 }): Promise<{ readonly title: string }> {
-  const filter = readAgencyReportFilter(await searchParams, BUSINESS_TIMEZONE);
-  return { title: `Agency — ${AGENCY_REPORT_SECTION_META[filter.section].heading}` };
+  // The title needs the section and the scope, neither of which depends on
+  // the category registry, so it is read with an empty one rather than paying
+  // for a database round trip to name a page.
+  const filter = readAgencyReportFilter(
+    paramsWithModuleScope(await searchParams),
+    BUSINESS_TIMEZONE,
+    [],
+  );
+  const agencyModule = moduleForScope(filter.scope);
+  const where = agencyModule === null ? 'Agency' : AGENCY_MODULE_META[agencyModule].label;
+  return { title: `${where} — ${AGENCY_REPORT_SECTION_META[filter.section].heading}` };
 }
 
 /**
@@ -91,7 +106,25 @@ export default async function AgencyReportsPage({
 }) {
   await guardPermission(ROUTES.agencyReports, 'agency:reports');
 
-  const filter = readAgencyReportFilter(await searchParams, BUSINESS_TIMEZONE);
+  const params = paramsWithModuleScope(await searchParams);
+  // Phase 7, F16. The categories are rows now, so the scope's
+  // `provider_category` predicate is resolved from the registry rather than
+  // from a list compiled into this application.
+  const categoryModules = await getAgencyCategoryModules();
+  const filter = readAgencyReportFilter(
+    params,
+    BUSINESS_TIMEZONE,
+    categoryModules.ok ? categoryModules.rows : [],
+  );
+
+  // Phase 6 §6.1. Each module has a Reports entry, and what makes this screen
+  // that module's is the scope it arrived with. `categoriesForScope` turns the
+  // scope into the `provider_category` predicate every read below applies —
+  // so an Agent Banking report excludes Mobile Money and a Mobile Money
+  // report excludes Agent Banking, in both directions, because neither can
+  // see rows outside its own categories rather than because a heading says so.
+  const agencyModule = moduleForScope(filter.scope);
+  const meta = agencyModule === null ? null : AGENCY_MODULE_META[agencyModule];
 
   const accountScope = {
     categories: filter.categories,
@@ -124,14 +157,26 @@ export default async function AgencyReportsPage({
       to: filter.range.to,
       limit: 500,
     }),
-    getAgencyCommission(),
-    getAgencyPayables(),
+    // §6 and §9, in both directions. `20261204150000` put
+    // `provider_category` on these six views, so the module's categories are
+    // a predicate the database applies — before the `limit`, which is what
+    // makes the figures right rather than merely headed correctly. Phase 6
+    // found all six unscoped: an Agent Banking report excluded Mobile Money
+    // transactions and included Mobile Money commission, settlements and
+    // float statements, with nothing on the screen saying which was which.
+    getAgencyCommission({ categories: filter.categories }),
+    getAgencyPayables({ categories: filter.categories }),
+    // The three that stay cross-module. A till's cash count, a branch's
+    // deposit and a branch's cash movement belong to no provider — there is
+    // no category on them to filter by, and inventing one would attribute a
+    // drawer of notes to whichever module happened to ask. The section
+    // metadata says so on the screen.
     getAgencyCashMovement({ limit: 200 }),
-    getAgencyVariances({ limit: 200 }),
+    getAgencyVariances({ limit: 200, categories: filter.categories }),
     getAgencyCashCounts({ limit: 200 }),
-    getAgencyFloatStatements({ limit: 200 }),
-    getAgencyCommissionSettlements({ limit: 200 }),
-    getAgencyPayableSettlements({ limit: 200 }),
+    getAgencyFloatStatements({ limit: 200, categories: filter.categories }),
+    getAgencyCommissionSettlements({ limit: 200, categories: filter.categories }),
+    getAgencyPayableSettlements({ limit: 200, categories: filter.categories }),
     getAgencyCashBankings({
       from: filter.range.from,
       to: filter.range.to,
@@ -173,15 +218,21 @@ export default async function AgencyReportsPage({
     commissionDaily,
   };
 
-  const meta = AGENCY_REPORT_SECTION_META[filter.section];
+  const section = AGENCY_REPORT_SECTION_META[filter.section];
 
   return (
     <div className="min-w-0 space-y-4">
       <PageHeader
-        eyebrow="Consolidated Agency Reports"
-        icon={FileBarChart}
-        title={meta.heading}
-        description={meta.description}
+        eyebrow={meta === null ? 'Agency reports' : meta.label}
+        icon={
+          agencyModule === 'mobile_money'
+            ? Smartphone
+            : agencyModule === 'banking'
+              ? Landmark
+              : FileBarChart
+        }
+        title={section.heading}
+        description={section.description}
         back={{ href: ROUTES.agency, label: 'Agency Services' }}
       />
 

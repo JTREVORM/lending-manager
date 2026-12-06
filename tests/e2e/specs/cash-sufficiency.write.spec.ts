@@ -5,6 +5,7 @@ import {
   queryHarnessOne,
   stateFile,
   test,
+  visit,
 } from './fixtures';
 
 /**
@@ -153,7 +154,7 @@ async function countTheDrawer(page: Page, accountName: string): Promise<void> {
   const waiting = await pendingOn(accountName);
   if (waiting.length === 0) return;
 
-  await page.goto('/finance/receipts');
+  await visit(page, '/finance/receipts');
   await expectNoErrorBoundary(page);
 
   for (const receipt of waiting) {
@@ -280,7 +281,7 @@ test.describe('counting the drawer', () => {
     const waiting = await pendingOn(TILL);
     expect(waiting.length).toBeGreaterThanOrEqual(2);
 
-    await page.goto('/finance/receipts');
+    await visit(page, '/finance/receipts');
     await expectNoErrorBoundary(page);
 
     // The screen and the ledger agree before anything is pressed.
@@ -374,7 +375,7 @@ test.describe('who may count it', () => {
     const before = await pendingOn(TILL);
     expect(before.length, 'this test needs something still waiting').toBeGreaterThan(0);
 
-    await page.goto('/finance/receipts');
+    await visit(page, '/finance/receipts');
     await expectNoErrorBoundary(page);
 
     // They can see what is waiting — that is the point of the view
@@ -429,7 +430,7 @@ test.describe('banking the takings', () => {
     });
     const secretary = await secretaryContext.newPage();
 
-    await secretary.goto('/finance/deposits');
+    await visit(secretary, '/finance/deposits');
     await expectNoErrorBoundary(secretary);
 
     await expect(
@@ -464,7 +465,7 @@ test.describe('banking the takings', () => {
     await secretaryContext.close();
 
     // --- the Manager clears it against the bank's own record ---------------
-    await manager.goto('/finance/deposits');
+    await visit(manager, '/finance/deposits');
     await expectNoErrorBoundary(manager);
 
     // Scoped to this deposit by its own reference number, so the clearance
@@ -527,7 +528,7 @@ test.describe('the second officer', () => {
     const amount = Math.min(20_000, Math.floor(till.available / 2));
     expect(amount).toBeGreaterThan(0);
 
-    await page.goto('/finance/deposits');
+    await visit(page, '/finance/deposits');
     await expectNoErrorBoundary(page);
 
     const reference = await recordDeposit(
@@ -640,7 +641,7 @@ test.describe('a deposit the bank has no record of', () => {
     const amount = Math.min(15_000, Math.floor(till.available / 2));
     expect(amount).toBeGreaterThan(0);
 
-    await secretary.goto('/finance/deposits');
+    await visit(secretary, '/finance/deposits');
     const reference = await recordDeposit(
       secretary,
       amount,
@@ -655,7 +656,7 @@ test.describe('a deposit the bank has no record of', () => {
     );
     const transitBefore = await inLedger(TRANSIT);
 
-    await manager.goto('/finance/deposits');
+    await visit(manager, '/finance/deposits');
     await expectNoErrorBoundary(manager);
 
     const subject = manager.locator('article').filter({ hasText: reference });
@@ -714,11 +715,11 @@ test.describe('reversing a clearance', () => {
     expect(amount).toBeGreaterThan(0);
 
     // Banked by one person, cleared by another — the ordinary path.
-    await secretary.goto('/finance/deposits');
+    await visit(secretary, '/finance/deposits');
     const reference = await recordDeposit(secretary, amount, 'Cleared on the wrong slip');
     await secretaryContext.close();
 
-    await manager.goto('/finance/deposits');
+    await visit(manager, '/finance/deposits');
     const subject = manager.locator('article').filter({ hasText: reference });
     const verify = subject.locator('form').filter({
       has: manager.getByRole('button', { name: /Verify clearance/i }),
@@ -747,7 +748,7 @@ test.describe('reversing a clearance', () => {
     const ownerContext = await browser.newContext({ storageState: stateFile('owner') });
     const owner = await ownerContext.newPage();
 
-    await owner.goto('/finance/deposits');
+    await visit(owner, '/finance/deposits');
     await expectNoErrorBoundary(owner);
 
     const ownerSubject = owner.locator('article').filter({ hasText: reference });

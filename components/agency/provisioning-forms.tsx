@@ -13,6 +13,7 @@ import {
   deactivateAgencyProviderAction,
   registerAgencyAgentAccountAction,
   registerAgencyProviderAction,
+  reviseAgencyProviderTermsAction,
   setAgencyFloatFacilityAction,
   setServiceThresholdAction,
   type AgencyActionResult,
@@ -295,6 +296,249 @@ export function RegisterProviderForm({
         <div className="sm:col-span-2">
           <Button type="submit" disabled={pending}>
             {pending ? 'Registering…' : 'Register provider'}
+          </Button>
+        </div>
+      </form>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// 1b. Correcting the proposed terms, before anybody approves them
+//
+// Decision C: "Authorized users must be able to configure and revise provider
+// terms without developer intervention." `reviseAgencyProviderTermsAction`
+// has existed, parsed correctly and authorized correctly since the operational
+// tasks, and until Phase 6 nothing in the application called it. A commission
+// rate typed wrongly could only be corrected by a hand-written migration.
+//
+// ## Why this is a separate form from registration
+//
+// Because it is a different act on a different row. Registration mints a
+// provider; this one amends a proposal nobody has acted on. The database draws
+// the same line and enforces it: `revise_agency_provider_terms()` refuses a
+// provider whose terms are approved, outright, with a sentence saying that
+// amending a live partner's commission is a re-negotiation rather than an
+// edit. So this form offers provisional providers only, and the server offers
+// them — the list arrives as labels already describing each provider's current
+// terms.
+//
+// ## Why clearing a rate is a checkbox and not an empty field
+//
+// The RPC reads NULL as "leave this alone", which is what lets a revision
+// change the model without restating the rate. An empty text input is
+// therefore indistinguishable from an untouched one, and "set the flat fee and
+// clear the percentage" has to be sayable. `p_clear_rate` and `p_clear_fixed`
+// are that sentence, and these two checkboxes are them.
+//
+// ## What it cannot do
+//
+// Nothing here reaches a posted transaction. `agency_transactions` carries
+// `commission_rate_bps_applied` and `commission_fixed_applied` — the terms in
+// force are snapshotted onto the transaction when it posts — so a revision
+// cannot alter commission already earned. That is the constraint Decision C
+// attaches, and it is structural rather than something this form has to
+// remember.
+// ---------------------------------------------------------------------------
+
+interface TermsRevisionValues {
+  providerId: string;
+  commissionModel: string;
+  commissionSource: string;
+  commissionRateBps: string;
+  commissionFixed: string;
+  termsReference: string;
+  clearRate: boolean;
+  clearFixed: boolean;
+}
+
+export function ReviseTermsForm({
+  options,
+  commissionModels,
+  commissionSources,
+}: {
+  readonly options: readonly FormOption[];
+  readonly commissionModels: readonly FormOption[];
+  readonly commissionSources: readonly FormOption[];
+}) {
+  const [result, submit, pending] = useActionState<
+    AgencyActionResult | undefined,
+    FormData
+  >(reviseAgencyProviderTermsAction, undefined);
+
+  const { values, set, formRef } = useFormValues<TermsRevisionValues>(
+    {
+      providerId: '',
+      commissionModel: '',
+      commissionSource: '',
+      commissionRateBps: '',
+      commissionFixed: '',
+      termsReference: '',
+      clearRate: false,
+      clearFixed: false,
+    },
+    result,
+  );
+
+  const errors = result?.fieldErrors ?? {};
+  const errorFor = (name: keyof TermsRevisionValues): string | undefined =>
+    errors[name]?.[0];
+
+  // "Leave as it is" is a real choice here and the first one, because a
+  // partial revision is the normal case: correcting a rate should not make
+  // somebody restate when commission is recognised.
+  const keep = { value: '', label: 'Leave as it is' };
+
+  return (
+    <>
+      <Result result={result} />
+
+      <form ref={formRef} action={submit} className="grid min-w-0 gap-4 sm:grid-cols-2">
+        {/*
+          Controlled, and not the uncontrolled `Chooser` the other panels use,
+          because this form keeps its answers in `useFormValues` — and that
+          hook writes every value it holds back into the form's selects after
+          each render, so that a refusal does not silently empty the pickers.
+
+          An uncontrolled picker here is therefore worse than useless: its
+          name is a key of the state, the state's value for it is never set by
+          choosing an option, and the first keystroke in any other field
+          re-runs the write-back and puts the picker back on "Choose a
+          provider". The form then fails its own `required` check on submit,
+          which a browser reports as a tooltip on a control nobody touched —
+          so the button appears to do nothing at all.
+        */}
+        <div className="min-w-0 sm:col-span-2">
+          <SelectField
+            label="Provider whose terms to revise"
+            name="providerId"
+            required
+            placeholder="Choose a provider awaiting approval"
+            value={values.providerId}
+            error={errorFor('providerId')}
+            onChange={(event) => {
+              set('providerId', event.target.value);
+            }}
+            options={options.map((option) => ({ value: option.id, label: option.label }))}
+          />
+        </div>
+
+        <SelectField
+          label="Commission is recognised"
+          name="commissionModel"
+          value={values.commissionModel}
+          error={errorFor('commissionModel')}
+          onChange={(event) => {
+            set('commissionModel', event.target.value);
+          }}
+          options={[
+            keep,
+            ...commissionModels.map((o) => ({ value: o.id, label: o.label })),
+          ]}
+        />
+
+        <SelectField
+          label="And it is computed"
+          name="commissionSource"
+          value={values.commissionSource}
+          error={errorFor('commissionSource')}
+          onChange={(event) => {
+            set('commissionSource', event.target.value);
+          }}
+          options={[
+            keep,
+            ...commissionSources.map((o) => ({ value: o.id, label: o.label })),
+          ]}
+        />
+
+        <Field
+          label="Rate"
+          name="commissionRateBps"
+          inputMode="numeric"
+          hint="In basis points: 150 is 1.5%. Leave blank to keep the rate it has."
+          value={values.commissionRateBps}
+          error={errorFor('commissionRateBps')}
+          onChange={(event) => {
+            set('commissionRateBps', event.target.value);
+          }}
+        />
+
+        <Field
+          label="Or a flat amount a transaction"
+          name="commissionFixed"
+          inputMode="numeric"
+          hint="Leave blank to keep the fee it has."
+          value={values.commissionFixed}
+          error={errorFor('commissionFixed')}
+          onChange={(event) => {
+            set('commissionFixed', event.target.value);
+          }}
+        />
+
+        <div className="sm:col-span-2">
+          <Field
+            label="Agreement reference"
+            name="termsReference"
+            hint="Where the signed agreement is. Leave blank to keep the reference it has."
+            value={values.termsReference}
+            error={errorFor('termsReference')}
+            onChange={(event) => {
+              set('termsReference', event.target.value);
+            }}
+          />
+        </div>
+
+        {/*
+          Submitted as the literal strings the schema accepts, because an
+          unchecked checkbox submits nothing at all and `p_clear_rate` has to
+          be able to say false as well as true.
+        */}
+        <input
+          type="hidden"
+          name="clearRate"
+          value={values.clearRate ? 'true' : 'false'}
+        />
+        <input
+          type="hidden"
+          name="clearFixed"
+          value={values.clearFixed ? 'true' : 'false'}
+        />
+
+        <div className="min-w-0 space-y-2 sm:col-span-2">
+          <div className="flex items-start gap-2">
+            <input
+              id="revise-terms-clear-rate"
+              type="checkbox"
+              className="border-border text-brand focus-visible:ring-brand mt-0.5 size-4 rounded border focus-visible:ring-2"
+              checked={values.clearRate}
+              onChange={(event) => {
+                set('clearRate', event.target.checked);
+              }}
+            />
+            <Label htmlFor="revise-terms-clear-rate" className="text-xs font-normal">
+              Clear the percentage rate. Needed when the partner moves to a flat fee, or
+              to reporting its own commission.
+            </Label>
+          </div>
+          <div className="flex items-start gap-2">
+            <input
+              id="revise-terms-clear-fixed"
+              type="checkbox"
+              className="border-border text-brand focus-visible:ring-brand mt-0.5 size-4 rounded border focus-visible:ring-2"
+              checked={values.clearFixed}
+              onChange={(event) => {
+                set('clearFixed', event.target.checked);
+              }}
+            />
+            <Label htmlFor="revise-terms-clear-fixed" className="text-xs font-normal">
+              Clear the flat fee.
+            </Label>
+          </div>
+        </div>
+
+        <div className="sm:col-span-2">
+          <Button type="submit" disabled={pending}>
+            {pending ? 'Revising…' : 'Revise proposed terms'}
           </Button>
         </div>
       </form>

@@ -191,7 +191,7 @@ export default async function AgentBankingPage() {
             {accounts.ok ? (
               <AgentAccountTable
                 rows={rows}
-                category="agency_banking"
+                agencyModule="banking"
                 caption="Bank agent accounts"
                 emptyMessage="No agent account is registered against any bank yet."
               />

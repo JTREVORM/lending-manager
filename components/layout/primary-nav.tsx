@@ -10,7 +10,6 @@ import { cn } from '@/lib/utils/cn';
 import type { Permission } from '@/lib/permissions';
 import {
   DASHBOARD_ITEM,
-  EMPTY_AGENCY_NAV,
   NOTIFICATIONS_ITEM,
   PORTAL_NAV_ITEMS,
   activeNavGroupIds,
@@ -23,8 +22,6 @@ import {
   splitForBottomBar,
   visibleNavModules,
   visiblePortalNavItems,
-  withAgencyNavData,
-  type AgencyNavData,
   type NavGroup,
   type NavItem,
   type NavModule,
@@ -61,26 +58,11 @@ export interface PrimaryNavProps {
    * Polytos Phase 3. What the signed-in customer's own records say applies to
    * them, resolved server-side by `getPortalFeatures()`.
    *
-   * Portal only, and plain booleans — the same constraint `agency` records
-   * below: anything crossing into a Client Component has to be serialisable.
-   * Omitted means no membership section is offered, which is the safe
-   * direction: see `NO_PORTAL_FEATURE_FLAGS`.
+   * Portal only, and plain booleans — anything crossing into a Client
+   * Component has to be serialisable. Omitted means no membership section is
+   * offered, which is the safe direction: see `NO_PORTAL_FEATURE_FLAGS`.
    */
   readonly portalFeatures?: PortalFeatureFlags;
-  /**
-   * The banks, Mobile Money networks and agent accounts the Agency branch
-   * shows, resolved server-side.
-   *
-   * Plain serialisable data, which is the whole constraint: the rail's icons
-   * are React components and cannot cross this boundary, so anything read
-   * from the database arrives as strings and the icons stay on this side.
-   *
-   * Optional, and `EMPTY_AGENCY_NAV` when absent. A shell that could not read
-   * the provider register — a timeout, a reader with no agency capability —
-   * still renders a working rail with the Agency branch's static operations
-   * in it, rather than failing to render navigation because one query failed.
-   */
-  readonly agency?: AgencyNavData;
 }
 
 /**
@@ -133,7 +115,6 @@ export function PrimaryNav({
   permissions,
   sheetFooter,
   portalFeatures,
-  agency,
 }: PrimaryNavProps) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -166,12 +147,7 @@ export function PrimaryNav({
   }
 
   return (
-    <StaffRail
-      pathname={pathname}
-      params={searchParams}
-      permissions={permissions}
-      agency={agency ?? EMPTY_AGENCY_NAV}
-    />
+    <StaffRail pathname={pathname} params={searchParams} permissions={permissions} />
   );
 }
 
@@ -187,17 +163,19 @@ function StaffRail({
   pathname,
   params,
   permissions,
-  agency,
 }: {
   readonly pathname: string;
   readonly params: URLSearchParams | null;
   readonly permissions: readonly Permission[];
-  readonly agency: AgencyNavData;
 }) {
-  // Capability filter first, then the data. In that order deliberately: an
-  // account a reader may not reach must never become a row, and grafting the
-  // data on first would mean filtering it off again afterwards.
-  const modules = withAgencyNavData(visibleNavModules(permissions), agency);
+  // Phase 6 §6.1. The rail is now entirely declared: the Agency module's
+  // per-bank and per-line branches were read from the database and grafted on
+  // here, and they are gone, because §6.1 names six Agency entries and those
+  // branches are not among them. Which banks and lines exist is still
+  // business data and is still read — by the registers, the rosters, the
+  // provider selectors and the reports' provider filter, which is where a
+  // reader acts on it rather than where they merely see it.
+  const modules = visibleNavModules(permissions);
 
   const dashboard = canReachNavItem(DASHBOARD_ITEM, permissions) ? DASHBOARD_ITEM : null;
   const notifications = canReachNavItem(NOTIFICATIONS_ITEM, permissions)

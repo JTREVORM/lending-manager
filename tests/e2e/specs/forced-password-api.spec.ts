@@ -7,7 +7,17 @@ import { assertTestDatabaseUrl } from '../../helpers/test-targets';
 import { expectNoErrorBoundary, signOut } from './fixtures';
 
 const password = 'Isolated-Gate-Only-43!';
-const api = 'http://127.0.0.1:3001';
+/**
+ * PostgREST, wherever this stack put it.
+ *
+ * This was hardcoded to the default port, which meant the spec could only run
+ * against the default stack: on an isolated one — which the Polytos parallel
+ * tracks each require, so that two developers' databases cannot touch — all
+ * six of these tests failed with ECONNREFUSED and reported a security
+ * boundary as broken when it was simply somewhere else. The default is
+ * unchanged, so CI behaves exactly as before.
+ */
+const api = `http://127.0.0.1:${process.env.E2E_POSTGREST_PORT ?? '3001'}`;
 const bootstrapSchema = z.array(
   z.object({
     outcome: z.string(),

@@ -71,6 +71,25 @@ export const PRESERVE_WHOLE = [
   'agency_service_providers',
   'agency_transaction_types',
   'agency_provider_float_accounts',
+  // Phase 7, F16. The category register and its audit history.
+  //
+  // The register is configuration of exactly the kind this list is for: it
+  // names the income account every commission is recognised in and the
+  // payable every provider in a category is owed on, and
+  // `agency_service_providers.category` is a RESTRICT foreign key to it, so
+  // emptying it would be refused anyway while the preserved provider
+  // catalogue cites it.
+  //
+  // The history is preserved for a stronger reason: a BEFORE DELETE trigger
+  // refuses every delete on it, because it is the audit record of who changed
+  // the chart-of-accounts mapping and why. Putting it in TRUNCATE_TABLES
+  // would make a clean slate fail rather than clean, and putting it in
+  // PRESERVE_PARTIAL would be claiming there are demonstration revisions
+  // worth distinguishing from real ones. There are not: a revision records a
+  // configuration decision somebody took, and a decision taken against demo
+  // data was still taken.
+  'agency_provider_categories',
+  'agency_provider_category_revisions',
   // The four settings singletons.
   'company_settings',
   'business_settings',
@@ -360,6 +379,19 @@ export const RESET_SEQUENCES = [
   // Operational task 3. Likewise: the client's first recorded capital is
   // CF2600001.
   'capital_funding',
+  // Phase 5, Decision A. The internal cash voucher is not a second document
+  // in a second table: it *is* the `capital_fundings` row, identified by a
+  // voucher reference instead of a bank reference. So its counter numbers a
+  // table this procedure empties, and resets with it — the client's first
+  // voucher for cash handed over in person is CV2600001.
+  //
+  // Resetting it cannot collide with a voucher somebody holds.
+  // `capital_fundings_voucher_reference_unique` is a partial unique index on
+  // `capital_fundings`, and TRUNCATE leaves no row for a reissued number to
+  // conflict with. Preserving it instead would hand the client's first real
+  // voucher a demonstration number, which is the defect this list exists to
+  // prevent.
+  'capital_voucher',
   // membership, savings, benefits, meetings
   'membership',
   'membership_fee',

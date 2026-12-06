@@ -12,7 +12,7 @@ import { test } from './fixtures';
  * manifest and the storage states: Playwright transpiles these specs to
  * CommonJS, so `import.meta.url` is not available.
  */
-const EVIDENCE = join(process.cwd(), 'docs/polytos-restructuring/evidence/phase-2');
+const EVIDENCE_ROOT = join(process.cwd(), 'docs/polytos-restructuring/evidence');
 
 /** Polytos Phase 3, Track A. Its own directory, beside Phase 2's. */
 const EVIDENCE_PHASE_3 = join(
@@ -43,8 +43,24 @@ const EVIDENCE_PHASE_4 = join(
  * The project name is in the filename rather than a directory because the three
  * viewports of one scenario belong together when somebody is looking at them.
  */
-export async function evidence(page: Page, name: string): Promise<void> {
-  await saveEvidence(page, name, EVIDENCE);
+export async function evidence(
+  page: Page,
+  name: string,
+  /**
+   * Which phase's folder this belongs in. Defaults to `phase-2`, where every
+   * screenshot taken before Phase 5 was written, so no existing caller moves.
+   *
+   * Integration note. Track A gave each phase a named function — `evidencePhase3`
+   * and the three below it — and Track B gave this one an optional phase
+   * argument. Both are kept: the named functions because Track A's call sites
+   * use them and because a Phase 2 call site cannot silently start writing
+   * somewhere else, and this argument because Track B's Phase 5 and Phase 6
+   * call sites pass it. Neither track's evidence can land in the other's
+   * directory by accident.
+   */
+  phase: 'phase-2' | 'phase-5' | 'phase-6' = 'phase-2',
+): Promise<void> {
+  await saveEvidence(page, name, join(EVIDENCE_ROOT, phase));
 }
 
 /**

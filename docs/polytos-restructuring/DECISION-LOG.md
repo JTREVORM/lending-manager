@@ -85,15 +85,36 @@ Defect reproduction and regression evidence delivered.
 
 ## D4 — The Manager may register agency providers; the Owner alone may approve them
 
-**Recommended** by the Phase 1 audit (F4). **Phase** 6.
-**Status** ⚠️ **Recommended, not yet explicitly approved.** See Open questions, Q1.
+**Recommended** by the Phase 1 audit (F4). **Approved** 5 December 2026, in the Phase 6
+authorization: "The Manager must be able to prepare provider registration and propose
+provider terms. The Owner retains independent approval. Decision D4 is approved."
+**Phase** 6. **Status** ✅ **Approved and implemented** —
+`20261204140000_agency_provider_registration_capability.sql`.
 
-The audit's recommendation is recorded here because Phase 6 cannot proceed without a
-resolution, and because it is the correction the audit argues for. It has **not** been
-confirmed by the client in writing, so it is **not** authorized for implementation.
+**Decision as approved.** The Manager may prepare a provider registration and propose its
+commercial terms. The Owner retains independent approval.
 
-**Recommendation.** Grant the Manager `agency:providers` — registration and commercial-terms
-proposal — leaving `agency:provider_approval` with the Owner.
+**What was implemented, and why it is narrower than the recommendation.** The authorization
+also instructed: "Audit all operations covered by `agency:providers` before granting it to
+the Manager. Use a narrower capability if necessary to prevent unintended privileges."
+
+That audit found twelve functions behind `agency:providers`, of which only two are the
+decision — `register_agency_provider` and `revise_agency_provider_terms`. The deciding case
+is `set_agency_service_limit`, which sets `max_single_transaction`, the ceiling the posting
+engine refuses past. The Manager already holds `agency:write`, `agency:verify` and
+`agency:verify_high_value`, so granting `agency:providers` wholesale would have let one
+person raise the ceiling and then record and verify a transaction under it. That is a
+privilege the decision does not ask for and nobody would have noticed being granted.
+
+So a new capability of exactly the decision's width was created,
+`agency:provider_registration`, granted to the Manager and to the Owner. The other ten
+functions still require `agency:providers`, which remains the Owner's alone, and the
+migration asserts all of that about itself: that the Manager holds none of
+`agency:providers`, `agency:provider_approval`, `agency:commission_exception`,
+`agency:variance_adjustment` or `agency:reverse_cross_day`; that the nine un-widened
+functions still name `agency:providers` and do not name the new capability; and that
+`approve_agency_provider_terms` still raises `SD001` on a registrant approving their own
+work.
 
 **Why it is needed.** `agency:providers` and `agency:provider_approval` are both granted to
 `owner_admin` alone, and both approval functions refuse the registrant (SQLSTATE SD001). In a
@@ -184,7 +205,17 @@ every handover until it is empty.
 
 ## Decision C — Provider terms must be configurable through the interface
 
-**Approved** 3 December 2026. **Phase** 6 and 7. **Status** Approved; not started.
+**Approved** 3 December 2026. **Phase** 6 and 7. **Status** ✅ Implemented in Phase 6 —
+`ReviseTermsForm` in `components/agency/provisioning-forms.tsx`, on the Register screen of
+each module, calling `reviseAgencyProviderTermsAction`.
+
+Two constraints shaped the form. Both commission selects offer **"Leave as it is"** first,
+because a select that defaulted to its first option would silently rewrite the commission
+model every time somebody corrected a rate. And only **provisional** providers are offered:
+once the Owner has approved terms, the agreed rate is the agreement, and changing it is a
+new approval rather than an edit. Historical terms are protected by the schema rather than
+by the form — `agency_transactions` snapshots `commission_rate_bps_applied` and
+`commission_fixed_applied` at posting — which is asserted in `[P6-W9]`.
 
 **The problem.** `reviseAgencyProviderTermsAction` and its schema exist and are correct — the
 hotfix fixed the rate-parsing defect in the schema — but **no form anywhere in the application
@@ -682,7 +713,7 @@ choices; they are the operating conditions of the whole programme.
 
 | # | Question | Blocks | Raised |
 | --- | --- | --- | --- |
-| Q1 | **Confirm D4:** may the Manager hold `agency:providers`, leaving approval with the Owner? Without this, no provider can ever go live with one Owner. | Phase 6 | Phase 1 audit §11.5 |
+| ~~Q1~~ | ~~**Confirm D4:** may the Manager hold `agency:providers`, leaving approval with the Owner?~~ **Closed 5 December 2026** by Track B: D4 was approved in the Phase 6 authorization and implemented as the narrower `agency:provider_registration`, for the reason recorded under D4. | — | Phase 1 audit §11.5 |
 | Q2 | **Do any capital or agency transactions exist in production?** The audit never contacted production, so the migration and back-fill plan for Decision A cannot be finalised. Now **Track B's**, with Phases 5–7. | Phases 5–7 | Phase 1 audit §11.2 |
 | Q3 | **Please re-supply the original restructuring specification** so it can be committed verbatim. Phases 3–10 in `MASTER-ROADMAP.md` are reconstructed from the audit's citations, not quoted. | Phases 3–10 | This commit |
 | Q4 | **Please re-supply the definitions of acceptance Scenarios A–G.** They are referenced by the audit and enumerated nowhere in the repository. | Phase 10 | This commit |
@@ -692,6 +723,14 @@ choices; they are the operating conditions of the whole programme.
 | Q8 | **May a customer read their own photograph in the portal?** It is currently refused by design — the storage policies admit staff only, and the portal shows no photograph. Closing it would be a deliberate widening of a customer's read surface, so it is brought for approval rather than taken. | Nothing today | 6 Dec 2026, `INTEGRATION-READINESS-REPORT.md` §4.2 |
 | Q9 | **What is the scope of the existing-portfolio import?** No import capability of any kind exists. Six questions must be answered before an implementation can be specified — chiefly whether historical interest already accrued is restated or carried as an opening balance. **Historical disbursements and repayments must never be posted as newly occurring transactions**, which the assessment holds to throughout. | Going live for a business that already has clients, members, loans and savings | 6 Dec 2026, `EXISTING-PORTFOLIO-IMPORT-ASSESSMENT.md` §B.6 |
 | Q10 | **Should F17 (dynamic payment methods) be planned against the combined schema rather than Track B's branch alone?** It touches 7 database CHECK constraints and 23 TypeScript modules, and two of the affected tables are Track A's. Planning it on one branch alone will produce a conflict at integration. | Phase 7 | 6 Dec 2026, `INTEGRATION-CONFLICT-MATRIX.md` |
+
+---
+
+## Closed questions
+
+| # | Question | Resolution |
+| --- | --- | --- |
+| Q1 | **Confirm D4:** may the Manager hold `agency:providers`, leaving approval with the Owner? | **Closed 5 December 2026.** D4 approved in the Phase 6 authorization. Implemented as the narrower `agency:provider_registration`, for the reason recorded under D4 — the authorization's own instruction to audit the capability first and narrow it if necessary. |
 
 ---
 

@@ -12,7 +12,16 @@ import { DateValue } from '@/components/ui/data-value';
 import { PageHeader } from '@/components/ui/page-header';
 import { ROUTES } from '@/config/app';
 import { guardPermission } from '@/lib/auth/guard';
-import { getAgencyAccountRosters, getBankingStaffOptions } from '@/lib/data/agency';
+import {
+  getAgencyAccountRosters,
+  getBankingStaffOptions,
+  getCategoriesForModule,
+} from '@/lib/data/agency';
+import {
+  AGENCY_MODULE_META,
+  moduleFromParams,
+  type AgencyModule,
+} from '@/lib/agency/modules';
 import type { AgencyStaffedAccount, BankingStaffOption } from '@/lib/domain/agency';
 
 type SearchParams = Record<string, string | string[] | undefined>;
@@ -32,28 +41,29 @@ type SearchParams = Record<string, string | string[] | undefined>;
  * list — what a reader may see is decided by the route's capability and by
  * Row Level Security on the view, neither of which this parameter touches.
  */
-function readCategory(params: SearchParams): 'agency_banking' | 'mobile_money' | null {
-  const raw = params.category;
-  if (raw === 'agency_banking' || raw === 'mobile_money') return raw;
-  return null;
+function readModuleParam(params: SearchParams): AgencyModule | null {
+  // Phase 7, F16. Scoped by module rather than by one category.
+  //
+  // This read `?category=agency_banking | mobile_money`, which named the two
+  // categories that happened to be the two modules' defaults. With categories
+  // as rows that is no longer the same question: a business may register a
+  // second bill-payment category, whose accounts belong to Agent Banking and
+  // would have been filtered out of it. `moduleFromParams` honours `?module=`
+  // and, for a link made before Phase 7, the `?scope=` that names a module.
+  return moduleFromParams(params);
 }
-
-const MODULE_NAME = {
-  agency_banking: 'Agent Banking',
-  mobile_money: 'Mobile Money',
-} as const;
 
 export async function generateMetadata({
   searchParams,
 }: {
   readonly searchParams: Promise<SearchParams>;
 }): Promise<{ readonly title: string }> {
-  const category = readCategory(await searchParams);
+  const agencyModule = readModuleParam(await searchParams);
   return {
     title:
-      category === null
+      agencyModule === null
         ? 'Account authorisations'
-        : `${MODULE_NAME[category]} authorisations`,
+        : `${AGENCY_MODULE_META[agencyModule].label} authorisations`,
   };
 }
 
@@ -130,11 +140,13 @@ export default async function AgencyStaffingPage({
   // `tests/integration/agency-page-guards.test.ts` now compares them.
   await guardPermission(ROUTES.agencyStaffing, 'agency:settlements');
 
-  const category = readCategory(await searchParams);
+  const params = await searchParams;
+  const agencyModule = readModuleParam(params);
 
-  const [allRosters, staff] = await Promise.all([
+  const [allRosters, staff, moduleCategories] = await Promise.all([
     getAgencyAccountRosters(),
     getBankingStaffOptions(),
+    getCategoriesForModule(agencyModule),
   ]);
 
   if (!allRosters.ok) return <AgencyReadError failure={allRosters} />;
@@ -146,9 +158,9 @@ export default async function AgencyStaffingPage({
   const rosters = {
     ok: true as const,
     rows:
-      category === null
+      moduleCategories === null
         ? allRosters.rows
-        : allRosters.rows.filter((a) => a.providerCategory === category),
+        : allRosters.rows.filter((a) => moduleCategories.includes(a.providerCategory)),
   };
 
   /**
@@ -192,14 +204,14 @@ export default async function AgencyStaffingPage({
         icon={UserCheck}
         eyebrow="Agency"
         title={
-          category === null
+          agencyModule === null
             ? 'Account authorisations'
-            : `${MODULE_NAME[category]} authorisations`
+            : `${AGENCY_MODULE_META[agencyModule].label} authorisations`
         }
         description={
-          category === null
+          agencyModule === null
             ? 'Who may record and post against each agent account and each Mobile Money line.'
-            : `Who may record and post against each ${category === 'agency_banking' ? 'bank agent account' : 'Mobile Money line'}.`
+            : `Who may record and post against each ${AGENCY_MODULE_META[agencyModule].accountWord}.`
         }
       />
 
@@ -243,8 +255,10 @@ export default async function AgencyStaffingPage({
       {rosters.rows.length === 0 ? (
         <Alert tone="info" title="No accounts yet" className="mt-4">
           An authorisation is made against a registered{' '}
-          {category === 'mobile_money' ? 'Mobile Money line' : 'agent account'}, and none
-          is registered for a branch you can see.
+          {agencyModule === null
+            ? 'agent account or Mobile Money line'
+            : AGENCY_MODULE_META[agencyModule].accountWord}
+          , and none is registered for a branch you can see.
         </Alert>
       ) : (
         <div className="mt-4 min-w-0 space-y-4">

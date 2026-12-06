@@ -8,7 +8,7 @@ completes Phase 7. **Integration has been prepared and measured** — see the fi
 listed under the phase status summary — **but not performed.** Branch history is in
 `SESSION-HANDOVER.md`.
 **Document owner** The client (business owner). Claude maintains it; the client approves it.
-**Last updated** 6 December 2026
+**Last updated** 6 December 2026 (preliminary integration of Track A `23e084d` and Track B `e12e811`)
 
 ---
 
@@ -441,9 +441,30 @@ correctly on verification.
 
 ---
 
-## Phase 6 — Agency restructuring  ·  ✅ DELIVERED (Track B)
+## Phase 6 — Agency restructuring  ·  🟢 DELIVERED (Track B), AWAITING THE CLIENT'S APPROVAL
 
 *Reconstructed from the Phase 1 audit's citations of specification §6 (F3, F4, F11, F12, F14).*
+
+**Delivered on `polytos-finance-agency` (Track B), 6 December 2026.** The architecture
+inspection that preceded implementation is
+[`PHASE-6-ARCHITECTURE.md`](./PHASE-6-ARCHITECTURE.md); the implementation record,
+including the three defects found during the phase and the regressions that now cover
+them, is [`PHASE-6-HANDOVER.md`](./PHASE-6-HANDOVER.md). The forty-four browser scenarios
+and their outcomes are in [`ACCEPTANCE-TEST-MATRIX.md`](./ACCEPTANCE-TEST-MATRIX.md) §1B.
+
+Two migrations, both inside Track B's reserved range:
+`20261204140000_agency_provider_registration_capability.sql` (decision D4) and
+`20261204150000_agency_report_views_provider_category.sql` (the module boundary in the
+reports). No historical migration was modified. Nothing was merged into
+`polytos-integration` or `main`, and nothing was deployed.
+
+One correction to the approved text below: the deadlock was **not** broken by granting the
+Manager `agency:providers`. §4 of the authorization required that capability to be audited
+first, and the audit found twelve functions behind it — including
+`set_agency_service_limit`, the unbounded single-transaction ceiling, which a Manager
+holding `agency:verify_high_value` must not also hold. Phase 6 therefore adds
+`agency:provider_registration`, which is exactly registration and the revision of
+unapproved terms. `agency:providers` remains the Owner's. See `PHASE-6-HANDOVER.md` §4.
 
 ### 6.1 Navigation structure — exactly two groups
 

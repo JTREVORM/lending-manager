@@ -106,6 +106,16 @@ export default defineConfig({
             'tests/db/agency-banking-float.test.ts',
             'tests/db/agency-commission-daily.test.ts',
             'tests/db/agency-provider-provisioning.test.ts',
+            // Phase 7, F16. Its own project for the same reason as the
+            // provisioning suite: it commits categories and the providers
+            // registered into them, and a committed category cannot be
+            // cleaned up afterwards — a trigger refuses every DELETE on
+            // `agency_provider_categories`, which is the schema behaving
+            // correctly. Left in `db`, it made the exhaustive schema and
+            // security inventories in this project pass or fail on file
+            // ordering, and it consumed reference numbers the client-number
+            // assertions measure.
+            'tests/db/agency-provider-categories.test.ts',
             'tests/db/capital-funding.test.ts',
             'tests/db/membership-settings.test.ts',
           ],
@@ -281,6 +291,25 @@ export default defineConfig({
           // It also funds a till and posts real withdrawals, to measure the
           // approval threshold against the ledger rather than against the
           // column.
+          globalSetup: ['./tests/helpers/db-global-setup.ts'],
+          fileParallelism: false,
+          testTimeout: 120_000,
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'agency-provider-categories',
+          environment: 'node',
+          include: ['tests/db/agency-provider-categories.test.ts'],
+          // Its own database, for the same reason `agency-provisioning` has
+          // one and a stronger version of it: this suite registers provider
+          // categories and retires them. A category is global accounting
+          // configuration — `agency_category_income_code()` reads it, and so
+          // does every provider registration — so a suite asserting that the
+          // seven baseline categories are the seven, or that a category is
+          // offered, would pass or fail on file ordering if it shared a
+          // database with this one.
           globalSetup: ['./tests/helpers/db-global-setup.ts'],
           fileParallelism: false,
           testTimeout: 120_000,

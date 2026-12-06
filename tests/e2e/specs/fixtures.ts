@@ -585,6 +585,89 @@ export async function waitForHydration(page: Page, selector: string): Promise<vo
   );
 }
 
+/**
+ * Waits until React has hydrated what the browser just loaded, so the next
+ * interaction is not thrown away.
+ *
+ * ## Integration note
+ *
+ * Both tracks wrote a hydration gate, and both are kept. `waitForHydration`
+ * above is Track A's: it asks about one named control and fails the test if
+ * that control never hydrates, which is what a spec wants when it is about to
+ * click a particular switch. This one is Track B's: it asks about the document
+ * and gives up quietly, which is what a navigation helper wants. Neither is a
+ * substitute for the other, and dropping either would silently reintroduce the
+ * race it was written for.
+ *
+ * ## The defect this exists to prevent
+ *
+ * Every form in this product is a *controlled* React form: what a `<select>`
+ * or an `<input>` shows is a value held in component state, and its
+ * `onChange` handler is the only thing that moves it. Before React hydrates,
+ * that handler is not attached — the markup on screen is the server's HTML and
+ * nothing is listening. A `selectOption` or a `fill` dispatched in that window
+ * changes the DOM node and nothing else: no handler runs, state never moves,
+ * and React's first render puts the state's value back. The test carries on
+ * and fails much later, somewhere that looks unrelated, because the field it
+ * set in its first line is still sitting at the default.
+ *
+ * Both failures in the full local regression of 5 December 2026 were this, and
+ * nothing else:
+ *
+ *   - `phase5-capital.write.spec.ts:336` chose `fundingKind=borrowing` as its
+ *     first act after navigating, lost it, and failed ten lines later on the
+ *     interest-rate hint — a field that only a borrowing renders.
+ *   - `cash-sufficiency.write.spec.ts:622` lost `fromAccountId` the same way,
+ *     submitted a deposit with no source account, and then timed out waiting
+ *     for a row the server had rightly refused to write.
+ *
+ * Both passed on GitHub Actions and both passed when run on their own, which
+ * is the signature of a race rather than of a defect in the product: on an
+ * unloaded machine hydration wins, and on a loaded one it does not. It was
+ * reproduced deliberately with `Emulation.setCPUThrottlingRate` at 8× — three
+ * runs out of three kept the default and never rendered the hint — and this
+ * gate fixes it under the same throttling. `hydration-gate.spec.ts` keeps that
+ * proof in the suite.
+ *
+ * ## Why it asks React rather than waiting a fixed time
+ *
+ * `waitForLoadState('networkidle')` does not mean hydrated, and a fixed
+ * `waitForTimeout` is either too short to be safe or too long to be paid in
+ * every one of twelve hundred tests. React attaches a `__reactFiber$…`
+ * property to every host node it owns as it hydrates it, so that key on
+ * `<body>` *is* hydration rather than a proxy for it; it costs between 46 and
+ * 114 ms on an unthrottled page.
+ *
+ * It is an implementation detail of React, so failing to find it is not
+ * treated as a test failure. The gate gives up quietly after fifteen seconds
+ * and the test proceeds exactly as it did before this helper existed: a React
+ * upgrade that renames the key leaves these tests racy, which is where they
+ * started, rather than turning the suite red for a reason no assertion names.
+ */
+export async function awaitHydration(page: Page): Promise<void> {
+  try {
+    await page.waitForFunction(
+      () => Object.keys(document.body).some((key) => key.startsWith('__reactFiber$')),
+      undefined,
+      { timeout: 15_000, polling: 50 },
+    );
+  } catch {
+    // Deliberately quiet — see above.
+  }
+}
+
+/**
+ * Navigates, and waits for React to hydrate what arrived.
+ *
+ * Use this in place of `page.goto` wherever the test's next act is to touch a
+ * form. It returns nothing: no caller needs the `Response`, and a helper that
+ * returned one would invite a null check that means nothing here.
+ */
+export async function visit(page: Page, path: string): Promise<void> {
+  await page.goto(path);
+  await awaitHydration(page);
+}
+
 /** Collects console errors and failed requests for a whole spec file. */
 export function watchForBrowserErrors(page: Page): { readonly errors: string[] } {
   const errors: string[] = [];
@@ -606,5 +689,48 @@ export function watchForBrowserErrors(page: Page): { readonly errors: string[] }
   return { errors };
 }
 
-export const test = base;
+/**
+ * The suite's `test`, with one thing added to Playwright's own: every
+ * `page.goto` on the fixture page waits for React to hydrate before the test
+ * is allowed to touch what arrived.
+ *
+ * `awaitHydration` above explains the fault and how it was reproduced. This is
+ * where it is fixed for the suite as a whole, rather than one spec at a time.
+ * The case for doing it here is the evidence: the race was diagnosed from two
+ * failures, fixed at those two call sites with `visit`, and the very next full
+ * run surfaced a third in a third spec — `capital.write.spec.ts:188`, the same
+ * borrowing-with-interest shape, timing out after sixty seconds on an
+ * `interestRateBps` field that React had never been told to render. Fixing
+ * reported call sites one at a time is not a fix; it is a queue.
+ *
+ * It wraps `goto` rather than replacing the `page` fixture wholesale so that
+ * every other fixture option a spec sets — `storageState`, the viewport, the
+ * device — keeps working untouched.
+ *
+ * What it does **not** reach is a page a spec makes itself with
+ * `browser.newContext()`, because that page never passes through this fixture.
+ * Those specs call `visit` explicitly; `cash-sufficiency.write.spec.ts` and
+ * `phase5-capital.write.spec.ts` both do. Where both apply the second wait
+ * costs one evaluation against an already-hydrated page.
+ *
+ * The cost of the gate is the hydration it waits for and nothing else: on a
+ * page React has already hydrated it answers on its first evaluation.
+ */
+export const test = base.extend({
+  // `runTest` is Playwright's `use`, renamed: the React hooks lint rule reads
+  // a call to `use` inside a function whose name is not a component's as a
+  // misplaced React hook. It is passed positionally, so the name is ours.
+  page: async ({ page }, runTest) => {
+    const navigate = page.goto.bind(page);
+
+    page.goto = async (url, options) => {
+      const response = await navigate(url, options);
+      await awaitHydration(page);
+      return response;
+    };
+
+    await runTest(page);
+  },
+});
+
 export { expect };

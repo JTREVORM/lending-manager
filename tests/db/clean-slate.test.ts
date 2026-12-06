@@ -243,6 +243,9 @@ describeDb('the clean slate', () => {
       bank_deposit: 'bank_deposits',
       // Operational task 3.
       capital_funding: 'capital_fundings',
+      // Phase 5, Decision A. The voucher is the capital funding row, so its
+      // counter numbers the same table the capital_funding counter does.
+      capital_voucher: 'capital_fundings',
       membership: 'memberships',
       membership_fee: 'membership_fee_receipts',
       membership_card: 'membership_cards',

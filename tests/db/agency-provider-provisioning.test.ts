@@ -1714,4 +1714,290 @@ describeDb('registering a bank, and bringing it live', () => {
       expect(floats.count).toBe('0');
     });
   });
+  // =========================================================================
+  // Phase 6, decision D4 — the Manager prepares, the Owner alone approves
+  //
+  // The deadlock F4 recorded: `agency:providers` and `agency:provider_approval`
+  // were both the Owner's, and `approve_agency_provider_terms()`,
+  // `set_agency_float_facility()` and `activate_agency_provider()` each refuse
+  // the profile that registered the provider. With one Owner and one Manager
+  // there was no sequence of actions that produced a live provider.
+  //
+  // Migration 20261204140000 clears it with a capability narrower than
+  // `agency:providers`, and these assertions are about the narrowness as much
+  // as about the grant. Ten functions required `agency:providers` and were
+  // deliberately not widened; `set_agency_service_limit()` is the one that
+  // settles why, because it writes the ceiling the posting engine refuses
+  // past and the Manager already records and verifies transactions.
+  // =========================================================================
+
+  describe('decision D4 — who may prepare a provider', () => {
+    it('grants the narrow capability to the Manager and the Owner, and nobody else', async () => {
+      const rows = await query<{ roles: string }>(
+        `select string_agg(role_key, ',' order by role_key) as roles
+           from public.role_permissions
+          where permission_key = 'agency:provider_registration'`,
+      );
+      expect(rows[0]?.roles).toBe('manager,owner_admin');
+
+      // And the wide one did not move with it.
+      const wide = await query<{ roles: string }>(
+        `select string_agg(role_key, ',' order by role_key) as roles
+           from public.role_permissions
+          where permission_key = 'agency:providers'`,
+      );
+      expect(wide[0]?.roles).toBe('owner_admin');
+    });
+
+    it('lets a Manager register a provider, provisional and inactive', async () => {
+      const providerCode = code('MGRREG');
+      const result = await asUserCommitted(manager, [
+        {
+          sql: `select public.register_agency_provider(
+                  $1, $1 || ' Bank', 'agency_banking', 'provider_float',
+                  'deferred', 'configured', 95, null, $2)::text as id`,
+          params: [providerCode, `${providerCode}-AGREEMENT`],
+        },
+      ]);
+      expect(result.ok, result.message).toBe(true);
+
+      const row = await queryOne<{
+        is_provisional: boolean;
+        is_active: boolean;
+        registered_by: string;
+        commission_rate_bps: number;
+      }>(
+        `select is_provisional, is_active, registered_by::text as registered_by,
+                commission_rate_bps
+           from public.agency_service_providers where code = $1`,
+        [providerCode],
+      );
+
+      // Inert. Nothing may be posted against it, and the row says who to ask.
+      expect(row.is_provisional).toBe(true);
+      expect(row.is_active).toBe(false);
+      expect(row.registered_by).toBe(manager.profileId);
+      expect(row.commission_rate_bps).toBe(95);
+    });
+
+    it('lets a Manager correct the terms they proposed', async () => {
+      const providerCode = code('MGRREV');
+      const registered = await asUserCommitted(manager, [
+        {
+          sql: `select public.register_agency_provider(
+                  $1, $1 || ' Bank', 'mobile_money', 'provider_float',
+                  'deferred', 'configured', 300, null, $2)::text as id`,
+          params: [providerCode, `${providerCode}-AGREEMENT`],
+        },
+      ]);
+      expect(registered.ok, registered.message).toBe(true);
+      const providerId = String(registered.rows[0]?.id);
+
+      // The defect Decision C describes: a mistyped rate. 300 bps was meant
+      // to be 30, and before Phase 6 this took a hand-written migration.
+      const revised = await asUserCommitted(manager, [
+        {
+          sql: `select public.revise_agency_provider_terms(
+                  $1, null, null, 30, null, $2, false, false)`,
+          params: [providerId, `${providerCode}-AGREEMENT-REV-2`],
+        },
+      ]);
+      expect(revised.ok, revised.message).toBe(true);
+
+      const row = await queryOne<{ bps: number; reference: string }>(
+        `select commission_rate_bps as bps, terms_reference as reference
+           from public.agency_service_providers where id = $1`,
+        [providerId],
+      );
+      expect(row.bps).toBe(30);
+      expect(row.reference).toBe(`${providerCode}-AGREEMENT-REV-2`);
+    });
+
+    it('refuses the Manager the approval, the facility and the go-live', async () => {
+      const providerCode = code('MGRAPP');
+      const registered = await asUserCommitted(manager, [
+        {
+          sql: `select public.register_agency_provider(
+                  $1, $1 || ' Bank', 'agency_banking', 'provider_float',
+                  'deferred', 'configured', 120, null, $2)::text as id`,
+          params: [providerCode, `${providerCode}-AGREEMENT`],
+        },
+      ]);
+      expect(registered.ok, registered.message).toBe(true);
+      const providerId = String(registered.rows[0]?.id);
+
+      const approve = await asUser(
+        manager,
+        `select public.approve_agency_provider_terms($1, $2, null)`,
+        [providerId, `${providerCode}-AGREEMENT`],
+      );
+      expect(approve.ok).toBe(false);
+      expect(approve.code).toBe('42501');
+
+      const facility = await asUser(
+        manager,
+        `select public.set_agency_float_facility($1, 5000000, $2, null)`,
+        [providerId, `${providerCode}-FACILITY`],
+      );
+      expect(facility.ok).toBe(false);
+      expect(facility.code).toBe('42501');
+
+      const activate = await asUser(
+        manager,
+        `select public.activate_agency_provider($1, $2, null)`,
+        [providerId, `${providerCode}-BOARD`],
+      );
+      expect(activate.ok).toBe(false);
+      expect(activate.code).toBe('42501');
+
+      // It is still provisional and still inactive, which is the point.
+      const row = await queryOne<{ is_provisional: boolean; is_active: boolean }>(
+        `select is_provisional, is_active
+           from public.agency_service_providers where id = $1`,
+        [providerId],
+      );
+      expect(row.is_provisional).toBe(true);
+      expect(row.is_active).toBe(false);
+    });
+
+    it('refuses the Manager every configuration function D4 did not widen', async () => {
+      const providerCode = code('MGRCFG');
+      const registered = await asUserCommitted(manager, [
+        {
+          sql: `select public.register_agency_provider(
+                  $1, $1 || ' Bank', 'agency_banking', 'provider_float',
+                  'deferred', 'configured', 120, null, $2)::text as id`,
+          params: [providerCode, `${providerCode}-AGREEMENT`],
+        },
+      ]);
+      expect(registered.ok, registered.message).toBe(true);
+      const providerId = String(registered.rows[0]?.id);
+
+      // The one that decides the shape of the capability. `max_single_transaction`
+      // is what the posting engine refuses past, and the Manager holds
+      // `agency:write`, `agency:verify` and `agency:verify_high_value`. A
+      // Manager who could raise the ceiling could raise the largest
+      // transaction the business permits and then record it.
+      const anyType = await query<{ id: string }>(
+        `select id::text as id from public.agency_transaction_types limit 1`,
+      );
+      const typeId = anyType[0]?.id;
+      expect(typeId).toBeDefined();
+
+      const ceiling = await asUser(
+        manager,
+        `select public.set_agency_service_limit($1, 900000000, 'raising my own ceiling')`,
+        [typeId],
+      );
+      expect(ceiling.ok).toBe(false);
+      expect(ceiling.code).toBe('42501');
+
+      const threshold = await asUser(
+        manager,
+        `select public.set_agency_service_threshold($1, 1000, 'lowering the bar')`,
+        [typeId],
+      );
+      expect(threshold.ok).toBe(false);
+      expect(threshold.code).toBe('42501');
+
+      // Where a provider's money sits: an accounting classification.
+      const model = await asUser(
+        manager,
+        `select public.set_agency_provider_float_model($1, 'cash_payable',
+            public.ledger_account_by_code('2210'), 'reclassifying')`,
+        [providerId],
+      );
+      expect(model.ok).toBe(false);
+      expect(model.code).toBe('42501');
+
+      // Where the commission figure is read from.
+      const source = await asUser(
+        manager,
+        `select public.set_agency_provider_commission_source($1, 'reported', 'switching')`,
+        [providerId],
+      );
+      expect(source.ok).toBe(false);
+      expect(source.code).toBe('42501');
+
+      // Opening a till, which creates a 1320-series ledger account.
+      const line = await asUser(
+        manager,
+        `select public.register_agency_agent_line($1, $2, 'MGR-TILL', null, null,
+            null, current_date, null, null)`,
+        [providerId, branch],
+      );
+      expect(line.ok).toBe(false);
+      expect(line.code).toBe('42501');
+
+      const till = await asUser(
+        manager,
+        `select public.ensure_agency_float_account($1, $2, 'mgr-sneak')`,
+        [providerId, branch],
+      );
+      expect(till.ok).toBe(false);
+      expect(till.code).toBe('42501');
+    });
+
+    it('still refuses the Manager-registered provider to the Manager, and admits an Owner who did not register it', async () => {
+      const providerCode = code('MGRPATH');
+      const registered = await asUserCommitted(manager, [
+        {
+          sql: `select public.register_agency_provider(
+                  $1, $1 || ' Bank', 'agency_banking', 'cash_payable',
+                  'immediate', 'configured', null, 500, $2)::text as id`,
+          params: [providerCode, `${providerCode}-AGREEMENT`],
+        },
+      ]);
+      expect(registered.ok, registered.message).toBe(true);
+      const providerId = String(registered.rows[0]?.id);
+
+      // This is the whole of D4: the Owner approving a provider they did not
+      // register, which SD001 permits and which no amount of Owner-only
+      // capability could produce in a company with one Owner.
+      const approved = await asUserCommitted(approver, [
+        {
+          sql: `select public.approve_agency_provider_terms($1, $2, 'Checked against the paper')`,
+          params: [providerId, `${providerCode}-AGREEMENT`],
+        },
+      ]);
+      expect(approved.ok, approved.message).toBe(true);
+
+      const row = await queryOne<{
+        is_provisional: boolean;
+        approved_by: string;
+        registered_by: string;
+      }>(
+        `select is_provisional, terms_approved_by::text as approved_by,
+                registered_by::text as registered_by
+           from public.agency_service_providers where id = $1`,
+        [providerId],
+      );
+      expect(row.is_provisional).toBe(false);
+      expect(row.approved_by).toBe(approver.profileId);
+      expect(row.registered_by).toBe(manager.profileId);
+      expect(row.approved_by).not.toBe(row.registered_by);
+
+      // And now that the terms are approved, the Manager cannot touch them.
+      const late = await asUser(
+        manager,
+        `select public.revise_agency_provider_terms($1, null, null, 1, null, null, false, false)`,
+        [providerId],
+      );
+      expect(late.ok).toBe(false);
+      expect(late.code).toBe('P0001');
+    });
+
+    it('keeps SD001 on an Owner approving their own registration', async () => {
+      const providerCode = code('SELFAPP');
+      const providerId = await register({ code: providerCode });
+
+      const own = await asUser(
+        registrar,
+        `select public.approve_agency_provider_terms($1, $2, null)`,
+        [providerId, `${providerCode}-AGREEMENT-1`],
+      );
+      expect(own.ok).toBe(false);
+      expect(own.code).toBe('SD001');
+    });
+  });
 });
