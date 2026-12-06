@@ -9,6 +9,7 @@ import { ROUTES } from '@/config/app';
 import { guardPermission } from '@/lib/auth/guard';
 import {
   AUDIT_ACTION_LABELS,
+  auditActionLabel,
   AUDIT_ENTITY_TYPES,
   auditActions,
   listAuditPage,
@@ -115,7 +116,7 @@ export default async function AuditPage({
             label: 'Action',
             options: auditActions().map((value) => ({
               value,
-              label: AUDIT_ACTION_LABELS[value] ?? value,
+              label: auditActionLabel(value),
             })),
           },
           {

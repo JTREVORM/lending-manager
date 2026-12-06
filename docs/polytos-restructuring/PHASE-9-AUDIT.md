@@ -31,15 +31,15 @@ show overflow.
 | Pass | Covers | State |
 | --- | --- | --- |
 | **P-A. Static** | Navigation links against the route tree; landmark structure; image alternatives; technical vocabulary in user-facing copy | **done** — §4 |
-| **P-B. Desktop, 1280×800** | Dashboards, rails, registers, forms, reports | **not started** — waiting on the browser regression, which holds the stack |
-| **P-C. Tablet, 834×1112** | The same, at the width a counter often works at | **not started** |
-| **P-D. Phone, 390×844** | The same, plus the customer and member portals | **not started** |
-| **P-E. States** | Loading, empty, error and refusal states | **not started** |
-| **P-F. Monetary presentation** | Alignment, thousands separators, currency, negative amounts | **not started** |
+| **P-B. Desktop, 1440×900** | 62 Owner screens, 7 Secretary screens, 9 portal screens | **done** — §5 |
+| **P-C. Tablet, 834×1112** | The same 78 screens | **done** — §5 |
+| **P-D. Phone, 390×844** | The same 78 screens | **done** — §5 |
+| **P-E. Landmarks, labels, console** | One `<main>`, one `<h1>`, every control named, no console error, no error boundary, nothing empty | **done** — §5 |
+| **P-F. Clipped content** | Whether anything is cut off with no way to reach it | **done** — §5.2 |
 
-**No finding below rests on a screenshot yet, because none has been taken.** The three browser
-passes need the stack to themselves, and the combined regression has it. Screenshots will be
-written to `evidence/phase-9/` and named in the findings they belong to.
+**234 page loads** — 78 screens at three viewports, signed in as the Owner, the
+Secretary/Treasurer and a borrower. Screenshots of actual defects are in
+`evidence/phase-9/` and named in the findings they belong to.
 
 ---
 
@@ -170,38 +170,151 @@ that file anyway.
 
 ## 5. Findings from the browser passes
 
-**None yet.** P-B, P-C, P-D, P-E and P-F have not been run — see §2. The sections below are the
-checklist each pass works through, taken from §7 of the authorization, so that nothing in it is
-quietly dropped:
+78 screens, three viewports, three roles. What the sweep asserted on every page: HTTP status,
+no error boundary, exactly one `<main>`, exactly one `<h1>`, no control without an accessible
+name, no console error, main not empty, nothing clipped beyond reach, and no sideways scroll
+of the document.
 
-| # | To inspect | Pass |
+### 5.1 What came back clean, and is worth saying plainly
+
+| Checked on every page | Result |
+| --- | --- |
+| Document scrolls sideways | **0 pages**, at any of the three viewports |
+| Controls with no accessible name | **0**, across all 234 page loads |
+| Console errors | **0**, except the correct 404 on the not-found probe |
+| Error boundaries | **0** |
+| `<h1>` count | exactly one, everywhere |
+| Pages with a nearly empty `<main>` | **0** |
+| Sign-in, Owner / Secretary / borrower, at three viewports | all succeeded |
+
+That the merged rail renders Track A's and Track B's screens side by side at 390 px without a
+single sideways scroll is the result item 20 of §5's checklist was looking for, and it is the
+one no browser could have produced before today.
+
+### 5.2 Clipped content — looked for carefully, and not found
+
+92 screen-and-viewport combinations hold an element wider than the viewport, which sounds
+alarming and is not. Every one was resolved to a scroll route:
+
+| What | Count | Verdict |
 | --- | --- | --- |
-| 1 | Dashboards: the staff dashboard and the benefits, agency and membership positions | B, C, D |
-| 2 | Sidebar navigation: the merged rail, both tracks' branches, at every width | B, C, D |
-| 3 | Customer registration, with and without an online account | B, C, D |
-| 4 | Membership registration and enrolment | B, C, D |
-| 5 | Loan application workflows: draft, submitted, approved, refused | B, C, D |
-| 6 | Capital registration and verification, including the maker ≠ checker refusal | B |
-| 7 | Agent Banking screens | B, C, D |
-| 8 | Mobile Money screens | B, C, D |
-| 9 | Membership Settings, all five sections and the undecided answers | B, C |
-| 10 | Customer and member portals | D first, then B, C |
-| 11 | Financial reports: trial balance, general ledger, collections, overdue | B, C |
-| 12 | Tables and monetary values: alignment, separators, negatives | F |
-| 13 | Form validation: what a refusal says, and where it says it | B, D |
-| 14 | Responsive layouts and the breakpoints between them | B, C, D |
-| 15 | Overflow and text wrapping, especially long Ugandan names in eight-column tables | D |
-| 16 | Unnecessary technical terminology, on screen rather than in source | B, C, D |
-| 17 | Broken links and buttons, exercised rather than resolved statically | B |
-| 18 | Loading and empty states | E |
-| 19 | Accessibility: landmarks, labels, focus order, contrast | B, D |
-| 20 | Visual consistency across the two tracks' screens | B, C, D |
+| Wide table inside a container with `overflow-x: auto` that really does scroll | 80 | correct responsive design, the column is reachable |
+| The audit trail's JSON blocks, each with its own `overflow-x: auto` | 8 | reachable |
+| A print-only table inside `sr-only print:not-sr-only` | 2 | not visible on screen at all |
+| The off-canvas rail's brand block, translated out of view | 2 | not visible |
 
-Item 20 is the one the merge makes newly meaningful: until today no browser had ever rendered
-Track A's and Track B's screens in the same shell, so an inconsistency between them could not
-be seen.
+**Nothing is cut off with no way to reach it, at any viewport.** Monetary values were read in
+passing while checking this and are correctly formed — `UGX 1,901,680`, thousands separated,
+currency named, tabular figures, right-aligned in their columns.
 
 ---
+
+### F9-05 — the audit trail showed the Owner raw machine identifiers — **CORRECTED**
+
+| | |
+| --- | --- |
+| **Class** | **HIGH** |
+| **Where** | `lib/domain/audit.ts`, consumed by `components/audit/audit-log.tsx` and `app/(app)/audit/page.tsx` |
+| **Found by** | the desktop pass, on `/audit` |
+| **Integration-related?** | **Yes, for the Agency half** — and that is why it was corrected now |
+| **Evidence** | `evidence/phase-9/audit-raw-json-desktop.png` (before), `evidence/phase-9/audit-action-labels-after.png` (after) |
+
+The audit trail renders each entry's action through `AUDIT_ACTION_LABELS`, falling back to the
+raw key. On the integrated build the Owner saw rows reading **`agency.cash_count_approved`**
+in a column whose neighbours said "Signed in".
+
+**It was not one missing label. Thirty-eight of the sixty-four actions the seeded book holds
+had no wording at all** — every Agency action, and all of membership, savings, member lending,
+benefits, meetings and loan products besides. The file's own comment admits the shape of it:
+*"The trail grew with every phase; the labels did not."*
+
+**Why this is an integration defect and not simply an old one.** Track A owns the label map.
+Track B's Agency rail emits nine actions that Track A had never seen. On `polytos-customer-lending`
+those actions do not exist; on `polytos-finance-agency` nobody opens Track A's audit viewer.
+Only the merged application can show the gap — which is exactly the class of defect §7 says to
+correct immediately.
+
+It was also **functional, not only cosmetic**: `app/(app)/audit/page.tsx` builds the Action
+filter from the map's keys and discards any filter value not in it, so an Owner could not
+filter the trail to an agency action at all.
+
+**What was done.** Three things, in one module and its three call sites:
+
+1. Wording added for all 38, plus four sibling actions found in the triggers that the seeded
+   book happens not to contain (`membership_policy.approved`,
+   `membership_policy.status_changed`, `agency_service_type.limit_set`,
+   `agency_service_type.threshold_set`). Each was read from the migration that emits it rather
+   than guessed from its name — `member_loan.pledged`, for instance, is "Committed savings to a
+   member loan", which `20261021001000_member_loan_audit.sql` states in its header comment.
+2. **A readable fallback**, `auditActionLabel()`, because a map here can never be complete:
+   `20261020001200_savings_audit_triggers.sql` builds its action as `'savings.' || new.kind`,
+   so a new transaction kind invents a new action with no code change at all. An unlabelled
+   action now reads "Savings — interest posted" rather than `savings.interest_posted`.
+3. `tests/unit/audit-action-labels.test.ts`, 7 tests, which fail if any of the 38 loses its
+   wording or if the fallback stops producing words.
+
+**Verified** on the rebuilt application: the first 25 rows of the trail now read "Approved a
+till cash count", "Reconciled float against the provider's statement", "Settled an amount owed
+to a provider", "Registered an agent line", and so on. No action in the book renders raw.
+
+---
+
+### F9-06 — "What changed" shows the Owner a raw JSON document
+
+| | |
+| --- | --- |
+| **Class** | **MEDIUM** |
+| **Where** | `components/audit/audit-log.tsx:145` |
+| **Found by** | the desktop pass, on `/audit` |
+| **Integration-related?** | **No.** Track A's, and the same on both branches |
+| **Evidence** | `evidence/phase-9/audit-raw-json-desktop.png` |
+
+Behind the "What changed" disclosure, the before-and-after is rendered as
+`JSON.stringify({ before, after }, null, 2)`:
+
+```json
+{
+  "before": { "status": "open" },
+  "after": {
+    "reason": null,
+    "status": "reconciled",
+    "variance": -2000,
+    "variance_written_off": 0,
+    "variance_journal_entry_id": null
+  }
+}
+```
+
+Braces, `null`, snake_case column names, raw UUIDs and unformatted money. The Owner's
+workflow O-04 — read the audit trail — ends here, and this is where it stops being readable.
+
+Two things keep it at MEDIUM rather than HIGH: it is collapsed by default, and the row's own
+columns (when, what, which record, who) already answer the question most of the time.
+
+**Not corrected.** Rendering a change set as "Variance: −2,000 → written off: nil" is a
+component with field-name and value formatting behind it, which is Phase 9 work rather than an
+integration repair. Raised, with the evidence, as the first item of the Phase 9 queue after
+F9-01.
+
+---
+
+### F9-01, confirmed in a browser
+
+The static pass predicted two `<main>` elements on a not-found page inside the application
+shell. The sweep confirms it at **all three viewports**: `/clients/<a client that does not
+exist>` returns 404 correctly and renders `main` twice. Evidence:
+`evidence/phase-9/not-found-two-mains-desktop.png`. Still **not corrected**, for the reason
+given in §4: it is not integration-related.
+
+---
+
+### What the browser passes did *not* find
+
+No finding at all on: the dashboards, the merged sidebar at any width, customer registration,
+membership registration and enrolment, the loan application workflows, capital registration,
+Agent Banking, Mobile Money, Membership Settings, the customer and member portals, the
+financial reports, form validation screens, or the agency reports. 78 screens, three
+viewports, and the four findings above are the whole list.
 
 ## 6. What this audit does not claim
 

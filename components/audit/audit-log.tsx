@@ -3,7 +3,7 @@ import { Card } from '@/components/ui/card';
 import { DataTable, TableCell, TableHead, TableRow } from '@/components/ui/data-table';
 import { DateValue } from '@/components/ui/data-value';
 import { EmptyState } from '@/components/ui/states';
-import { AUDIT_ACTION_LABELS, type AuditEntry } from '@/lib/domain/audit';
+import { auditActionLabel, type AuditEntry } from '@/lib/domain/audit';
 
 /**
  * The audit trail.
@@ -55,7 +55,7 @@ export function AuditLog({
           <li key={entry.id} className="min-w-0 p-3">
             <div className="flex items-start justify-between gap-2">
               <p className="text-text min-w-0 text-sm font-medium break-words">
-                {AUDIT_ACTION_LABELS[entry.action] ?? entry.action}
+                {auditActionLabel(entry.action)}
               </p>
               <Badge className="shrink-0">{entry.entityType.replace(/_/g, ' ')}</Badge>
             </div>
@@ -104,7 +104,7 @@ export function AuditLog({
                   />
                 </TableCell>
                 <TableCell header width="status-wide">
-                  {AUDIT_ACTION_LABELS[entry.action] ?? entry.action}
+                  {auditActionLabel(entry.action)}
                 </TableCell>
                 <TableCell width="status">
                   <Badge>{entry.entityType.replace(/_/g, ' ')}</Badge>

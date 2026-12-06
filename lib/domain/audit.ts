@@ -123,4 +123,88 @@ export const AUDIT_ACTION_LABELS: Readonly<Record<string, string>> = {
   'payment.posted': 'Recorded a payment',
   'payment.allocated': 'Applied a payment to a loan',
   'payment.reversed': 'Reversed a payment',
+  'product.created': 'Created a loan product',
+  'product.updated': 'Updated a loan product',
+
+  // Membership, savings, member lending, benefits and meetings. Written at
+  // integration: the trail held all of these and the map held none of them,
+  // so an Owner reading the audit saw `membership_card.issued` where every
+  // neighbouring row said "Signed in".
+  'membership.enrolled': 'Enrolled a member',
+  'membership.updated': "Updated a member's record",
+  'membership.status_changed': "Changed a member's status",
+  'membership.terms_accepted': 'Recorded a member accepting the terms',
+  'membership_card.issued': 'Issued a membership card',
+  'membership_fee.recorded': 'Received a membership fee',
+  'membership_policy.published': 'Published membership terms',
+  'membership_policy.approved': 'Approved membership terms',
+  'membership_policy.status_changed': 'Changed the status of membership terms',
+  'membership_policy.updated': 'Changed a draft of the membership terms',
+  'savings_account.opened': 'Opened a savings account',
+  'savings.deposit': 'Received a savings deposit',
+  'savings.deposit_reversal': 'Reversed a savings deposit',
+  'savings.withdrawal': 'Paid out savings',
+  'savings.withdrawal_reversal': 'Reversed a savings withdrawal',
+  'savings_withdrawal.requested': 'Requested a savings withdrawal',
+  'savings_withdrawal.approved': 'Approved a savings withdrawal',
+  'savings_withdrawal.paid': 'Paid an approved savings withdrawal',
+  'member_loan.assessed': 'Froze an eligibility assessment onto a member loan',
+  'member_loan.pledged': 'Committed savings to a member loan',
+  'beneficiary.registered': 'Registered next of kin',
+  'beneficiary.verified': 'Checked next of kin',
+  'benefit_claim.opened': 'Opened a benefit claim',
+  'benefit_claim.decided': 'Decided a benefit claim',
+  'benefit_document.checked': 'Accepted or refused claim evidence',
+  'benefit_payment.posted': 'Paid a benefit',
+  'meeting.scheduled': 'Scheduled a meeting',
+  'meeting.status_changed': "Changed a meeting's status",
+  'meeting.minutes_finalised': 'Finalised meeting minutes',
+  'meeting.attendance_corrected': 'Corrected a meeting register entry',
+
+  // The Agency rail. These are the ones the merge exposed: Track B emits
+  // them, Track A owns this map, and neither branch on its own could show
+  // that the labels were missing.
+  'agency_provider.created': 'Registered an agency provider',
+  'agency_agent_line.created': 'Registered an agent line',
+  'agency_service_type.created': 'Added an agency service type',
+  'agency_service_type.limit_set': 'Set a limit on an agency service type',
+  'agency_service_type.threshold_set': 'Set a threshold on an agency service type',
+  'agency.float_replenished': 'Replenished agency float',
+  'agency.float_statement_submitted': "Reconciled float against the provider's statement",
+  'agency.cash_count_submitted': 'Submitted a till cash count',
+  'agency.cash_count_approved': 'Approved a till cash count',
+  'agency.commission_settled': 'Settled agency commission',
+  'agency.payable_settled': 'Settled an amount owed to a provider',
 };
+
+/**
+ * The wording for one action, and a readable fallback when there is none.
+ *
+ * ## Why a fallback exists at all
+ *
+ * A map cannot be complete here, and that is not an oversight in the map.
+ * `20261020001200_savings_audit_triggers.sql` builds its action as
+ * `'savings.' || new.kind`, and `20261115000200_agency_agent_line_identity`
+ * derives an entity name from the table it fired on — so the vocabulary is
+ * open-ended by construction. Before this, anything the map missed reached
+ * the Owner as a machine identifier: the audit trail showed
+ * `agency.cash_count_approved` in a column whose other rows read "Signed in".
+ *
+ * So an unlabelled action is rendered as its subject and what happened to it,
+ * which is wrong in tone at worst rather than unreadable. The curated label
+ * is always preferred; this only catches what the map has not reached yet.
+ */
+export function auditActionLabel(action: string): string {
+  const known = AUDIT_ACTION_LABELS[action];
+  if (known !== undefined) return known;
+
+  const dot = action.indexOf('.');
+  const words = (part: string) => part.replaceAll('_', ' ').trim();
+  if (dot === -1) {
+    const one = words(action);
+    return one.charAt(0).toUpperCase() + one.slice(1);
+  }
+  const subject = words(action.slice(0, dot));
+  const happened = words(action.slice(dot + 1));
+  return `${subject.charAt(0).toUpperCase()}${subject.slice(1)} — ${happened}`;
+}

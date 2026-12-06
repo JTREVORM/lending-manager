@@ -7,6 +7,7 @@ import 'server-only';
 export {
   AUDIT_ACTION_LABELS,
   AUDIT_ENTITY_TYPES,
+  auditActionLabel,
   auditActions,
 } from '@/lib/domain/audit';
 export type { AuditEntry } from '@/lib/domain/audit';
