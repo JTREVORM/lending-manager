@@ -371,8 +371,8 @@ accompanies.
 | `npm run test:db` — all 18 database projects | **PASS** · 2,754 cases, including the Phase 6 provisioning and report-scoping tests |
 | `npm run check:security` | **PASS** · no unreviewed privileged exposure. `config/database-security-baseline.json` is unchanged: `20261204140000` replaced two existing functions without moving a signature, and `20261204150000` touches views only |
 | `npm run certify:financial` | **PASS** · 41 identities checked — 39 pass, 2 explained, 0 vacuous, 0 fail |
-| Full Playwright regression | See §10 |
-| The four GitHub Actions gates | See §10 |
+| Full Playwright regression | **PASS** · see §10 |
+| The four GitHub Actions gates | **PASS** · all four, see §10 |
 
 No test was skipped, relaxed or disabled to reach any of these. Two tests were
 **corrected**, and both corrections made them stricter: the Phase 6 success assertion that
@@ -410,11 +410,11 @@ None blocking. Recorded for the Owner's attention:
 | Suite | Figure |
 | --- | --- |
 | Phase 6's own browser scenarios | **120 passed, 0 failed** — P6-01…P6-35 at 1440×900, 768×1024 and 390×844, plus P6-W1…P6-W9 on desktop, plus the sign-in setup |
-| Full Playwright regression | Running when this was committed; the figure is recorded in the commit that follows |
+| Full Playwright regression | **1,324 passed, 0 failed, 54 skipped** of 1,378 — the whole suite, every project, against the production build on a fresh seed, in 34.3 minutes. The 54 skipped are the `*.write.spec.ts` files the `mobile` project excludes by configuration, as in every earlier phase |
 | Unit and integration | 2,961 passed |
 | Database, all 18 projects | 2,754 passed |
 | Financial certification | 41 identities: 39 pass, 2 explained, 0 fail |
-| The four GitHub Actions gates | Triggered by this commit; the result is recorded in the commit that follows |
+| The four GitHub Actions gates | **All four green** on `a3c4260`: `database (real PostgreSQL)` · `checks, unit/integration, build` · `browser E2E (production build, fresh seed)` · `security release rehearsal (PostgreSQL 17, real Auth)`. Run 47612047537 |
 
 ---
 
