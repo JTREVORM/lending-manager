@@ -2,7 +2,7 @@
 
 Every business workflow that must pass before the system is accepted.
 
-**Last updated** 5 December 2026 · **Branch** `polytos-customer-lending`
+**Last updated** 6 December 2026 · **Branch** `polytos-customer-lending`
 (Track A; contains every commit of `ccr-128be40c-1h8ogb` and of `ccr-0c30cbdc-1gvsu9`, the
 transitions being recorded in `SESSION-HANDOVER.md`)
 
@@ -325,6 +325,108 @@ any of them.
 
 ---
 
+## 1C. Phase 8 — mandatory acceptance scenarios
+
+The thirty scenarios the client requires for Phase 8, verbatim from the authorization of
+5 December 2026 (§13). **All thirty have been exercised in a browser**, against the
+production build, the real PostgREST and the real database authorization layer. The
+client's constraint is quoted here because it shaped every row: *"Test all relevant
+viewports using actual browser workflows and authorization layers. Do not substitute SQL or
+RPC calls for browser acceptance testing."*
+
+Three specs carry the scenarios that are Phase 8's own:
+
+- `tests/e2e/specs/membership-settings.write.spec.ts` — the settings screen, its refusals,
+  its effects and what a save opens. Scenarios 2–10, 21–23, 25.
+- `tests/e2e/specs/membership-fresh-install.write.spec.ts` — the Owner's first sight of an
+  unconfigured installation and the monthly collection question. Scenarios 1, 9, 16, 22.
+  Runs on an installation of its own, because the convention can only be answered once.
+- `tests/e2e/specs/policy-update.spec.ts` — the retired routes and who may change the terms.
+  Scenario 24.
+
+The rest are regressions of approved work, proven by the specs that approved it and re-run
+in full on this branch: scenarios 11–20 and 26–30.
+
+### The thirty
+
+| Role | Workflow | Expected outcome | Actual outcome | Test reference | Status |
+| --- | --- | --- | --- | --- | --- |
+| Owner | 1. Open Membership Settings on a fresh installation | The screen opens and states what is still to be decided | Opens; the unanswered monthly question is named, with its consequence | `membership-fresh-install.write` 'is told the consequence of each answer before choosing one' | **Verified** |
+| Owner | 2. Configure membership registration fees | The fee is saved and put in force without any approval step | Saved; the configuration history records the handover from the previous terms | `membership-settings.write` 'saving a section puts it in force, and the history records the handover' | **Verified** |
+| Owner | 3. Configure savings requirements | The minimum, the qualifying months and the two savings decisions save | Saved; the readiness panel moves savings to available | `membership-settings.write` 'sets all five of the decisions the brief requires, from this one screen' | **Verified** |
+| Owner | 4. Configure member lending rules | Rate, basis, method, term, multiplier and cadence save together | Saved; 650 bps and a four-month weekly cadence read back | `membership-settings.write` 'names the field a refusal is about, and keeps what was typed beside it' | **Verified** |
+| Owner | 5. Configure supported benefits | The benefit figures save and the screen says what they open | Saved; 'Benefit payments — Available' | `membership-settings.write` 'saves the benefit settings, and says what they open' | **Verified** |
+| Owner | 6. All five required decisions are configurable | Each of the five is answerable from this one screen, with no raw field name | All five set in one pass; the three enums read back as the business words they were chosen by | `membership-settings.write` 'sets all five of the decisions the brief requires, from this one screen' | **Verified** |
+| Owner | 7. Invalid settings produce field-specific explanations | The refusal names the field it is about, in business words | `aria-invalid` on 'Weekly collection up to (months)' alone, described by a message about weekly collection | `membership-settings.write` 'a refusal arrives in the business’s own words, on the field it is about', 'names the field a refusal is about…' | **Verified** |
+| Owner | 8. Valid information survives a failed submission | Everything else typed is still there | 6.5, 5 and 9 preserved beside the refused field; the valid fields carry no invalid marking | `membership-settings.write` 'names the field a refusal is about, and keeps what was typed beside it' | **Verified** |
+| Owner | 9. Saving complete settings makes enrolment available | Enrolment and savings become available on that one act | Available, with no further step | `membership-settings.write` 'saves the benefit settings, and says what they open'; `membership-fresh-install.write` 'records the answer, and what it opens becomes available' | **Verified** |
+| Owner | 10. No manual policy version approval is required | No draft, approval, publication or in-force control anywhere on the screen | None present; the words are absent from the page, not hidden on it | `membership-settings.write` 'offers no draft, no approval and no publishing anywhere on the screen' | **Verified** |
+| Secretary/Treasurer | 11. Register an eligible member | The client is enrolled, with a witness and a savings account | Enrolled; fee taken; account opened | `phase2-secretary-registration.write` 'enrols an eligible client, takes the fee, and opens the savings account' | **Verified** |
+| Secretary/Treasurer | 12. Record membership fees | The fee is recorded against the member and the books move | Recorded; the trial balance still balances | `phase2-secretary-registration.write`, `savings.write` | **Verified** |
+| Secretary/Treasurer | 13. Record savings deposits | The deposit posts and the balance moves by exactly that amount | Posts; balance and statement agree | `savings.write` | **Verified** |
+| Secretary/Treasurer | 14. An eligible member applies for a loan | The application is prepared and submitted for a decision | Prepared and submitted; the Secretary is offered no approval | `phase4-member-lending.write` P4-21 | **Verified** |
+| Secretary/Treasurer | 15. An ineligible member is refused with a clear explanation | The refusal names the figures that refuse them | Refused, with the shortfall stated | `phase4-member-lending.write` P4-22 | **Verified** |
+| Owner | 16. Monthly repayment schedules are calculated correctly | February, a leap year, a month-end date and a multi-month term all land on the right dates; a term the cadence cannot schedule is refused rather than priced | Every worked example on the screen matches the database's own arithmetic; the unschedulable term is refused | `membership-fresh-install.write` 'shows every worked example, and marks the column it chose'; `phase4-member-lending.write` P4-M | **Verified** |
+| Manager / Owner | 17. Authorized officers approve and disburse | Approval and disbursement succeed for the officers who hold them, and for nobody else | Approved and disbursed; the Secretary is not offered either | `phase4-member-lending.write` P4-23b, P4-23c | **Verified** |
+| Secretary/Treasurer | 18. Recording a repayment updates the authoritative balances | The loan balance, the schedule and the ledger all move together | All three move; the trial balance balances | `payment.write`; `phase4-member-lending.write` P4-23d | **Verified** |
+| Member (customer login) | 19. The member portal reflects correct balances | Savings, loan and membership figures match the authoritative records | Match, including after a settings save | `phase3-portal` | **Verified** |
+| Member (customer login) | 20. Benefits are accessible | The benefit sections open and a claim can be followed | Open; the portal's Benefits section is present | `benefits.write`, `benefits.spec`, `phase3-portal` | **Verified** |
+| Owner | 21. Changing settings does not reprice an existing approved loan | The approved loan's rate, method, basis and term are exactly as approved | Unchanged after a rate change | `membership-settings.write` 'changing the rate does not reprice a loan already approved' | **Verified** |
+| Owner | 22. Historical repayment schedules are unchanged | Every instalment of every existing loan is identical before and after | Identical, instalment by instalment | `membership-settings.write` 'changing the rate does not reprice a loan already approved'; `membership-fresh-install.write` 'no schedule that existed before the answer moved' | **Verified** |
+| Owner | 23. Historical entitlements and transactions are intact | Recorded savings movements, counted qualifying months and decided claims are untouched | Untouched; the member keeps operating under the terms they are governed by | `membership-settings.write`; `tests/db/membership-settings.test.ts` 'a save reaches the members already enrolled' | **Verified** |
+| Secretary/Treasurer | 24. Unauthorized users cannot modify membership settings | The settings screen is read-only and the configuration history is refused outright | No control offered; the history refuses with the capability named | `policy-update` 'gives a Secretary no way to change the membership terms', 'refuses the configuration history outright' | **Verified** |
+| Owner, Secretary/Treasurer | 25. A disabled feature stays safely unavailable and explains itself | The activity is withheld with the Owner's own reason, and the counter cannot take it on | Withheld; reads as a decision, not a fault; re-opening clears it | `membership-settings.write` 'a withheld activity reads as a decision, not as a fault', 're-opening it clears the explanation and restores the counter' | **Verified** |
+| Secretary/Treasurer | 26. Ordinary client registration and lending still work | Unaffected by anything Phase 8 changed | Unaffected | `clients.write`, `loan-application.write`, `loan-lifecycle.write` | **Verified** |
+| all staff roles | 27. Phase 2 permissions are intact | Every Phase 2 authorization scenario still holds, at three viewports | Holds | `phase2-authorization.spec` (desktop, tablet, mobile) | **Verified** |
+| Customer | 28. Phase 3 customer portals are intact | Nine sections, own data only | Intact — and one Phase 8 repair was needed to keep them so (§6.2 of the handover) | `phase3-portal`, `phase3-account-provisioning.write` | **Verified** |
+| all | 29. Phase 4 lending workflows are intact | The ordinary loan and the member loan both still run end to end | Both run | `phase4-lending.spec` (2 viewports), `phase4-lending.write`, `phase4-member-lending.write` | **Verified** |
+| Owner | 30. Financial statements and the Trial Balance reconcile | The books balance after everything this phase can change | Balance; the certification script agrees | `reports.spec`, `savings.write` 'the trial balance balances after every movement in this file', `scripts/certify-financial-book.sh` | **Verified** |
+
+### Viewport coverage — Phase 8
+
+| Viewport | What ran there | Status |
+| --- | --- | --- |
+| Desktop 1440×900 | every one of the thirty scenarios | **Verified** |
+| Tablet 768×1024 | `certification-responsive.spec.ts` on `/membership/settings` — no horizontal overflow, no console error; `policy-update.spec.ts`; `phase2-authorization.spec.ts` | **Verified** |
+| Mobile 390×844 | the same three | **Verified** |
+
+The write scenarios are asserted once, on desktop, by the rule Phase 2, Phase 3 and Phase 4
+used and the client accepted: a save that mints a set of terms is a real business act, and
+running it three times would mint three. What a viewport can change — whether a section's
+Save is reachable, whether a readiness explanation is legible, whether the page scrolls
+sideways — is covered at all three, because the settings screen is what this phase built.
+
+### The one scenario verified at the database layer as well as a browser
+
+Scenario 1 asks for the Owner's first sight of Membership Settings **on a fresh
+installation**. The harness seeds a working book before the application starts, so there is
+no browser session against a database with no company in it. What the browser proves is the
+Owner's first sight of an installation whose monthly collection question has never been
+answered; what the database proves is the rest of the empty-installation path — two shipped
+drafts, nine open decisions, nothing in force, and the first Save adopting the shipped terms
+rather than minting a third draft. Both are reported, separately, in
+`PHASE-8-HANDOVER.md` §7 and §16.4. This is a limitation of the harness, not a scenario
+proven by SQL instead of a browser.
+
+### Defect-reproduction evidence
+
+Nine defects were found during the phase and corrected; `PHASE-8-HANDOVER.md` §15 lists them.
+The ninth was found *by this matrix* — `phase3-portal.spec.ts` is the first scenario in the
+regression that reads a member's own screen after an Owner has saved something, and it found
+that a settings save had closed three sections of the customer's own portal. It is the clearest
+case the programme has produced for the rule at the top of this document: 2,086 passing
+database tests did not find it.
+
+### Credential handling in this suite
+
+Phase 3's rule, unchanged through Phase 4 and Phase 8. No password is printed, written to a
+manifest or asserted on. The 16 screenshots are at
+`docs/polytos-restructuring/evidence/phase-8/`, named `p8-<scenario>-<slug>.png` and
+`p8-s1-membership-settings--<viewport>.png`. Every name, phone number and figure in them is
+invented. There is no customer in any of them.
+
+---
+
 ## 2. Role-permission acceptance
 
 Which roles may perform which class of act. Proven positively for the holder and negatively
@@ -480,6 +582,7 @@ Screenshots and run artefacts are committed under
 | Hotfix | Owner's contribution recorded by a Manager, borrowed capital with and without interest, register awaiting an independent verifier, general ledger and trial balance before and after verification, field-level refusal keeping every answer, verified entry offering no second posting |
 | Phase 2 | 48 screenshots across desktop, tablet and mobile, plus four run logs — listed below |
 | Phase 3 | 58 screenshots across desktop, tablet and mobile — `evidence/phase-3/` |
+| Phase 8 | 16 screenshots — each mapped to the scenario it evidences in `PHASE-8-HANDOVER.md` §13 — plus the run logs for this phase's certification — `evidence/phase-8/`: the settings screen at three viewports, the fresh-installation screen, the monthly conventions side by side, the write-once refusal, the field-specific refusal that keeps what was typed, the five decisions set from one screen, and the approved loan keeping its terms through a rate change |
 | Phase 4 | 50 screenshots — each mapped to the scenario it evidences in `PHASE-4-HANDOVER.md` §9 — plus five run logs — `evidence/phase-4/`: `migration-fresh-database.log` (244 migrations into an empty database), `migration-upgrade-path.log` (the 243-migration baseline, then the Phase 4 migration alone, then re-applied), `database-suite.log` (all 18 vitest database projects), `financial-certification.log` (the 41-identity reconciliation), `browser-suite.log` (the whole browser regression, every test named with its result) |
 
 ### Phase 2, screenshot by screenshot

@@ -1,0 +1,106 @@
+POLYTOS Phase 8 — forward-only upgrade from the approved Phase 4 baseline
+========================================================================
+
+Date: 2026-12-06 04:33 UTC     Branch: polytos-customer-lending
+
+Every migration that existed before Track A's Phase 8 work is applied to an empty
+database — the approved Phase 4 head. The state is read. The two Phase 8
+migrations are then applied alone, and the state is read again, so that what
+Phase 8 changes is visible and what it leaves alone is visible too. Both are
+then applied a second time, for idempotence.
+
+psql:/home/user/lending-manager/supabase/migrations/20261022000700_benefit_assessment.sql:140: NOTICE:  constraint "membership_policy_medical_year_basis_valid" of relation "membership_policy_versions" does not exist, skipping
+psql:/home/user/lending-manager/supabase/migrations/20261115000200_agency_agent_line_identity.sql:224: NOTICE:  trigger "agency_float_account_identity_immutable" for relation "public.agency_provider_float_accounts" does not exist, skipping
+psql:/home/user/lending-manager/supabase/migrations/20261115000200_agency_agent_line_identity.sql:279: NOTICE:  trigger "agency_float_accounts_audited" for relation "public.agency_provider_float_accounts" does not exist, skipping
+psql:/home/user/lending-manager/supabase/migrations/20261115000200_agency_agent_line_identity.sql:284: NOTICE:  trigger "agency_service_providers_audited" for relation "public.agency_service_providers" does not exist, skipping
+psql:/home/user/lending-manager/supabase/migrations/20261115000200_agency_agent_line_identity.sql:289: NOTICE:  trigger "agency_transaction_types_audited" for relation "public.agency_transaction_types" does not exist, skipping
+psql:/home/user/lending-manager/supabase/migrations/20261115000700_agency_commission_payout.sql:127: NOTICE:  trigger "agency_commission_settlement_destination" for relation "public.agency_commission_settlements" does not exist, skipping
+psql:/home/user/lending-manager/supabase/migrations/20261115000800_agency_commission_recovery.sql:102: NOTICE:  policy "agency_commission_recoveries_read" for relation "public.agency_commission_recoveries" does not exist, skipping
+psql:/home/user/lending-manager/supabase/migrations/20261115000800_agency_commission_recovery.sql:120: NOTICE:  trigger "agency_commission_recoveries_no_delete" for relation "public.agency_commission_recoveries" does not exist, skipping
+psql:/home/user/lending-manager/supabase/migrations/20261115000800_agency_commission_recovery.sql:125: NOTICE:  trigger "agency_commission_recoveries_set_updated_at" for relation "public.agency_commission_recoveries" does not exist, skipping
+psql:/home/user/lending-manager/supabase/migrations/20261115000900_agency_float_trades.sql:227: NOTICE:  policy "agency_float_trades_read" for relation "public.agency_float_trades" does not exist, skipping
+psql:/home/user/lending-manager/supabase/migrations/20261115000900_agency_float_trades.sql:250: NOTICE:  trigger "agency_float_trades_no_delete" for relation "public.agency_float_trades" does not exist, skipping
+psql:/home/user/lending-manager/supabase/migrations/20261115000900_agency_float_trades.sql:255: NOTICE:  trigger "agency_float_trades_set_updated_at" for relation "public.agency_float_trades" does not exist, skipping
+psql:/home/user/lending-manager/supabase/migrations/20261115000900_agency_float_trades.sql:313: NOTICE:  trigger "agency_float_trades_revision" for relation "public.agency_float_trades" does not exist, skipping
+psql:/home/user/lending-manager/supabase/migrations/20261115001200_agency_commission_reconciliation.sql:141: NOTICE:  policy "agency_commission_recon_read" for relation "public.agency_commission_reconciliations" does not exist, skipping
+psql:/home/user/lending-manager/supabase/migrations/20261115001200_agency_commission_reconciliation.sql:153: NOTICE:  trigger "agency_commission_recon_no_delete" for relation "public.agency_commission_reconciliations" does not exist, skipping
+psql:/home/user/lending-manager/supabase/migrations/20261115001200_agency_commission_reconciliation.sql:158: NOTICE:  trigger "agency_commission_recon_set_updated_at" for relation "public.agency_commission_reconciliations" does not exist, skipping
+psql:/home/user/lending-manager/supabase/migrations/20261119000100_guarantor_concentration_ceiling.sql:462: NOTICE:  trigger "loans_enforce_guarantor_concentration" for relation "public.loans" does not exist, skipping
+psql:/home/user/lending-manager/supabase/migrations/20261203000400_witness_candidates_without_the_staff_directory.sql:169: NOTICE:  witness_candidates() installed; users:view remains withheld.
+psql:/home/user/lending-manager/supabase/migrations/20261203000500_reading_a_benefit_figure_takes_the_read_capability.sql:159: NOTICE:  medical_benefit_consumed() now admits benefits:view; decisions unchanged.
+psql:/home/user/lending-manager/supabase/migrations/20261203001000_customer_online_accounts.sql:823: NOTICE:  Customer online accounts installed. clients:create_login and clients:manage_login held by 6 role grants; users:create, users:assign_role, users:reset_password and users:disable unchanged.
+BASELINE: 244 migrations — the approved Phase 4 head — 0 errors.
+
+  membership policy versions                  2
+  of them in force (status = active)          0
+ERROR:  relation "public.membership_settings" does not exist
+LINE 1: select count(*) from public.membership_settings
+                             ^
+  membership_settings rows                    
+  monthly repayment convention                (unanswered)
+  Phase 8 functions present (of 18)           3
+  availability guard triggers (of 5)          0
+  in-force chain constraints (of 3)           0
+  functions in schema public                  448
+  grants on functions in schema public        1110
+  RLS policies in schema public               144
+
+APPLYING the two Phase 8 migrations alone:
+psql:/home/user/lending-manager/supabase/migrations/20261204020000_membership_settings.sql:275: NOTICE:  trigger "membership_policy_versions_chain_guard" for relation "public.membership_policy_versions" does not exist, skipping
+psql:/home/user/lending-manager/supabase/migrations/20261204020000_membership_settings.sql:396: NOTICE:  trigger "membership_settings_set_updated_at" for relation "public.membership_settings" does not exist, skipping
+psql:/home/user/lending-manager/supabase/migrations/20261204020000_membership_settings.sql:401: NOTICE:  trigger "audit_membership_settings_change" for relation "public.membership_settings" does not exist, skipping
+psql:/home/user/lending-manager/supabase/migrations/20261204020000_membership_settings.sql:407: NOTICE:  trigger "membership_settings_no_insert_or_delete" for relation "public.membership_settings" does not exist, skipping
+psql:/home/user/lending-manager/supabase/migrations/20261204020000_membership_settings.sql:421: NOTICE:  policy "membership_settings_select" for relation "public.membership_settings" does not exist, skipping
+psql:/home/user/lending-manager/supabase/migrations/20261204020000_membership_settings.sql:593: NOTICE:  trigger "memberships_guard_availability" for relation "public.memberships" does not exist, skipping
+psql:/home/user/lending-manager/supabase/migrations/20261204020000_membership_settings.sql:620: NOTICE:  trigger "savings_accounts_guard_availability" for relation "public.savings_accounts" does not exist, skipping
+psql:/home/user/lending-manager/supabase/migrations/20261204020000_membership_settings.sql:652: NOTICE:  trigger "savings_transactions_guard_availability" for relation "public.savings_transactions" does not exist, skipping
+psql:/home/user/lending-manager/supabase/migrations/20261204020000_membership_settings.sql:698: NOTICE:  trigger "loans_guard_member_lending_availability" for relation "public.loans" does not exist, skipping
+psql:/home/user/lending-manager/supabase/migrations/20261204020000_membership_settings.sql:729: NOTICE:  trigger "benefit_claims_guard_availability" for relation "public.benefit_claims" does not exist, skipping
+  applied 20261204020000_membership_settings.sql
+  applied 20261204030000_terms_reach_the_members_already_enrolled.sql
+
+  membership policy versions                  2
+  of them in force (status = active)          0
+  membership_settings rows                    1
+  monthly repayment convention                (unanswered)
+  Phase 8 functions present (of 18)           18
+  availability guard triggers (of 5)          5
+  in-force chain constraints (of 3)           3
+  functions in schema public                  472
+  grants on functions in schema public        1171
+  RLS policies in schema public               145
+
+RE-APPLYING both, on the upgraded database (idempotence):
+psql:/home/user/lending-manager/supabase/migrations/20261204020000_membership_settings.sql:134: NOTICE:  column "supersedes_id" of relation "membership_policy_versions" already exists, skipping
+psql:/home/user/lending-manager/supabase/migrations/20261204020000_membership_settings.sql:134: NOTICE:  column "in_force_from" of relation "membership_policy_versions" already exists, skipping
+psql:/home/user/lending-manager/supabase/migrations/20261204020000_membership_settings.sql:134: NOTICE:  column "in_force_until" of relation "membership_policy_versions" already exists, skipping
+psql:/home/user/lending-manager/supabase/migrations/20261204020000_membership_settings.sql:147: NOTICE:  relation "membership_policy_versions_supersedes_unique" already exists, skipping
+psql:/home/user/lending-manager/supabase/migrations/20261204020000_membership_settings.sql:195: NOTICE:  index "membership_policy_versions_effective_from_unique" does not exist, skipping
+psql:/home/user/lending-manager/supabase/migrations/20261204020000_membership_settings.sql:377: NOTICE:  relation "membership_settings" already exists, skipping
+  re-applied 20261204020000_membership_settings.sql — 0 errors
+  re-applied 20261204030000_terms_reach_the_members_already_enrolled.sql — 0 errors
+
+  membership policy versions                  2
+  of them in force (status = active)          0
+  membership_settings rows                    1
+  monthly repayment convention                (unanswered)
+  Phase 8 functions present (of 18)           18
+  availability guard triggers (of 5)          5
+  in-force chain constraints (of 3)           3
+  functions in schema public                  472
+  grants on functions in schema public        1171
+  RLS policies in schema public               145
+
+COMPARISON — the upgraded database against the fresh install:
+  identical  functions in schema public                   472
+  identical  grants on functions in schema public         1171
+  identical  RLS policies in schema public                145
+  identical  tables in schema public                      99
+  identical  views in schema public                       73
+  identical  triggers in schema public                    345
+  identical  check constraints on membership_policy_versions 39
+  identical  capabilities on secretary_treasurer          63
+
+Result: PASS. The upgrade path reaches the same schema as the fresh install, both
+Phase 8 migrations apply twice with the same result, and no historical migration
+was modified.

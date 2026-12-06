@@ -122,11 +122,16 @@
 -- 1. The in-force chain
 -- ---------------------------------------------------------------------------
 
+-- `if not exists` on every piece of this migration's DDL, and a guard around
+-- the three constraints, which have no `if not exists` form. The work order
+-- asks for migration repeatability and idempotence (§14), and a settings
+-- backend is exactly the sort of migration somebody re-runs while recovering a
+-- half-applied upgrade.
 alter table public.membership_policy_versions
-  add column supersedes_id uuid
+  add column if not exists supersedes_id uuid
     references public.membership_policy_versions(id) on delete restrict,
-  add column in_force_from timestamptz,
-  add column in_force_until timestamptz;
+  add column if not exists in_force_from timestamptz,
+  add column if not exists in_force_until timestamptz;
 
 comment on column public.membership_policy_versions.supersedes_id is
   'The version this one replaced. Unique, so the chain of terms cannot fork. NULL for the first version a business ever put in force.';
@@ -137,34 +142,57 @@ comment on column public.membership_policy_versions.in_force_until is
 
 -- A version is replaced at most once. Two versions claiming to replace the
 -- same predecessor would be two different histories of the same business.
-create unique index membership_policy_versions_supersedes_unique
+create unique index if not exists membership_policy_versions_supersedes_unique
   on public.membership_policy_versions (supersedes_id)
   where supersedes_id is not null;
 
--- Nothing supersedes itself.
-alter table public.membership_policy_versions
-  add constraint membership_policy_supersedes_not_self
-    check (supersedes_id is null or supersedes_id <> id);
+-- Nothing supersedes itself; the interval matches the status, in both
+-- directions; and the interval is ordered. `add constraint` has no
+-- `if not exists` form, so each is added only when it is not already there.
+do $$
+begin
+  if not exists (
+    select 1 from pg_catalog.pg_constraint
+    where conrelid = 'public.membership_policy_versions'::regclass
+      and conname = 'membership_policy_supersedes_not_self'
+  ) then
+    alter table public.membership_policy_versions
+      add constraint membership_policy_supersedes_not_self
+        check (supersedes_id is null or supersedes_id <> id);
+  end if;
 
--- The interval matches the status, in both directions.
-alter table public.membership_policy_versions
-  add constraint membership_policy_in_force_matches_status
-    check (
-      (status = 'draft'
-         and in_force_from is null and in_force_until is null)
-      or (status = 'active'
-            and in_force_from is not null and in_force_until is null)
-      or (status = 'superseded'
-            and in_force_from is not null)
-    );
+  if not exists (
+    select 1 from pg_catalog.pg_constraint
+    where conrelid = 'public.membership_policy_versions'::regclass
+      and conname = 'membership_policy_in_force_matches_status'
+  ) then
+    alter table public.membership_policy_versions
+      add constraint membership_policy_in_force_matches_status
+        check (
+          (status = 'draft'
+             and in_force_from is null and in_force_until is null)
+          or (status = 'active'
+                and in_force_from is not null and in_force_until is null)
+          or (status = 'superseded'
+                and in_force_from is not null)
+        );
+  end if;
 
-alter table public.membership_policy_versions
-  add constraint membership_policy_in_force_interval_ordered
-    check (in_force_until is null or in_force_until > in_force_from);
+  if not exists (
+    select 1 from pg_catalog.pg_constraint
+    where conrelid = 'public.membership_policy_versions'::regclass
+      and conname = 'membership_policy_in_force_interval_ordered'
+  ) then
+    alter table public.membership_policy_versions
+      add constraint membership_policy_in_force_interval_ordered
+        check (in_force_until is null or in_force_until > in_force_from);
+  end if;
+end
+$$;
 
 -- The rule this replaces. Dropped only now that the chain above says the
 -- same thing more precisely; see the header.
-drop index public.membership_policy_versions_effective_from_unique;
+drop index if exists public.membership_policy_versions_effective_from_unique;
 
 comment on index public.membership_policy_versions_supersedes_unique is
   'Polytos Phase 8. A version is superseded at most once, so the chain of terms is linear. Replaces membership_policy_versions_effective_from_unique, which assumed no two versions could share a calendar day — an assumption that stopped being true when saving settings became one act instead of five.';
@@ -243,6 +271,8 @@ $$;
 comment on function public.membership_policy_chain_guard() is
   'Polytos Phase 8. BEFORE UPDATE on membership_policy_versions: in_force_from, in_force_until and supersedes_id are write-once. They are the record of which terms governed which period, which is evidence rather than configuration.';
 
+drop trigger if exists membership_policy_versions_chain_guard
+  on public.membership_policy_versions;
 create trigger membership_policy_versions_chain_guard
   before update on public.membership_policy_versions
   for each row execute function public.membership_policy_chain_guard();
@@ -283,7 +313,7 @@ revoke all on function public.membership_policy_chain_guard()
 -- membership programme. Nothing opens until the Owner saves the terms.
 -- ---------------------------------------------------------------------------
 
-create table public.membership_settings (
+create table if not exists public.membership_settings (
   id smallint primary key default 1,
 
   enrolment_offered       boolean not null default true,
@@ -349,19 +379,32 @@ create table public.membership_settings (
 comment on table public.membership_settings is
   'Polytos Phase 8. Whether the business is currently offering each membership activity, and why not where it is withheld. Current-state and deliberately not versioned: a member is governed by the policy version they joined under, so a versioned switch would not close the counter for existing members. The contractual terms are on membership_policy_versions.';
 
-insert into public.membership_settings (id, profit_sharing_withheld_reason)
-values (1, 'The year-end profit distribution basis has not been decided.')
-on conflict (id) do nothing;
+-- The one row, seeded only when there is none. `on conflict do nothing` is not
+-- enough on a re-run: membership_settings_no_insert_or_delete below is a
+-- statement-level trigger, so it fires on an INSERT that would insert nothing.
+-- Inside the `if`, the statement is never reached on a database that already
+-- has the row.
+do $$
+begin
+  if not exists (select 1 from public.membership_settings) then
+    insert into public.membership_settings (id, profit_sharing_withheld_reason)
+    values (1, 'The year-end profit distribution basis has not been decided.');
+  end if;
+end
+$$;
 
+drop trigger if exists membership_settings_set_updated_at on public.membership_settings;
 create trigger membership_settings_set_updated_at
   before update on public.membership_settings
   for each row execute function public.set_updated_at();
 
+drop trigger if exists audit_membership_settings_change on public.membership_settings;
 create trigger audit_membership_settings_change
   after update on public.membership_settings
   for each row execute function public.audit_settings_change();
 
 -- One row, for ever. Deleting it would make every gate unanswerable.
+drop trigger if exists membership_settings_no_insert_or_delete on public.membership_settings;
 create trigger membership_settings_no_insert_or_delete
   before insert or delete on public.membership_settings
   for each statement execute function public.reject_mutation();
@@ -375,6 +418,7 @@ grant select on table public.membership_settings to authenticated;
 -- only through `save_membership_availability()`, which is why there is no
 -- update policy at all: the function is SECURITY DEFINER and checks the
 -- capability itself.
+drop policy if exists membership_settings_select on public.membership_settings;
 create policy membership_settings_select
   on public.membership_settings
   for select

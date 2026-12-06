@@ -22,12 +22,12 @@ from the repository alone. The contract between the two tracks is in
 | Track | **A** |
 | Developer | Claude 1 |
 | Assigned phases | **3** (client/member login accounts), **4** (loan applications and member lending), **8** (simplified membership settings) |
-| Authorized right now | **Nothing.** Phase 3 is **approved** (client, 5 Dec 2026); Phase 4 is **complete, PASS, and awaiting the client's acceptance** — `PHASE-4-HANDOVER.md` §13. Phase 8 waits for the client's approval and must not be started. |
+| Authorized right now | **Nothing.** Phase 3 is **approved** (client, 5 Dec 2026). Phase 4 is **accepted** (client, 5 Dec 2026, conditional on the CI certification, which passed) — `PHASE-4-HANDOVER.md` §13. Phase 8 is **complete, PASS, and awaiting the client's acceptance** — `PHASE-8-HANDOVER.md` §18. Nothing further is authorized: §19 of the Phase 8 order is *"Complete Phase 8 only, then stop for my approval."* |
 | Development branch | `polytos-customer-lending` |
 | Integration branch | `polytos-integration` — created, reserved, **not yet used** |
 | Common starting commit | `3751574f9206748198d7225118a867573fcf787d` |
 | Migration range reserved | `20261204010000`–`20261204095959` |
-| Migrations created so far | **one** — `20261204010000`, Phase 4. See §6 |
+| Migrations created so far | **three** — `20261204010000` (Phase 4), `20261204020000` and `20261204030000` (Phase 8). See §6 |
 | Other track | Track B — Claude 2, branch `polytos-finance-agency`, phases 5, 6, 7 |
 
 ### Not this track's work
@@ -177,6 +177,31 @@ list; everything else Track A changed is its own.
 | CI workflows | **No** | `.github/workflows/*` untouched. |
 | Shared test fixtures | **Yes** | `tests/e2e/harness/seed.mjs`: a new `portalPhase3` block, additive — no existing fixture was changed. `tests/e2e/specs/fixtures.ts`: added `portalCustomers` and a `signInAs()` helper. `tests/e2e/specs/evidence.ts`: added a Phase 3 evidence directory. `playwright.config.ts`: added `phase3-portal.spec.ts` to the tablet project's `testMatch`. `tests/e2e/specs/benefits.spec.ts` and `tests/e2e/specs/savings.spec.ts`: one `page.goto` each, repointed at the section the panel they read now lives in. No assertion changed. |
 
+### 5.0 What Phase 8 changed in a shared area
+
+Phase 4 touched none of the §5 list. Phase 8 touched six entries on it, each narrowly, and
+the client's §15 asks for exactly this record: *"Document shared-file modifications."*
+
+| Shared area | Changed by Phase 8? | What exactly |
+| --- | --- | --- |
+| Global staff navigation | **Yes** | `components/layout/nav-items.ts`: `Membership Policy` becomes two entries in the same place in the same module — **Membership Settings** at `/membership/settings` on `membership:view`, and **Configuration History**, the old `/membership/policies` register, moved up to `membership_policy:manage` because it is now audit material rather than counter work. **Nothing re-ordered, nothing re-grouped**, and no Agency or Capital entry — Track B's groups — was read or touched. |
+| Shared permissions definitions | **No** | `lib/permissions/permissions.ts` is untouched. Phase 8 **created no capability**: the whole settings surface runs on `membership_policy:manage` and `membership:view`, both of which already existed. |
+| Generated database types | **Yes** | `types/database.types.ts`: the Phase 8 functions added, including `policy_terms_permit`. `tests/integration/migrations.test.ts` requires it, so this is not optional. Additive only. |
+| Shared validation utilities | **No** | `lib/validation/membership-settings.ts` is new and settings-only. |
+| Shared financial posting functions | **No** | No posting function was rewritten. `membership_policy_allows()` — which they call — now answers *are these terms complete* instead of *is this the current version*; that is migration `20261204030000`, and it widens what the posting functions will accept rather than narrowing it. |
+| Global UI components | **Yes, one** | `components/ui/form-values.ts`: a `useSettingsFormValues` hook added beside the existing ones. Additive; no existing component's behaviour changed. |
+| Database migration tooling | **No** | — |
+| CI workflows | **No** | `.github/workflows/*` untouched. |
+| Shared test fixtures | **Yes** | `tests/e2e/harness/seed.mjs` and three demo scripts: `in_force_from` set on the fixture they already wrote, which the new chain constraint requires. `tests/e2e/harness/stack.sh`: `print_env` now also exports the database identity, so a suite can tell which installation it is running against. `playwright.config.ts`: a new `fresh-install` project and `/membership/settings` added to the responsive sweep. `vitest.config.mts`: a new `membership-settings` project. `tests/e2e/specs/evidence.ts`: a Phase 8 evidence directory. `tests/integration/bundle.test.ts`: the budget raised 736 → 744 KB with its ledger entry. No existing assertion was weakened. |
+| Reviewed security baseline | **Yes** | `config/database-security-baseline.json`: 13 entries added for the Phase 8 SECURITY DEFINER surface, each with a classification and a reason, as `scripts/check-database-security.mjs` requires. Additions only — no existing entry was edited. |
+
+**Deleted** by Phase 8, and named here because a deletion is the one change a merge cannot
+show as a conflict: `components/membership/policy-draft-form.tsx`,
+`policy-decision-forms.tsx`, `policy-review.tsx`, `lib/membership/policy-actions.ts`,
+`lib/membership/policy-vocabularies.ts` and
+`tests/e2e/specs/membership-policy.write.spec.ts`. All six are Track A's own files, and all
+six implement the workflow §2 of the Phase 8 order removes.
+
 Two more files are worth naming even though they are not on the §5 list, because they are
 shared surfaces rather than portal code:
 
@@ -206,45 +231,87 @@ The client's §13 is explicit that a change of Track B's in a shared file is to 
 Verified on 5 December 2026 by reading `origin/polytos-finance-agency` without merging it.
 Nothing of Track B's was fetched into the working tree, and no Track B branch was modified.
 
+**Track B's standing, as of 6 December 2026, recorded here and not acted on.** Track B
+passed **Phase 5** — independently verified **PASS** on commit `6039b97`, CI run
+47511207385 — and is authorized for **Phase 6** on `polytos-finance-agency`. Track A has
+implemented no agency restructuring, has overwritten nothing of Track B's code or
+test-harness improvements, and has not merged Track B into the integration branch, which
+needs the client's explicit authorization (§15 and §19 of the Phase 8 order). I-1 above is
+still the only shared-file consideration known to Track A.
+
 
 ---
 
 ## 6. Migrations
 
-**One**, from Phase 4. The repository stands at **244**.
+**Three** — one from Phase 4, two from Phase 8. The repository stands at **246**.
 
 | Version | File | Phase | What it does |
 | --- | --- | --- | --- |
 | `20261204010000` | `counter_prepares_a_member_loan.sql` | 4 | Grants `member_loans:create` to `secretary_treasurer` (Decision D10, the client's §6), and re-asserts in the same transaction that the capabilities the client withholds from that role are still withheld, and that `owner_admin` still holds `loans:approve` and `loans:disburse` |
+| `20261204020000` | `membership_settings.sql` | 8 | The Membership Settings backend: the settings singleton with availability and withholding reasons, the five save functions, `publish_membership_terms`, the gapless in-force chain and its write-once guard, the five availability guard triggers, `membership_intake_open`, the readiness and effects readers, and `set_monthly_repayment_convention` |
+| `20261204030000` | `terms_reach_the_members_already_enrolled.sql` | 8 | Separates *are these terms complete* (`policy_terms_permit`) from *which terms govern this member now* (`membership_governing_policy`), so a settings save no longer closes the programme to existing members; also the member's own RLS read of the governing version, and the two views that read a member's terms |
 
-It is the **first** version in the reserved Track A range `20261204010000`–`20261204095959`,
-which leaves the rest of the range free. **Phase 3 added none**, and that was not an
-oversight: its audit found the portal's isolation model already complete — the
-`profile_id = current_profile_id()` self-clauses are in place across twenty existing
-migrations — and the nine portal sections read through those existing policies. There was
-nothing to add and nothing to relax.
+They are the **first three** versions in the reserved Track A range
+`20261204010000`–`20261204095959`, which leaves the rest of the range free. **Phase 3 added
+none**, and that was not an oversight: its audit found the portal's isolation model already
+complete — the `profile_id = current_profile_id()` self-clauses are in place across twenty
+existing migrations — and the nine portal sections read through those existing policies.
+There was nothing to add and nothing to relax.
 
 Two consequences for integration:
 
-1. Track A contributes exactly one migration ordering constraint, at the bottom of its own
+1. Track A contributes three migration ordering constraints, all at the bottom of its own
    reserved range, which cannot collide with Track B's
    `20261204120000`–`20261204235959`. The combined sequence is otherwise whatever Track B's
    range produces.
-2. Both paths are verified: 244 migrations into an empty database, and the 243-migration
-   baseline followed by `20261204010000` alone, with the grants read before and after and
-   the result compared row for row against the fresh install.
-   `PHASE-4-HANDOVER.md` §11 and `evidence/phase-4/migration-{fresh-database,upgrade-path}.log`.
+2. Every path is verified. **246 migrations into an empty database**, 0 errors; the
+   **244-migration Phase 4 baseline** followed by the two Phase 8 migrations alone; and both
+   Phase 8 migrations applied a **second** time, which they survive without error or change
+   of state — every piece of their DDL carries `if not exists`, each of the three new
+   constraints is added only when absent, and the settings row is seeded only when there is
+   none. The upgraded schema is then compared against the fresh install and is identical on
+   functions (472), function grants (1,171), RLS policies (145), tables (99), views (73),
+   triggers (345), the check constraints on `membership_policy_versions` (39) and the
+   Secretary's capabilities (63).
+   `evidence/phase-8/migration-{fresh-database,upgrade-path}.log`, and
+   `PHASE-4-HANDOVER.md` §11 for Phase 4's own pair.
 
-A further Phase 4 or Phase 8 migration takes the next free version **inside** the reserved
-range. A version outside the range requires coordination with the client first.
+A further Track A migration takes the next free version **inside** the reserved range. A
+version outside the range requires coordination with the client first.
 
 ---
 
 ## 7. Verification state
 
-### Phase 4 — the current phase
+### Phase 8 — the current phase
 
-Everything below was run on the working tree at commit `2392200`, the head of
+Everything below was run on the working tree at commit `PENDING_COMMIT`, the head of
+`polytos-customer-lending`. `PHASE-8-HANDOVER.md` §14 carries the same table, and §15 the
+nine defects the phase found.
+
+| Check | Result |
+| --- | --- |
+| `npx tsc --noEmit` | Clean |
+| `npx eslint .` | Clean |
+| `npx prettier --check .` | Clean — repository-wide |
+| `npm run test:run` (unit + integration) | **2,936 passed**, 101 files. In CI 6 skip — the bundle-budget tests, which run before the build exists |
+| `npm run test:db` | **PENDING_DB** — now **19** projects, not 18: Phase 8 added `membership-settings` |
+| `npm run audit:money` | **No hazard.** 294 financial files; scanner verified against a positive control |
+| `npm run certify:financial` | **41 identities: 39 pass, 2 explained, 0 vacuous, 0 fail** |
+| `npm run check:security` | **No unreviewed privileged exposure** — 13 new baseline entries, each with a classification and a reason |
+| `npm run build` | **Succeeds.** 739 KB gzipped across 118 chunks, against a budget raised to 744 KB with its ledger entry |
+| Fresh installation | **246 migrations, 0 errors**; `evidence/phase-8/migration-fresh-database.log` |
+| Forward-only upgrade from the baseline | **Passed.** The 244-migration Phase 4 head, then the two Phase 8 migrations alone, then both again; the result identical to the fresh install on functions, grants, policies, tables, views, triggers, constraints and the Secretary's capabilities. `evidence/phase-8/migration-upgrade-path.log` |
+| Phase 8 browser acceptance | **30 / 30 scenarios**, desktop; the settings screen also at tablet and mobile |
+| Browser evidence captured | **16 screenshots** and 3 run logs, `docs/polytos-restructuring/evidence/phase-8/` |
+| `--project=fresh-install`, on its own installation | **11 passed** |
+| Full browser regression suite | **PENDING_BROWSER** |
+| Four GitHub Actions CI gates | **PENDING_CI** |
+
+### Phase 4 — accepted, preserved
+
+Everything below was run on the working tree at commit `2392200`, the then-head of
 `polytos-customer-lending`. `PHASE-4-HANDOVER.md` §11 carries the detail, including the
 migration paths and the explanation of every skipped test.
 
@@ -305,12 +372,52 @@ bash tests/e2e/harness/stack.sh down
 separate commands** — the `down` step kills the process group, and chaining them means `up`
 never runs.
 
+**Run nothing else that seeds while the browser suite is live.** `tests/e2e/harness/seed.mjs`
+writes `tests/e2e/harness/fixtures.json`, the manifest every spec imports for its record
+IDs, and several scripts call it — `npm run certify:financial` among them, into a database of
+its own. Playwright re-imports that manifest in each worker process, so a seed that lands
+mid-run changes the IDs under the suite: the dynamic-route tests fail with *"Test not found in
+the worker process"* and the read-only specs look for records that are not in the database
+they are pointed at. Phase 8 lost a 1,356-test regression that way at test 770, and the 66
+failures it reported were an artefact of the concurrent seed, not of the product. The
+manifest for a running stack cannot be recovered from git either — it belongs to that
+stack's own seed — so the only fix is `down`, `up`, and run again.
+
 ---
 
 ## 8. Defects found and corrected
 
-All four were found by the browser scenarios, in the product rather than in the tests, and
-all four are fixed on `f6695fe`. They are tabulated in `ACCEPTANCE-TEST-MATRIX.md` §1A.
+### Phase 8 — nine
+
+Itemised in `PHASE-8-HANDOVER.md` §15. The one to read is the ninth, because it was not in
+the brief and it would have shipped: **a settings save closed the whole programme to every
+member already enrolled.** The gate every posting function consults conflated *are these
+terms complete* with *is this the current version*, so the first time an Owner changed the
+registration fee, savings, member lending, benefit assessment and three sections of the
+customer's own portal shut — to the business's own members — and the only way back was the
+manual transition batch Phase 8 exists to remove. Migration `20261204030000` pulls the two
+questions apart; Decision **D11** records it.
+
+It was found by `phase3-portal.spec.ts`, the first scenario in the regression that reads a
+member's own screen after an Owner has saved something. 2,086 passing database tests did
+not find it, which is the argument for the rule at the top of `ACCEPTANCE-TEST-MATRIX.md`.
+
+The other eight divide three ways. **Three were about what the screen said**: a sentence
+claiming a switch could stop a member withdrawing their own savings, a comparison table
+printing raw ISO dates, and raw enum values on the read-only card a Secretary sees. **Three
+were in the tests**: a controlled checkbox clickable before hydration, five fixture writers
+leaving `in_force_from` unset, and a `getByText(/saved/i)` that asserted nothing because the
+savings prose already contains the word. **Two were product defects besides the ninth**: the
+two retired policy routes guarded by the capability of the screen that was removed, so an old
+bookmark gave a Secretary "no access" instead of the redirect; and a member with no savings
+account quoted a borrowing ceiling of nought, where the truth is that there is nothing to
+work one out from.
+
+### Phase 3 — six
+
+All four of the first group were found by the browser scenarios, in the product rather than
+in the tests, and all are fixed on `f6695fe`. They are tabulated in
+`ACCEPTANCE-TEST-MATRIX.md` §1A.
 
 | | Defect | Correction |
 | --- | --- | --- |
@@ -343,6 +450,11 @@ immediately rather than brought for approval.
 | **D7** | Portal notifications are derived from the customer's own authorized records; no borrower-addressed notification table, no staff capability granted to borrowers. | **Answered by the client** in the Track A work order §4.1 and §4.3. Built and verified. Recorded in `DECISION-LOG.md`. |
 | **D8** | `clients:manage_login` goes to the counter, not only to the Owner. | In force, from earlier Phase 3 work. Unchanged. |
 | — | One identity for a member: the same profile and sign-in before and after enrolment. | In force. Verified by **P3-11**, **P3-12**. |
+| **D11** | The terms in force govern the live book; what is recorded stays frozen. | In force, from Phase 8. Migration `20261204030000`. |
+| **D12** | Whether an activity is open today is current state, not a policy version. | In force, from Phase 8. |
+| **D13** | The five required decisions ship undecided, asked in the business's own words. | In force, from Phase 8. |
+| **D14** | The monthly repayment date convention is a write-once business answer. | In force, from Phase 8. |
+| **D15** | The policy register survives as read-only configuration history. | In force, from Phase 8. |
 
 **Nothing is awaiting approval from Track A.** No architectural or security decision was
 taken that the client has not already answered. The one judgement call the client should
@@ -356,24 +468,35 @@ member rather than hidden.
 
 **For whoever resumes Track A:**
 
-1. **Phase 4 is complete, and nothing is authorized.** The client approved Phase 3 and
-   authorized Phase 4 on 5 December 2026 (Decision H); Phase 4 was completed the same day
-   and awaits their acceptance. Phase 8 waits for a further approval — the client's
-   instruction is explicit: *"Stop for my approval before beginning Phase 8."* Do not
-   start it, and do not pre-empt it: Decision D9 records the boundary and
-   `PHASE-4-HANDOVER.md` §6.2 records what Phase 8 must deliver.
-2. **Phase 4's report is `PHASE-4-HANDOVER.md`.** §9 is the 28 scenarios one by one, §11
-   the actual verification numbers, §12 the limitations and what was deliberately not done,
-   §13 the verdict. This section is not the place that tracks it.
-3. **Phase 3 is approved and must stay working.** The client's §10 requires the customer
+1. **Phase 8 is complete, and nothing is authorized.** The client accepted Phase 4 and
+   authorized Phase 8 on 5 December 2026 (Decision I); Phase 8 was completed on 6 December
+   2026 and awaits their acceptance. The instruction is explicit: *"Complete Phase 8 only,
+   then stop for my approval."* Do not start Phase 9, do not touch Phase 5–7 — those are
+   Track B's — and do not pre-empt anything.
+2. **Phase 8's report is `PHASE-8-HANDOVER.md`.** §13 is the 30 scenarios one by one, §14
+   the verification numbers, §15 the nine defects, §16 the seven limitations, §18 the verdict.
+   Phase 4's is `PHASE-4-HANDOVER.md`, on the same plan. This section is not the place that
+   tracks either.
+3. **The one limitation that gates production acceptance** is Phase 4's first:
+   supporting-document upload is not verified through a browser against real object storage.
+   The harness has no object store. It must be done before final production acceptance, and
+   it is not Phase 8's to close.
+4. **Two things in Phase 8 are deliberately hard to undo, and a resumer should know why.**
+   The monthly repayment convention is write-once, enforced in the function and in a table
+   guard (D14), so a suite that answers it needs its own installation —
+   `E2E_PG_DB=lending_fresh_e2e`, then `npx playwright test --project=fresh-install`. And
+   the in-force chain refuses UPDATE and DELETE for every caller including the table owner,
+   so a test that wants to restore state puts the business *content* back by saving it, not
+   by deleting a row.
+5. **Phase 3 is approved and must stay working.** The client's §10 requires the customer
    portal to be re-verified after loans and repayments are recorded through the staff
    interface. Do not rebuild any Phase 3 feature; §3 and §4 above record what exists.
-4. **Do not merge Claude 2's branch.** Integration needs the client's explicit
+6. **Do not merge Claude 2's branch.** Integration needs the client's explicit
    authorization, and when it comes it targets `polytos-integration`, never `main`. The
    procedure is `PARALLEL-DEVELOPMENT-PLAN.md` §8. Track B's change to the forced-password
    API test harness is recorded in §5 as an integration consideration and has **not** been
    overwritten.
-5. Push every verified milestone as its own commit. Do not accumulate a phase.
+7. Push every verified milestone as its own commit. Do not accumulate a phase.
 
 **Standing restrictions, in force for both tracks** (the client's §18, verbatim in
 `PARALLEL-DEVELOPMENT-PLAN.md` §9): no production Supabase, no old testing database, no

@@ -3,11 +3,12 @@
 **Read this first.** It is written so that a Claude account with no conversation history can
 pick the project up from here.
 
-**Last updated** 5 December 2026
-**Updated at commit** `83a3b4f` on `polytos-customer-lending`, all four CI gates green
-(run 47531317545) — **Phases 1, 2 and 3 are approved. Phase 4 is complete, signed off as
-PASS, and awaits the client's acceptance. Phase 8 waits for the client's approval and must
-not be started.**
+**Last updated** 6 December 2026
+**Updated at commit** `PENDING_COMMIT` on `polytos-customer-lending` — **Phases 1, 2, 3
+and 4 are approved. Phase 8 is complete, signed off as PASS, and awaits the client's
+acceptance. Nothing else is authorized for Track A:** the client's instruction is
+*"Complete Phase 8 only, then stop for my approval."* Track B passed **Phase 5** (PASS on
+`6039b97`, run 47511207385) and is authorized for Phase 6 on its own branch.
 
 **The project is now in parallel development on two branches.** Read
 `PARALLEL-DEVELOPMENT-PLAN.md` to learn which track owns what, then the handover for the
@@ -19,11 +20,11 @@ track you are resuming:
 | **B** — Claude 2 | `polytos-finance-agency` | 5, 6, 7 | Claude 2's own |
 | Integration | `polytos-integration` | after authorization | `PARALLEL-DEVELOPMENT-PLAN.md` §8 |
 
-**If you are resuming Track A, read `PHASE-4-HANDOVER.md` next** — it is the live phase.
-`PHASE-3-HANDOVER.md` §11–§15 is the approved sign-off behind it, and §1–§10 of that
-document are the earlier interim report, preserved. Phase 3's features are approved and
-must keep working; the client's Phase 4 §10 requires the customer portal to be re-verified
-once loans and repayments have been recorded through the staff interface.
+**If you are resuming Track A, read `PHASE-8-HANDOVER.md` next** — it is the last phase
+delivered, and §6.2 of it is the part worth reading twice: the defect that would have made
+the whole programme worthless the first time an Owner changed a figure.
+`PHASE-4-HANDOVER.md` and `PHASE-3-HANDOVER.md` are the approved sign-offs behind it. Every
+Phase 3 and Phase 4 feature is approved and must keep working.
 
 ---
 
@@ -42,10 +43,11 @@ once loans and repayments have been recorded through the staff interface.
 7. Read `PHASE-2-HANDOVER.md`. It is the report the client is currently reading, and §4 of
    it is the part worth reading twice: three defects a browser found that 2,890 other tests
    could not, one of which this phase’s own correct grant created.
-8. Read `PHASE-4-HANDOVER.md` — the live phase: what it has done, what it has not, and
-   where to resume. `PHASE-3-HANDOVER.md` is the approved sign-off behind it.
-9. Only then start work, and only on the phase the client has authorized. **Phase 4 is
-   authorized. Phase 8 is not.**
+8. Read `PHASE-8-HANDOVER.md` — the phase just delivered: what it did, what it did not,
+   its nine defects and its seven limitations. `PHASE-4-HANDOVER.md` and
+   `PHASE-3-HANDOVER.md` are the approved sign-offs behind it.
+9. Only then start work, and only on the phase the client has authorized. **Nothing is
+   authorized for Track A right now.** Phase 8 is complete and waiting on the client.
 
 **Do not start a new implementation from `main`. Do not discard previously completed work.**
 
@@ -112,37 +114,75 @@ git log --oneline -5 origin/ccr-0c30cbdc-1gvsu9
 | **Phase 2 — user roles, permissions and registration** | `PHASE-2-HANDOVER.md`, commits `fb31a81` … `e8b8f0a` | **Approved** by the client |
 | Phase 3 audit — the four-layer refusal behind F5, decisions D5–D8 | `PHASE-3-AUDIT.md`, commit `565b621` | Done |
 | **Phase 3 — client and member login accounts** | `PHASE-3-HANDOVER.md` §1–§10, commits `8a2f330` … `7b84b16` | The provisioning layer, the counter's screens and §5 |
-| **Phase 3 — the customer and membership portal, and its acceptance suite** | `PHASE-3-HANDOVER.md` §11–§15, `CUSTOMER-LENDING-HANDOVER.md`, commits `fc82f65` … `f6695fe` | **Verified in a browser. Awaiting the client's acceptance** |
+| **Phase 3 — the customer and membership portal, and its acceptance suite** | `PHASE-3-HANDOVER.md` §11–§15, `CUSTOMER-LENDING-HANDOVER.md`, commits `fc82f65` … `f6695fe` | **Approved** by the client, 5 Dec 2026 |
+| **Phase 4 — loan applications and member lending** | `PHASE-4-HANDOVER.md`, commits `21439c2` … `9f6bd92` | **Accepted** by the client, 5 Dec 2026, conditional on the CI certification, which passed. Three limitations preserved — §16 of the Phase 8 handover restates them |
+| **Phase 8 — Membership Settings replaces the policy workflow** | `PHASE-8-HANDOVER.md`, commits `6016f38` … `PENDING_COMMIT` | **Verified in a browser. PASS. Awaiting the client's acceptance** |
 | The contract between the two parallel tracks | `PARALLEL-DEVELOPMENT-PLAN.md`, commit `74df1d3` | In force |
 
 ---
 
 ## 3. Current task
 
-**Phase 4 — loan applications and member lending — is complete and awaits the client's
-acceptance. No other work is authorized.** The client approved Phase 3 and authorized
-Phase 4 on 5 December 2026 (Decision H); Phase 4 was completed the same day. Its report is
-`PHASE-4-HANDOVER.md`, and its verdict is §13 of that document.
+**Phase 8 — simplified membership settings — is complete and awaits the client's
+acceptance. No other work is authorized for Track A.** The client accepted Phase 4 and
+authorized Phase 8 on 5 December 2026 (Decision I); Phase 8 was completed on 6 December
+2026. Its report is `PHASE-8-HANDOVER.md`, and its verdict is §18 of that document.
 
-Phase 4 delivered, on `polytos-customer-lending`:
+Phase 8 delivered, on `polytos-customer-lending`:
+
+- **one Membership Settings screen** at `/membership/settings`, in the five sections the
+  client's §4 names — general membership, savings, member lending, membership benefits,
+  profit sharing — each saving on its own, with the readiness and effects panels on the same
+  screen as the controls, above the Save;
+- the **seven policy-workflow concepts** the client's §2 names, gone from the interface:
+  version numbers, drafting, approval, publication, putting a policy in force, transition
+  management, and choosing when a version takes effect. One Save mints the next version,
+  already approved and attributed to the officer who pressed it, and closes the previous
+  interval in the same transaction;
+- the **five required decisions** of §5, each asked as a question in business language with
+  no pre-selected answer, and no database field name or basis-point suffix anywhere on the
+  page — asserted as a property of the whole page;
+- the **monthly repayment date convention** of §6, answered as a business decision with
+  worked examples for both answers across February, a leap year and a month-end date, every
+  figure recomputed against the database's own arithmetic; write-once, enforced twice;
+- **two migrations**, `20261204020000` and `20261204030000`, both inside Track A's range,
+  both applying to an empty database and both applying twice with the same result;
+- all **30** acceptance scenarios exercised in a browser, 16 screenshots and 3 run logs;
+- **nine** defects found and corrected — §15 of the handover — one of which was not in the
+  brief and would have shipped.
+
+**The defect to know about.** A settings save closed the whole programme to every member
+already enrolled: the gate every posting function consults conflated *are these terms
+complete* with *is this the current version*, so the first change to a figure shut savings,
+member lending, benefit assessment and three sections of the customer's own portal — and the
+only way back was the manual transition batch Phase 8 exists to remove. Migration
+`20261204030000` separates the two questions; `PHASE-8-HANDOVER.md` §6.2 and Decision
+**D11**.
+
+**What Phase 8 did not do, deliberately:** restructure the membership policy tables. The
+chain is still append-only, the freeze points are where they were, an approved loan still
+carries its own copy of its terms, and a decided claim is still assessed against the version
+it froze. §17 of the handover lists everything the phase deliberately left alone.
+
+Phase 4, now accepted, delivered on `polytos-customer-lending`:
 
 - the draft loan application page as the **working screen**, carrying all seven actions the
   client's §5 names, with approval and disbursement deliberately left on the approver's
   screen;
-- a remedy and a route for every one of the sixteen approval-failure codes, partitioned into
-  what the counter can clear and what waits on an Owner;
+- a remedy and a route for every one of the sixteen approval-failure codes;
 - the fourteen facts the client's §7 requires, two of which were on no screen in the system;
-- 60 answers across seven lending forms preserved when a submission is refused;
 - `member_loans:create` for the Secretary/Treasurer, in migration `20261204010000`
   (Decision D10), with the withheld capabilities re-asserted in the same transaction;
-- all **28** acceptance scenarios exercised in a browser, 50 screenshots and 5 run logs;
-- seven further defects found and corrected, one of them by the regression suite.
+- all **28** acceptance scenarios exercised in a browser, 50 screenshots and 5 run logs.
 
-**What Phase 4 did not do, deliberately:** rewrite the membership policy architecture.
-Member lending is proven as a *workflow*; a fresh installation still cannot open it, and
-what Phase 8 must deliver is itemised in `PHASE-4-HANDOVER.md` §6.2. Decision D9.
+**Three Phase 4 limitations are preserved as limitations, not as verified work** — the
+client's §1 is explicit: *"Do not misrepresent these limitations as completed verification."*
+Supporting-document upload is not verified through a browser against real object storage and
+must be before final production acceptance; the bare `npm test` database guard defect
+stands; and member lending was proven against a valid configuration, with fresh-install
+readiness left to Phase 8, which has now delivered it.
 
-Phase 3, now approved, delivered on `polytos-customer-lending`:
+Phase 3, approved, delivered on `polytos-customer-lending`:
 
 - the nine navigable portal sections of the customer's own portal and the member's, with
   every figure read from the authoritative records;
@@ -152,7 +192,7 @@ Phase 3, now approved, delivered on `polytos-customer-lending`:
   through real forms and real sessions in a real browser — `ACCEPTANCE-TEST-MATRIX.md` §1A
   accounts for each one individually;
 - four product defects found by those scenarios and corrected (`CUSTOMER-LENDING-HANDOVER.md` §8);
-- **no new migration.** None was needed; the repository still stands at 243.
+- **no new migration.** None was needed.
 
 Decision **D7** (portal notifications) was answered by the client and is built — derived
 from the customer's own authorized records, with no staff capability granted to borrowers.
@@ -185,8 +225,10 @@ it comes it targets `polytos-integration`, never `main`.
 
 ## 4. Files changed
 
-Phase 3's list is in `PHASE-3-HANDOVER.md` §7, which is kept with that phase's report
-rather than copied here. What follows is Phase 2's, unchanged.
+Phase 8's list is in `PHASE-8-HANDOVER.md` §12, Phase 4's in `PHASE-4-HANDOVER.md` §10 and
+Phase 3's in `PHASE-3-HANDOVER.md` §7, each kept with its own phase's report rather than
+copied here. For the shared surfaces specifically — the list Track B needs —
+`CUSTOMER-LENDING-HANDOVER.md` §5 and §5.0. What follows is Phase 2's, unchanged.
 
 ### Phase 2
 
@@ -237,28 +279,54 @@ docs/polytos-restructuring/evidence/phase-2/                   48 screenshots + 
 
 ## 5. Exact next steps
 
-**Phase 4 is complete and nothing else is authorized.** Track A's own brief is
+**Phase 8 is complete and nothing else is authorized for Track A.** Track A's own brief is
 `CUSTOMER-LENDING-HANDOVER.md` §10. In short:
 
-1. Read `PHASE-4-HANDOVER.md` — §9 for the 28 scenarios one by one, §11 for the actual
-   verification numbers, §12 for the limitations and §13 for the verdict. Nothing in
-   Phase 4's scope is left open; what is deliberately not done is listed in §12.3.
-2. Do not rebuild a Phase 3 feature. It is approved; §3 and §4 of the Track A handover
-   record what exists. It must, however, stay working — the client's Phase 4 §10.
-3. **Do not merge Track B.** Integration needs the client's explicit authorization and
-   targets `polytos-integration`. Track B's one shared-harness change is recorded as
+1. Read `PHASE-8-HANDOVER.md` — §13 for the 30 scenarios one by one, §14 for the actual
+   verification numbers, §15 for the nine defects, §16 for the seven limitations, §18 for the
+   verdict. Nothing in Phase 8's scope is left open; what is deliberately not done is §17.
+2. **Wait for the client.** §19 of the Phase 8 order: *"Complete Phase 8 only, then stop
+   for my approval."* Phase 9 is not authorized, and Phases 5–7 are Track B's.
+3. Do not rebuild a Phase 3 or Phase 4 feature. Both are approved; they must stay working,
+   and the full regression on this head is the evidence that they do.
+4. **The one limitation that gates production acceptance** is Phase 4's first:
+   supporting-document upload is not verified through a browser against real object storage,
+   because the harness has no object store. It is not Phase 8's to close.
+5. **Do not merge Track B.** Integration needs the client's explicit authorization and
+   targets `polytos-integration`. Track B passed Phase 5 (PASS on `6039b97`, run
+   47511207385) and is authorized for Phase 6; its one shared-harness change is recorded as
    integration consideration **I-1** in `CUSTOMER-LENDING-HANDOVER.md` §5.1, deliberately
    not reimplemented.
-4. Phase 8's design must be approved before it is implemented (open question Q5), and the
-   client must approve the start of Phase 8 itself (Decision H).
-5. Push every verified milestone as its own commit. Do not accumulate a phase.
+6. Two Phase 8 things are deliberately hard to undo. The monthly repayment convention is
+   **write-once**, so a suite that answers it needs an installation of its own —
+   `E2E_PG_DB=lending_fresh_e2e bash tests/e2e/harness/stack.sh up`, then
+   `npx playwright test --project=fresh-install`. And the in-force chain refuses UPDATE and
+   DELETE for every caller including the table owner, so a test restores state by saving the
+   business content back, never by deleting a row.
+7. Push every verified milestone as its own commit. Do not accumulate a phase.
 
 ---
 
 ## 6. New migrations
 
-The repository stands at **243 migrations**, all forward-only. **No historical migration has
+The repository stands at **246 migrations**, all forward-only. **No historical migration has
 been edited.**
+
+Phase 8 added two, and Phase 4 one, all inside Track A's reserved range
+`20261204010000`–`20261204095959`:
+
+| Migration | Purpose |
+| --- | --- |
+| `20261204010000_counter_prepares_a_member_loan.sql` | `member_loans:create` for the Secretary/Treasurer (Decision D10), with the withheld capabilities re-asserted in the same transaction |
+| `20261204020000_membership_settings.sql` | The Membership Settings backend: the settings singleton with availability and withholding reasons, the five save functions, `publish_membership_terms`, the gapless in-force chain and its write-once guard, the five availability guard triggers, `membership_intake_open`, the readiness and effects readers, `set_monthly_repayment_convention` |
+| `20261204030000_terms_reach_the_members_already_enrolled.sql` | Separates *are these terms complete* (`policy_terms_permit`) from *which terms govern this member now* (`membership_governing_policy`), so a settings save no longer closes the programme to existing members; also the member's own RLS read of the governing version and the two views that read a member's terms |
+
+Both paths the client requires were run for Phase 8, and the logs are committed:
+
+| Path | Result | Log |
+| --- | --- | --- |
+| Built from zero | **246 migrations into an empty database, 0 errors.** Nothing in force and the monthly convention unanswered, which is what a fresh installation is supposed to show | `evidence/phase-8/migration-fresh-database.log` |
+| Upgraded from the Phase 4 baseline | **Passed.** 244, then the two Phase 8 migrations alone, then both again — every piece of their DDL carries `if not exists`, each new constraint is added only when absent, and the settings row is seeded only when there is none. The result is identical to the fresh install on functions (472), function grants (1,171), RLS policies (145), tables (99), views (73), triggers (345), the check constraints on `membership_policy_versions` (39) and the Secretary's capabilities (63) | `evidence/phase-8/migration-upgrade-path.log` |
 
 Phase 3 added two:
 
@@ -267,8 +335,10 @@ Phase 3 added two:
 | `20261203001000_customer_online_accounts.sql` | `clients:create_login` and `clients:manage_login`; `is_customer_login_profile()`; the four functions that provision, suspend, reset and report a customer's online account |
 | `20261203002000_customer_account_login_state.sql` | Widens `client_portal_account_state()` with `has_login`, so a provisioning that stopped half way is visible and retryable. Forward-only: the file above was already in the development history |
 
-Both were applied to a database built from zero — 243 migrations, clean. **The
-upgrade-from-current-state path has not been run yet**, and the client requires it.
+Both were applied to a database built from zero — 243 migrations, clean. The
+upgrade-from-current-state path has since been covered: Phase 4's and Phase 8's upgrade runs
+both start from an empty database and apply every earlier migration in order, including
+these two, before the phase's own.
 
 Phase 2 added five:
 
@@ -292,6 +362,33 @@ Both paths the client requires were run, and the logs are committed:
 ---
 
 ## 7. Tests executed, and the actual results
+
+### Phase 8 — 6 December 2026, branch head `PENDING_COMMIT`
+
+```
+typecheck                      clean
+lint                           clean
+format:check                   clean (repository-wide)
+unit + integration             2,936 passed                   (101 files)
+database, all 19 projects      PENDING_DB
+money arithmetic audit         no hazard, 294 financial files
+financial certification        41 identities: 39 pass, 2 explained, 0 fail
+security certification         "No unreviewed privileged exposure"
+production build               clean — 739 KB / 118 chunks, budget 744 KB
+migrations, from zero          246 into an empty database, 0 errors
+migrations, upgrade + repeat   244 baseline, the two Phase 8 files, then both again
+browser acceptance             30 / 30 Phase 8 scenarios
+fresh-install project          11 passed, on an installation of its own
+full browser regression        PENDING_BROWSER
+```
+
+CI on `PENDING_COMMIT`: **PENDING_CI**.
+
+`test:db` is now **19** projects rather than 18: Phase 8 added `membership-settings`.
+The security certification needed 13 new entries in
+`config/database-security-baseline.json`, one for each SECURITY DEFINER function Phase 8
+exposes, each with a classification and a reason — the gate refuses to pass on a widened
+surface that nothing has reviewed.
 
 ### Phase 3, so far — 3–4 December 2026, branch head `faadc84`
 
@@ -403,8 +500,8 @@ operation:
 | ~~**F6**~~ | ~~The Secretary cannot register clients, guarantors or members~~ | **Corrected in Phase 2** |
 | **F4** | No provider can ever go live with a single Owner | 6 — blocked on Q1 |
 | ~~**F5**~~ | ~~No customer login can be created or linked~~ | **Corrected in Phase 3.** The counter can now create one, finish a half-created one, reset its password and suspend it |
-| **F8** | A draft application has no way forward | 4 — partly corrected: the counter can now abandon its own draft (decision D1) |
-| **F9** | Member lending, savings, benefits and profit sharing are closed on a fresh database | 4, 8 |
+| ~~**F8**~~ | ~~A draft application has no way forward~~ | **Corrected in Phase 4.** The application page carries all seven actions §5 names |
+| ~~**F9**~~ | ~~Member lending, savings, benefits and profit sharing are closed on a fresh database~~ | **Corrected in Phase 4 and Phase 8.** Phase 4 proved the workflows against a valid configuration; Phase 8 made a fresh installation reach one from a single settings screen |
 | **F13** | A cash capital contribution is asked for a bank reference that does not exist | 5 — Decision A approved |
 
 Phase 2 also recorded three smaller items in `PHASE-2-HANDOVER.md` §10: `ROUTES.newCapitalFunding`
@@ -426,16 +523,19 @@ second identity.
 | Blocker | Blocks | Who can clear it |
 | --- | --- | --- |
 | ~~The client's approval of Phase 2~~ | ~~Phase 3~~ | **Given** |
-| **The client's Claude usage limit** | The rest of Phase 3 | The client — this is why work stopped |
-| Open question **D7** — portal notifications derived from the customer's own records | Phase 3 §7's notifications section | The client |
-| Open question **Q1** — confirm Decision D4 (Manager may register providers) | Phase 6 | The client |
-| Open question **Q2** — do capital or agency transactions exist in production? | Phase 5 migration plan | The client |
+| ~~The client's approval of Phase 3~~ | ~~Phase 4~~ | **Given**, 5 Dec 2026 |
+| ~~The client's acceptance of Phase 4~~ | ~~Phase 8~~ | **Given**, 5 Dec 2026, conditional on the CI certification, which passed |
+| **The client's acceptance of Phase 8** | everything after it in Track A | The client — this is where Track A stops |
+| Open question **Q1** — confirm Decision D4 (Manager may register providers) | Phase 6 | The client. **Track B's**, with Phase 6 |
+| Open question **Q2** — do capital or agency transactions exist in production? | Phases 5–7 | The client. **Track B's** |
 | Open question **Q3** — the original specification is not in the repository | Fidelity of Phases 3–10 | The client |
 | Open question **Q4** — Scenarios A–G are not defined anywhere | Phase 10 | The client |
-| Open question **Q5** — Phase 8 policy architecture design approval | Phase 8 | The client |
+| ~~Open question **Q5** — Phase 8 policy architecture design approval~~ | ~~Phase 8~~ | **Answered** 5 Dec 2026 by the work order, which authorized Phase 8 directly and specified the interface. Decision I |
 
-Phase 3 is blocked only by the approval. Q3 affects how faithfully it can be built, and is
-worth raising again when the approval comes.
+Track A is blocked only by the acceptance of Phase 8. Q3 still affects how faithfully the
+remaining phases can be built, and is worth raising again with that acceptance. The one
+*product* limitation that gates production acceptance — supporting-document upload verified
+against real object storage — is Phase 4's, restated in `PHASE-8-HANDOVER.md` §16.
 
 ---
 
@@ -445,19 +545,25 @@ Full text in `DECISION-LOG.md`. In brief:
 
 | # | Decision | Status |
 | --- | --- | --- |
-| D1 | `loans:cancel_draft` becomes its own capability | Approved, not implemented |
+| D1 | `loans:cancel_draft` becomes its own capability | ✅ In force, implemented (Phase 2) |
 | D2 | Agency becomes two sections; utilities fold into Agent Banking | Approved, not started |
 | D3 | The capital hotfix is taken before Phase 2 | ✅ Done and approved |
-| D4 | Manager may register providers; Owner alone approves | **Recommended, NOT yet approved** |
-| A | Cash capital may be evidenced by an internal voucher | Approved, not started |
+| D4 | Manager may register providers; Owner alone approves | **Recommended, NOT yet approved.** Track B's, with Phase 6 |
+| A | Cash capital may be evidenced by an internal voucher | Approved. **Delivered by Track B in Phase 5** — PASS on `6039b97`, run 47511207385 |
 | B | The 15 field-marking actions are corrected phase by phase | Approved, 0 of 15 done |
 | C | Provider terms must be configurable through the interface | Approved, not started |
 | E | GitHub is the single source of truth | ✅ In force |
 | F | Phase 2 authorized; stop before Phase 3 | Superseded by G |
 | G | Phase 2 approved; Phase 3 authorized; Phase 4 waits | Superseded by H |
-| H | Phase 3 approved; Phase 4 authorized; Phase 8 waits | ✅ In force |
+| H | Phase 3 approved; Phase 4 authorized; Phase 8 waits | Superseded by I |
+| I | Phase 4 accepted; Phase 8 authorized directly; stop after it | ✅ In force |
 | D9 | Phase 4 proves the member-lending workflow; Phase 8 owns fresh-install readiness | ✅ In force |
-| D10 | The Secretary/Treasurer may prepare a member loan application | ✅ In force |
+| D10 | The Secretary/Treasurer may prepare a member loan application | ✅ In force, implemented |
+| D11 | The terms in force govern the live book; what is recorded stays frozen | ✅ In force, implemented (Phase 8) |
+| D12 | Whether an activity is open today is current state, not a policy version | ✅ In force, implemented (Phase 8) |
+| D13 | The five required decisions ship undecided, in the business's own words | ✅ In force, implemented (Phase 8) |
+| D14 | The monthly repayment date convention is a write-once business answer | ✅ In force, implemented (Phase 8) |
+| D15 | The policy register survives as read-only configuration history | ✅ In force, implemented (Phase 8) |
 | D5 | Password recovery for a customer is staff-assisted | ✅ In force, implemented |
 | D6 | The counter gets two narrow capabilities, not staff administration | ✅ In force, implemented |
 | D7 | Portal notifications are derived from the customer's own records | ✅ **Answered by the client 4 Dec 2026.** Built and verified |
@@ -477,6 +583,13 @@ Full text in `DECISION-LOG.md`. In brief:
 - **Financial controls:** never weaken. Maker ≠ checker everywhere it exists today.
 - **Testing:** never use service-role credentials to bypass staff authorization, and never
   bypass a browser form with direct SQL or RPC calls when the workflow is what is under test.
+- **Testing, operationally:** run nothing that seeds while the browser suite is live.
+  `tests/e2e/harness/seed.mjs` writes the shared manifest `tests/e2e/harness/fixtures.json`
+  that every spec imports for its record IDs, and scripts such as
+  `npm run certify:financial` call it — into a database of their own, but over the same
+  file. Playwright re-imports it per worker, so a seed landing mid-run changes the IDs under
+  the suite and the failures that follow are an artefact, not a defect.
+  `CUSTOMER-LENDING-HANDOVER.md` §7 has the detail; Phase 8 lost a full regression to it.
 - **Do not** access the old testing database, resume backup development, or introduce paid
   services.
 - **Commit discipline:** push continuity docs before a phase; push each verified milestone

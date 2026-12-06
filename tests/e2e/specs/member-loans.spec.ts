@@ -2,6 +2,7 @@ import {
   expect,
   expectNoErrorBoundary,
   fixtures,
+  queryHarnessOne,
   stateFile,
   test,
   watchForBrowserErrors,
@@ -373,10 +374,20 @@ test.describe('the application form', () => {
   }) => {
     await page.goto(`/member-loans/new?client=${fixtures.memberClients.applying}`);
 
+    // Polytos Phase 8. The version in force, read now rather than taken from
+    // the seed manifest. A member's application is priced from the terms in
+    // force — which is what Phase 8 changed and what
+    // `20261204030000_terms_reach_the_members_already_enrolled.sql` explains —
+    // and any suite that saves a setting before this one mints the next
+    // version. Asserting the seeded number made this test pass or fail on
+    // what else had run; asserting the number in force is the claim the
+    // screen is actually making.
+    const live = await queryHarnessOne<{ version: string }>(
+      `select version from public.membership_policy_versions where status = 'active'`,
+    );
+
     await expect(
-      page
-        .getByText(new RegExp(`policy version ${fixtures.policy.version}`, 'i'))
-        .first(),
+      page.getByText(new RegExp(`policy version ${live.version}`, 'i')).first(),
     ).toBeVisible();
 
     // The two decisions the harness answered, shown as what they are rather

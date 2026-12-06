@@ -1,10 +1,11 @@
 # POLYTOS — Master Restructuring Roadmap
 
 **Repository** JTREVORM/lending-manager
-**Current development branch** `ccr-128be40c-1h8ogb` (continues `ccr-0c30cbdc-1gvsu9`, which
-continues `ccr-ee7bf0a8-jume7z`; the transition is verified in `SESSION-HANDOVER.md`)
+**Current development branches** `polytos-customer-lending` (Track A) and
+`polytos-finance-agency` (Track B). Neither is merged into the integration branch; that
+needs the client's explicit authorization. Branch history is in `SESSION-HANDOVER.md`.
 **Document owner** The client (business owner). Claude maintains it; the client approves it.
-**Last updated** 4 December 2026
+**Last updated** 6 December 2026
 
 ---
 
@@ -348,7 +349,7 @@ impossible to create.**
 
 ---
 
-## Phase 4 — Loan applications and member lending  ·  🟢 AUTHORIZED, IN PROGRESS
+## Phase 4 — Loan applications and member lending  ·  ✅ COMPLETE, ACCEPTED
 
 *Reconstructed from the Phase 1 audit's citations of specification §4.1 (F8, F9).*
 
@@ -407,9 +408,15 @@ technical to expect them to.
 
 ---
 
-## Phase 5 — Capital and opening financial setup  ·  🟡 PARTIALLY DELIVERED BY HOTFIX
+## Phase 5 — Capital and opening financial setup  ·  ✅ COMPLETE, PASS (Track B)
 
 *Reconstructed from the Phase 1 audit's citations of specification §5.2 (F1, F2, F7, F13, F18).*
+
+> **Delivered by Track B on `polytos-finance-agency`, and independently verified: PASS.**
+> Commit `6039b97`, CI run 47511207385. Track B is authorized for Phase 6 on that branch.
+> Track B owns `PHASE-5-*` and its own handover; this entry records the status only.
+> **Track B is not merged into the integration branch** — that needs the client's explicit
+> authorization (Track A's work order of 5 December 2026, §15 and §19).
 
 **Already delivered by the hotfix:** F1, F2, F7 and F18.
 
@@ -431,7 +438,7 @@ correctly on verification.
 
 ---
 
-## Phase 6 — Agency restructuring  ·  ⚪ NOT STARTED
+## Phase 6 — Agency restructuring  ·  🟢 AUTHORIZED, IN PROGRESS (Track B)
 
 *Reconstructed from the Phase 1 audit's citations of specification §6 (F3, F4, F11, F12, F14).*
 
@@ -509,28 +516,49 @@ belong **inside Agent Banking** as additional registered providers, with the mod
 
 ---
 
-## Phase 8 — Simplified membership settings  ·  ⚪ NOT STARTED
+## Phase 8 — Simplified membership settings  ·  ✅ COMPLETE, AWAITING APPROVAL
 
-*Reconstructed from the Phase 1 audit's citations of specification §8.2 (F9).*
+*Reconstructed from the Phase 1 audit's citations of specification §8.2 (F9), and governed
+by the client's work order of 5 December 2026 (§2–§19 of that order).*
 
-**This is the only genuinely architectural change in the programme.** The rest is corrective.
+**This was the only genuinely architectural change in the programme.** The rest is
+corrective.
 
-To open membership activities today the Owner must create a policy *version*, fill nine rule
-decisions, approve the version, set an effective date, activate it, and manage transitions
-from the previous version. These are the concepts Phase 8 asks to be removed from the
-client's view.
+To open membership activities before Phase 8, the Owner had to create a policy *version*,
+fill nine rule decisions, approve the version, set an effective date, activate it, and
+manage transitions from the previous version. Those concepts are now gone from what a
+business user does.
 
-- Replace the version-oriented screens with a **single Membership Settings form**.
-- Keep versioning in the backend, created and transitioned automatically on save.
-- Historical terms, effective dates and audit attribution preserved exactly as now. The
-  underlying tables must **not** be restructured — the versioning is what protects existing
-  members' contractual terms.
-- **8.2:** explain the consequences of changes affecting existing members. This has no
-  implementation today and must be built.
-- Likely needs a migration for a settings-shaped read path over the versioned tables.
+**Delivered — Track A, `polytos-customer-lending`. See `PHASE-8-HANDOVER.md`.**
 
-**The policy architecture change is material. The proposed design must be brought to the
-client for approval before implementation**, as the specification requires.
+- One **Membership Settings** screen at `/membership/settings`, in the five sections §4 of
+  the order names: general membership, savings, member lending, membership benefits, profit
+  sharing. Each section saves on its own.
+- Versioning kept in the backend and minted automatically on save, already approved and
+  attributed to the officer who pressed Save. The underlying tables are **not**
+  restructured: the append-only chain is what protects existing members' contractual terms.
+- The seven removed concepts, and where each capability went instead, are tabulated in
+  `PHASE-8-HANDOVER.md` §2. `/membership/policies` survives as the read-only configuration
+  history, so historical terms, effective dates and audit attribution are preserved
+  exactly — §12 of the order forbids deleting financial history.
+- **§8.2 of the specification — explaining the consequences of a change affecting existing
+  members — is built:** `membership_settings_effects()` states what is in use before the
+  Save, and withdrawing an activity that is in use requires an explicit confirmation naming
+  what it affects.
+- The five required decisions (§5 of the order) are each asked as a question in the
+  business's own words, with no pre-selected answer and no database field name on screen.
+- The monthly repayment convention (§6) is now a business question with worked examples for
+  both answers, recomputed against the database's own date arithmetic.
+- Two migrations, both inside Track A's authorized range: `20261204020000` (the settings
+  backend) and `20261204030000` (the repair described below).
+- **One defect found that was not in the brief and would have shipped:** a settings save
+  closed the whole programme to every member already enrolled, because the gate every
+  posting function consults conflated *are these terms complete* with *is this the current
+  version*. `PHASE-8-HANDOVER.md` §6.2 and DECISION-LOG D11.
+
+**The design approval the specification required (Q5)** was answered by the client's work
+order of 5 December 2026, which authorized Phase 8 directly and specified the interface:
+*"Replace them with a straightforward Membership Settings interface."*
 
 ---
 
@@ -627,12 +655,12 @@ errors; and browser-based regression tests.
 | 1 — Operational audit | ✅ Complete, approved |
 | Hotfix — Capital and form validation | ✅ Complete, approved |
 | 2 — User roles, permissions and registration | ✅ Complete, verified — awaiting the client’s approval |
-| 3 — Client and member login accounts | 🟡 In progress, partial — counter-side provisioning delivered; portal sections (§7–§9) and the 24 browser scenarios (§13) not started |
-| 4 — Loan applications and member lending | ⚪ Not started |
-| 5 — Capital and opening financial setup | 🟡 Partially delivered; Decision A outstanding |
-| 6 — Agency restructuring | ⚪ Not started |
-| 7 — Dynamic providers and services | ⚪ Not started |
-| 8 — Simplified membership settings | ⚪ Not started (design approval required first) |
+| 3 — Client and member login accounts | ✅ Complete, **accepted** 5 Dec 2026 (Track A) |
+| 4 — Loan applications and member lending | ✅ Complete, **accepted** 5 Dec 2026 (Track A), conditional on the CI certification that passed |
+| 5 — Capital and opening financial setup | ✅ Complete, **PASS** — Track B, commit `6039b97`, run 47511207385 |
+| 6 — Agency restructuring | 🟢 Authorized, in progress — Track B |
+| 7 — Dynamic providers and services | ⚪ Not started (Track B) |
+| 8 — Simplified membership settings | ✅ Complete, **PASS** — awaiting the client's approval (Track A) |
 | 9 — Professional usability and navigation | ⚪ Not started |
 | 10 — Real-world operational acceptance testing | ⚪ Not started (scenario definitions missing) |
 

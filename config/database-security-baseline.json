@@ -648,6 +648,15 @@
         "public_default_acl": false
       }
     },
+    "membership_activity_readiness()": {
+      "classification": "A",
+      "reason": "Phase 8 settings reader. Answers, for each membership activity, whether it is available and what is still to be decided \u2014 the panel the Owner reads before a save. Refuses a session without membership:view with SQLSTATE 42501 before it reads anything, and returns business configuration rather than any member's money or personal data. The check stands down only for a request with no auth.uid(), where it is reached from the database's own context.",
+      "surface": {
+        "anon": false,
+        "authenticated": true,
+        "public_default_acl": false
+      }
+    },
     "membership_governing_policy(p_membership_id uuid, p_as_of date)": {
       "classification": "D",
       "reason": "Returns business configuration or policy metadata, not a member's money or personal data. Also depended on in the caller's own context by an RLS policy, a CHECK constraint or a security_invoker view, where raising would turn a correct silent denial into an error.",
@@ -657,9 +666,45 @@
         "public_default_acl": false
       }
     },
+    "membership_intake_open(p_version_id uuid, p_activity text)": {
+      "classification": "D",
+      "reason": "Predicate over business configuration: are these terms complete for this activity, and has the Owner left it open today. Called inside the five availability guard triggers and by the posting functions, in the caller's own context, where raising would turn a correct silent refusal into an error. Returns a boolean about the business's own settings and reads no member's money or personal data.",
+      "surface": {
+        "anon": false,
+        "authenticated": true,
+        "public_default_acl": false
+      }
+    },
     "membership_policy_allows(p_version_id uuid, p_activity text)": {
       "classification": "D",
       "reason": "Returns business configuration or policy metadata, not a member's money or personal data. Also depended on in the caller's own context by an RLS policy, a CHECK constraint or a security_invoker view, where raising would turn a correct silent denial into an error.",
+      "surface": {
+        "anon": false,
+        "authenticated": true,
+        "public_default_acl": false
+      }
+    },
+    "membership_settings_effects()": {
+      "classification": "A",
+      "reason": "Phase 8 settings reader. States what a change would affect \u2014 how many members are enrolled, how many savings accounts are open, how many applications are waiting, how many member loans are running \u2014 so the consequence of a save is on the screen before the Save. Counts only; no member is named and no balance is returned. Refuses a session without membership:view with SQLSTATE 42501 before it counts.",
+      "surface": {
+        "anon": false,
+        "authenticated": true,
+        "public_default_acl": false
+      }
+    },
+    "membership_terms_baseline()": {
+      "classification": "D",
+      "reason": "Returns the shipped membership terms a fresh installation starts from, so the first save adopts them rather than minting a third draft. Constant business configuration; it reads no member row at all.",
+      "surface": {
+        "anon": false,
+        "authenticated": true,
+        "public_default_acl": false
+      }
+    },
+    "membership_terms_in_force()": {
+      "classification": "D",
+      "reason": "Returns the row of membership terms the business is currently running on \u2014 business configuration, not a member's money or personal data. Depended on in the caller's own context by the settings readers, by membership_intake_open() and by the availability guard triggers, where raising would turn a correct silent denial into an error.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -687,6 +732,15 @@
     "open_savings_account(p_membership_id uuid)": {
       "classification": "A",
       "reason": "Business RPC. The borrower probe was inconclusive because argument validation fired before any authorization check; its capability check is asserted by the domain security suite for its area.",
+      "surface": {
+        "anon": false,
+        "authenticated": true,
+        "public_default_acl": false
+      }
+    },
+    "policy_terms_permit(p_version_id uuid, p_activity text)": {
+      "classification": "D",
+      "reason": "Predicate over business configuration: are these terms complete and approved for this activity. Phase 8 split it out of the generated is_*_enabled columns so that a member on frozen terms keeps operating under them \u2014 migration 20261204030000. Depended on in the caller's own context by membership_policy_allows(), by membership_register and by member_loan_eligibility, both security_invoker views, where raising would turn a correct silent denial into an error.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -1260,6 +1314,60 @@
         "public_default_acl": false
       }
     },
+    "save_member_lending_settings(p_member_loan_interest_rate_bps integer, p_interest_basis text, p_interest_method text, p_savings_to_loan_multiplier_bps integer, p_member_loan_max_term_months smallint, p_member_loan_weekly_cadence_max_months smallint, p_non_member_loan_max_term_months smallint, p_note text)": {
+      "classification": "A",
+      "reason": "Phase 8 settings RPC. Delegates to publish_membership_terms(), which refuses a caller without membership_policy:manage with SQLSTATE 42501. Sets the terms future member loans are written under; it cannot reach a loan already approved, because an approved loan carries its own copy of the rate, basis, method, term and cadence. Audited as membership_settings.saved.",
+      "surface": {
+        "anon": false,
+        "authenticated": true,
+        "public_default_acl": false
+      }
+    },
+    "save_membership_availability(p_enrolment_offered boolean, p_savings_offered boolean, p_member_lending_offered boolean, p_benefits_offered boolean, p_profit_sharing_offered boolean, p_enrolment_withheld_reason text, p_savings_withheld_reason text, p_member_lending_withheld_reason text, p_benefits_withheld_reason text, p_profit_sharing_withheld_reason text, p_confirm_affects_existing_members boolean)": {
+      "classification": "A",
+      "reason": "Phase 8 settings RPC. Refuses a caller without membership_policy:manage with SQLSTATE 42501 before it reads the settings row, demands a reason in the Owner's own words for every activity withheld, and refuses to withdraw an activity that is in use unless the caller confirms explicitly \u2014 the client's work order \u00a78. It governs intake only: a withdrawal, a repayment or the payment of a decided claim still goes through membership_policy_allows(), so a withheld activity cannot confiscate what the business already owes. Audited as membership_settings.saved.",
+      "surface": {
+        "anon": false,
+        "authenticated": true,
+        "public_default_acl": false
+      }
+    },
+    "save_membership_benefit_settings(p_medical_benefit_rate_bps integer, p_medical_benefit_min_admission_days smallint, p_medical_benefit_cap_mode text, p_medical_benefit_annual_cap bigint, p_medical_benefit_claims_per_year smallint, p_medical_benefit_year_basis text, p_benefit_qualification_basis text, p_benefit_waiting_period_days smallint, p_family_condolence_benefit bigint, p_member_bereavement_benefit bigint, p_death_confirmations_required smallint, p_note text)": {
+      "classification": "A",
+      "reason": "Phase 8 settings RPC. Delegates to publish_membership_terms(), which refuses a caller without membership_policy:manage with SQLSTATE 42501. Sets what future claims are assessed against; a claim already recorded freezes its own version and is unaffected. Audited as membership_settings.saved.",
+      "surface": {
+        "anon": false,
+        "authenticated": true,
+        "public_default_acl": false
+      }
+    },
+    "save_membership_general_settings(p_programme_name text, p_registration_fee bigint, p_savings_qualifying_months smallint, p_meeting_absence_fine bigint, p_note text)": {
+      "classification": "A",
+      "reason": "Phase 8 settings RPC. Writes nothing itself: it delegates to publish_membership_terms(), which is revoked from every exposed role and refuses a caller without membership_policy:manage with SQLSTATE 42501 before it reads the terms in force. The save is the authorization \u2014 it records the officer, mints the already-approved version and closes the previous interval in one transaction \u2014 and it is audited as membership_settings.saved with its section.",
+      "surface": {
+        "anon": false,
+        "authenticated": true,
+        "public_default_acl": false
+      }
+    },
+    "save_membership_savings_settings(p_monthly_savings_minimum bigint, p_qualifying_months_consecutive boolean, p_savings_withdrawal_with_active_loan text, p_note text)": {
+      "classification": "A",
+      "reason": "Phase 8 settings RPC. Delegates to publish_membership_terms(), which refuses a caller without membership_policy:manage with SQLSTATE 42501. Carries two of the five decisions the client's work order \u00a75 requires. Audited as membership_settings.saved.",
+      "surface": {
+        "anon": false,
+        "authenticated": true,
+        "public_default_acl": false
+      }
+    },
+    "save_profit_sharing_settings(p_offered boolean, p_profit_distribution_basis text, p_withheld_reason text, p_note text)": {
+      "classification": "A",
+      "reason": "Phase 8 settings RPC. Delegates to publish_membership_terms(), which refuses a caller without membership_policy:manage with SQLSTATE 42501, and refuses to switch profit sharing on at all without a stated distribution basis \u2014 the client's work order \u00a74: \"Do not silently enable profit sharing without defined business rules.\" Audited as membership_settings.saved.",
+      "surface": {
+        "anon": false,
+        "authenticated": true,
+        "public_default_acl": false
+      }
+    },
     "savings_account_governing_policy(p_savings_account_id uuid, p_as_of date)": {
       "classification": "D",
       "reason": "Reclassified C -> D in 20261106000600. Returns which policy version governs a savings account: configuration, not a member's money. Required in the caller's own context by two SECURITY INVOKER functions, public.member_savings_qualification (which lib/data/savings.ts calls by name) and public.savings_qualification_under_policy, so withdrawing the grant broke every savings screen. The invoker-chain invariant in scripts/check-database-security.mjs now derives this dependency instead of leaving it to be rediscovered.",
@@ -1362,6 +1470,15 @@
     "set_client_portal_access(p_client_id uuid, p_active boolean)": {
       "classification": "A",
       "reason": "Polytos Phase 3. Turns a customer's portal access on and off. Refuses a borrower with 'Changing a customer's portal access requires the clients:manage_login capability.' before reading its arguments, by the same probe. Bounded twice: is_customer_login_profile() admits only a profile linked to a client record and holding no staff role, so clients:manage_login cannot reach a staff account; and only 'active' and 'inactive' are writable, so it is no route to a suspension or an archive. Its only statement is an UPDATE on profiles, so it touches no financial record.",
+      "surface": {
+        "anon": false,
+        "authenticated": true,
+        "public_default_acl": false
+      }
+    },
+    "set_monthly_repayment_convention(p_month_anchor text, p_frequency_key text)": {
+      "classification": "A",
+      "reason": "Phase 8 settings RPC. Refuses a caller without membership_policy:manage with SQLSTATE 42501, then refuses a second, different answer outright \u2014 the convention is write-once, and repayment_frequencies_guard_identity() refuses the UPDATE underneath for every caller including the table owner. The same answer is a no-op. Schedules already written are never recomputed. Audited as membership_settings.monthly_convention_set.",
       "surface": {
         "anon": false,
         "authenticated": true,

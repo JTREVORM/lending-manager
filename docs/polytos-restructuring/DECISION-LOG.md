@@ -7,7 +7,7 @@ restructuring programme, in the order it was approved.
 Recommendations awaiting approval live in the "Open questions" section at the end, and are
 moved up when answered. Nothing is implemented on the strength of a recommendation.
 
-**Last updated** 3 December 2026.
+**Last updated** 6 December 2026.
 
 ---
 
@@ -284,6 +284,43 @@ Work has **stopped** for the client's approval before Phase 8, as this decision 
 
 ---
 
+## Decision I — Phase 4 is accepted; Phase 8 is authorized
+
+**Approved** 5 December 2026, by the client's work order *"Track A Phase 4 Acceptance and
+Phase 8 Authorization"*. **Phase** 8. **Status** In force.
+
+Phase 4 is accepted, conditional on the CI certification — which passed. Phase 8 is
+authorized to proceed **directly**: *"Once all four gates pass, proceed directly to Phase 8
+without requesting another approval."* This also answers Q5, which had held Phase 8 on a
+design approval: the order both authorizes the phase and specifies the interface.
+
+**Three Phase 4 limitations are accepted as limitations, not as verified work**, and the
+client's instruction is explicit — *"Do not misrepresent these limitations as completed
+verification"*:
+
+1. supporting-document upload is not verified through a browser connected to real object
+   storage, and **must be before final production acceptance**;
+2. the pre-existing bare `npm test` database guard defect stands, documented;
+3. member lending works under a valid membership configuration; fresh-install readiness
+   depended on Phase 8.
+
+**The primary Phase 8 requirement, in the client's words.** *"The client does not want
+complicated membership policy workflows."* Policy versions, drafts, approvals, publication,
+putting a policy in force and transition management are to be removed from what an ordinary
+business user must do, and replaced by *"a straightforward Membership Settings interface"*.
+*"Internal versioning may remain where necessary for historical integrity, but the business
+user must not be required to manage it manually."*
+
+**What it does not remove.** Approval requirements for individual loans, financial
+transactions, benefit claims and withdrawals are untouched: §7 of the order limits the
+simplification to *business configuration*.
+
+**Outcome.** Phase 8 was completed on 6 December 2026 and signed off **PASS** with seven
+stated limitations — `PHASE-8-HANDOVER.md` §16, §18. Work **stops** for the client's
+approval, per §19: *"Complete Phase 8 only, then stop for my approval."*
+
+---
+
 ## D9 — Phase 4 proves the member-lending workflow; Phase 8 owns fresh-install readiness
 
 **Decided** 5 December 2026, by the client's work order §9. **Phase** 4 / 8.
@@ -344,6 +381,137 @@ application posts no journal entry; `assess_member_loan_eligibility()` and
 `approve_member_loan()` are unchanged, so every eligibility rule — membership status, the
 qualifying period, the savings multiple, the active-loan limit — is enforced exactly as
 before, against the caller's own policies.
+
+---
+
+## D11 — The terms in force govern the live book; what is recorded stays frozen
+
+**Decided** 6 December 2026, under the client's work order §8. **Phase** 8.
+**Status** In force.
+
+Phase 8 had to answer a question the policy workflow had never been made to answer: when the
+Owner changes a figure, whose terms change? The first implementation left every existing
+member frozen to the version they enrolled under, and three facts made that a trap — the
+eight `is_*_enabled` columns begin `status = 'active'`; a membership, a savings account and
+a claim each freeze the version they were created under; and
+`membership_policy_allows()`, which every posting function consults, read those columns. The
+first settings save therefore closed savings, member lending, benefit assessment and three
+sections of the customer portal to the business's own members, and the only way back was the
+manual transition batch Phase 8 exists to remove.
+
+**Decision.** Two questions, kept apart:
+
+- **Are these terms complete?** `policy_terms_permit(version, activity)` — the same
+  conjunctions, without the status term. `membership_policy_allows()` is rebuilt on it, so a
+  member on frozen terms keeps operating under them and a claim recorded in November is
+  still assessable in December. A draft is still refused, and terms whose effective date has
+  not arrived are still refused.
+- **Which terms govern this member now?** `membership_governing_policy()` answers the present
+  tense with the terms in force. A past date still answers with the terms the member was
+  enrolled under; an ended membership keeps the terms it ended under; and an assignment the
+  retired transition workflow recorded is still honoured, and still answered first.
+
+**What this explicitly does not do.** It does not reprice an approved loan, move a written
+schedule, recompute a recorded transaction, or re-open a decided claim. Those facts are
+copied or frozen at the moment they are made, and §8 of the order forbids disturbing them:
+*"Do not retrospectively reprice approved loans. Do not recalculate previously recorded
+transactions using new settings."* A **new** application, deposit or claim by an existing
+member runs on the terms in force, because a new application is a future application.
+
+Migration `20261204030000_terms_reach_the_members_already_enrolled.sql`.
+`PHASE-8-HANDOVER.md` §6.2.
+
+---
+
+## D12 — Whether an activity is open today is current state, not a policy version
+
+**Decided** 6 December 2026, under the client's work order §4 and §9. **Phase** 8.
+**Status** In force.
+
+An Owner may withhold an activity — *"we are not taking savings this month"* — with a reason
+in their own words, so that a feature the business has intentionally disabled explains itself
+rather than appearing broken.
+
+**Decision.** That switch is **not** a policy version. It is a singleton row,
+`membership_settings`, and the gates are two:
+
+| Gate | Asked when |
+| --- | --- |
+| `membership_policy_allows(version, activity)` — the terms alone | money the business already owes moves: a withdrawal, a repayment, the payment of a decided claim |
+| `membership_intake_open(version, activity)` — the terms **and** the opening hours | the business takes on something new: a member, an account, a deposit, an application, a claim |
+
+**Rationale.** A switch recorded on the newest version would never reach a member governed
+by an older one, and it would turn *"are we open today"* into a question about history.
+Withholding savings must stop new deposits without confiscating a balance, blocking an
+approved claim's payment or making every member read as unqualified.
+
+---
+
+## D13 — The five required decisions ship undecided, in the business's own words
+
+**Decided** 6 December 2026, by the client's work order §5. **Phase** 8.
+**Status** In force.
+
+The order names five decisions that must be resolvable: whether qualifying months run
+consecutively, whether savings may be withdrawn while a member loan is outstanding, how
+often the rate is charged, what the rate is charged on, and how much a member may borrow
+against their savings.
+
+**Decision.** Each is asked as a question in business language, with its consequence beside
+it and **no pre-selected answer**. A dropdown that opens on an answer would be this system
+deciding the client's policy, and §5 forbids it: *"Do not invent financial terms on behalf of
+the company."* Where a required decision is unanswered, the readiness panel names the
+setting that is missing, in the same words the question uses.
+
+No raw database field name and no basis-point suffix appears on the screen — asserted as a
+property of the whole page, not control by control.
+
+---
+
+## D14 — The monthly repayment date convention is a write-once business answer
+
+**Decided** 6 December 2026, by the client's work order §6. **Phase** 8.
+**Status** In force.
+
+`repayment_frequencies.month_anchor` was NULL and the monthly cadence inactive, because what
+a monthly collection does in a month with no 31st is a business decision nobody had made.
+§6 forbids guessing it: *"Do not silently guess due dates."*
+
+**Decision.** It is a question on the settings screen, with the two answers named in business
+language and a comparison table of worked examples for both — 31 January, a leap-year 29
+February, a 30th — every figure recomputed against the database's own date arithmetic, so the
+examples a reader is shown are what will actually happen.
+
+The answer is **write-once**, enforced in the function and in a table guard, and once loans
+can be scheduled against it the control is disabled with the reason beside it, so an Owner is
+never invited to make a change that would be refused. Schedules already written do not move.
+
+---
+
+## D15 — The policy register survives as read-only configuration history
+
+**Decided** 6 December 2026, under the client's work order §12. **Phase** 8.
+**Status** In force.
+
+§12 asks that user-facing policy navigation be replaced, obsolete workflow controls removed
+and old routes handled deliberately — and in the same breath: *"Preserve historical
+configuration records and authorized audit access. Do not delete financial history."*
+
+**Decision.** `/membership/policies` is kept, with its drafting, approval, activation and
+transition controls removed: it is now the register of every set of terms the business has
+had, the interval each governed, and the officer who approved it. It takes
+`membership_policy:manage`, because that register is management and audit material rather
+than counter work; the figures a clerk needs are on the settings screen, which every holder
+of `membership:view` reads.
+
+`/membership/policies/new` and `/membership/policies/transitions` are permanent redirects to
+the settings screen, guarded at `membership:view` — guarding a redirect with the capability
+of the screen that was removed turned *"this moved, here it is"* into *"no access"* for a
+Secretary with an old bookmark.
+
+The four transition functions are kept and still audited. They are no longer needed for new
+terms to reach existing members (D11), but a business that wants each member's recorded
+acceptance of a change still reaches them through an authorized officer.
 
 ---
 
@@ -476,10 +644,10 @@ choices; they are the operating conditions of the whole programme.
 | # | Question | Blocks | Raised |
 | --- | --- | --- | --- |
 | Q1 | **Confirm D4:** may the Manager hold `agency:providers`, leaving approval with the Owner? Without this, no provider can ever go live with one Owner. | Phase 6 | Phase 1 audit §11.5 |
-| Q2 | **Do any capital or agency transactions exist in production?** The audit never contacted production, so the migration and back-fill plan for Decision A cannot be finalised. | Phase 5 | Phase 1 audit §11.2 |
+| Q2 | **Do any capital or agency transactions exist in production?** The audit never contacted production, so the migration and back-fill plan for Decision A cannot be finalised. Now **Track B's**, with Phases 5–7. | Phases 5–7 | Phase 1 audit §11.2 |
 | Q3 | **Please re-supply the original restructuring specification** so it can be committed verbatim. Phases 3–10 in `MASTER-ROADMAP.md` are reconstructed from the audit's citations, not quoted. | Phases 3–10 | This commit |
 | Q4 | **Please re-supply the definitions of acceptance Scenarios A–G.** They are referenced by the audit and enumerated nowhere in the repository. | Phase 10 | This commit |
-| Q5 | **Phase 8 policy architecture design** must be brought for approval before implementation, as the specification requires. Not yet drafted. | Phase 8 | Phase 1 audit §10 |
+| ~~Q5~~ | ~~**Phase 8 policy architecture design** must be brought for approval before implementation.~~ **Answered 5 December 2026** by the client's work order, which authorized Phase 8 directly and specified the interface: *"Replace them with a straightforward Membership Settings interface."* See Decision I. | — | Phase 1 audit §10 |
 | ~~Q6~~ | ~~**Confirm D7:** should portal notifications be derived from the customer's own records, or should a borrower-addressed notification table be built?~~ **Answered 4 December 2026** by the Track A work order §4.1 and §4.3: derived from the customer's own records. See D7. | — | Phase 3 audit |
 
 ---
@@ -496,7 +664,10 @@ Recorded so that a later session does not mistake silence for permission.
 - **No weakening of approval, disbursement, reversal or verification.** These stay exactly
   where they are.
 - **No restructuring of the membership policy tables.** The versioning protects existing
-  members' contractual terms (Phase 8).
+  members' contractual terms, and Phase 8 honoured this: it changed what the business is
+  *asked*, not how the terms are *stored*. The chain is still append-only, the freeze points
+  are still where they were, and the only change to the gates separates two questions that
+  had been conflated (D11).
 - **No weakening of the customer portal's isolation model.** It is sound. Phase 3's audit
   found it needs **no** extending either: the `profile_id = current_profile_id()`
   self-clauses are already complete across twenty migrations, and Phase 3 added nothing to

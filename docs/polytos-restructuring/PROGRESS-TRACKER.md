@@ -2,7 +2,7 @@
 
 Status of every phase, task, defect, migration and outstanding requirement.
 
-**Last updated** 5 December 2026 · **Branch** `polytos-customer-lending` · **Commit at last update** see `SESSION-HANDOVER.md`
+**Last updated** 6 December 2026 · **Branch** `polytos-customer-lending` · **Commit at last update** see `SESSION-HANDOVER.md`
 
 ## Status vocabulary
 
@@ -28,11 +28,11 @@ because 2,584 passing tests coexisted with a system nobody could use.
 | Hotfix — Capital and form validation | **Approved** | Commit `efb9a8c`. 539 passed / 24 skipped / 0 failed. Client accepted 3 Dec 2026. |
 | 2 — User roles, permissions and registration | **Approved** | Authorized 3 Dec 2026, accepted 3 Dec 2026. All 15 acceptance scenarios verified in a browser at three viewports; 5 forward-only migrations; both migration paths proven. See `PHASE-2-HANDOVER.md`. |
 | 3 — Client and member login accounts | **Approved** | Authorized 3 Dec 2026. Completed in Track A on `polytos-customer-lending`. Nine portal sections, the member sections, the nine-entry navigation, thirteen provisioning checks and all **24** acceptance scenarios verified in a browser at the viewports each requires. Four product defects found and corrected. No new migration was needed. All four CI gates green on `db3b5e7` (run 47412966329). **Accepted by the client 5 December 2026.** See `PHASE-3-HANDOVER.md` §11–§15 and `CUSTOMER-LENDING-HANDOVER.md`. |
-| 4 — Loan applications and member lending | **Complete — awaiting the client's acceptance** | Track A. Authorized by the client 5 Dec 2026 with Phase 3's acceptance; completed the same day on `polytos-customer-lending`. All **28** acceptance scenarios exercised in a browser; the draft application page rebuilt as the working screen with all seven §5 actions; every one of the sixteen approval-failure codes given a remedy and a route; the fourteen §7 facts displayed, two of which were on no screen before; 60 answers across seven forms preserved on refusal; one forward-only migration (`20261204010000`); seven further defects found and corrected. Full regression **1,269 passed / 53 skipped / 0 failed**; all four CI gates green on the head `83a3b4f` (run 47531317545). **PASS** — see `PHASE-4-HANDOVER.md` §13. |
-| 5 — Capital and opening financial setup | **In progress** | F1/F2/F7/F18 delivered by hotfix. Decision A outstanding. |
-| 6 — Agency restructuring | **Not started** | Blocked on open question Q1 (Decision D4). |
+| 4 — Loan applications and member lending | **Approved** | Track A. Authorized by the client 5 Dec 2026 with Phase 3's acceptance; completed the same day on `polytos-customer-lending`. All **28** acceptance scenarios exercised in a browser; the draft application page rebuilt as the working screen with all seven §5 actions; every one of the sixteen approval-failure codes given a remedy and a route; the fourteen §7 facts displayed, two of which were on no screen before; 60 answers across seven forms preserved on refusal; one forward-only migration (`20261204010000`); seven further defects found and corrected. Full regression **1,269 passed / 53 skipped / 0 failed**; all four CI gates green on the head `83a3b4f` (run 47531317545). **PASS** — see `PHASE-4-HANDOVER.md` §13. **Accepted by the client 5 December 2026**, conditional on the CI certification, which passed. Three limitations preserved rather than closed: supporting-document upload is not verified through a browser against real object storage and must be before final production acceptance; the bare `npm test` database guard defect stands; member lending works under a valid configuration, and fresh-install readiness was Phase 8's. |
+| 5 — Capital and opening financial setup | **Verified** | **Track B**, `polytos-finance-agency`. Independently verified **PASS** on commit `6039b97`, CI run 47511207385. F1/F2/F7/F18 came from the hotfix; Decision A (cash capital vouchers, F13) was Track B's to deliver and its handover reports it. Not merged into the integration branch. |
+| 6 — Agency restructuring | **In progress** | **Track B**, authorized after Phase 5's PASS. Q1 (Decision D4) is Track B's to resolve with the client. Track A implements no agency restructuring. |
 | 7 — Dynamic providers and services | **Not started** | — |
-| 8 — Simplified membership settings | **Blocked** | Track A. Design must be approved by the client before implementation (Q5). |
+| 8 — Simplified membership settings | **Complete — awaiting the client's acceptance** | Track A. Authorized by the client 5 Dec 2026 with Phase 4's acceptance; completed 6 Dec 2026 on `polytos-customer-lending`. One Membership Settings screen in five sections; the seven policy-workflow concepts §2 of the order names are gone from the interface; the five required decisions asked as business questions with no pre-selected answer; the monthly repayment convention answered as a business decision with worked examples; two migrations (`20261204020000`, `20261204030000`); all **30** acceptance scenarios accounted for in a browser; **nine** defects found and corrected, one of which — a settings save closing the programme to every existing member — was not in the brief and would have shipped. **PASS** with seven stated limitations — see `PHASE-8-HANDOVER.md` §16, §18. |
 | 9 — Professional usability and navigation | **Not started** | — |
 | 10 — Real-world operational acceptance testing | **Blocked** | Scenario A–G definitions missing from the repository (Q4). |
 
@@ -50,7 +50,7 @@ because 2,584 passing tests coexisted with a system nobody could use.
 | F6 | Secretary/Treasurer cannot register clients, guarantors or members | Critical | 2 | **Verified** (Phase 2) |
 | F7 | Capital form never shows field errors and wipes valid input | Critical | 5 | **Verified** (hotfix) |
 | F8 | Draft application screen has no way to submit, continue or cancel | Critical | 4 | **Verified** (Phase 4). Reproduced in a browser first — the screen offered two of the seven actions §5 names — then corrected: the application page carries continue, edit, guarantors, documents, review, submit and cancel-draft, and the submission sits beside the statement of whether the application is ready. `PHASE-4-HANDOVER.md` §2.1, §3.1 |
-| F9 | Membership ships as an unapproved draft — lending/savings/benefits closed | Critical | 4, 8 | **Partly verified, and the split is recorded.** Phase 4 proved the member-lending workflow end to end against a valid configuration (P4-21, P4-23a–d) and proved the refusals explain themselves (P4-22). Fresh-install readiness through ordinary settings remains **Phase 8's**, and what Phase 8 must deliver is itemised in `PHASE-4-HANDOVER.md` §6.2. Decision D9 |
+| F9 | Membership ships as an unapproved draft — lending/savings/benefits closed | Critical | 4, 8 | **Verified** (Phase 4 and Phase 8). Phase 4 proved the member-lending workflow end to end against a valid configuration (P4-21, P4-23a–d) and proved the refusals explain themselves (P4-22). Phase 8 closed the other half: a fresh installation is configured from one Membership Settings screen, the first Save adopts the shipped terms rather than minting a third draft, and saving opens enrolment and savings in that one act. Every item of `PHASE-4-HANDOVER.md` §6.2 is answered in `PHASE-8-HANDOVER.md` §7. Decisions D9 and D11 |
 | F10 | Customer portal covers a fraction of the required information | High | 3 | **Verified** (Phase 3, Track A). Nine navigable sections covering §4.1 and §4.2 of the Track A work order in full, every figure read from the authoritative records. See `PHASE-3-HANDOVER.md` §12 |
 | F11 | Agency navigation: 3 top-level groups, 12 items where 3 are wanted | High | 6 | **Not started** |
 | F12 | Mobile Money has no "Record Transaction" or "Register Line" entry | High | 6 | **Not started** |
@@ -152,7 +152,7 @@ Must remain withheld after Phase 2, and must be proven withheld by negative brow
 
 ## 4. Migrations
 
-**Current count: 243.** All forward-only. No historical migration has been edited.
+**Current count: 246.** All forward-only. No historical migration has been edited.
 
 | Migration | Purpose | Phase | Status |
 | --- | --- | --- | --- |
@@ -163,9 +163,11 @@ Must remain withheld after Phase 2, and must be proven withheld by negative brow
 | `20261203000500_reading_a_benefit_figure_takes_the_read_capability.sql` | `medical_benefit_consumed()` admits `benefits:view`; decision capabilities unchanged | 2 | **Verified** |
 | `20261203001000_customer_online_accounts.sql` | `clients:create_login` and `clients:manage_login`; `is_customer_login_profile()`; the four functions behind a customer's online account | 3 | **Verified** |
 | `20261203002000_customer_account_login_state.sql` | `client_portal_account_state()` gains `has_login`, so a half-finished provisioning is visible and retryable | 3 | **Verified** on the fresh path; the upgrade path is **not yet run** |
-| *(none yet)* | Cash capital voucher evidence (Decision A) | 5 | **Not started** |
-| *(none yet)* | Manager `agency:providers` grant (Decision D4) | 6 | **Blocked** on Q1 |
-| *(none yet)* | Settings-shaped read path over versioned policy tables | 8 | **Not started** |
+| `20261204010000_counter_prepares_a_member_loan.sql` | `member_loans:create` for the Secretary/Treasurer, and the preparation path behind it; the Secretary gains **no** approval capability | 4 | **Verified** |
+| `20261204020000_membership_settings.sql` | The Membership Settings backend: the settings singleton, availability with reasons, the five save functions, `publish_membership_terms`, the gapless in-force chain and its guard, the five availability guard triggers, `membership_intake_open`, the readiness and effects readers, `set_monthly_repayment_convention` | 8 | **Verified** |
+| `20261204030000_terms_reach_the_members_already_enrolled.sql` | Separates *are these terms complete* (`policy_terms_permit`) from *which terms govern this member now* (`membership_governing_policy`), so a settings save no longer closes the programme to existing members; also the member's own RLS read of the governing version, and the two views that read a member's terms | 8 | **Verified** |
+| *(Track B's)* | Cash capital voucher evidence (Decision A) | 5 | **Delivered by Track B** on `polytos-finance-agency` — see Track B's handover |
+| *(none yet)* | Manager `agency:providers` grant (Decision D4) | 6 | **Track B's**, with Q1 |
 
 Every new migration must be tested against **both** a database built from zero and a
 database upgraded from the then-current state, and must leave existing staff accounts in
@@ -173,7 +175,7 @@ place with their corrected permissions. For the five above:
 
 | Path | Database | Result |
 | --- | --- | --- |
-| Built from zero | `lending_fresh` | 241 migrations into an empty database, clean. Phase 3's two were later applied to a database built from zero as well: 243, clean. Track A's Phase 3 work added **no** migration, so the count still stands at 243 |
+| Built from zero | `lending_fresh` | 241 migrations into an empty database, clean. Phase 3's two were later applied to a database built from zero as well: 243, clean. Track A's Phase 3 work added **no** migration. Phase 4 added one and Phase 8 two: **246**, applied from empty, clean, and applied twice with the same result |
 | Upgraded | `lending_upgrade236` | 236, then a Secretary account seeded, then the 5 on top. The account’s whole row hash is **identical** before and after; capabilities on the role 54 → 60 |
 
 Logs: `evidence/phase-2/migration-fresh-database.log`,
@@ -287,6 +289,8 @@ that lose nothing recorded as such rather than quietly dropped.
 | ~~Notifications absent from the portal~~ | Portal | **Fixed** (Phase 3, Track A). `/portal/notifications`, derived from the customer's own records — D7. |
 | ~~Membership information absent from the portal~~ | Portal | **Fixed** (Phase 3, Track A). `/portal/membership`. |
 | ~~Savings transaction list absent from the portal~~ | Portal | **Fixed** (Phase 3, Track A). `/portal/savings` carries the full movement history and a statement. |
+| ~~A settings save strands every member already enrolled~~ | Membership | **Fixed** (Phase 8). The gate every posting function consults conflated *are these terms complete* with *is this the current version*, so the first change to a figure closed savings, member lending, benefit assessment and three sections of the customer portal to the business's own members. Migration `20261204030000`; `PHASE-8-HANDOVER.md` §6.2; D11. |
+| ~~A member with no savings account is quoted a borrowing ceiling of nought~~ | Membership | **Fixed** (Phase 8). Pre-existing, and only reachable once a settings save made every live membership resolve to one version: the register stated a ceiling where the truth is that there is nothing to work one out from. |
 | Nine seeded providers are all provisional and inactive | Agency | Not a defect by itself; means the module is unusable out of the box. Phase 7. |
 
 ---
@@ -298,5 +302,5 @@ that lose nothing recorded as such rather than quietly dropped.
 | Q3 | The original restructuring specification, verbatim | Supplied in conversation; never committed. Phases 3–10 of `MASTER-ROADMAP.md` are reconstructed from the Phase 1 audit's citations. |
 | Q4 | Acceptance Scenarios A–G | Referenced by the audit, enumerated nowhere. Phase 10 cannot be scoped without them. |
 | Q2 | Whether capital or agency transactions exist in production | Production was never contacted, by instruction. Changes the Decision A migration and back-fill plan. |
-| Q1 | Confirmation of Decision D4 | Phase 6 cannot produce a live provider without it. |
-| Q5 | Phase 8 policy architecture design approval | Must be brought to the client before implementation. |
+| Q1 | Confirmation of Decision D4 | Phase 6 cannot produce a live provider without it. **Track B's** to resolve, with Phase 6. |
+| ~~Q5~~ | ~~Phase 8 policy architecture design approval~~ | **Answered.** The client's work order of 5 December 2026 authorized Phase 8 directly and specified the interface — *"Replace them with a straightforward Membership Settings interface"* — and named the five sections, the five required decisions and the thirty acceptance scenarios. |
