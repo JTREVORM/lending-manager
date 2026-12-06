@@ -133,7 +133,7 @@ failed, the cause was found; no test was weakened, skipped or quarantined to obt
 | Financial reconciliation certification | pass |
 | Security verification | pass |
 | Production build | pass |
-| **Full browser regression (1,538 tests)** | **1,448 passed, 1 failed, 89 skipped, in 30.4 min.** The single failure was test isolation, not a defect — see below |
+| **Full browser regression (1,538 tests)** | **1,449 passed, 0 failed, 89 skipped, in 29.8 min** on the final head |
 | Real document storage project, on a stack with a real object store | **22 passed** |
 | Fresh business setup project, on a stack opening from empty | **21 passed** |
 | Fresh-install membership project, on an ordinary stack of its own | **11 passed** |
@@ -148,13 +148,21 @@ both now fixed and both documented in `INTEGRATION-CONFLICT-MATRIX.md` §6b:
 | --- | --- | --- |
 | 1 | 104 of 1,538 | 12 failures, **all** caused by H-1: `stack.sh env` answered with a different database from the one the stack was serving. Invalid |
 | 2 | 275 of 1,538 | 10 failures, **all** caused by H-2: the shim process had died, so every page afterwards was the login screen. Invalid |
-| 3 | **all 1,538** | **1,448 passed, 1 failed, 89 skipped, 30.4 min.** The run that counts |
+| 3 | **all 1,538** | 1,448 passed, 1 failed, 89 skipped, 30.4 min. The one failure was test isolation — below |
+| 4 | **all 1,538** | **1,449 passed, 0 failed, 89 skipped, 29.8 min.** The final head, after the audit-label correction. **This is the result.** |
 
-**No result is claimed for runs 1 and 2.** Run 3 is the result, and it covers all seven
+**No result is claimed for runs 1 and 2.** Run 4 is the result. It was run after the Phase 9
+audit-label correction, because run 3 predates a change to a rendered page and a regression
+result that does not match the head it is quoted for is not a result. Both cover all seven
 Playwright projects: `setup` 6, `desktop` 832, `tablet` 90, `mobile` 572, `opening-business`
 19, `document-storage` 16, `fresh-install` 5.
 
-### The one failure, and why it is not an integration defect
+The 89 skipped are the two projects that step aside on an ordinary stack —
+`opening-business`, which needs an installation nobody has configured, and the
+document-storage suite's object-store cases. Both were then run on the stacks they do need;
+see below.
+
+### Run 3's one failure, and why it was not an integration defect
 
 `pwa.spec.ts:323` — "a shared counter machine › the next person's pages are not the previous
 person's" — timed out waiting to leave `/login`. The page snapshot shows why, and it is the
