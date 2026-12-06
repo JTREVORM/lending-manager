@@ -6229,8 +6229,299 @@ export type Database = {
         Update: Record<string, never>;
         Relationships: [];
       };
+      // --- Phase 7, F17: the payment registers ------------------------------
+      cash_account_kinds: {
+        Row: {
+          id: string;
+          code: string;
+          name: string;
+          description: string | null;
+          account_code_prefix: string;
+          branch_provisioned: boolean;
+          single_account_per_branch: boolean;
+          confirms_receipts: boolean;
+          spendable_at_counter: boolean;
+          settings_column: string | null;
+          is_active: boolean;
+          is_system: boolean;
+          sort_order: number;
+          created_at: string;
+          created_by: string | null;
+          updated_at: string;
+          updated_by: string | null;
+        };
+        Insert: {
+          id?: string;
+          code: string;
+          name: string;
+          description?: string | null;
+          account_code_prefix: string;
+          branch_provisioned?: boolean;
+          single_account_per_branch?: boolean;
+          confirms_receipts?: boolean;
+          spendable_at_counter?: boolean;
+          settings_column?: string | null;
+          is_active?: boolean;
+          is_system?: boolean;
+          sort_order?: number;
+          created_at?: string;
+          created_by?: string | null;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Update: {
+          id?: string;
+          code?: string;
+          name?: string;
+          description?: string | null;
+          account_code_prefix?: string;
+          branch_provisioned?: boolean;
+          single_account_per_branch?: boolean;
+          confirms_receipts?: boolean;
+          spendable_at_counter?: boolean;
+          settings_column?: string | null;
+          is_active?: boolean;
+          is_system?: boolean;
+          sort_order?: number;
+          created_at?: string;
+          created_by?: string | null;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Relationships: [];
+      };
+      payment_channels: {
+        Row: {
+          id: string;
+          code: string;
+          name: string;
+          description: string | null;
+          cash_kind: string;
+          requires_external_reference: boolean;
+          is_active: boolean;
+          is_system: boolean;
+          sort_order: number;
+          created_at: string;
+          created_by: string | null;
+          updated_at: string;
+          updated_by: string | null;
+        };
+        Insert: {
+          id?: string;
+          code: string;
+          name: string;
+          description?: string | null;
+          cash_kind: string;
+          requires_external_reference?: boolean;
+          is_active?: boolean;
+          is_system?: boolean;
+          sort_order?: number;
+          created_at?: string;
+          created_by?: string | null;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Update: {
+          id?: string;
+          code?: string;
+          name?: string;
+          description?: string | null;
+          cash_kind?: string;
+          requires_external_reference?: boolean;
+          is_active?: boolean;
+          is_system?: boolean;
+          sort_order?: number;
+          created_at?: string;
+          created_by?: string | null;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Relationships: [];
+      };
+      finance_low_balance_thresholds: {
+        Row: {
+          id: string;
+          cash_kind: string;
+          account_id: string | null;
+          threshold: number;
+          note: string | null;
+          created_at: string;
+          created_by: string | null;
+          updated_at: string;
+          updated_by: string | null;
+        };
+        Insert: {
+          id?: string;
+          cash_kind: string;
+          account_id?: string | null;
+          threshold: number;
+          note?: string | null;
+          created_at?: string;
+          created_by?: string | null;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Update: {
+          id?: string;
+          cash_kind?: string;
+          account_id?: string | null;
+          threshold?: number;
+          note?: string | null;
+          created_at?: string;
+          created_by?: string | null;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Relationships: [];
+      };
+      payment_registry_revisions: {
+        Row: {
+          id: string;
+          registry: string;
+          code: string;
+          revision: number;
+          action: string;
+          changed_at: string;
+          changed_by: string | null;
+          reason: string | null;
+          previous_name: string | null;
+          new_name: string | null;
+          previous_description: string | null;
+          new_description: string | null;
+          previous_cash_kind: string | null;
+          new_cash_kind: string | null;
+          previous_requires_reference: boolean | null;
+          new_requires_reference: boolean | null;
+          previous_confirms_receipts: boolean | null;
+          new_confirms_receipts: boolean | null;
+          previous_threshold: number | null;
+          new_threshold: number | null;
+          previous_is_active: boolean | null;
+          new_is_active: boolean | null;
+        };
+        Insert: {
+          id?: string;
+          registry: string;
+          code: string;
+          revision: number;
+          action: string;
+          changed_at?: string;
+          changed_by?: string | null;
+          reason?: string | null;
+          previous_name?: string | null;
+          new_name?: string | null;
+          previous_description?: string | null;
+          new_description?: string | null;
+          previous_cash_kind?: string | null;
+          new_cash_kind?: string | null;
+          previous_requires_reference?: boolean | null;
+          new_requires_reference?: boolean | null;
+          previous_confirms_receipts?: boolean | null;
+          new_confirms_receipts?: boolean | null;
+          previous_threshold?: number | null;
+          new_threshold?: number | null;
+          previous_is_active?: boolean | null;
+          new_is_active?: boolean | null;
+        };
+        Update: {
+          id?: string;
+          registry?: string;
+          code?: string;
+          revision?: number;
+          action?: string;
+          changed_at?: string;
+          changed_by?: string | null;
+          reason?: string | null;
+          previous_name?: string | null;
+          new_name?: string | null;
+          previous_description?: string | null;
+          new_description?: string | null;
+          previous_cash_kind?: string | null;
+          new_cash_kind?: string | null;
+          previous_requires_reference?: boolean | null;
+          new_requires_reference?: boolean | null;
+          previous_confirms_receipts?: boolean | null;
+          new_confirms_receipts?: boolean | null;
+          previous_threshold?: number | null;
+          new_threshold?: number | null;
+          previous_is_active?: boolean | null;
+          new_is_active?: boolean | null;
+        };
+        Relationships: [];
+      };
     };
     Views: {
+      // --- Phase 7, F17: the payment registers, read -------------------------
+      cash_account_kind_register: {
+        Row: {
+          id: string | null;
+          code: string | null;
+          name: string | null;
+          description: string | null;
+          account_code_prefix: string | null;
+          branch_provisioned: boolean | null;
+          single_account_per_branch: boolean | null;
+          confirms_receipts: boolean | null;
+          spendable_at_counter: boolean | null;
+          settings_column: string | null;
+          is_active: boolean | null;
+          is_system: boolean | null;
+          sort_order: number | null;
+          active_channel_count: number | null;
+          active_account_count: number | null;
+          provisioned_branch_count: number | null;
+          low_balance_threshold: number | null;
+          created_at: string | null;
+          updated_at: string | null;
+        };
+        Relationships: [];
+      };
+      payment_channel_register: {
+        Row: {
+          id: string | null;
+          code: string | null;
+          name: string | null;
+          description: string | null;
+          cash_kind: string | null;
+          cash_kind_name: string | null;
+          cash_kind_is_active: boolean | null;
+          requires_external_reference: boolean | null;
+          is_active: boolean | null;
+          is_system: boolean | null;
+          sort_order: number | null;
+          created_at: string | null;
+          updated_at: string | null;
+        };
+        Relationships: [];
+      };
+      payment_registry_history: {
+        Row: {
+          id: string | null;
+          registry: string | null;
+          code: string | null;
+          revision: number | null;
+          action: string | null;
+          changed_at: string | null;
+          changed_by: string | null;
+          changed_by_name: string | null;
+          reason: string | null;
+          previous_name: string | null;
+          new_name: string | null;
+          previous_description: string | null;
+          new_description: string | null;
+          previous_cash_kind: string | null;
+          new_cash_kind: string | null;
+          previous_requires_reference: boolean | null;
+          new_requires_reference: boolean | null;
+          previous_confirms_receipts: boolean | null;
+          new_confirms_receipts: boolean | null;
+          previous_threshold: number | null;
+          new_threshold: number | null;
+          previous_is_active: boolean | null;
+          new_is_active: boolean | null;
+        };
+        Relationships: [];
+      };
       // --- Phase 7, F16: the provider categories, read ---------------------
       agency_provider_category_register: {
         Row: {
@@ -7454,24 +7745,47 @@ export type Database = {
         };
         Relationships: [];
       };
+      /**
+       * Phase 10, long-formed in Phase 7 §10. One row per branch and
+       * registered cash kind. The fixed `cash_at_hand` / `mtn_mobile_money` /
+       * `airtel_money` / `cash_at_bank` / `agency_float` / `in_transit`
+       * columns are gone: a kind is a row in `cash_account_kinds`, so a kind
+       * registered on the settings screen reports here with no migration.
+       */
       branch_cash_position: {
         Row: {
           branch_id: string;
           branch_code: string;
           branch_name: string;
           branch_status: string;
-          cash_at_hand: number;
-          mtn_mobile_money: number;
-          airtel_money: number;
-          cash_at_bank: number;
+          cash_kind: string;
+          cash_kind_name: string;
+          sort_order: number;
+          spendable_at_counter: boolean;
+          /**
+           * False for a kind that may no longer be opened but still holds
+           * money. Phase 7 §8: the balance keeps reporting.
+           */
+          kind_is_active: boolean;
+          balance: number;
+        };
+        Relationships: [];
+      };
+
+      /**
+       * Phase 7 §10. The per-branch total, split out of
+       * `branch_cash_position` when that view went long, so a total is stored
+       * once per branch and cannot be double-counted by summing a repeated
+       * column. Every account carrying a cash kind, so it equals the sum of
+       * that branch's `branch_cash_position` rows.
+       */
+      branch_liquidity: {
+        Row: {
+          branch_id: string;
+          branch_code: string;
+          branch_name: string;
+          branch_status: string;
           total_liquidity: number;
-          // Phase 4A. Appended after the total, because `create or replace
-          // view` can only add a column at the end. total_liquidity is every
-          // account with a cash_kind, so this is one of its components.
-          agency_float: number;
-          // Decision A. Money that has left a till for the bank and has not
-          // been cleared. Inside book liquidity, spendable by nobody.
-          in_transit: number;
         };
         Relationships: [];
       };
@@ -7935,7 +8249,12 @@ export type Database = {
         };
         Relationships: [];
       };
-      /** Phase 8. A single row for today: target, received, method split, components. */
+      /**
+       * Phase 8, narrowed in Phase 7 §10. A single row for today: target,
+       * received, components. The split by payment channel left this view
+       * when the channels became rows — it is
+       * `dashboard_collection_by_method`.
+       */
       dashboard_collection_summary: {
         Row: {
           business_date: string;
@@ -7947,15 +8266,29 @@ export type Database = {
           collected_today: number;
           payments_today: number;
           clients_paying_today: number;
-          cash_received: number;
-          mtn_received: number;
-          airtel_received: number;
           principal_collected: number;
           interest_collected: number;
           penalty_collected: number;
           reversed_today_amount: number;
           reversed_today_count: number;
-          bank_received: number;
+        };
+        Relationships: [];
+      };
+
+      /**
+       * Phase 7 §10. Today's receipts, one row per payment channel that took
+       * money. `method_name` falls back to the code for a payment taken under
+       * a channel that is no longer registered, so history still reports.
+       * The amounts sum to `dashboard_collection_summary.collected_today`.
+       */
+      dashboard_collection_by_method: {
+        Row: {
+          business_date: string;
+          payment_method: string;
+          method_name: string;
+          sort_order: number;
+          amount: number;
+          payments: number;
         };
         Relationships: [];
       };
@@ -8562,6 +8895,92 @@ export type Database = {
 
     Functions: {
       // --- Phase 7, F16: the category registry's write functions -----------
+      // --- Phase 7, F17: the payment registers ------------------------
+      //
+      // Written by hand, like every other entry here: `scripts/gen-db-types`
+      // emits relations, not functions. Each of these is SECURITY DEFINER on
+      // `finance:settings`, except `ensure_branch_cash_account`, which mints
+      // one cash account of a kind for a branch.
+      ensure_branch_cash_account: {
+        Args: {
+          p_branch_id: string;
+          p_cash_kind: string;
+        };
+        Returns: string;
+      };
+      register_cash_account_kind: {
+        Args: {
+          p_code: string;
+          p_name: string;
+          /** No default, so it must be sent; nullable, so it may be null. */
+          p_description: string | null;
+          p_account_code_prefix: string;
+          p_branch_provisioned?: boolean;
+          p_single_account_per_branch?: boolean;
+          p_confirms_receipts?: boolean;
+          p_reason?: string | null;
+        };
+        Returns: string;
+      };
+      register_payment_channel: {
+        Args: {
+          p_code: string;
+          p_name: string;
+          /** No default, so it must be sent; nullable, so it may be null. */
+          p_description: string | null;
+          p_cash_kind: string;
+          p_requires_external_reference?: boolean;
+          p_reason?: string | null;
+        };
+        Returns: string;
+      };
+      revise_cash_account_kind: {
+        Args: {
+          p_code: string;
+          p_name?: string | null;
+          p_description?: string | null;
+          p_confirms_receipts?: boolean | null;
+          p_reason?: string | null;
+        };
+        Returns: number;
+      };
+      revise_payment_channel: {
+        Args: {
+          p_code: string;
+          p_name?: string | null;
+          p_description?: string | null;
+          p_cash_kind?: string | null;
+          p_requires_external_reference?: boolean | null;
+          p_reason?: string | null;
+        };
+        Returns: number;
+      };
+      set_cash_account_kind_active: {
+        Args: {
+          p_code: string;
+          p_active: boolean;
+          p_reason?: string | null;
+        };
+        Returns: number;
+      };
+      set_payment_channel_active: {
+        Args: {
+          p_code: string;
+          p_active: boolean;
+          p_reason?: string | null;
+        };
+        Returns: number;
+      };
+      set_low_balance_threshold: {
+        Args: {
+          p_cash_kind: string;
+          p_account_id?: string | null;
+          p_threshold?: number | null;
+          p_note?: string | null;
+          p_reason?: string | null;
+        };
+        Returns: number;
+      };
       register_agency_provider_category: {
         Args: {
           p_code: string;

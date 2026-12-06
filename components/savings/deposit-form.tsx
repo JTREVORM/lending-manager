@@ -11,10 +11,12 @@ import { useFocusWhen } from '@/components/ui/focus-on-appear';
 import { Money } from '@/components/ui/money';
 import { ROUTES } from '@/config/app';
 import {
-  PAYMENT_METHODS,
-  PAYMENT_METHOD_LABELS,
-  isMobileMoney,
+  channelLabel,
+  EXTERNAL_REFERENCE_LABEL,
+  externalReferenceHint,
+  findPaymentChannel,
   requiresExternalReference,
+  type PaymentChannel,
   type PaymentMethod,
 } from '@/lib/domain/payment';
 import { formatUgx, toUgx } from '@/lib/domain/money';
@@ -71,6 +73,7 @@ export function DepositForm({
   monthlyMinimum,
   contributedThisMonth,
   idempotencyKey,
+  channels,
 }: {
   readonly savingsAccountId: string;
   readonly accountNumber: string;
@@ -80,6 +83,12 @@ export function DepositForm({
   readonly monthlyMinimum: number;
   readonly contributedThisMonth: number;
   readonly idempotencyKey: string;
+  /**
+   * The payment channels in use, from the register. Phase 7, F17: the
+   * business's own list, not four literals compiled into this file, so a
+   * channel the Owner registers appears here without a release.
+   */
+  readonly channels: readonly PaymentChannel[];
 }) {
   const router = useRouter();
 
@@ -107,7 +116,11 @@ export function DepositForm({
   const shortfall = Math.max(monthlyMinimum - contributedThisMonth, 0);
 
   const [amountText, setAmountText] = useState(shortfall > 0 ? String(shortfall) : '');
-  const [method, setMethod] = useState<PaymentMethod>('cash');
+  const [method, setMethod] = useState<PaymentMethod>(channels[0]?.code ?? '');
+
+  // The channel's own row decides whether a reference is required and what
+  // the field says. Phase 7, F17.
+  const channel = findPaymentChannel(channels, method);
   const [reference, setReference] = useState('');
   const [notes, setNotes] = useState('');
   const [confirming, setConfirming] = useState(false);
@@ -123,7 +136,7 @@ export function DepositForm({
   // field is `required` and the database refuses without it, but `Continue` is
   // a `type="button"` so the browser's own validation never runs — which would
   // let a cashier read the whole confirmation and only then be told.
-  const referenceMissing = requiresExternalReference(method) && reference.trim() === '';
+  const referenceMissing = requiresExternalReference(channel) && reference.trim() === '';
 
   const canContinue =
     parsedAmount !== null && parsedAmount > 0 && !referenceMissing && !pending;
@@ -221,11 +234,11 @@ export function DepositForm({
                 How was it received?
               </legend>
               <div className="flex min-w-0 flex-wrap gap-2">
-                {PAYMENT_METHODS.map((candidate) => (
+                {channels.map((candidate) => (
                   <label
-                    key={candidate}
+                    key={candidate.code}
                     className={`focus-within:outline-accent inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 text-sm focus-within:outline-2 focus-within:outline-offset-2 ${
-                      method === candidate
+                      method === candidate.code
                         ? 'border-accent bg-accent-surface text-accent'
                         : 'border-border text-text'
                     }`}
@@ -233,24 +246,22 @@ export function DepositForm({
                     <input
                       type="radio"
                       name="paymentMethod"
-                      value={candidate}
-                      checked={method === candidate}
+                      value={candidate.code}
+                      checked={method === candidate.code}
                       onChange={() => {
-                        setMethod(candidate);
+                        setMethod(candidate.code);
                       }}
                       className="sr-only"
                     />
-                    {PAYMENT_METHOD_LABELS[candidate]}
+                    {candidate.name}
                   </label>
                 ))}
               </div>
             </fieldset>
 
-            {requiresExternalReference(method) ? (
+            {requiresExternalReference(channel) ? (
               <Field
-                label={
-                  isMobileMoney(method) ? 'Transaction reference' : 'Transfer reference'
-                }
+                label={EXTERNAL_REFERENCE_LABEL}
                 name="externalReference"
                 type="text"
                 autoComplete="off"
@@ -261,19 +272,15 @@ export function DepositForm({
                   setReference(event.target.value);
                 }}
                 error={result?.fieldErrors?.externalReference?.[0]}
-                hint={
-                  isMobileMoney(method)
-                    ? 'From the Mobile Money message. It is what makes the line findable when the account is reconciled.'
-                    : 'From the bank statement or deposit slip. It is what makes this posting reconcilable.'
-                }
+                hint={externalReferenceHint(channel)}
               />
             ) : (
               // Not rendered at all for cash, rather than rendered and
               // ignored: the database refuses a reference on a cash deposit,
               // so offering the field would invite a refusal.
               <p className="text-text-muted text-sm">
-                A cash deposit has no network reference. Its transaction number is its
-                reference.
+                {channelLabel(channels, method)} deposits carry no external reference. The
+                transaction number is the reference.
               </p>
             )}
 
@@ -340,7 +347,7 @@ export function DepositForm({
               the same state step one edits, so the two cannot disagree. */}
           <input type="hidden" name="amount" value={amountText} />
           <input type="hidden" name="paymentMethod" value={method} />
-          {requiresExternalReference(method) ? (
+          {requiresExternalReference(channel) ? (
             <input type="hidden" name="externalReference" value={reference} />
           ) : null}
           <input type="hidden" name="notes" value={notes} />
@@ -366,7 +373,7 @@ export function DepositForm({
               </span>
             </Confirm>
             <Confirm label="Method">
-              {PAYMENT_METHOD_LABELS[method]}
+              {channelLabel(channels, method)}
               {reference.trim() === '' ? null : (
                 <span className="text-text-muted block font-mono text-xs">
                   {reference.trim().toUpperCase()}

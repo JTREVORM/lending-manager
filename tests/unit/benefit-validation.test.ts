@@ -14,6 +14,7 @@ import {
   kampalaInstantSchema,
   medicalClaimSchema,
   payBenefitSchema,
+  payBenefitSchemaFor,
   registerBeneficiaryFormSchema,
   rejectClaimSchema,
   requestInformationSchema,
@@ -22,6 +23,21 @@ import {
   verifyBeneficiarySchema,
   verifyDocumentSchema,
 } from '@/lib/validation/benefits';
+import { paymentMethodLabels, referenceRule } from '@/lib/domain/payment';
+
+import { TEST_CHANNELS } from '../helpers/channels';
+
+/**
+ * The pay schema as the claim page builds it, with the channel register.
+ *
+ * Phase 7, F17: `requires_external_reference` is a column on
+ * `payment_channels`, so the module-level `payBenefitSchema` checks the shape
+ * of a method and leaves the reference question to `post_benefit_payment`.
+ */
+const payWithRegister = payBenefitSchemaFor(
+  referenceRule(TEST_CHANNELS),
+  paymentMethodLabels(TEST_CHANNELS),
+);
 
 /**
  * The edge of the benefit write surface.
@@ -291,30 +307,48 @@ describe('the payment', () => {
     }
   });
 
-  it('requires a reference for everything but cash', () => {
-    const refused = payBenefitSchema.safeParse({
-      claimId: UUID,
-      paymentMethod: 'mtn_mobile_money',
-      idempotencyKey: OTHER_UUID,
-    });
+  it('requires a reference where the channel demands one', () => {
+    for (const method of ['mtn_mobile_money', 'airtel_money', 'bank']) {
+      const refused = payWithRegister.safeParse({
+        claimId: UUID,
+        paymentMethod: method,
+        idempotencyKey: OTHER_UUID,
+      });
 
-    expect(refused.success).toBe(false);
-    if (!refused.success) {
-      expect(refused.error.issues[0]?.path).toEqual(['externalReference']);
+      expect(refused.success, method).toBe(false);
+      if (!refused.success) {
+        expect(refused.error.issues[0]?.path).toEqual(['externalReference']);
+      }
     }
   });
 
-  it('refuses a reference on a cash payment rather than ignoring it', () => {
+  it('refuses a reference where the channel carries none, rather than ignoring it', () => {
     // Silently dropping something a staff member typed loses information they
     // believed they had recorded.
-    const refused = payBenefitSchema.safeParse({
-      claimId: UUID,
-      paymentMethod: 'cash',
-      externalReference: 'MM123456',
-      idempotencyKey: OTHER_UUID,
-    });
+    //
+    // Phase 7, F17: asserted for `sacco_counter` as well as `cash`, because
+    // the rule is the channel's own column and not the name "cash".
+    for (const method of ['cash', 'sacco_counter']) {
+      const refused = payWithRegister.safeParse({
+        claimId: UUID,
+        paymentMethod: method,
+        externalReference: 'MM123456',
+        idempotencyKey: OTHER_UUID,
+      });
 
-    expect(refused.success).toBe(false);
+      expect(refused.success, method).toBe(false);
+    }
+  });
+
+  it('leaves a channel it has no rule for to the posting function', () => {
+    expect(
+      payBenefitSchema.safeParse({
+        claimId: UUID,
+        paymentMethod: 'never_registered',
+        externalReference: 'MM123456',
+        idempotencyKey: OTHER_UUID,
+      }).success,
+    ).toBe(true);
   });
 
   it('requires an idempotency key that is a UUID', () => {

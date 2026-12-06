@@ -22,8 +22,9 @@ import { SearchX } from 'lucide-react';
 import { ROUTES } from '@/config/app';
 import { toUgx } from '@/lib/domain/money';
 import {
-  PAYMENT_METHOD_LABELS,
-  PAYMENT_METHODS,
+  paymentMethodLabel,
+  paymentMethodOptions,
+  type PaymentMethodLabels,
   PAYMENT_STATUS_LABELS,
   type PaymentMethod,
   type PaymentStatus,
@@ -66,12 +67,21 @@ export function PaymentRegister({
   hasMore,
   timeZone,
   showFilters = true,
+  methodLabels,
 }: {
   readonly payments: readonly PaymentRow[];
   readonly page: number;
   readonly hasMore: boolean;
   readonly timeZone: string;
   readonly showFilters?: boolean;
+  /**
+   * Display names for the payment channels, from the register. Phase 7, F17:
+   * a method is a code whose name is data, so a screen that named it from a
+   * map compiled into this file would show a code for a channel registered
+   * after the release. Optional, because `paymentMethodLabel` falls back to
+   * the four historical names and then to the code made readable.
+   */
+  readonly methodLabels?: PaymentMethodLabels;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -139,9 +149,9 @@ export function PaymentRegister({
                   }}
                 >
                   <option value="all">All methods</option>
-                  {PAYMENT_METHODS.map((method) => (
-                    <option key={method} value={method}>
-                      {PAYMENT_METHOD_LABELS[method]}
+                  {paymentMethodOptions(methodLabels).map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
                     </option>
                   ))}
                 </select>
@@ -239,7 +249,7 @@ export function PaymentRegister({
                   <div className="text-text-muted mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
                     <span className="font-mono">{payment.paymentNumber}</span>
                     <span className="font-mono">{payment.loanNumber}</span>
-                    <span>{PAYMENT_METHOD_LABELS[payment.paymentMethod]}</span>
+                    <span>{paymentMethodLabel(payment.paymentMethod, methodLabels)}</span>
                     <span>
                       <DateValue
                         value={payment.receivedAt}
@@ -302,7 +312,7 @@ export function PaymentRegister({
                       />
                     </TableCell>
                     <TableCell width="status" hideBelow="lg" className="text-text-muted">
-                      {PAYMENT_METHOD_LABELS[payment.paymentMethod]}
+                      {paymentMethodLabel(payment.paymentMethod, methodLabels)}
                     </TableCell>
                     <TableCell width="datetime" className="text-text-muted">
                       <DateValue

@@ -4,13 +4,18 @@ import { revalidatePath } from 'next/cache';
 
 import { requirePermission } from '@/lib/auth/context';
 import type { ActionResult } from '@/lib/auth/actions';
+import { getPaymentChannels } from '@/lib/data/finance';
+import { paymentMethodLabels, referenceRule } from '@/lib/domain/payment';
 import { mapDatabaseError } from '@/lib/db-errors';
 import { toPublicError } from '@/lib/errors';
 import { logger } from '@/lib/logger';
 import type { Permission } from '@/lib/permissions';
 import { checkActorRateLimit, type RateLimitedAction } from '@/lib/security/rate-limit';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
-import { policyUpdateSchema, type PolicyOperation } from '@/lib/validation/policy-update';
+import {
+  policyUpdateSchemaFor,
+  type PolicyOperation,
+} from '@/lib/validation/policy-update';
 import { describeFieldErrors } from '@/lib/validation/validate';
 
 const capabilities: Record<PolicyOperation['operation'], Permission> = {
@@ -37,7 +42,19 @@ export async function policyUpdateAction(
   _previous: PolicyActionResult | undefined,
   formData: FormData,
 ): Promise<PolicyActionResult> {
-  const parsed = policyUpdateSchema.safeParse(Object.fromEntries(formData));
+  // Phase 7, F17: whether a payment method carries a network reference is a
+  // column on `payment_channels`, so only a schema built with the register in
+  // hand can say it. Read for the one operation that takes a payment — the
+  // other twelve do not touch a channel, and a read on every policy update
+  // would be a query for nothing. The value peeked at here only decides
+  // whether to read; the schema below still validates it.
+  const takesPayment = formData.get('operation') === 'collect_fine';
+  const channels = takesPayment ? await getPaymentChannels() : [];
+
+  const parsed = policyUpdateSchemaFor(
+    referenceRule(channels),
+    paymentMethodLabels(channels),
+  ).safeParse(Object.fromEntries(formData));
   if (!parsed.success) {
     return {
       ok: false,

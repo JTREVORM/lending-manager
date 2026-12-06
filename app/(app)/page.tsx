@@ -21,6 +21,8 @@ import { ROUTES } from '@/config/app';
 import { contextCan } from '@/lib/auth/context';
 import { guardPermission } from '@/lib/auth/guard';
 import { getCompanyBranding } from '@/lib/data/company';
+import { getPaymentChannels } from '@/lib/data/finance';
+import { paymentMethodLabels } from '@/lib/domain/payment';
 import { getPortfolioAtRisk } from '@/lib/data/security';
 import { getSavingsSummary } from '@/lib/data/savings';
 import {
@@ -156,6 +158,7 @@ export default async function DashboardPage() {
     recoveryWorkload,
     pendingApprovals,
     savingsSummary,
+    channels,
   ] = await allWithLimit(
     [
       // ---- Critical: the figures the page is read for. -------------------
@@ -205,6 +208,14 @@ export default async function DashboardPage() {
       // the least urgent read: the savings position is a figure somebody
       // glances at, not the one the page is opened for.
       () => (seeSavingsReports ? getSavingsSummary() : Promise.resolve(null)),
+
+      // Phase 7, F17: the channel register, which names the method on each
+      // recent payment. Read only for a caller who sees the payments panel,
+      // and last, because it is a four-row lookup behind every figure above
+      // it. An empty list is not a failure here — `paymentMethodLabel` falls
+      // back to the historical names — so this one is not in the "could not
+      // be read" reckoning below.
+      () => (seePayments ? getPaymentChannels() : Promise.resolve([])),
     ],
     DASHBOARD_READ_LIMIT,
   );
@@ -442,7 +453,11 @@ export default async function DashboardPage() {
             <h2 id="recent-heading" className="text-base">
               Recent payments
             </h2>
-            <RecentPayments payments={recentPayments} timeZone={branding.timezone} />
+            <RecentPayments
+              payments={recentPayments}
+              timeZone={branding.timezone}
+              methodLabels={paymentMethodLabels(channels ?? [])}
+            />
           </section>
         ) : null}
 

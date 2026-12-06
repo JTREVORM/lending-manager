@@ -147,6 +147,25 @@ describe('row level security', () => {
     // either that carries a *rule*, and it is NULL on every row — the client
     // has not defined an eligible family member — so reading the table
     // discloses no entitlement either.
+    //
+    // Polytos Phase 7, F17 adds the two payment registers, and they belong
+    // here for the reason the first three do. `payment_channels` *is* the
+    // payment-method dropdown and `cash_account_kinds` *is* the word on the
+    // face of every cash account, so a staff capability on either would hide
+    // a channel's name from a cashier entitled to take money through it —
+    // and from the member reading their own receipt in the portal, who holds
+    // a borrower's login and nothing more.
+    //
+    // Neither row says anything confidential: a code, a display name, a
+    // description, which cash kind the money lands in, and three booleans
+    // about how an account of that kind is opened. The figures that *are*
+    // sensitive were deliberately kept out of them — the low-balance floors
+    // live in `finance_low_balance_thresholds`, gated on `settings:view`,
+    // and the change history in `payment_registry_revisions`, gated on
+    // `finance:settings`. Splitting them is what lets this one be open.
+    //
+    // Neither carries a write policy, here or anywhere: a registration is a
+    // SECURITY DEFINER function that checks `finance:settings`.
     const PERMITTED = new Set([
       'roles',
       'permissions',
@@ -154,6 +173,8 @@ describe('row level security', () => {
       'guarantor_consent_terms',
       'beneficiary_relationships',
       'benefit_document_kinds',
+      'cash_account_kinds',
+      'payment_channels',
     ]);
 
     const policies = [
@@ -363,6 +384,11 @@ describe('column type discipline', () => {
       // means. A `created_at` beside `changed_at` would be two columns holding
       // one value, which is how they eventually come to disagree.
       agency_provider_category_revisions: 'changed_at',
+      // Polytos Phase 7, F17, for the same reason: the row *is* the record
+      // that a cash kind, a payment channel or a low-balance floor was
+      // changed. One table for all three registries, so one audit trail
+      // rather than three to keep in step.
+      payment_registry_revisions: 'changed_at',
       // Polytos Phase 4, for the same reason as the Phase 3, 4 and 12
       // snapshots: the row records the moment the business fixed what it
       // relied on to decide a benefit. A `created_at` beside `captured_at`
@@ -525,6 +551,12 @@ describe('column type discipline', () => {
       // that can never advance — and worse, one implying the history itself
       // could be corrected.
       'agency_provider_category_revisions',
+      // Polytos Phase 7, F17, for the same reason. The one revision table
+      // behind all three payment registers: it is the evidence of which
+      // channel a stored `payment_method` named, and of what a cash kind's
+      // floor was, when a payment posted. UPDATE and DELETE are refused by
+      // trigger and neither privilege is granted.
+      'payment_registry_revisions',
     ]);
 
     for (const table of createdTables) {
@@ -799,6 +831,30 @@ describe('types stay in step with the schema', () => {
       'agency_provider_category_code_is_stable',
       'agency_provider_category_is_never_deleted',
       'agency_provider_category_revisions_append_only',
+      // Phase 7, F17. Five guards on the payment registers: a code and the
+      // account-opening rules of a cash kind never change; neither a kind nor
+      // a channel is ever deleted; a channel's cash kind really is a
+      // registered, live kind; a floor really belongs to an account of its
+      // own kind; and the revision history never changes. All five fire as
+      // the table owner and are revoked from every exposed role.
+      'payment_registry_code_is_stable',
+      'payment_registry_is_never_deleted',
+      'payment_registry_revisions_append_only',
+      'payment_channel_cash_kind_guard',
+      'low_balance_threshold_guard',
+      // Phase 7, F17. Three more of the same kind. One mirrors each
+      // low-balance column of `finance_settings` into the floors table, so
+      // Phase 8's settings screen stays the write path while the register
+      // becomes the single read path. One enforces one cash account per
+      // branch per kind, which a partial index cannot do because its
+      // predicate would have to read another table. One checks that a
+      // payment's external reference matches what its channel's own row
+      // says, which the seven dropped CHECK constraints could not, because a
+      // CHECK cannot read a register. All three fire as the table owner and
+      // are revoked from every exposed role.
+      'mirror_low_balance_settings',
+      'ledger_account_one_per_kind',
+      'payment_reference_matches_channel',
       'agency_transaction_revision_guard',
       'agency_transaction_submitted_revision',
       // Phase 4E. Four more of the same kind. Two guard what cannot be a

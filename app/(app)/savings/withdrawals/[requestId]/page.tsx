@@ -14,6 +14,7 @@ import { RowLink } from '@/components/ui/row-link';
 import { ROUTES } from '@/config/app';
 import { contextCan } from '@/lib/auth/context';
 import { guardPermission } from '@/lib/auth/guard';
+import { getPaymentChannels } from '@/lib/data/finance';
 import { getSavingsAccount, getWithdrawalRequest } from '@/lib/data/savings';
 import { mintSavingsKey } from '@/lib/savings/actions';
 import { uuidSchema } from '@/lib/validation/common';
@@ -55,9 +56,12 @@ export default async function WithdrawalRequestPage({
     'savings:approve_withdrawal',
   );
 
-  const [request, idempotencyKey] = await Promise.all([
+  const [request, idempotencyKey, channels] = await Promise.all([
     getWithdrawalRequest(requestId),
     mintSavingsKey(),
+    // Phase 7, F17: the channels the business actually uses, so paying a
+    // withdrawal offers the register's list rather than a compiled-in one.
+    getPaymentChannels(),
   ]);
 
   // A missing request and an unauthorised one look the same, deliberately.
@@ -206,6 +210,11 @@ export default async function WithdrawalRequestPage({
         reason={request.reason}
         balanceAtRequest={request.balanceAtRequest}
         balanceNow={account?.balance ?? request.balanceAtRequest}
+        /* The payment channels in use, from the register. Phase 7, F17: the
+           business's own list rather than four literals compiled into the
+           form, so a channel the Owner registers appears here without a
+           release. */
+        channels={channels}
         requestedByLabel={request.requestedByLabel}
         canDecide={contextCan(context, 'savings:approve_withdrawal')}
         canPost={contextCan(context, 'savings:post_withdrawal')}

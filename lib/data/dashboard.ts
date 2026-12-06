@@ -224,6 +224,19 @@ export async function getPortfolioSummary(): Promise<PortfolioSummary | null> {
 // Today
 // ---------------------------------------------------------------------------
 
+/** What one payment channel took today. */
+export interface MethodReceipts {
+  readonly code: string;
+  /**
+   * The channel's registered name. A payment taken under a code that is no
+   * longer registered reports under the code itself rather than vanishing —
+   * Phase 7 §8: history is not rewritten by a deregistration.
+   */
+  readonly name: string;
+  readonly amount: UgxAmount;
+  readonly payments: number;
+}
+
 export interface CollectionSummary {
   readonly businessDate: BusinessDate;
 
@@ -240,10 +253,19 @@ export interface CollectionSummary {
   readonly paymentsToday: number;
   readonly clientsPayingToday: number;
 
-  readonly cashReceived: UgxAmount;
-  readonly mtnReceived: UgxAmount;
-  readonly airtelReceived: UgxAmount;
-  readonly bankReceived: UgxAmount;
+  /**
+   * Today's receipts split by payment channel, in the register's order.
+   *
+   * Phase 7 §10: a list, not four fields. `cash_received`, `mtn_received`,
+   * `airtel_received` and `bank_received` named four channels, so a fifth
+   * one's receipts landed in `collectedToday` and in none of them, and the
+   * four quietly stopped summing to the whole. These entries always sum to
+   * `collectedToday`, whatever is registered.
+   *
+   * Only channels that took money today appear. A tile reading zero for a
+   * channel nobody used is noise on a daily dashboard.
+   */
+  readonly byMethod: readonly MethodReceipts[];
 
   readonly principalCollected: UgxAmount;
   readonly interestCollected: UgxAmount;
@@ -256,26 +278,55 @@ export interface CollectionSummary {
 const COLLECTION_COLUMNS = `
   business_date, expected_today, remaining_today, loans_due_today, clients_due_today,
   loans_settled_today, collected_today, payments_today, clients_paying_today,
-  cash_received, mtn_received, airtel_received, bank_received, principal_collected,
-  interest_collected, penalty_collected, reversed_today_amount, reversed_today_count
+  principal_collected, interest_collected, penalty_collected,
+  reversed_today_amount, reversed_today_count
 `;
 
 export async function getCollectionSummary(): Promise<CollectionSummary | null> {
   const supabase = await createSupabaseServerClient();
 
-  const { data, error } = await supabase
-    .from('dashboard_collection_summary')
-    .select(COLLECTION_COLUMNS)
-    .maybeSingle();
+  const [summary, split] = await Promise.all([
+    supabase
+      .from('dashboard_collection_summary')
+      .select(COLLECTION_COLUMNS)
+      .maybeSingle(),
+    supabase
+      .from('dashboard_collection_by_method')
+      .select('payment_method, method_name, amount, payments')
+      .order('sort_order'),
+  ]);
 
-  if (error !== null) {
-    logger.warn("Could not read today's collection summary.", { code: error.code });
+  if (summary.error !== null) {
+    logger.warn("Could not read today's collection summary.", {
+      code: summary.error.code,
+    });
     return null;
   }
 
-  if (data === null) return null;
+  if (summary.data === null) return null;
 
-  const row = data as Raw;
+  // A failed split is not a failed summary: the totals are still true, and a
+  // dashboard that showed nothing because one breakdown would not load would
+  // be the worse answer. Logged, and the tiles simply do not appear.
+  if (split.error !== null) {
+    logger.warn("Could not read today's split by payment channel.", {
+      code: split.error.code,
+    });
+  }
+
+  const byMethod: readonly MethodReceipts[] = (split.data ?? []).map(
+    (methodRow): MethodReceipts => {
+      const raw = methodRow as Raw;
+      return {
+        code: text(raw.payment_method),
+        name: text(raw.method_name),
+        amount: money(raw.amount),
+        payments: count(raw.payments),
+      };
+    },
+  );
+
+  const row = summary.data as Raw;
 
   return {
     businessDate: toBusinessDate(text(row.business_date)),
@@ -290,10 +341,7 @@ export async function getCollectionSummary(): Promise<CollectionSummary | null> 
     paymentsToday: count(row.payments_today),
     clientsPayingToday: count(row.clients_paying_today),
 
-    cashReceived: money(row.cash_received),
-    mtnReceived: money(row.mtn_received),
-    airtelReceived: money(row.airtel_received),
-    bankReceived: money(row.bank_received),
+    byMethod,
 
     principalCollected: money(row.principal_collected),
     interestCollected: money(row.interest_collected),

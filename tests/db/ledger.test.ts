@@ -443,7 +443,7 @@ describeDb('balances are derived, never stored', () => {
     });
   });
 
-  it('reports the branch cash position across the four kinds', async () => {
+  it('reports the branch cash position as a row per registered kind', async () => {
     await inRollbackTransaction(async (client) => {
       const { branchId, accounts } = await scaffold(client);
 
@@ -454,21 +454,28 @@ describeDb('balances are derived, never stored', () => {
 
       expect(await settle(client)).toBeNull();
 
-      const position = await client.query<{
-        cash_at_hand: string;
-        cash_at_bank: string;
-        total_liquidity: string;
-      }>(
-        `select cash_at_hand::text, cash_at_bank::text, total_liquidity::text
-           from public.branch_cash_position where branch_id = $1`,
+      // Phase 7 §10: a row per cash kind, in the register's order, rather
+      // than a column per kind. Asserted as a map so the test says which kind
+      // holds what without depending on the register's sort order.
+      const position = await client.query<{ cash_kind: string; balance: string }>(
+        `select cash_kind, balance::text from public.branch_cash_position
+          where branch_id = $1 and balance <> 0
+          order by sort_order`,
         [branchId],
       );
 
-      expect(position.rows[0]).toEqual({
+      expect(
+        Object.fromEntries(position.rows.map((r) => [r.cash_kind, r.balance])),
+      ).toEqual({
         cash_at_hand: '400000',
-        cash_at_bank: '1600000',
-        total_liquidity: '2000000',
+        bank: '1600000',
       });
+
+      const total = await client.query<{ total_liquidity: string }>(
+        `select total_liquidity::text from public.branch_liquidity where branch_id = $1`,
+        [branchId],
+      );
+      expect(total.rows[0]?.total_liquidity).toBe('2000000');
     });
   });
 });

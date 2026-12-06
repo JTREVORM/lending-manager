@@ -11,6 +11,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import { ROUTES } from '@/config/app';
 import { guardPermission } from '@/lib/auth/guard';
 import { getLoan, listLoans } from '@/lib/data/loans';
+import { getPaymentChannels } from '@/lib/data/finance';
 import { getLoanObligations, getLoanPosition } from '@/lib/data/payments';
 import { getLoanDelinquency } from '@/lib/data/delinquency';
 import { mintIdempotencyKey } from '@/lib/payments/actions';
@@ -61,16 +62,20 @@ export default async function NewPaymentPage({
   if (loanId !== null) {
     const today = businessToday();
 
-    const [position, obligations, loan, idempotencyKey, delinquency] = await Promise.all([
-      getLoanPosition(loanId, today),
-      getLoanObligations(loanId),
-      // Fetched by id, not searched for: the register is paginated, so
-      // looking the loan up in page one would silently fail to find it once
-      // the business has more than a screenful of active loans.
-      getLoan(loanId),
-      mintIdempotencyKey(),
-      getLoanDelinquency(loanId),
-    ]);
+    const [position, obligations, loan, idempotencyKey, delinquency, channels] =
+      await Promise.all([
+        getLoanPosition(loanId, today),
+        getLoanObligations(loanId),
+        // Fetched by id, not searched for: the register is paginated, so
+        // looking the loan up in page one would silently fail to find it once
+        // the business has more than a screenful of active loans.
+        getLoan(loanId),
+        mintIdempotencyKey(),
+        getLoanDelinquency(loanId),
+        // Phase 7, F17: the channels the business actually uses, read here so
+        // the form offers the register's list rather than a compiled-in one.
+        getPaymentChannels(),
+      ]);
 
     // A missing loan and an unauthorised one look the same here: both come
     // back as no position, and distinguishing them would confirm a loan
@@ -146,6 +151,11 @@ export default async function NewPaymentPage({
           unpaidDue={position.unpaidScheduledDue}
           minimumPayment={position.minimumPayment}
           idempotencyKey={idempotencyKey}
+          /* The payment channels in use, from the register. Phase 7, F17:
+             the business's own list rather than four literals compiled into
+             the form, so a channel the Owner registers appears here without
+             a release. */
+          channels={channels}
           /* Phase 7. The itemised demand, so the figure the staff member asks
              for is the one the screen justifies: previous unpaid, today, and
              the total. A pending penalty is flagged here because posting will

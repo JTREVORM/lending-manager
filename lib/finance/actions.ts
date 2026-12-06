@@ -54,6 +54,14 @@ import {
   submitReconciliationSchema,
   transferDecisionSchema,
 } from '@/lib/validation/finance';
+import {
+  cashAccountKindRegistrationSchema,
+  cashAccountKindRevisionSchema,
+  lowBalanceThresholdSchema,
+  paymentChannelRegistrationSchema,
+  paymentChannelRevisionSchema,
+  registryActivationSchema,
+} from '@/lib/validation/payment-registry';
 import type { ActionResult } from '@/lib/auth/actions';
 import type { Permission } from '@/lib/permissions';
 import type { RateLimitedAction } from '@/lib/security/rate-limit';
@@ -1191,4 +1199,357 @@ export async function reverseCapitalFundingAction(
   revalidatePath(ROUTES.ledger);
 
   return { ok: true, message: 'Capital funding reversed by contra entry.' };
+}
+
+// ---------------------------------------------------------------------------
+// The payment registries (Phase 7, F17)
+//
+// Seven actions over the two registers and the per-kind floors. Every one of
+// them holds `finance:settings` — the same capability the seven database
+// functions require, so the screen and the database refuse the same people —
+// and every one carries a reason, because the row it writes is also the audit
+// entry that explains it.
+//
+// Nothing here maps a ledger account. §5: "Do not allow arbitrary journal
+// formulas or unrestricted account mappings that could corrupt the ledger."
+// A cash kind carries a four-digit prefix in the chart's asset block and
+// `ensure_branch_cash_account()` mints the account; a channel carries a cash
+// kind. There is no field on any of these forms that could aim money
+// somewhere of the sender's choosing.
+// ---------------------------------------------------------------------------
+
+/** The screens a registry change makes stale. */
+function revalidateRegistries(): void {
+  for (const route of [
+    ROUTES.paymentRegistries,
+    ROUTES.settings,
+    ROUTES.finance,
+    // Every screen that offers a payment-method dropdown or shows a cash
+    // position reads the register, so each is stale the moment a channel is
+    // registered, renamed or retired.
+    ROUTES.payments,
+    ROUTES.collectionSummary,
+    ROUTES.transfers,
+    ROUTES.reconciliation,
+    ROUTES.dashboard,
+  ]) {
+    revalidatePath(route);
+  }
+}
+
+/**
+ * The shared tail for a registry write.
+ *
+ * Separate from the finance one above because of `P0001`. Every refusal these
+ * seven functions raise is a sentence written for the Owner at the settings
+ * screen, naming the configured codes or the control that owns the figure:
+ *
+ *   "cash_at_hand's floor is set on the finance settings form, which writes
+ *    finance_settings.low_balance_cash_at_hand. Set it there; this register
+ *    mirrors it."
+ *
+ * `mapDatabaseError` would turn that into "That action is not permitted on
+ * this record", which tells the Owner they lack a capability when what
+ * actually happened is that they used the second of two forms. They would
+ * ask for a permission they already hold, and the floor would stay unset.
+ * Everything else still goes through the mapper, so a unique violation or an
+ * RLS denial never reaches a user in the database's words.
+ */
+function settleRegistry(
+  error: { code?: string; message: string } | null,
+  what: string,
+  success: string,
+  recordId?: unknown,
+): FinanceActionResult {
+  if (error !== null) {
+    logger.warn(`${what} was refused.`, { code: error.code });
+    if (error.code === 'P0001' && error.message.trim() !== '') {
+      return { ok: false, message: error.message };
+    }
+    return { ok: false, message: mapDatabaseError(error).userMessage };
+  }
+
+  revalidateRegistries();
+  return {
+    ok: true,
+    message: success,
+    recordId: typeof recordId === 'string' ? recordId : undefined,
+  };
+}
+
+/**
+ * A revision form's three-state answer: yes, no, or leave it alone.
+ *
+ * A checkbox cannot express the third. An unticked box and an absent field
+ * both arrive as "nothing", so a revision form built from checkboxes would
+ * turn every field the Owner did not touch into `false` — silently telling a
+ * channel it no longer needs a transaction reference because the form that
+ * renamed it had an unticked box on it. The selects therefore send `'true'`,
+ * `'false'` or `''`, and only the first two are an answer.
+ */
+function registryTriState(value: FormDataEntryValue | null): boolean | null {
+  if (value === 'true') return true;
+  if (value === 'false') return false;
+  return null;
+}
+
+/** A checkbox: ticked or not. Presence, not a parsed string. */
+function ticked(formData: FormData, name: string): boolean {
+  return formData.get(name) !== null;
+}
+
+function invalid(
+  fieldErrors: Readonly<Record<string, readonly string[]>>,
+): FinanceActionResult {
+  return {
+    ok: false,
+    message: describeFieldErrors(fieldErrors, INVALID),
+    fieldErrors,
+  };
+}
+
+export async function registerCashAccountKindAction(
+  _previous: FinanceActionResult | undefined,
+  formData: FormData,
+): Promise<FinanceActionResult> {
+  const allowed = await authorize('finance:settings', 'settings.update');
+  if (!allowed.ok) return { ok: false, message: allowed.message };
+
+  const parsed = parseSafely(cashAccountKindRegistrationSchema, {
+    code: formData.get('code'),
+    name: formData.get('name'),
+    description: formData.get('description'),
+    accountCodePrefix: formData.get('accountCodePrefix'),
+    branchProvisioned: ticked(formData, 'branchProvisioned'),
+    singleAccountPerBranch: ticked(formData, 'singleAccountPerBranch'),
+    confirmsReceipts: ticked(formData, 'confirmsReceipts'),
+    reason: formData.get('reason'),
+  });
+  if (!parsed.success) return invalid(parsed.error.fieldErrors);
+
+  const input = parsed.data;
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.rpc('register_cash_account_kind', {
+    p_code: input.code,
+    p_name: input.name,
+    p_description: input.description ?? null,
+    p_account_code_prefix: input.accountCodePrefix,
+    p_branch_provisioned: input.branchProvisioned,
+    p_single_account_per_branch: input.singleAccountPerBranch,
+    p_confirms_receipts: input.confirmsReceipts,
+    p_reason: input.reason,
+  });
+
+  return settleRegistry(
+    error,
+    'Registering a cash account kind',
+    'Cash kind registered. A payment channel can now settle into it, and the cash position reports it as soon as an account carries a balance.',
+    data,
+  );
+}
+
+export async function reviseCashAccountKindAction(
+  _previous: FinanceActionResult | undefined,
+  formData: FormData,
+): Promise<FinanceActionResult> {
+  const allowed = await authorize('finance:settings', 'settings.update');
+  if (!allowed.ok) return { ok: false, message: allowed.message };
+
+  const parsed = parseSafely(cashAccountKindRevisionSchema, {
+    code: formData.get('code'),
+    name: formData.get('name'),
+    description: formData.get('description'),
+    confirmsReceipts: registryTriState(formData.get('confirmsReceipts')),
+    reason: formData.get('reason'),
+  });
+  if (!parsed.success) return invalid(parsed.error.fieldErrors);
+
+  const input = parsed.data;
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase.rpc('revise_cash_account_kind', {
+    p_code: input.code,
+    p_name: input.name ?? null,
+    p_description: input.description ?? null,
+    p_confirms_receipts: input.confirmsReceipts ?? null,
+    p_reason: input.reason,
+  });
+
+  return settleRegistry(
+    error,
+    'Revising a cash account kind',
+    'Cash kind revised. Every account, balance and journal entry already recorded under it is unchanged — only what the screens call it, and what it admits next.',
+  );
+}
+
+export async function setCashAccountKindActiveAction(
+  _previous: FinanceActionResult | undefined,
+  formData: FormData,
+): Promise<FinanceActionResult> {
+  const allowed = await authorize('finance:settings', 'settings.update');
+  if (!allowed.ok) return { ok: false, message: allowed.message };
+
+  const parsed = parseSafely(registryActivationSchema, {
+    code: formData.get('code'),
+    isActive: formData.get('isActive') === 'true',
+    reason: formData.get('reason'),
+  });
+  if (!parsed.success) return invalid(parsed.error.fieldErrors);
+
+  const input = parsed.data;
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase.rpc('set_cash_account_kind_active', {
+    p_code: input.code,
+    p_active: input.isActive,
+    p_reason: input.reason,
+  });
+
+  return settleRegistry(
+    error,
+    'Changing a cash account kind’s status',
+    input.isActive
+      ? 'Cash kind reinstated. Accounts may be opened under it again.'
+      : 'Cash kind retired. No new account may be opened under it, and every balance already held under it keeps reporting — a retired kind stays on the cash position and in historical reports.',
+  );
+}
+
+export async function registerPaymentChannelAction(
+  _previous: FinanceActionResult | undefined,
+  formData: FormData,
+): Promise<FinanceActionResult> {
+  const allowed = await authorize('finance:settings', 'settings.update');
+  if (!allowed.ok) return { ok: false, message: allowed.message };
+
+  const parsed = parseSafely(paymentChannelRegistrationSchema, {
+    code: formData.get('code'),
+    name: formData.get('name'),
+    description: formData.get('description'),
+    cashKind: formData.get('cashKind'),
+    requiresExternalReference: ticked(formData, 'requiresExternalReference'),
+    reason: formData.get('reason'),
+  });
+  if (!parsed.success) return invalid(parsed.error.fieldErrors);
+
+  const input = parsed.data;
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.rpc('register_payment_channel', {
+    p_code: input.code,
+    p_name: input.name,
+    p_description: input.description ?? null,
+    p_cash_kind: input.cashKind,
+    p_requires_external_reference: input.requiresExternalReference,
+    p_reason: input.reason,
+  });
+
+  return settleRegistry(
+    error,
+    'Registering a payment channel',
+    'Payment channel registered. It appears on every payment form at once — no deployment, and no migration.',
+    data,
+  );
+}
+
+export async function revisePaymentChannelAction(
+  _previous: FinanceActionResult | undefined,
+  formData: FormData,
+): Promise<FinanceActionResult> {
+  const allowed = await authorize('finance:settings', 'settings.update');
+  if (!allowed.ok) return { ok: false, message: allowed.message };
+
+  const parsed = parseSafely(paymentChannelRevisionSchema, {
+    code: formData.get('code'),
+    name: formData.get('name'),
+    description: formData.get('description'),
+    cashKind: formData.get('cashKind'),
+    requiresExternalReference: registryTriState(
+      formData.get('requiresExternalReference'),
+    ),
+    reason: formData.get('reason'),
+  });
+  if (!parsed.success) return invalid(parsed.error.fieldErrors);
+
+  const input = parsed.data;
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase.rpc('revise_payment_channel', {
+    p_code: input.code,
+    p_name: input.name ?? null,
+    p_description: input.description ?? null,
+    p_cash_kind: input.cashKind ?? null,
+    p_requires_external_reference: input.requiresExternalReference ?? null,
+    p_reason: input.reason,
+  });
+
+  return settleRegistry(
+    error,
+    'Revising a payment channel',
+    'Payment channel revised. Where it settles *next* has changed; where every payment already taken settled has not, and both mappings are in the register’s history.',
+  );
+}
+
+export async function setPaymentChannelActiveAction(
+  _previous: FinanceActionResult | undefined,
+  formData: FormData,
+): Promise<FinanceActionResult> {
+  const allowed = await authorize('finance:settings', 'settings.update');
+  if (!allowed.ok) return { ok: false, message: allowed.message };
+
+  const parsed = parseSafely(registryActivationSchema, {
+    code: formData.get('code'),
+    isActive: formData.get('isActive') === 'true',
+    reason: formData.get('reason'),
+  });
+  if (!parsed.success) return invalid(parsed.error.fieldErrors);
+
+  const input = parsed.data;
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase.rpc('set_payment_channel_active', {
+    p_code: input.code,
+    p_active: input.isActive,
+    p_reason: input.reason,
+  });
+
+  return settleRegistry(
+    error,
+    'Changing a payment channel’s status',
+    input.isActive
+      ? 'Payment channel reinstated. It is offered on the payment forms again.'
+      : 'Payment channel retired. It is offered on no form from now on, and every payment already taken through it keeps its method, its receipt and its place in the reports.',
+  );
+}
+
+export async function setLowBalanceThresholdAction(
+  _previous: FinanceActionResult | undefined,
+  formData: FormData,
+): Promise<FinanceActionResult> {
+  const allowed = await authorize('finance:settings', 'settings.update');
+  if (!allowed.ok) return { ok: false, message: allowed.message };
+
+  const parsed = parseSafely(lowBalanceThresholdSchema, {
+    cashKind: formData.get('cashKind'),
+    threshold: formData.get('threshold'),
+    note: formData.get('note'),
+    reason: formData.get('reason'),
+  });
+  if (!parsed.success) return invalid(parsed.error.fieldErrors);
+
+  const input = parsed.data;
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase.rpc('set_low_balance_threshold', {
+    p_cash_kind: input.cashKind,
+    // Branch-wide. A floor for one account is a narrower control the register
+    // screen does not offer: the figure an Owner reasons about is "warn when
+    // any till falls below this", and a per-account floor on the same form
+    // would make it ambiguous which of the two a blank field was clearing.
+    p_account_id: null,
+    p_threshold: input.threshold,
+    p_note: input.note ?? null,
+    p_reason: input.reason,
+  });
+
+  return settleRegistry(
+    error,
+    'Setting a low-balance floor',
+    input.threshold === null
+      ? 'Floor removed. Nothing warns on this kind now — which is the right answer only where somebody is watching it another way.'
+      : 'Floor set. An account of this kind that falls below it is flagged on the cash position, in amber and in words.',
+  );
 }

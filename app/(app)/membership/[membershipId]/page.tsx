@@ -18,6 +18,8 @@ import { SectionTabs } from '@/components/ui/section-tabs';
 import { ROUTES } from '@/config/app';
 import { contextCan } from '@/lib/auth/context';
 import { guardPermission } from '@/lib/auth/guard';
+import { getPaymentChannels } from '@/lib/data/finance';
+import { paymentMethodLabels } from '@/lib/domain/payment';
 import {
   listBeneficiariesForMembership,
   listClaimsForMembership,
@@ -105,6 +107,7 @@ export default async function MembershipDetailPage({
     lending,
     beneficiaries,
     claims,
+    channels,
   ] = await Promise.all([
     listMembershipHistory(membership.id),
     getMembershipPolicy(membership.policyVersionId),
@@ -127,6 +130,8 @@ export default async function MembershipDetailPage({
     // beneficiary record is staff-only.
     listBeneficiariesForMembership(membership.id),
     listClaimsForMembership(membership.id),
+    // Phase 7, F17: the register names the method on the fee receipt.
+    getPaymentChannels(),
   ]);
 
   const canSeeClient = contextCan(context, 'clients:view');
@@ -272,6 +277,7 @@ export default async function MembershipDetailPage({
           policyVersion={membership.policyVersion}
           membershipStatus={membership.status}
           registrationFee={policy?.registrationFee ?? 0}
+          methodLabels={paymentMethodLabels(channels)}
         />
 
         <MembershipCardPanel

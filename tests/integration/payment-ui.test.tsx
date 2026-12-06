@@ -5,13 +5,14 @@ import { describe, expect, it, vi } from 'vitest';
 import { LoanBalanceSummary } from '@/components/payments/loan-balance-summary';
 import { PaymentForm } from '@/components/payments/payment-form';
 import { PaymentReceipt } from '@/components/payments/payment-receipt';
-import { PaymentRegister } from '@/components/payments/payment-register';
+import { PaymentRegister, type PaymentRow } from '@/components/payments/payment-register';
 import { PaymentReversalPanel } from '@/components/payments/payment-reversal-panel';
 import { PortalPaymentHistory } from '@/components/payments/portal-payment-history';
 import { toBusinessDate } from '@/lib/domain/datetime';
 import { toUgx } from '@/lib/domain/money';
 import type { PaymentObligation } from '@/lib/domain/payment';
 import { DOCUMENT_BRANDING } from '../helpers/branding';
+import { TEST_CHANNELS, TEST_METHOD_LABELS } from '../helpers/channels';
 import { getByCompositeText } from '../helpers/text';
 
 /**
@@ -80,6 +81,13 @@ const FORM_PROPS = {
   unpaidDue: 4_000,
   minimumPayment: 4_000,
   idempotencyKey: '99999999-8888-4777-8666-555555555555',
+  /**
+   * The channel register, as the page reads it. Phase 7, F17: the form has no
+   * list of its own, so every assertion below about the method choices is an
+   * assertion about this register — the four seeded channels and one the
+   * Owner added afterwards.
+   */
+  channels: TEST_CHANNELS,
 } as const;
 
 // ---------------------------------------------------------------------------
@@ -178,20 +186,26 @@ describe('the payment form', () => {
     expect(screen.getByRole('button', { name: /Continue/i })).toBeDisabled();
   });
 
-  it('asks for a transaction reference only for Mobile Money', async () => {
+  it('asks for a reference only where the channel carries one', async () => {
     const user = userEvent.setup();
     render(<PaymentForm {...FORM_PROPS} />);
 
     // Cash: no field at all, rather than a field that would be refused.
     expect(screen.queryByLabelText(/Transaction reference/i)).toBeNull();
-    expect(
-      screen.getByText(/cash payment has no network reference/i),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/carry no external reference/i)).toBeInTheDocument();
 
     await user.click(screen.getByText('MTN Mobile Money'));
 
     expect(screen.getByLabelText(/Transaction reference/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/Transaction reference/i)).toBeRequired();
+
+    // Phase 7, F17: and back to none for the channel the Owner registered,
+    // which carries no reference and is not called "cash". A form that read
+    // the rule off the method's *name* would ask for one here.
+    await user.click(screen.getByText('Sacco counter'));
+
+    expect(screen.queryByLabelText(/Transaction reference/i)).toBeNull();
+    expect(screen.getByText(/Sacco counter payments carry no/i)).toBeInTheDocument();
   });
 
   it('will not go forward on Mobile Money until the reference is entered', async () => {
@@ -224,31 +238,42 @@ describe('the payment form', () => {
     expect(screen.getByRole('button', { name: /Continue/i })).toBeEnabled();
   });
 
-  it('offers exactly the four confirmed methods', () => {
+  it('offers the register, and only the register', () => {
+    // Phase 7, F17. This asserted "exactly the four confirmed methods", which
+    // is what made a fifth channel impossible: the four were literals in this
+    // component. The form now renders the rows it is handed, so what it
+    // offers is exactly the business's own list — including `sacco_counter`,
+    // which exists in no union anywhere in the source.
     render(<PaymentForm {...FORM_PROPS} />);
 
-    expect(screen.getByText('Cash')).toBeInTheDocument();
-    expect(screen.getByText('MTN Mobile Money')).toBeInTheDocument();
-    expect(screen.getByText('Airtel Money')).toBeInTheDocument();
-    // Phase 10. Bank arrived with the ledger, which needed a fourth cash
-    // account; an account money can reach is an account a payment can land in.
-    expect(screen.getByText('Bank Transfer')).toBeInTheDocument();
-    // And nothing beyond them. A cheque is not a method this system records.
+    for (const channel of TEST_CHANNELS) {
+      expect(screen.getByText(channel.name), channel.code).toBeInTheDocument();
+    }
+
+    const offered = screen.getAllByRole('radio', { hidden: true });
+    expect(offered).toHaveLength(TEST_CHANNELS.length);
+
+    // And nothing beyond it: a cheque is not in this register, so it is not
+    // on this form.
     expect(screen.queryByText(/cheque/i)).toBeNull();
   });
 
   it('will not go forward on a bank transfer until its reference is entered', async () => {
-    // The same rule as Mobile Money, asked for in the words of where the
-    // number comes from: a bank transfer has no network transaction id, and
-    // asking for one would send a cashier looking in the wrong place.
+    // The same rule as Mobile Money, and from the same place: the channel's
+    // own row. Phase 7, F17 also made the field's wording come from the
+    // register — the hint names the channel that issued the reference, so a
+    // cashier is told where to look without the label being chosen per
+    // method in this file.
     const user = userEvent.setup();
     render(<PaymentForm {...FORM_PROPS} />);
 
-    await user.click(screen.getByText('Bank Transfer'));
+    await user.click(screen.getByText('Bank transfer'));
     expect(screen.getByRole('button', { name: /Continue/i })).toBeDisabled();
-    expect(screen.queryByLabelText(/Transaction reference/i)).toBeNull();
 
-    await user.type(screen.getByLabelText(/Transfer reference/i), 'FT26100800123');
+    const field = screen.getByLabelText(/Transaction reference/i);
+    expect(screen.getByText(/The reference Bank transfer issued/i)).toBeInTheDocument();
+
+    await user.type(field, 'FT26100800123');
     expect(screen.getByRole('button', { name: /Continue/i })).toBeEnabled();
   });
 
@@ -507,6 +532,61 @@ describe('the payment register', () => {
     expect(screen.getAllByText('PAY260001').length).toBeGreaterThan(0);
     expect(screen.getAllByText('PAY260002').length).toBeGreaterThan(0);
     expect(screen.getAllByText('MTN Mobile Money').length).toBeGreaterThan(0);
+  });
+
+  it('names a payment taken through a channel registered after the release', () => {
+    // Phase 7, F17 §4. `sacco_counter` is in no union and in no label map in
+    // the source: it is a row the Owner added, and its name reaches this
+    // screen through `methodLabels`. Before this phase the register printed
+    // `undefined` for a method it did not know, which is how a hardcoded
+    // list fails in front of a cashier.
+    const rows: readonly PaymentRow[] = [
+      {
+        id: 'p3',
+        paymentNumber: 'PAY260003',
+        loanId: 'l1',
+        loanNumber: 'LN260001',
+        clientName: 'Amina Nakato',
+        clientNumber: 'CL26001',
+        amount: 4_000,
+        paymentMethod: 'sacco_counter',
+        status: 'posted',
+        receivedAt: '2026-11-03T09:00:00Z',
+        recordedByLabel: 'Sarah Treasurer',
+      },
+    ];
+
+    render(
+      <PaymentRegister
+        payments={rows}
+        page={1}
+        hasMore={false}
+        timeZone={TIMEZONE}
+        methodLabels={TEST_METHOD_LABELS}
+      />,
+    );
+
+    expect(screen.getAllByText('Sacco counter').length).toBeGreaterThan(0);
+    expect(document.body.textContent ?? '').not.toMatch(/undefined/);
+  });
+
+  it('offers the register as the method filter, not a compiled-in list', () => {
+    render(
+      <PaymentRegister
+        payments={ROWS}
+        page={1}
+        hasMore={false}
+        timeZone={TIMEZONE}
+        methodLabels={TEST_METHOD_LABELS}
+      />,
+    );
+
+    const filter = screen.getByLabelText(/Method/i);
+    const offered = [...filter.querySelectorAll('option')].map((o) => o.textContent);
+
+    expect(offered).toContain('Sacco counter');
+    expect(offered).toContain('MTN Mobile Money');
+    expect(offered).toContain('All methods');
   });
 
   it('keeps a reversed payment listed rather than hiding it', () => {

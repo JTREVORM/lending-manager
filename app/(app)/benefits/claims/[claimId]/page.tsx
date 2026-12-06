@@ -22,6 +22,7 @@ import {
   listBenefitDocumentKinds,
   listClaimDocuments,
 } from '@/lib/data/benefits';
+import { getPaymentChannels } from '@/lib/data/finance';
 import { getMembership, getMembershipPolicy } from '@/lib/data/membership';
 import {
   BENEFIT_RECIPIENT_KIND_LABELS,
@@ -78,16 +79,27 @@ export default async function BenefitClaimPage({
   const canClaim = contextCan(context, 'benefits:claim');
   const canReverse = contextCan(context, 'savings:reverse');
 
-  const [documents, kinds, eligibility, snapshot, payment, idempotencyKey, membership] =
-    await Promise.all([
-      listClaimDocuments(claim.id),
-      listBenefitDocumentKinds(claim.claimType),
-      canAssess || canApprove ? getClaimEligibility(claim.id) : Promise.resolve(null),
-      getAssessmentSnapshot(claim.id),
-      getBenefitPaymentForClaim(claim.id),
-      mintBenefitKey(),
-      getMembership(claim.membershipId),
-    ]);
+  const [
+    documents,
+    kinds,
+    eligibility,
+    snapshot,
+    payment,
+    idempotencyKey,
+    membership,
+    channels,
+  ] = await Promise.all([
+    listClaimDocuments(claim.id),
+    listBenefitDocumentKinds(claim.claimType),
+    canAssess || canApprove ? getClaimEligibility(claim.id) : Promise.resolve(null),
+    getAssessmentSnapshot(claim.id),
+    getBenefitPaymentForClaim(claim.id),
+    mintBenefitKey(),
+    getMembership(claim.membershipId),
+    // Phase 7, F17: the channels the business actually uses, so paying a
+    // benefit offers the register's list rather than a compiled-in one.
+    getPaymentChannels(),
+  ]);
 
   const policy =
     membership === null ? null : await getMembershipPolicy(membership.policyVersionId);
@@ -172,6 +184,12 @@ export default async function BenefitClaimPage({
         idempotencyKey={idempotencyKey}
         canPay={canPay}
         canReverse={canReverse}
+        /* The payment channels in use, from the register. Phase 7, F17: the
+           business's own list rather than four literals compiled into the
+           form, so a channel the Owner registers appears here without a
+           release. */
+        channels={channels}
+
         recipientName={
           snapshot === null
             ? null

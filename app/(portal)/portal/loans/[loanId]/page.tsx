@@ -9,6 +9,8 @@ import { ROUTES } from '@/config/app';
 import { guardPermission } from '@/lib/auth/guard';
 import { getOwnClientRecord } from '@/lib/data/clients';
 import { getDocumentBranding } from '@/lib/data/company';
+import { getPaymentChannels } from '@/lib/data/finance';
+import { paymentMethodLabels } from '@/lib/domain/payment';
 import { getLoanStatement } from '@/lib/data/reports';
 import { businessToday } from '@/lib/domain/datetime';
 
@@ -44,13 +46,17 @@ export default async function PortalLoanPage({
     'portal:view',
   );
 
-  const [statement, branding, client] = await Promise.all([
+  const [statement, branding, client, channels] = await Promise.all([
     getLoanStatement(loanId),
     // The document letterhead, which a borrower may read: it comes from
     // `company_identity`, not from `company_settings`, so the registration
     // and tax numbers stay behind `settings:view`.
     getDocumentBranding(),
     getOwnClientRecord(context.profileId),
+    // Phase 7, F17. Readable by any signed-in reader, this member included:
+    // the channel names are on the face of their own statement, and the row
+    // says nothing confidential.
+    getPaymentChannels(),
   ]);
 
   if (statement === null) notFound();
@@ -71,6 +77,9 @@ export default async function PortalLoanPage({
         statement={statement}
         audience="client"
         branding={branding}
+        /* The register's names for the payment channels. Phase 7, F17:
+             a method is a code whose name is data. */
+        methodLabels={paymentMethodLabels(channels)}
         businessDate={businessToday(new Date(), branding.timezone)}
         timeZone={branding.timezone}
       />

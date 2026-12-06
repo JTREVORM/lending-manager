@@ -634,6 +634,7 @@ describeDb('payment row level security', () => {
         'benefit_claim_register',
         'benefit_payment_register',
         'branch_cash_position',
+        'branch_liquidity',
         // Operational task 3. Capital introduced, with its kind, its
         // evidence, both ledger accounts and the whole maker-checker
         // trail. `security_invoker` over `capital_fundings`, whose own
@@ -644,8 +645,10 @@ describeDb('payment row level security', () => {
         // their own policies allow — the view derives availability, it does
         // not widen what anybody may read.
         'cash_account_availability',
+        'cash_account_kind_register',
         'collections_today',
         'company_identity',
+        'dashboard_collection_by_method',
         'dashboard_collection_summary',
         'dashboard_portfolio_summary',
         'expense_register',
@@ -703,10 +706,12 @@ describeDb('payment row level security', () => {
         // to a view read rather than the view owner's.
         'notification_feed',
         'notification_summary',
+        'payment_channel_register',
         'payment_collection_totals',
         'payment_register',
         // Phase 14. PAR1/7/30/60/90 and the aging buckets, whole book and
         // sliced by branch and by product.
+        'payment_registry_history',
         'portfolio_at_risk',
         'reconciliation_register',
         'savings_account_register',

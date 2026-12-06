@@ -93,9 +93,13 @@ describe('the payment success state', () => {
     const panel = /<PaymentRecorded([\s\S]*?)\/>/.exec(page)?.[1] ?? '';
     expect(panel).not.toBe('');
 
-    // Every prop comes off the loaded record, not off `query`.
+    // Every prop comes off the loaded record or off a server read, and none
+    // off `query`. Phase 7, F17 added `methodLabels`, which is built from
+    // the channel register this page reads — a server read like `branding`,
+    // and as unforgeable from the address bar as the payment itself.
     for (const line of panel.split('\n').filter((l) => l.includes('={'))) {
-      expect(line, line.trim()).toMatch(/=\{(payment|branding)\./);
+      expect(line, line.trim()).toMatch(/=\{(payment\.|branding\.|methodLabels)/);
+      expect(line, line.trim()).not.toMatch(/query/);
     }
   });
 

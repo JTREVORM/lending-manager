@@ -506,7 +506,11 @@ describeDb('recording payments', () => {
       });
 
       expect(attempt.ok).toBe(false);
-      expect(attempt.message).toMatch(/transaction reference/i);
+      // Phase 7, F17: the message names the channel, because the rule is the
+      // channel's own `requires_external_reference` column rather than "not
+      // cash". A cashier is told which method they chose, which is the fact
+      // that lets them see they chose the wrong one.
+      expect(attempt.message).toMatch(/MTN Mobile Money payments need the external/i);
     });
 
     it('refuses a Mobile Money reference too short to identify anything', async () => {
@@ -534,10 +538,10 @@ describeDb('recording payments', () => {
       });
 
       expect(attempt.ok).toBe(false);
-      expect(attempt.message).toMatch(/cash payment has no network reference/i);
+      expect(attempt.message).toMatch(/Cash payments carry no external reference/i);
     });
 
-    it('refuses an unknown method', async () => {
+    it('refuses a method no channel is registered under', async () => {
       const { scenario, loanId } = await tenCollectionLoan();
 
       const attempt = await tryPostPayment(loanId, scenario.secretary, {
@@ -546,7 +550,14 @@ describeDb('recording payments', () => {
       });
 
       expect(attempt.ok).toBe(false);
-      expect(attempt.message).toMatch(/Unknown payment method/i);
+      // Phase 7, F17. `loan_payments_method_valid` was a CHECK over four
+      // literals; it is now a foreign key to `payment_channels`, and the
+      // posting function refuses the code before reaching it so that the
+      // message can name the channels actually in use. Which is the whole
+      // point: a business whose channels the Owner configured gets told what
+      // its own are, not what four this file once knew about.
+      expect(attempt.message).toMatch(/is not configured, or is retired/i);
+      expect(attempt.message).toMatch(/The channels in use are: .*cash/i);
     });
 
     it('refuses a duplicate reference on the same network', async () => {

@@ -7,10 +7,11 @@ import { ROUTES } from '@/config/app';
 import { contextCan } from '@/lib/auth/context';
 import { guardPermission } from '@/lib/auth/guard';
 import { getCompanyBranding } from '@/lib/data/company';
+import { getPaymentChannels } from '@/lib/data/finance';
 import { getCollectionTotals, listPayments } from '@/lib/data/payments';
 import { businessToday } from '@/lib/domain/datetime';
 import { toUgx } from '@/lib/domain/money';
-import { PAYMENT_METHOD_LABELS } from '@/lib/domain/payment';
+import { paymentMethodLabel, paymentMethodLabels } from '@/lib/domain/payment';
 import { paymentSearchSchema } from '@/lib/validation/payment';
 
 export const metadata = { title: 'Payments' };
@@ -59,11 +60,20 @@ export default async function PaymentsPage({
 
   const today = businessToday();
 
-  const [{ payments, page, hasMore }, totals, { branding }] = await Promise.all([
-    listPayments(filter),
-    getCollectionTotals(today),
-    getCompanyBranding(),
-  ]);
+  const [{ payments, page, hasMore }, totals, { branding }, channels] = await Promise.all(
+    [
+      listPayments(filter),
+      getCollectionTotals(today),
+      getCompanyBranding(),
+      // Phase 7, F17: the channel register names the methods. A map compiled
+      // into this page would print a bare code for a channel the Owner
+      // registered after the release, and the method filter below would not
+      // offer it at all.
+      getPaymentChannels(),
+    ],
+  );
+
+  const methodLabels = paymentMethodLabels(channels);
 
   const collectedToday = totals.reduce((sum, row) => sum + row.totalAmount, 0);
 
@@ -116,7 +126,7 @@ export default async function PaymentsPage({
             {totals.map((row) => (
               <div key={row.paymentMethod} className="min-w-0">
                 <dt className="text-text-muted text-sm">
-                  {PAYMENT_METHOD_LABELS[row.paymentMethod]}
+                  {paymentMethodLabel(row.paymentMethod, methodLabels)}
                 </dt>
                 <dd className="text-text text-xl font-semibold tabular-nums">
                   <Money amount={row.totalAmount} />
@@ -149,6 +159,7 @@ export default async function PaymentsPage({
           page={page}
           hasMore={hasMore}
           timeZone={branding.timezone}
+          methodLabels={methodLabels}
         />
       </section>
     </div>

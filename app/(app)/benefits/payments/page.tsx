@@ -6,6 +6,8 @@ import { ROUTES } from '@/config/app';
 import { contextCan } from '@/lib/auth/context';
 import { guardPermission } from '@/lib/auth/guard';
 import { listBenefitPayments } from '@/lib/data/benefits';
+import { getPaymentChannels } from '@/lib/data/finance';
+import { paymentMethodLabels } from '@/lib/domain/payment';
 import { isBenefitClaimType } from '@/lib/domain/benefits';
 
 export const metadata = { title: 'Benefit payments' };
@@ -42,10 +44,14 @@ export default async function BenefitPaymentsPage({
   const type = typeof params.type === 'string' ? params.type : '';
   const pageParam = typeof params.page === 'string' ? Number(params.page) : 1;
 
-  const page = await listBenefitPayments({
-    page: Number.isSafeInteger(pageParam) && pageParam > 0 ? pageParam : 1,
-    ...(isBenefitClaimType(type) ? { claimType: type } : {}),
-  });
+  const [page, channels] = await Promise.all([
+    listBenefitPayments({
+      page: Number.isSafeInteger(pageParam) && pageParam > 0 ? pageParam : 1,
+      ...(isBenefitClaimType(type) ? { claimType: type } : {}),
+    }),
+    // Phase 7, F17: the register names the method each benefit was paid by.
+    getPaymentChannels(),
+  ]);
 
   const seesEverything = contextCan(context, 'membership:view_sensitive');
 
@@ -75,6 +81,7 @@ export default async function BenefitPaymentsPage({
       <BenefitPaymentRegister
         page={page}
         filter={{ type: isBenefitClaimType(type) ? type : '', from: '', to: '' }}
+        methodLabels={paymentMethodLabels(channels)}
       />
     </div>
   );

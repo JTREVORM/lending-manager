@@ -366,6 +366,45 @@ reach a profile which is not a customer login.
 
 ---
 
+## D9 — `branch_cash_position` is replaced, not supplemented
+
+**Decided** 6 December 2026 by the implementation. **Phase** 7. **Status** In force.
+
+`PHASE-7-ARCHITECTURE.md` first planned a second view, `branch_cash_position_by_kind`,
+with the existing `branch_cash_position` keeping its fixed `cash_at_hand` /
+`mtn_mobile_money` / `airtel_money` / `cash_at_bank` / `agency_float` / `in_transit`
+columns "for the historical compatibility §8 requires", and nothing reading it. On
+implementing §10 that reasoning did not survive examination, so `20261204180000` replaces
+the view instead.
+
+§8's requirement is about **data**: a rename, a revision or a deactivation must not rewrite
+history, and a kind with financial history must keep reporting. The long view meets that
+on its own terms — it admits an inactive kind at any branch still holding a balance under
+it, so a retired kind keeps reporting and the components keep summing to the total. No
+historical row is touched either way, so freezing a view's column list buys nothing.
+
+And §10 says *eliminate*. A view whose named components stop summing to its own
+`total_liquidity` the moment a seventh kind is registered is the defect, not a
+compatibility surface; leaving it in place for a later reader to pick up would be leaving
+F17 in the database and merely declining to look at it.
+
+The per-branch total moves to `branch_liquidity` rather than repeating on every row of the
+long view, because a total repeated per row is the ordinary way to double-count — which
+§10 names in terms. The side effect is a better certificate: the two views are independent
+arithmetic over the same ledger, so comparing them proves something, and
+`scripts/certify-financial-reconciliation.mjs` now walks an identity per cash kind rather
+than only for the two that happened to have columns.
+
+The same judgement applies to `dashboard_collection_summary`, whose four `*_received`
+columns are removed in favour of `dashboard_collection_by_method`.
+
+What is **not** changed by this decision: the `cash_at_hand` → `bank` rule in
+`assert_cash_banking_accounts`. Banking physical cash *is* the movement of notes and coin
+to the bank; that is an accounting rule about what the operation means, which §5 protects,
+not a provider name.
+
+---
+
 ## Standing production and safety decisions
 
 **In force since Phase 1. Reaffirmed 3 December 2026.** These are not negotiable per-phase

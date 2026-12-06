@@ -60,13 +60,15 @@ import {
   cancelWithdrawalSchema,
   decideWithdrawalSchema,
   openSavingsAccountSchema,
-  postWithdrawalSchema,
-  recordSavingsDepositSchema,
+  postWithdrawalSchemaFor,
+  recordSavingsDepositSchemaFor,
   requestWithdrawalSchema,
   reverseSavingsSchema,
 } from '@/lib/validation/savings';
 import { parseSafely } from '@/lib/validation/validate';
 import type { ActionResult } from '@/lib/auth/actions';
+import { getPaymentChannels } from '@/lib/data/finance';
+import { paymentMethodLabels, referenceRule } from '@/lib/domain/payment';
 
 export interface SavingsActionResult extends ActionResult {
   readonly transactionId?: string;
@@ -176,14 +178,22 @@ export async function recordSavingsDepositAction(
   const limit = await checkActorRateLimit('savings.deposit', actor.profileId);
   if (!limit.allowed) return { ok: false, message: limit.message };
 
-  const parsed = parseSafely(recordSavingsDepositSchema, {
-    savingsAccountId: formData.get('savingsAccountId'),
-    amount: formData.get('amount'),
-    paymentMethod: formData.get('paymentMethod'),
-    externalReference: formData.get('externalReference'),
-    idempotencyKey: formData.get('idempotencyKey'),
-    notes: formData.get('notes'),
-  });
+  // Phase 7, F17. The channel register, so the cross-field reference rule is
+  // the business's own and the refusal names the channel. One query on a path
+  // that is about to write to the database anyway.
+  const channels = await getPaymentChannels();
+
+  const parsed = parseSafely(
+    recordSavingsDepositSchemaFor(referenceRule(channels), paymentMethodLabels(channels)),
+    {
+      savingsAccountId: formData.get('savingsAccountId'),
+      amount: formData.get('amount'),
+      paymentMethod: formData.get('paymentMethod'),
+      externalReference: formData.get('externalReference'),
+      idempotencyKey: formData.get('idempotencyKey'),
+      notes: formData.get('notes'),
+    },
+  );
 
   if (!parsed.success) {
     return {
@@ -402,12 +412,20 @@ export async function postWithdrawalAction(
   const limit = await checkActorRateLimit('savings.withdrawal', actor.profileId);
   if (!limit.allowed) return { ok: false, message: limit.message };
 
-  const parsed = parseSafely(postWithdrawalSchema, {
-    requestId: formData.get('requestId'),
-    paymentMethod: formData.get('paymentMethod'),
-    externalReference: formData.get('externalReference'),
-    idempotencyKey: formData.get('idempotencyKey'),
-  });
+  // Phase 7, F17. The channel register, so the cross-field reference rule is
+  // the business's own and the refusal names the channel. One query on a path
+  // that is about to write to the database anyway.
+  const channels = await getPaymentChannels();
+
+  const parsed = parseSafely(
+    postWithdrawalSchemaFor(referenceRule(channels), paymentMethodLabels(channels)),
+    {
+      requestId: formData.get('requestId'),
+      paymentMethod: formData.get('paymentMethod'),
+      externalReference: formData.get('externalReference'),
+      idempotencyKey: formData.get('idempotencyKey'),
+    },
+  );
 
   if (!parsed.success) {
     return {

@@ -9,6 +9,8 @@ import { ROUTES } from '@/config/app';
 import { guardPermission } from '@/lib/auth/guard';
 import { getCollectionSummary } from '@/lib/data/collections';
 import { getCompanyBranding } from '@/lib/data/company';
+import { getPaymentChannels } from '@/lib/data/finance';
+import { paymentMethodLabels } from '@/lib/domain/payment';
 import { businessToday, isBusinessDate, type BusinessDate } from '@/lib/domain/datetime';
 
 export const metadata = { title: 'Collection summary' };
@@ -85,7 +87,14 @@ export default async function CollectionSummaryPage({
   // what the person meant.
   const [start, end] = from <= to ? [from, to] : [to, from];
 
-  const summary = await getCollectionSummary(start, end);
+  // Phase 7, F17: the channel register names the method slices. The summary
+  // itself groups by whatever code the payments carry, retired channels
+  // included, so the labels have to come from the register rather than from a
+  // map compiled into the view.
+  const [summary, channels] = await Promise.all([
+    getCollectionSummary(start, end),
+    getPaymentChannels(),
+  ]);
 
   const rawSection = single('section');
   const openAt = rawSection === undefined ? undefined : SECTION_HEADINGS[rawSection];
@@ -116,7 +125,10 @@ export default async function CollectionSummaryPage({
         ]}
       />
 
-      <CollectionSummaryView summary={summary} />
+      <CollectionSummaryView
+        summary={summary}
+        methodLabels={paymentMethodLabels(channels)}
+      />
     </div>
   );
 }

@@ -19,37 +19,104 @@ import type { BusinessDate } from '@/lib/domain/datetime';
 /**
  * Where money physically sits.
  *
- * The same four kinds `ledger_accounts.cash_kind` constrains, in the order a
- * cash position is read: the drawer first, then the two wallets, then the
- * bank.
+ * ## An open vocabulary, as of Phase 7 (F17)
+ *
+ * This was four string literals — and had been wrong since
+ * `20261107000100` added `agency_float` and `20261120000200` added
+ * `in_transit`, neither of which was ever added here. `cashOnly` in
+ * `lib/data/finance.ts` filtered on this list, so a float account and a
+ * cash-in-transit account were quietly outside every "cash accounts only"
+ * read in the application. That is the shape of defect F17 describes: a
+ * second copy of a database vocabulary, kept in step by hand, and not kept.
+ *
+ * The vocabulary now lives in `public.cash_account_kinds`, which
+ * `ledger_accounts.cash_kind` references with a `RESTRICT` foreign key. A code
+ * is a `string` here, and what makes that safe is the foreign key rather than
+ * a type.
  */
-export const CASH_KINDS = [
-  'cash_at_hand',
-  'mtn_mobile_money',
-  'airtel_money',
-  'bank',
-] as const;
+export type CashKind = string;
 
-export type CashKind = (typeof CASH_KINDS)[number];
+/** The shape of a code, as `cash_account_kinds_code_shape` states it. */
+export const CASH_KIND_CODE = /^[a-z][a-z0-9_]{1,31}$/;
 
+/**
+ * Whether this is a well-formed cash-kind code.
+ *
+ * A shape test. Whether a code names a registered kind is the foreign key's
+ * question, and it answers it inside the transaction that writes the row.
+ */
 export function isCashKind(value: unknown): value is CashKind {
-  return typeof value === 'string' && (CASH_KINDS as readonly string[]).includes(value);
+  return typeof value === 'string' && CASH_KIND_CODE.test(value);
 }
 
-export const CASH_KIND_LABELS: Readonly<Record<CashKind, string>> = {
+/** One row of the cash-kind register. */
+export interface CashAccountKind {
+  readonly code: CashKind;
+  readonly name: string;
+  readonly description: string | null;
+  /** The chart prefix an account of this kind is opened under, e.g. `1020`. */
+  readonly accountCodePrefix: string;
+  readonly branchProvisioned: boolean;
+  readonly singleAccountPerBranch: boolean;
+  readonly confirmsReceipts: boolean;
+  /**
+   * Whether money of this kind is the business's own and spendable at the
+   * counter, so a transfer, an expense, an income receipt or a cash
+   * reconciliation may touch it. False for agency float and cash in transit.
+   */
+  readonly spendableAtCounter: boolean;
+  /**
+   * The `finance_settings` column the Phase 8 settings screen sets this
+   * kind's low-balance floor in, or `null` if the screen has no field for it.
+   */
+  readonly settingsColumn: string | null;
+  readonly isActive: boolean;
+  readonly sortOrder: number;
+}
+
+/** A code-to-display-name map, built once from the register. */
+export type CashKindLabels = Readonly<Record<string, string>>;
+
+/**
+ * Display names for the six kinds that predate Phase 7.
+ *
+ * A fallback for a caller with no register to hand, and nothing more: §14
+ * asks that a compatibility mapping be told apart from active runtime
+ * hardcoding, and this decides nothing and offers nothing.
+ */
+export const HISTORICAL_CASH_KIND_LABELS: CashKindLabels = {
   cash_at_hand: 'Cash at Hand',
   mtn_mobile_money: 'MTN Mobile Money',
   airtel_money: 'Airtel Money',
   bank: 'Bank',
+  in_transit: 'Cash in Transit',
+  agency_float: 'Agency Float',
 };
 
-/** Short forms, for a column header or a stat card where the full name wraps. */
-export const CASH_KIND_SHORT_LABELS: Readonly<Record<CashKind, string>> = {
-  cash_at_hand: 'Cash',
-  mtn_mobile_money: 'MTN',
-  airtel_money: 'Airtel',
-  bank: 'Bank',
-};
+/** `sacco_counter` becomes "Sacco counter". See `paymentMethodLabel`. */
+function readableCode(code: string): string {
+  const words = code.replace(/_/g, ' ').trim();
+  return words === '' ? code : words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/** What to call a cash kind on screen. */
+export function cashKindLabel(code: string, labels?: CashKindLabels): string {
+  return labels?.[code] ?? HISTORICAL_CASH_KIND_LABELS[code] ?? readableCode(code);
+}
+
+/** The label map for a set of registered kinds, retired ones included. */
+export function cashKindLabels(kinds: readonly CashAccountKind[]): CashKindLabels {
+  return Object.fromEntries(kinds.map((kind) => [kind.code, kind.name]));
+}
+
+/** The kind with this code, or `undefined`. */
+export function findCashAccountKind(
+  kinds: readonly CashAccountKind[],
+  code: string | null | undefined,
+): CashAccountKind | undefined {
+  if (code === null || code === undefined) return undefined;
+  return kinds.find((kind) => kind.code === code);
+}
 
 /**
  * The five kinds of account in the chart.
@@ -197,27 +264,48 @@ export interface LedgerAccountSummary {
   readonly status: 'active' | 'inactive';
 }
 
-/** One branch's liquidity, as the dashboard and the finance pages show it. */
+/**
+ * One cash kind's balance at one branch.
+ *
+ * `spendableAtCounter` is what the *kind* admits in principle, not what is
+ * available now: agency float and cash in transit are liquidity the company
+ * owns and cannot spend at the counter, and a screen that let either into a
+ * transfer or expense picker would be offering money that is not there.
+ * Available funds remain `cash_account_availability`'s answer.
+ *
+ * `kindIsActive` is false for a kind that may no longer be opened but still
+ * holds money. Phase 7 §8: deactivating a kind must not rewrite history, so
+ * the balance keeps reporting; the flag is there for a screen that wants to
+ * mark it.
+ */
+export interface BranchCashHolding {
+  readonly cashKind: CashKind;
+  readonly name: string;
+  readonly sortOrder: number;
+  readonly spendableAtCounter: boolean;
+  readonly kindIsActive: boolean;
+  readonly balance: UgxAmount;
+}
+
+/**
+ * One branch's liquidity, as the dashboard and the finance pages show it.
+ *
+ * Phase 7 §10. `holdings` carries one entry per registered cash kind, in the
+ * register's own order, rather than a field per kind: registering a seventh
+ * kind on the settings screen adds a column to the table with no code change,
+ * and nothing in this type names MTN, Airtel or any other provider.
+ *
+ * `totalLiquidity` is every account carrying a cash kind, so it equals the sum
+ * of `holdings` — agency float and cash in transit included. It is read from
+ * `branch_liquidity` rather than summed here, so the two remain independent
+ * arithmetic over the same ledger and `certifyFinancialReconciliation` can
+ * compare them.
+ */
 export interface BranchCashPosition {
   readonly branchId: string;
   readonly branchCode: string;
   readonly branchName: string;
-  readonly cashAtHand: UgxAmount;
-  readonly mtnMobileMoney: UgxAmount;
-  readonly airtelMoney: UgxAmount;
-  readonly cashAtBank: UgxAmount;
-  /**
-   * Electronic float held with agency providers, across every till at this
-   * branch.
-   *
-   * Deliberately **not** a `CashKind`: the four kinds drive the account
-   * pickers on the transfer, expense, income and reconciliation screens, and
-   * agency float must appear in none of them. It is a component of
-   * `totalLiquidity` all the same, so it is carried separately rather than
-   * folded into one of the four — a total larger than its visible parts is
-   * how float gets mistaken for spendable till cash.
-   */
-  readonly agencyFloat: UgxAmount;
+  readonly holdings: readonly BranchCashHolding[];
   readonly totalLiquidity: UgxAmount;
 }
 

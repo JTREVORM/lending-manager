@@ -228,22 +228,56 @@ configured kind is covered the moment it exists.
 
 ### The fixed columns in the reports
 
-`branch_cash_position` reports `cash_at_hand`, `mtn_mobile_money`, `airtel_money`,
-`cash_at_bank`, `total_liquidity`, `agency_float` — and `total_liquidity` is every
-cash-kinded account, so the parts stop summing to the total the moment a seventh kind
-exists. That is the same defect `20261107000900` repaired for `agency_float`, and it would
-recur per kind.
+`branch_cash_position` reported `cash_at_hand`, `mtn_mobile_money`, `airtel_money`,
+`cash_at_bank`, `total_liquidity`, `agency_float`, `in_transit` — and `total_liquidity` is
+every cash-kinded account, so the parts stop summing to the total the moment a seventh
+kind exists. That is the same defect `20261107000900` repaired for `agency_float`, and it
+would recur per kind. `dashboard_collection_summary` had the same shape on the other side
+of the ledger: `cash_received`, `mtn_received`, `airtel_received`, `bank_received`, with a
+fifth channel's receipts landing in `collected_today` and in none of the four.
 
-So Phase 7 adds `branch_cash_position_by_kind` — one row per branch per kind, with the
-kind's name, short name and order — and the cash position screen, `lib/data/finance.ts`
-and the financial certification harness read **that**. The legacy view keeps every column
-it has, for the historical compatibility §8 requires; what stops being true of it is that
-anything reads it to decide what to show.
+**Decision, revised during implementation.** This section first planned a *second* view,
+`branch_cash_position_by_kind`, with the legacy view keeping every column it had "for the
+historical compatibility §8 requires". That was wrong on two counts, and
+`20261204180000` does not do it.
+
+The first is that §8's requirement is about *data*: renaming, revising or deactivating a
+kind must not rewrite history, and a kind with financial history must keep reporting. The
+long view satisfies that directly — its `where` clause admits an inactive kind at any
+branch that still holds a balance under it, so money booked under a retired kind still
+appears and the parts still sum to the total. Nothing in §8 asks that a *view's column
+list* be frozen; no historical row is touched either way.
+
+The second is that keeping the wide view would have left the defect in the database and
+merely stopped reading it. §10 says "eliminate", and a view whose six named components
+stop summing to its own total is not something to leave lying beside the correct one for
+the next reader to pick up.
+
+So `branch_cash_position` **is** the long view: one row per branch per registered cash
+kind, carrying the kind's name, sort order, `spendable_at_counter` and `is_active`. The
+per-branch total moves to its own view, `branch_liquidity`, rather than repeating on every
+row — a total repeated per row is the ordinary way to double-count, which §10 names. The
+two are independent arithmetic over the same ledger, so
+`scripts/certify-financial-reconciliation.mjs` comparing them is a real test rather than a
+tautology, and the certificate now walks an identity **per cash kind** instead of the two
+(`cash_at_hand`, `bank`) that happened to have columns.
+
+`dashboard_collection_summary` loses its four `*_received` columns to
+`dashboard_collection_by_method`: a `group by` over today's payments, one row per channel
+that took money, left-joined to `payment_channels` for the name so a payment taken under a
+deregistered code reports under the code rather than vanishing. A `group by` cannot leave a
+channel out, because there is no list to leave it off — which is why the "the split sums
+to the whole" assertion can no longer fail the way Phase 10's three-column version did.
+
+`METRIC_DEFINITIONS` loses `cash_received`, `mtn_received`, `airtel_received` and
+`bank_received` for one entry, `received_by_method`, covering the whole split; the
+dashboard generates each tile's definition from the channel's registered name, carrying the
+same "a receipt, not a balance" warning the four fixed definitions carried.
 
 The collection report's `cash / mtn / airtel / bank` keys become
 `byChannel: Record<string, UgxAmount>` over the active channels, which is what the
-aggregation already computes internally — `summarise()` iterates `PAYMENT_METHODS` and
-builds a map, and only the `DayTotals` shape flattened it into four named fields.
+aggregation already computes internally — `summarise()` iterates the register and builds a
+map, and only the `DayTotals` shape flattened it into four named fields.
 
 ---
 
@@ -366,8 +400,8 @@ Track B's range is `20261204120000`–`20261204235959`. Phase 5 used `…120000`
 | Version | Subject |
 | --- | --- |
 | `20261204160000` | F16. `agency_provider_categories`, its revision history, the accounting guard, the foreign key, the category functions |
-| `20261204170000` | F17. `cash_account_kinds`, `payment_channels`, `finance_low_balance_thresholds`, the five foreign keys, `payment_method_cash_kind` and `notify_low_float` as table reads, `branch_cash_position_by_kind` |
-| `20261204180000` | The dynamic reporting surface and the service configuration functions |
+| `20261204170000` | F17. `cash_account_kinds`, `payment_channels`, `finance_low_balance_thresholds`, `payment_registry_revisions`, the six foreign keys replacing six method CHECKs, the five reference-shape triggers replacing seven CHECKs, nine functions rewritten as table reads, and the seven `finance:settings` write functions |
+| `20261204180000` | §10. `branch_cash_position` as a row per cash kind, `branch_liquidity`, `dashboard_collection_by_method`, and `dashboard_collection_summary` without its four per-channel columns |
 
 No historical migration is modified. Dependencies on Track A's three migrations
 (`20261204010000`, `…020000`, `…030000`): **none** — they touch member loans and

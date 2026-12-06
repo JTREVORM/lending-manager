@@ -45,8 +45,9 @@ import {
   isMovementStatus,
   isReconciliationStatus,
   type AccountType,
-  CASH_KINDS,
+  type BranchCashHolding,
   type BranchCashPosition,
+  type CashAccountKind,
   type CashKind,
   type ExpenseRow,
   type IncomeRow,
@@ -58,8 +59,37 @@ import {
   type ReconciliationStatus,
   type TransferRow,
 } from '@/lib/domain/finance';
+import type { AgencyReadFailure, AgencyRows } from '@/lib/data/agency';
+import type { PaymentChannel } from '@/lib/domain/payment';
 
 type Raw = Readonly<Record<string, unknown>>;
+
+/** PostgREST's ways of saying "not you". */
+const FORBIDDEN_CODES = new Set(['42501', 'PGRST301', 'PGRST302', '401', '403']);
+
+/**
+ * A read that did not happen, said so rather than answered with a zero.
+ *
+ * The same shape `lib/data/agency.ts` uses, and deliberately the same: the
+ * registry screens render it with `AgencyReadError`, whose whole argument —
+ * that a refused read must not render as an empty register — applies
+ * unchanged to a cash kind. Duplicating the component to rename it would
+ * leave two copies of that reasoning to drift apart.
+ */
+function financeReadFailure(
+  what: string,
+  error: { readonly message: string; readonly code?: string } | null,
+): AgencyReadFailure {
+  if (error !== null) logger.warn(`Could not read ${what}.`, { error: error.message });
+  return {
+    ok: false,
+    kind:
+      error?.code !== undefined && FORBIDDEN_CODES.has(error.code)
+        ? 'forbidden'
+        : 'unavailable',
+    what,
+  };
+}
 
 function text(value: unknown): string {
   if (typeof value === 'string') return value;
@@ -109,6 +139,199 @@ export interface FinanceFilters {
 }
 
 /**
+ * The cash-kind register.
+ *
+ * Phase 7, F17. Where money of each kind sits, how its accounts are opened,
+ * and whether it is the business's own spendable cash. Readable by every
+ * signed-in staff member, because the kind of an account is on the face of
+ * every cash screen; the floors it carries are withheld by RLS from a reader
+ * without `settings:view`.
+ *
+ * Retired kinds are returned too, flagged, for the same reason an inactive
+ * expense category is: a historical account still names its kind, and a
+ * reader that dropped it would make that row unreadable. §8.
+ */
+export async function getCashAccountKinds(options?: {
+  readonly activeOnly?: boolean;
+}): Promise<readonly CashAccountKind[]> {
+  const supabase = await createSupabaseServerClient();
+
+  let query = supabase
+    .from('cash_account_kind_register')
+    .select(
+      `code, name, description, account_code_prefix, branch_provisioned, single_account_per_branch, confirms_receipts, spendable_at_counter, settings_column, is_active, sort_order`,
+    )
+    .order('sort_order')
+    .order('code');
+
+  if (options?.activeOnly === true) query = query.eq('is_active', true);
+
+  const { data, error } = await query;
+
+  if (error !== null) {
+    logger.warn('Could not read the cash kind register.', { code: error.code });
+    return [];
+  }
+
+  return (data ?? []).map((row): CashAccountKind => {
+    const raw = row as Raw;
+    return {
+      code: text(raw.code),
+      name: text(raw.name),
+      description: nullableText(raw.description),
+      accountCodePrefix: text(raw.account_code_prefix),
+      branchProvisioned: raw.branch_provisioned === true,
+      singleAccountPerBranch: raw.single_account_per_branch === true,
+      confirmsReceipts: raw.confirms_receipts === true,
+      spendableAtCounter: raw.spendable_at_counter === true,
+      settingsColumn: nullableText(raw.settings_column),
+      isActive: raw.is_active === true,
+      sortOrder: Number(raw.sort_order ?? 0),
+    };
+  });
+}
+
+/** A kind's low-balance floor, with the kind's own name for the warning. */
+export interface CashKindThreshold {
+  readonly code: string;
+  readonly name: string;
+  readonly threshold: UgxAmount;
+}
+
+/**
+ * The low-balance floors, per cash kind.
+ *
+ * Phase 7, F17. The single read path for a floor. `finance_settings` keeps
+ * its five columns and remains the *write* path for them — Phase 8 settings
+ * are approved and this phase does not rewrite them (§12) — and a trigger
+ * mirrors each one into `finance_low_balance_thresholds`, which the register
+ * view reports here. So a kind the Owner registers later carries a floor
+ * through the same mechanism as `cash_at_hand`, and no screen has to know
+ * which of the two tables its figure came from.
+ *
+ * A kind with no floor is absent rather than zero: zero is a floor that
+ * nothing can fall below, which would silently switch monitoring off. The
+ * one kind deliberately without one today is `in_transit` — see the note in
+ * `20261204170000`.
+ *
+ * Withheld, not hidden: `finance_low_balance_thresholds` is readable on
+ * `settings:view`, so a reader without it sees the kinds and no floors.
+ */
+export async function getLowBalanceThresholds(): Promise<readonly CashKindThreshold[]> {
+  const supabase = await createSupabaseServerClient();
+
+  const { data, error } = await supabase
+    .from('cash_account_kind_register')
+    .select('code, name, low_balance_threshold')
+    .eq('is_active', true)
+    .order('sort_order')
+    .order('code');
+
+  if (error !== null) {
+    logger.warn('Could not read the low-balance floors.', { code: error.code });
+    return [];
+  }
+
+  const rows: CashKindThreshold[] = [];
+
+  for (const row of data ?? []) {
+    const raw = row as Raw;
+    if (raw.low_balance_threshold === null || raw.low_balance_threshold === undefined) {
+      continue;
+    }
+
+    rows.push({
+      code: text(raw.code),
+      name: text(raw.name),
+      threshold: money(raw.low_balance_threshold),
+    });
+  }
+
+  return rows;
+}
+
+/**
+ * The codes of the kinds a cash screen may touch.
+ *
+ * Separate from `getCashAccountKinds` because `getLedgerAccounts` needs only
+ * the codes and runs on every finance screen, and because an empty answer
+ * here must not silently widen a picker: if the register cannot be read the
+ * list is empty and the picker offers nothing, which is a visible failure
+ * rather than a quiet one.
+ */
+export async function getSpendableCashKinds(): Promise<readonly string[]> {
+  const supabase = await createSupabaseServerClient();
+
+  const { data, error } = await supabase
+    .from('cash_account_kinds')
+    .select('code')
+    .eq('is_active', true)
+    .eq('spendable_at_counter', true)
+    .order('sort_order');
+
+  if (error !== null) {
+    logger.warn('Could not read the spendable cash kinds.', { code: error.code });
+    return [];
+  }
+
+  return (data ?? []).map((row) => text((row as Raw).code));
+}
+
+/**
+ * The payment-channel register: every way a customer can pay the business.
+ *
+ * Phase 7, F17. This is the payment-method dropdown on the repayment form,
+ * the membership enrolment form, the savings deposit and withdrawal forms and
+ * the benefit payment panel, and it is the label for a stored method
+ * everywhere one is shown.
+ *
+ * Retired channels are returned too, flagged. §8: "Inactive providers must
+ * remain available in historical reports while unavailable for new
+ * transactions" — and a payment recorded through a channel since retired must
+ * still be named on its own receipt.
+ *
+ * A channel is **not** an agency provider. Nothing in this row joins to
+ * `agency_service_providers`, and nothing here reaches the agency posting
+ * engine.
+ */
+export async function getPaymentChannels(options?: {
+  readonly activeOnly?: boolean;
+}): Promise<readonly PaymentChannel[]> {
+  const supabase = await createSupabaseServerClient();
+
+  let query = supabase
+    .from('payment_channel_register')
+    .select(
+      `code, name, description, cash_kind, cash_kind_name, requires_external_reference, is_active, sort_order`,
+    )
+    .order('sort_order')
+    .order('code');
+
+  if (options?.activeOnly === true) query = query.eq('is_active', true);
+
+  const { data, error } = await query;
+
+  if (error !== null) {
+    logger.warn('Could not read the payment channel register.', { code: error.code });
+    return [];
+  }
+
+  return (data ?? []).map((row): PaymentChannel => {
+    const raw = row as Raw;
+    return {
+      code: text(raw.code),
+      name: text(raw.name),
+      description: nullableText(raw.description),
+      cashKind: text(raw.cash_kind),
+      cashKindName: text(raw.cash_kind_name),
+      requiresExternalReference: raw.requires_external_reference === true,
+      isActive: raw.is_active === true,
+      sortOrder: Number(raw.sort_order ?? 0),
+    };
+  });
+}
+
+/**
  * The chart of accounts, with each account's balance.
  *
  * Read for the account pickers on every form and for the Accounts screen.
@@ -132,15 +355,27 @@ export async function getLedgerAccounts(options?: {
     .order('code');
 
   if (options?.type !== undefined) query = query.eq('account_type', options.type);
-  // The four lending cash kinds, named explicitly rather than "any account
-  // with a cash_kind". Phase 4A added `agency_float` as a fifth kind, and the
-  // four screens that ask for `cashOnly` — a transfer, an expense payment, an
-  // income receipt and a cash reconciliation — must not offer one: the
-  // database refuses all four (`assert_cash_account` rejects agency float),
-  // and a float account also has its own reconciliation table, so offering it
-  // here would only produce a confusing refusal. Listing CASH_KINDS means a
-  // sixth kind cannot silently widen these pickers either.
-  if (options?.cashOnly === true) query = query.in('cash_kind', [...CASH_KINDS]);
+
+  // Phase 7, F17. `cashOnly` means "an account the four cash screens may
+  // touch" — a transfer, an expense payment, an income receipt and a cash
+  // reconciliation — and that is exactly what `assert_cash_account()` admits:
+  // a kind the register marks spendable at the counter.
+  //
+  // This was `query.in('cash_kind', [...CASH_KINDS])` against a four-element
+  // array in `lib/domain/finance.ts`. The array was never widened for
+  // `agency_float` (Phase 4A) or `in_transit` (Decision A), so it gave the
+  // right answer for the wrong reason: those two were excluded because nobody
+  // had added them, not because anybody had decided they should be. A
+  // seventh kind would have been excluded the same way, silently, and the
+  // first sign of it would have been an account missing from a picker.
+  //
+  // Read from the register, so the picker and the database answer the same
+  // question from the same row.
+  if (options?.cashOnly === true) {
+    const spendable = await getSpendableCashKinds();
+    query = query.in('cash_kind', [...spendable]);
+  }
+
   if (options?.activeOnly === true) query = query.eq('status', 'active');
 
   const { data, error } = await query;
@@ -214,39 +449,88 @@ export async function getPostableAccounts(
   });
 }
 
-/** Where the company's money is, per branch. */
+/**
+ * Where the company's money is, per branch.
+ *
+ * Two reads rather than one. `branch_cash_position` is a row per branch and
+ * cash kind, and `branch_liquidity` a row per branch carrying the total; the
+ * total is not summed from the rows here, so the two stay independent
+ * arithmetic over the same ledger and the reconciliation certificate's
+ * comparison of them is a real test rather than a tautology.
+ *
+ * Phase 7 §10: no cash kind is named. The kinds arrive in the register's own
+ * `sort_order`, and a branch that holds none of a kind still carries a zero
+ * entry for it, so every branch's table has the same columns.
+ */
 export async function getCashPositions(): Promise<readonly BranchCashPosition[]> {
   const supabase = await createSupabaseServerClient();
 
-  const { data, error } = await supabase
-    .from('branch_cash_position')
-    .select(
-      `branch_id, branch_code, branch_name, cash_at_hand, mtn_mobile_money, airtel_money, cash_at_bank, agency_float, total_liquidity`,
-    )
-    .order('branch_code');
+  const [holdings, totals] = await Promise.all([
+    supabase
+      .from('branch_cash_position')
+      .select(
+        `branch_id, branch_code, branch_name, cash_kind, cash_kind_name, sort_order, spendable_at_counter, kind_is_active, balance`,
+      )
+      .order('branch_code')
+      .order('sort_order'),
+    supabase.from('branch_liquidity').select(`branch_id, total_liquidity`),
+  ]);
 
-  if (error !== null) {
-    logger.warn('Could not read the cash position.', { code: error.code });
+  if (holdings.error !== null) {
+    logger.warn('Could not read the cash position.', { code: holdings.error.code });
     return [];
   }
 
-  return (data ?? []).map((row): BranchCashPosition => {
+  if (totals.error !== null) {
+    logger.warn('Could not read branch liquidity.', { code: totals.error.code });
+    return [];
+  }
+
+  const totalByBranch = new Map<string, UgxAmount>(
+    (totals.data ?? []).map((row) => {
+      const raw = row as Raw;
+      return [text(raw.branch_id), money(raw.total_liquidity)] as const;
+    }),
+  );
+
+  // Grouped in arrival order, so the branches keep `branch_code` order and the
+  // holdings keep the register's `sort_order` without a second sort.
+  const byBranch = new Map<
+    string,
+    { position: BranchCashPosition; rows: BranchCashHolding[] }
+  >();
+
+  for (const row of holdings.data ?? []) {
     const raw = row as Raw;
-    return {
-      branchId: text(raw.branch_id),
-      branchCode: text(raw.branch_code),
-      branchName: text(raw.branch_name),
-      cashAtHand: money(raw.cash_at_hand),
-      mtnMobileMoney: money(raw.mtn_mobile_money),
-      airtelMoney: money(raw.airtel_money),
-      cashAtBank: money(raw.cash_at_bank),
-      // Selected explicitly. `total_liquidity` is every account with a
-      // cash_kind, agency float included, so a screen that showed the total
-      // without this component would show a figure larger than its own parts.
-      agencyFloat: money(raw.agency_float),
-      totalLiquidity: money(raw.total_liquidity),
-    };
-  });
+    const branchId = text(raw.branch_id);
+
+    let entry = byBranch.get(branchId);
+    if (entry === undefined) {
+      const rows: BranchCashHolding[] = [];
+      entry = {
+        rows,
+        position: {
+          branchId,
+          branchCode: text(raw.branch_code),
+          branchName: text(raw.branch_name),
+          holdings: rows,
+          totalLiquidity: totalByBranch.get(branchId) ?? toUgx(0),
+        },
+      };
+      byBranch.set(branchId, entry);
+    }
+
+    entry.rows.push({
+      cashKind: text(raw.cash_kind),
+      name: text(raw.cash_kind_name),
+      sortOrder: Number(raw.sort_order ?? 0),
+      spendableAtCounter: raw.spendable_at_counter === true,
+      kindIsActive: raw.kind_is_active === true,
+      balance: money(raw.balance),
+    });
+  }
+
+  return [...byBranch.values()].map((entry) => entry.position);
 }
 
 export async function getTransfers(
@@ -972,4 +1256,237 @@ export async function countOtherCapitalVerifiers(
   // One profile may hold two verifying roles; the question is how many
   // *people* there are.
   return new Set((data ?? []).map((row) => row.profile_id)).size;
+}
+
+// ---------------------------------------------------------------------------
+// The payment registries (Phase 7, F17)
+//
+// `getCashAccountKinds` and `getPaymentChannels` above answer "what is the
+// vocabulary right now" — active rows, codes and labels, read by every
+// operational screen. These three readers answer a different question, asked
+// only by the register screen: what does the register hold, including what
+// has been retired, and who changed it.
+//
+// They report a failure rather than an empty list, through the same shape the
+// agency readers use. A configuration screen that rendered "no payment
+// channels" because the read was refused would be telling the Owner the
+// business cannot take money, which is a statement about the business
+// produced by a query that never ran.
+// ---------------------------------------------------------------------------
+
+/** One cash kind, as the register screen shows it. */
+export interface CashAccountKindRow {
+  readonly id: string;
+  readonly code: string;
+  readonly name: string;
+  readonly description: string | null;
+  readonly accountCodePrefix: string;
+  readonly branchProvisioned: boolean;
+  readonly singleAccountPerBranch: boolean;
+  readonly confirmsReceipts: boolean;
+  readonly spendableAtCounter: boolean;
+  /**
+   * The `finance_settings` column that owns this kind's floor, where one
+   * does. Non-null for the five Phase 8 settings columns, and the reason
+   * `set_low_balance_threshold` refuses a kind-level floor for them: the
+   * settings form is the write path, and this screen points at it rather
+   * than offering a second one (§12).
+   */
+  readonly settingsColumn: string | null;
+  readonly isActive: boolean;
+  readonly isSystem: boolean;
+  readonly sortOrder: number;
+  /** Channels, ledger accounts and branches that would be affected by a change. */
+  readonly activeChannelCount: number;
+  readonly activeAccountCount: number;
+  readonly provisionedBranchCount: number;
+  /** Null where no floor is set, which is not the same as a floor of zero. */
+  readonly lowBalanceThreshold: UgxAmount | null;
+}
+
+/** One payment channel, as the register screen shows it. */
+export interface PaymentChannelRow {
+  readonly id: string;
+  readonly code: string;
+  readonly name: string;
+  readonly description: string | null;
+  readonly cashKind: string;
+  readonly cashKindName: string;
+  /**
+   * Whether the kind this channel settles into is itself still active. A
+   * channel pointed at a retired kind is the one combination the screen has
+   * to call out: it would take money into an account nobody may open.
+   */
+  readonly cashKindIsActive: boolean;
+  readonly requiresExternalReference: boolean;
+  readonly isActive: boolean;
+  readonly isSystem: boolean;
+  readonly sortOrder: number;
+}
+
+/** One entry in the registries' shared audit trail. */
+export interface PaymentRegistryRevision {
+  readonly id: string;
+  readonly registry: string;
+  readonly code: string;
+  readonly revision: number;
+  readonly action: string;
+  readonly changedAt: string;
+  readonly changedByName: string | null;
+  readonly reason: string | null;
+  readonly previousName: string | null;
+  readonly newName: string | null;
+  readonly previousCashKind: string | null;
+  readonly newCashKind: string | null;
+  readonly previousThreshold: UgxAmount | null;
+  readonly newThreshold: UgxAmount | null;
+  readonly previousIsActive: boolean | null;
+  readonly newIsActive: boolean | null;
+}
+
+function flag(value: unknown): boolean {
+  return value === true;
+}
+
+function nullableMoney(value: unknown): UgxAmount | null {
+  return value === null || value === undefined ? null : money(value);
+}
+
+function nullableFlag(value: unknown): boolean | null {
+  return value === null || value === undefined ? null : value === true;
+}
+
+/** Every cash kind, retired ones included, as the register screen shows them. */
+export async function getCashAccountKindRegister(): Promise<
+  AgencyRows<CashAccountKindRow>
+> {
+  const supabase = await createSupabaseServerClient();
+
+  const { data, error } = await supabase
+    .from('cash_account_kind_register')
+    .select(
+      'id, code, name, description, account_code_prefix, branch_provisioned, single_account_per_branch, confirms_receipts, spendable_at_counter, settings_column, is_active, is_system, sort_order, active_channel_count, active_account_count, provisioned_branch_count, low_balance_threshold',
+    )
+    .order('sort_order')
+    .order('code');
+
+  if (error !== null || data === null) {
+    return financeReadFailure('the cash account kinds', error);
+  }
+
+  return {
+    ok: true,
+    rows: data.map((row): CashAccountKindRow => {
+      const raw = row as Raw;
+      return {
+        id: text(raw.id),
+        code: text(raw.code),
+        name: text(raw.name),
+        description: nullableText(raw.description),
+        accountCodePrefix: text(raw.account_code_prefix),
+        branchProvisioned: flag(raw.branch_provisioned),
+        singleAccountPerBranch: flag(raw.single_account_per_branch),
+        confirmsReceipts: flag(raw.confirms_receipts),
+        spendableAtCounter: flag(raw.spendable_at_counter),
+        settingsColumn: nullableText(raw.settings_column),
+        isActive: flag(raw.is_active),
+        isSystem: flag(raw.is_system),
+        sortOrder: Number(raw.sort_order ?? 0),
+        activeChannelCount: Number(raw.active_channel_count ?? 0),
+        activeAccountCount: Number(raw.active_account_count ?? 0),
+        provisionedBranchCount: Number(raw.provisioned_branch_count ?? 0),
+        lowBalanceThreshold: nullableMoney(raw.low_balance_threshold),
+      };
+    }),
+  };
+}
+
+/** Every payment channel, retired ones included. */
+export async function getPaymentChannelRegister(): Promise<
+  AgencyRows<PaymentChannelRow>
+> {
+  const supabase = await createSupabaseServerClient();
+
+  const { data, error } = await supabase
+    .from('payment_channel_register')
+    .select(
+      'id, code, name, description, cash_kind, cash_kind_name, cash_kind_is_active, requires_external_reference, is_active, is_system, sort_order',
+    )
+    .order('sort_order')
+    .order('code');
+
+  if (error !== null || data === null) {
+    return financeReadFailure('the payment channels', error);
+  }
+
+  return {
+    ok: true,
+    rows: data.map((row): PaymentChannelRow => {
+      const raw = row as Raw;
+      return {
+        id: text(raw.id),
+        code: text(raw.code),
+        name: text(raw.name),
+        description: nullableText(raw.description),
+        cashKind: text(raw.cash_kind),
+        cashKindName: text(raw.cash_kind_name),
+        cashKindIsActive: flag(raw.cash_kind_is_active),
+        requiresExternalReference: flag(raw.requires_external_reference),
+        isActive: flag(raw.is_active),
+        isSystem: flag(raw.is_system),
+        sortOrder: Number(raw.sort_order ?? 0),
+      };
+    }),
+  };
+}
+
+/**
+ * The registries' audit trail, newest first.
+ *
+ * One table for all three registries, so one reader. `limit` keeps the
+ * screen's last section finite; the table is append-only and never pruned,
+ * because it is the record of who changed a cash mapping and why.
+ */
+export async function getPaymentRegistryRevisions(
+  limit = 40,
+): Promise<AgencyRows<PaymentRegistryRevision>> {
+  const supabase = await createSupabaseServerClient();
+
+  const { data, error } = await supabase
+    .from('payment_registry_history')
+    .select(
+      'id, registry, code, revision, action, changed_at, changed_by_name, reason, previous_name, new_name, previous_cash_kind, new_cash_kind, previous_threshold, new_threshold, previous_is_active, new_is_active',
+    )
+    .order('changed_at', { ascending: false })
+    .order('revision', { ascending: false })
+    .limit(limit);
+
+  if (error !== null || data === null) {
+    return financeReadFailure('the payment registry history', error);
+  }
+
+  return {
+    ok: true,
+    rows: data.map((row): PaymentRegistryRevision => {
+      const raw = row as Raw;
+      return {
+        id: text(raw.id),
+        registry: text(raw.registry),
+        code: text(raw.code),
+        revision: Number(raw.revision ?? 0),
+        action: text(raw.action),
+        changedAt: text(raw.changed_at),
+        changedByName: nullableText(raw.changed_by_name),
+        reason: nullableText(raw.reason),
+        previousName: nullableText(raw.previous_name),
+        newName: nullableText(raw.new_name),
+        previousCashKind: nullableText(raw.previous_cash_kind),
+        newCashKind: nullableText(raw.new_cash_kind),
+        previousThreshold: nullableMoney(raw.previous_threshold),
+        newThreshold: nullableMoney(raw.new_threshold),
+        previousIsActive: nullableFlag(raw.previous_is_active),
+        newIsActive: nullableFlag(raw.new_is_active),
+      };
+    }),
+  };
 }

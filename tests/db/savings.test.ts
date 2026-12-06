@@ -309,7 +309,10 @@ describeDb('a deposit is a liability, and the ledger says so', () => {
       `select public.post_savings_deposit($1, 10000, 'sacco_voucher', 'X1234', gen_random_uuid())`,
       [savingsAccountId],
     );
-    expect(unknown?.message).toContain('Unknown payment method');
+    // Phase 7, F17: refused because no channel is registered under that
+    // code, and the message names the ones that are.
+    expect(unknown?.message).toContain('is not configured, or is retired');
+    expect(unknown?.message).toContain('The channels in use are:');
   });
 
   it('requires a network reference for mobile money and refuses one for cash', async () => {
@@ -325,7 +328,7 @@ describeDb('a deposit is a liability, and the ledger says so', () => {
       `select public.post_savings_deposit($1, 10000, 'cash', 'MM-9999', gen_random_uuid())`,
       [savingsAccountId],
     );
-    expect(spurious?.message).toContain('cash deposit has no network reference');
+    expect(spurious?.message).toContain('Cash deposits carry no external reference');
   });
 });
 

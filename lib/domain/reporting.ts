@@ -522,10 +522,12 @@ export interface MetricDefinition {
  * capital — so a figure labelled profit would be an accounting claim it cannot
  * support.
  *
- * **Nothing is called a balance.** `cash_received` is money that came in by
- * cash today. It is not cash at hand, because the business also spends and
- * banks money and this system records neither. The same for the mobile money
- * figures: they are payments received, not wallet balances.
+ * **Nothing is called a balance.** `received_by_method` is money that came in
+ * today through some channel. It is not cash at hand or a wallet balance,
+ * because the business also spends and banks money and this system records
+ * neither; `branch_cash_position` is the only thing that answers "what does
+ * the business hold". Every label on a receipt figure says *received* for
+ * that reason.
  *
  * **Assessed is not collected.** A penalty assessed is a charge raised against
  * a borrower; a penalty collected is money in the door. Reporting the first as
@@ -682,27 +684,18 @@ export const METRIC_DEFINITIONS = {
       'Distinct borrowers with a collection due today that was not already covered before today.',
     source: 'collections_today',
   },
-  cash_received: {
-    label: 'Cash received',
+  // Phase 7 §10. There is no entry per payment channel, and deliberately so:
+  // the channels are rows in `payment_channels`, and four keys named after
+  // four of them were exactly the hardcoding this phase removes. The tiles
+  // that show them generate their definition from the channel's registered
+  // name — see `components/dashboard/today-cards.tsx` — and this entry
+  // defines the whole split once, which is what a reader needs: that these
+  // are receipts and not balances.
+  received_by_method: {
+    label: 'Received by method',
     definition:
-      'Cash payments posted today. Money received by that method — not the Cash at Hand balance, which branch_cash_position answers.',
-    source: "payment_register where payment_method = 'cash'",
-  },
-  mtn_received: {
-    label: 'MTN received',
-    definition: 'MTN Mobile Money payments posted today. Not a wallet balance.',
-    source: "payment_register where payment_method = 'mtn_mobile_money'",
-  },
-  airtel_received: {
-    label: 'Airtel received',
-    definition: 'Airtel Money payments posted today. Not a wallet balance.',
-    source: "payment_register where payment_method = 'airtel_money'",
-  },
-  bank_received: {
-    label: 'Bank received',
-    definition:
-      'Bank transfers posted today. Not the Cash at Bank balance, which branch_cash_position answers.',
-    source: "payment_register where payment_method = 'bank'",
+      'Money received today, split by the payment channel it came in through. Receipt figures, never balances: what the business now holds is the cash position in Finance, which branch_cash_position answers. The parts sum to collected today, whatever channels are registered.',
+    source: 'dashboard_collection_by_method',
   },
   reversed_today_amount: {
     label: 'Reversed today',

@@ -72,33 +72,37 @@ export function TodayCards({
         payment may settle an older collection or run ahead.
       </p>
 
-      {canSeeMethods ? (
+      {canSeeMethods && summary.byMethod.length > 0 ? (
         <>
           <h3 className="text-text pt-1 text-sm font-semibold">
             Payments received today, by method
           </h3>
           <StatGrid>
-            <StatCard
-              label="Cash received"
-              value={<Money amount={summary.cashReceived} />}
-              metric="cash_received"
-            />
-            <StatCard
-              label="MTN received"
-              value={<Money amount={summary.mtnReceived} />}
-              metric="mtn_received"
-            />
-            <StatCard
-              label="Airtel received"
-              value={<Money amount={summary.airtelReceived} />}
-              metric="airtel_received"
-            />
-            <StatCard
-              label="Bank received"
-              value={<Money amount={summary.bankReceived} />}
-              metric="bank_received"
-            />
+            {summary.byMethod.map((method) => (
+              <StatCard
+                key={method.code}
+                label={`${method.name} received`}
+                value={<Money amount={method.amount} />}
+                secondary={`${String(method.payments)} ${method.payments === 1 ? 'payment' : 'payments'}`}
+                /*
+                  A generated definition, not a `metric` key. Phase 7 §10: the
+                  channels are rows, so there is no closed set of keys to look
+                  a definition up under — and the definition that matters is
+                  the same sentence for every channel, with its own name in it.
+                  The warning the fixed keys carried is kept verbatim.
+                */
+                definition={`Money received today by ${method.name}. A receipt figure, not a balance: what the business now holds is the cash position in Finance, read from the ledger.`}
+              />
+            ))}
           </StatGrid>
+          {/*
+            The split is exhaustive by construction — the rows come from one
+            `group by` over today's payments — so saying so is safe and spares
+            a reader checking it by hand.
+          */}
+          <p className="text-text-muted text-xs">
+            These add up to collected today. A method nobody used today is not shown.
+          </p>
         </>
       ) : null}
     </section>

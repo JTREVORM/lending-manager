@@ -6,7 +6,11 @@ import { DateValue } from '@/components/ui/data-value';
 import { Money } from '@/components/ui/money';
 import { ActionLink } from '@/components/ui/page-header';
 import { ROUTES } from '@/config/app';
-import { PAYMENT_METHOD_LABELS, type PaymentMethod } from '@/lib/domain/payment';
+import {
+  paymentMethodLabel,
+  type PaymentMethod,
+  type PaymentMethodLabels,
+} from '@/lib/domain/payment';
 
 /**
  * The confirmation shown immediately after a payment is recorded.
@@ -45,6 +49,14 @@ export interface PaymentRecordedProps {
   readonly receivedAt: string;
   readonly outstandingAfter: number;
   readonly timeZone: string;
+  /**
+   * Display names for the payment channels, from the register. Phase 7, F17:
+   * a method is a code whose name is data, so a screen that named it from a
+   * map compiled into this file would show a code for a channel registered
+   * after the release. Optional, because `paymentMethodLabel` falls back to
+   * the four historical names and then to the code made readable.
+   */
+  readonly methodLabels?: PaymentMethodLabels;
 }
 
 export function PaymentRecorded({
@@ -54,6 +66,7 @@ export function PaymentRecorded({
   clientId,
   loanNumber,
   loanId,
+  methodLabels,
   paymentMethod,
   receivedAt,
   outstandingAfter,
@@ -90,7 +103,7 @@ export function PaymentRecorded({
             <Fact label="Loan">
               <span className="font-mono">{loanNumber}</span>
             </Fact>
-            <Fact label="Method">{PAYMENT_METHOD_LABELS[paymentMethod]}</Fact>
+            <Fact label="Method">{paymentMethodLabel(paymentMethod, methodLabels)}</Fact>
             <Fact label="Received">
               <DateValue value={receivedAt} variant="datetime" timeZone={timeZone} />
             </Fact>

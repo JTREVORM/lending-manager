@@ -24,6 +24,8 @@ import { listClientGuarantors } from '@/lib/data/guarantors';
 import { listClientMemberships } from '@/lib/data/membership';
 import { listRecentPayments } from '@/lib/data/dashboard';
 import { getCompanyBranding } from '@/lib/data/company';
+import { getPaymentChannels } from '@/lib/data/finance';
+import { paymentMethodLabels } from '@/lib/domain/payment';
 import { listClientLoans } from '@/lib/data/reports';
 import { signedDocumentUrl } from '@/lib/storage/documents';
 import {
@@ -91,6 +93,7 @@ export default async function ClientDetailPage({
     memberships,
     { branding },
     portalAccount,
+    channels,
   ] = await Promise.all([
     canSeeNin ? getClientIdentity(clientId) : Promise.resolve(null),
     listClientRemarks(clientId),
@@ -108,6 +111,9 @@ export default async function ClientDetailPage({
     // `clients:view` — the same capability this page already required — and
     // that returns no credential, no hash and no authentication id.
     readPortalAccountState(clientId),
+    // Phase 7, F17: the register names the method on each recent payment.
+    // Read only for a caller who sees them.
+    canSeePayments ? getPaymentChannels() : Promise.resolve([]),
   ]);
 
   // Signed at render time, valid for a minute. Never a permanent address.
@@ -361,7 +367,11 @@ export default async function ClientDetailPage({
               Every payment this year
             </Link>
           </div>
-          <RecentPayments payments={payments} timeZone={branding.timezone} />
+          <RecentPayments
+            payments={payments}
+            timeZone={branding.timezone}
+            methodLabels={paymentMethodLabels(channels)}
+          />
         </section>
       ) : null}
     </div>

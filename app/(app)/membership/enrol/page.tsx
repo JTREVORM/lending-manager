@@ -11,6 +11,7 @@ import { contextCan } from '@/lib/auth/context';
 import { guardPermission } from '@/lib/auth/guard';
 import { readPortalAccountState } from '@/lib/clients/portal-accounts';
 import { getClient, listClients } from '@/lib/data/clients';
+import { getPaymentChannels } from '@/lib/data/finance';
 import { getActiveMembershipPolicy, listClientMemberships } from '@/lib/data/membership';
 import { listWitnessCandidates } from '@/lib/data/savings';
 import { activityBlockedReason } from '@/lib/domain/membership';
@@ -115,7 +116,7 @@ export default async function EnrolMemberPage({
 
     const canCreateLogin = contextCan(context, 'clients:create_login');
 
-    const [client, memberships, witnesses, idempotencyKey] = await Promise.all([
+    const [client, memberships, witnesses, idempotencyKey, channels] = await Promise.all([
       // Fetched by id, not searched for: the register is paginated, so looking
       // the client up in page one would silently fail to find them once the
       // business has more than a screenful.
@@ -123,6 +124,9 @@ export default async function EnrolMemberPage({
       listClientMemberships(clientId),
       listWitnessCandidates(context.profileId),
       mintEnrolmentKey(),
+      // Phase 7, F17: the channels the business actually uses, so the fee and
+      // the opening deposit offer the register's list.
+      getPaymentChannels(),
     ]);
 
     // A missing client and an unauthorised one look the same, deliberately.
@@ -198,6 +202,12 @@ export default async function EnrolMemberPage({
           registrationFee={policy.registrationFee}
           monthlySavingsMinimum={policy.monthlySavingsMinimum}
           witnesses={witnesses}
+          /* The payment channels in use, from the register. Phase 7, F17: the
+             business's own list rather than four literals compiled into the
+             form, so a channel the Owner registers appears here without a
+             release. */
+          channels={channels}
+
           idempotencyKey={idempotencyKey}
           canCreateLogin={canCreateLogin}
           existingAccount={

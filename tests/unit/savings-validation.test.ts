@@ -9,7 +9,10 @@ import {
   issueMembershipCardSchema,
   recordConsentSchema,
   recordMembershipFeeSchema,
+  recordMembershipFeeSchemaFor,
   recordSavingsDepositSchema,
+  recordSavingsDepositSchemaFor,
+  enrolMemberSchemaFor,
   requestWithdrawalSchema,
   reverseSavingsSchema,
   savingsAmountSchema,
@@ -18,6 +21,24 @@ import {
   signaturePathSchema,
   withdrawalSearchSchema,
 } from '@/lib/validation/savings';
+import { paymentMethodLabels, referenceRule } from '@/lib/domain/payment';
+
+import { TEST_CHANNELS } from '../helpers/channels';
+
+/**
+ * The three schemas as a page builds them, with the channel register.
+ *
+ * Phase 7, F17: whether a channel carries an external reference is a column
+ * on `payment_channels`, so a schema built at module load cannot know it. The
+ * module-level constants still exist and still check the shape; a screen that
+ * has read the register builds these. Both are exercised, because both run.
+ */
+const RULE = referenceRule(TEST_CHANNELS);
+const LABELS = paymentMethodLabels(TEST_CHANNELS);
+
+const depositWithRegister = recordSavingsDepositSchemaFor(RULE, LABELS);
+const enrolWithRegister = enrolMemberSchemaFor(RULE, LABELS);
+const feeWithRegister = recordMembershipFeeSchemaFor(RULE, LABELS);
 
 /**
  * The edge of the savings and enrolment write surfaces.
@@ -83,9 +104,9 @@ describe('a deposit', () => {
     }
   });
 
-  it('requires a reference for Mobile Money and for a bank transfer', () => {
+  it('requires a reference for a channel whose row demands one', () => {
     for (const method of ['mtn_mobile_money', 'airtel_money', 'bank']) {
-      const parsed = recordSavingsDepositSchema.safeParse({
+      const parsed = depositWithRegister.safeParse({
         ...valid,
         paymentMethod: method,
       });
@@ -98,16 +119,34 @@ describe('a deposit', () => {
     }
   });
 
-  it('refuses a reference on cash rather than dropping it', () => {
+  it('refuses a reference on a channel that carries none, rather than dropping it', () => {
     // Refused, not ignored. Silently discarding something a staff member
     // typed loses information they believe they have recorded — and if the
     // money really did arrive by Mobile Money, the method is the field that
     // is wrong.
-    const parsed = recordSavingsDepositSchema.safeParse({
-      ...valid,
-      externalReference: 'MM-4411-A',
-    });
-    expect(parsed.success).toBe(false);
+    //
+    // Phase 7, F17: asserted for `sacco_counter` as well, because the rule is
+    // the channel's own column and not the name "cash".
+    for (const method of ['cash', 'sacco_counter']) {
+      const parsed = depositWithRegister.safeParse({
+        ...valid,
+        paymentMethod: method,
+        externalReference: 'MM-4411-A',
+      });
+      expect(parsed.success, method).toBe(false);
+    }
+  });
+
+  it('leaves a channel it has no rule for to the posting function', () => {
+    // §4. `post_savings_deposit` refuses a code the register does not hold,
+    // and names the channels in use. Nothing here invents an answer for it.
+    expect(
+      recordSavingsDepositSchema.safeParse({
+        ...valid,
+        paymentMethod: 'never_registered',
+        externalReference: 'REF-1234',
+      }).success,
+    ).toBe(true);
   });
 
   it('normalises a reference to upper case and trims it', () => {
@@ -354,7 +393,7 @@ describe('enrolment', () => {
   });
 
   it('requires a reference for the deposit as well as for the fee on Mobile Money', () => {
-    const parsed = enrolMemberSchema.safeParse({
+    const parsed = enrolWithRegister.safeParse({
       ...valid,
       paymentMethod: 'mtn_mobile_money',
       externalReference: 'MM-1111',
@@ -364,14 +403,18 @@ describe('enrolment', () => {
     expect(parsed.success).toBe(false);
   });
 
-  it('refuses a deposit reference on a cash enrolment', () => {
-    expect(
-      enrolMemberSchema.safeParse({
-        ...valid,
-        initialDeposit: '50000',
-        depositReference: 'MM-2222',
-      }).success,
-    ).toBe(false);
+  it('refuses a deposit reference on a channel that carries none', () => {
+    for (const method of ['cash', 'sacco_counter']) {
+      expect(
+        enrolWithRegister.safeParse({
+          ...valid,
+          paymentMethod: method,
+          initialDeposit: '50000',
+          depositReference: 'MM-2222',
+        }).success,
+        method,
+      ).toBe(false);
+    }
   });
 
   it('still applies the consent rule', () => {
@@ -398,9 +441,9 @@ describe('the registration fee on its own', () => {
     if (parsed.success) expect(parsed.data.amount).toBe(5_000);
   });
 
-  it('applies the same reference rule', () => {
+  it('applies the same reference rule, from the same register', () => {
     expect(
-      recordMembershipFeeSchema.safeParse({
+      feeWithRegister.safeParse({
         membershipId: MEMBERSHIP,
         amount: '5000',
         paymentMethod: 'bank',
@@ -408,6 +451,18 @@ describe('the registration fee on its own', () => {
         idempotencyKey: KEY,
       }).success,
     ).toBe(false);
+
+    // And accepts the fee through a channel registered after the release,
+    // with no reference, because `sacco_counter` carries none.
+    expect(
+      feeWithRegister.safeParse({
+        membershipId: MEMBERSHIP,
+        amount: '5000',
+        paymentMethod: 'sacco_counter',
+        externalReference: '',
+        idempotencyKey: KEY,
+      }).success,
+    ).toBe(true);
   });
 });
 

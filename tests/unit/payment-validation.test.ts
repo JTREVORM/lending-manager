@@ -16,8 +16,26 @@ import {
   paymentMethodSchema,
   paymentSearchSchema,
   recordPaymentSchema,
+  recordPaymentSchemaFor,
   reversePaymentSchema,
 } from '@/lib/validation/payment';
+import { paymentMethodLabels, referenceRule } from '@/lib/domain/payment';
+
+import { TEST_CHANNELS } from '../helpers/channels';
+
+/**
+ * The reference rule as a page supplies it, from the channel register.
+ *
+ * Phase 7, F17: `recordPaymentSchema` on its own checks the *shape* of a
+ * method and leaves the reference question to the posting function, because
+ * `requires_external_reference` is a column. A screen has read the register,
+ * so it builds the schema with it — and these tests exercise both, because
+ * both run in the application.
+ */
+const withRegister = recordPaymentSchemaFor(
+  referenceRule(TEST_CHANNELS),
+  paymentMethodLabels(TEST_CHANNELS),
+);
 import { loanPrincipalSchema } from '@/lib/validation/loan';
 
 const VALID_UUID = '11111111-2222-4333-8444-555555555555';
@@ -109,11 +127,23 @@ describe('the payment amount parser', () => {
 });
 
 describe('the payment method', () => {
-  it.each(['cash', 'mtn_mobile_money', 'airtel_money'])('accepts %s', (method) => {
-    expect(paymentMethodSchema.safeParse(method).success).toBe(true);
-  });
+  // Phase 7, F17. A method is a channel's code, so this schema checks the
+  // shape of a code and nothing more: `sacco_counter` and `momo` are both
+  // well-formed, and whether either names a live channel is answered by the
+  // register, through the foreign key that replaced `loan_payments_method_valid`.
+  // A test that still insisted on one of four codes would be asserting the
+  // defect this phase removed.
+  it.each(['cash', 'mtn_mobile_money', 'airtel_money', 'bank_transfer', 'momo', 'yaka'])(
+    'accepts the code %s',
+    (method) => {
+      expect(paymentMethodSchema.safeParse(method).success).toBe(true);
+    },
+  );
 
-  it.each(['Cash', 'MTN', 'momo', 'bank_transfer', '', 'CASH'])(
+  // Still refused, and for the reasons that matter: a display name, a shouted
+  // code, an empty string and anything with a space or punctuation in it
+  // cannot be a channel code, so none can be stored as a method.
+  it.each(['Cash', 'MTN', 'CASH', '', 'mtn money', '1up', '_cash', 'a', 'cash-at-hand'])(
     'rejects %s',
     (method) => {
       expect(paymentMethodSchema.safeParse(method).success).toBe(false);
@@ -180,24 +210,31 @@ describe('recording a payment', () => {
     if (result.success) expect(result.data.externalReference).toBeNull();
   });
 
-  it('rejects a cash payment carrying a reference', () => {
+  it('rejects a reference on a channel whose row carries none', () => {
     // Refused rather than ignored: silently dropping it would lose
     // information the staff member believed they had recorded.
-    const result = recordPaymentSchema.safeParse({
-      ...base,
-      paymentMethod: 'cash',
-      externalReference: 'RECEIPT-BOOK-42',
-    });
+    //
+    // Phase 7, F17: asserted for `sacco_counter` as well as for `cash`,
+    // because the rule is the channel's own column and not the name "cash".
+    for (const method of ['cash', 'sacco_counter']) {
+      const result = withRegister.safeParse({
+        ...base,
+        paymentMethod: method,
+        externalReference: 'RECEIPT-BOOK-42',
+      });
 
-    expect(result.success).toBe(false);
-    if (!result.success) {
-      expect(JSON.stringify(result.error.issues)).toMatch(/no network reference/i);
+      expect(result.success, method).toBe(false);
+      if (!result.success) {
+        expect(JSON.stringify(result.error.issues)).toMatch(
+          /carry no external reference/i,
+        );
+      }
     }
   });
 
-  it('requires a reference for Mobile Money', () => {
-    for (const method of ['mtn_mobile_money', 'airtel_money']) {
-      const result = recordPaymentSchema.safeParse({
+  it('requires a reference for a channel whose row demands one', () => {
+    for (const method of ['mtn_mobile_money', 'airtel_money', 'bank']) {
+      const result = withRegister.safeParse({
         ...base,
         paymentMethod: method,
       });
@@ -207,6 +244,20 @@ describe('recording a payment', () => {
         expect(JSON.stringify(result.error.issues)).toMatch(/recorded twice/i);
       }
     }
+  });
+
+  it('leaves a channel it has no rule for to the posting function', () => {
+    // §4. Nothing here invents an answer for a code the register did not
+    // describe: `post_payment` refuses it and names the channels in use,
+    // which is a better message than this layer could produce — and, more to
+    // the point, the database is where the rule lives.
+    const result = recordPaymentSchema.safeParse({
+      ...base,
+      paymentMethod: 'never_registered',
+      externalReference: 'REF-123',
+    });
+
+    expect(result.success).toBe(true);
   });
 
   it('accepts Mobile Money with a reference, normalised', () => {
@@ -372,19 +423,23 @@ describe('the payment search filter', () => {
     }
   });
 
-  it('rejects an unknown method or status', () => {
-    // `bank` was the example here until Phase 10 made it a real method, so
-    // the case is restated with one that is still not: a cheque is not a
-    // method this system records.
-    expect(paymentSearchSchema.safeParse({ method: 'cheque' }).success).toBe(false);
-    expect(paymentSearchSchema.safeParse({ method: 'bank_transfer' }).success).toBe(
+  it('rejects an unknown status, and a method that is not a code', () => {
+    // Phase 7, F17: the method filter takes any well-formed channel code,
+    // because the register decides what the channels are and a filter that
+    // refused a newly registered one would make its payments unfindable. A
+    // *malformed* method is still refused, and so is an unknown status —
+    // status is a closed set in the schema, which is correct: a payment is
+    // posted or reversed, and that is not configuration.
+    expect(paymentSearchSchema.safeParse({ method: 'Cheque' }).success).toBe(false);
+    expect(paymentSearchSchema.safeParse({ method: 'bank transfer' }).success).toBe(
       false,
     );
     expect(paymentSearchSchema.safeParse({ status: 'deleted' }).success).toBe(false);
   });
 
-  it('accepts bank, which Phase 10 added', () => {
+  it('accepts a channel registered after the release', () => {
     expect(paymentSearchSchema.safeParse({ method: 'bank' }).success).toBe(true);
+    expect(paymentSearchSchema.safeParse({ method: 'sacco_counter' }).success).toBe(true);
   });
 
   it('bounds the page number', () => {

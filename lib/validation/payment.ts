@@ -29,7 +29,12 @@
 
 import { z } from 'zod';
 
-import { PAYMENT_METHODS } from '@/lib/domain/payment';
+import {
+  PAYMENT_METHOD_CODE,
+  paymentMethodLabel,
+  type PaymentMethodLabels,
+  type ReferenceRule,
+} from '@/lib/domain/payment';
 import {
   businessDateSchema,
   optionalString,
@@ -51,9 +56,22 @@ export const paymentAmountSchema = ugxAmountFromText({
   nonPositive: 'Enter an amount greater than zero.',
 });
 
-export const paymentMethodSchema = z.enum(PAYMENT_METHODS, {
-  error: 'Choose how the payment was received.',
-});
+/**
+ * A payment channel's code.
+ *
+ * A shape, not an enum. Phase 7, F17: the vocabulary is
+ * `public.payment_channels`, and a `z.enum` here would be a second copy of it
+ * that only a release could change — so a channel the Owner registered would
+ * have been refused by this schema before the database ever saw it. Existence
+ * is checked by the posting functions and by a RESTRICT foreign key, inside
+ * the transaction that records the money.
+ */
+export const paymentMethodSchema = z
+  .string({ error: 'Choose how the payment was received.' })
+  .trim()
+  .min(2, 'Choose how the payment was received.')
+  .max(32, 'Choose how the payment was received.')
+  .regex(PAYMENT_METHOD_CODE, 'Choose how the payment was received.');
 
 /**
  * A Mobile Money transaction reference, normalised.
@@ -92,46 +110,67 @@ export const idempotencyKeySchema = uuidSchema;
 /**
  * Recording a payment.
  *
- * The cross-field rule — a reference for Mobile Money, none for cash — is
- * checked here as well as in the database. Here so the staff member is told
- * before they confirm; there because this layer can be bypassed.
+ * The cross-field rule — a reference where the channel carries one, none
+ * where it does not — is checked here as well as in the database. Here so the
+ * staff member is told before they confirm; there because this layer can be
+ * bypassed.
+ *
+ * Phase 7, F17: the rule is an argument rather than
+ * `value.paymentMethod !== 'cash'`. Call it with the register's answer —
+ * `referenceRule(await getPaymentChannels())` — and a channel registered
+ * yesterday is checked correctly. Call it with nothing and the cross-field
+ * check is skipped for every code, which is what `recordPaymentSchema` below
+ * does: the shape is still checked, and the posting function still refuses a
+ * reference that does not belong.
  */
-export const recordPaymentSchema = z
-  .object({
-    loanId: uuidSchema,
-    amount: paymentAmountSchema,
-    paymentMethod: paymentMethodSchema,
-    externalReference: z
-      .union([externalReferenceSchema, z.literal('')])
-      .transform((value) => (value === '' ? null : value))
-      .nullable()
-      .optional(),
-    idempotencyKey: idempotencyKeySchema,
-    notes: optionalString(1_000),
-  })
-  .superRefine((value, ctx) => {
-    const isMobileMoney = value.paymentMethod !== 'cash';
+export function recordPaymentSchemaFor(
+  rule: ReferenceRule = {},
+  labels: PaymentMethodLabels = {},
+) {
+  return z
+    .object({
+      loanId: uuidSchema,
+      amount: paymentAmountSchema,
+      paymentMethod: paymentMethodSchema,
+      externalReference: z
+        .union([externalReferenceSchema, z.literal('')])
+        .transform((value) => (value === '' ? null : value))
+        .nullable()
+        .optional(),
+      idempotencyKey: idempotencyKeySchema,
+      notes: optionalString(1_000),
+    })
+    .superRefine((value, ctx) => {
+      const requires = rule[value.paymentMethod];
 
-    if (isMobileMoney && (value.externalReference ?? null) === null) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['externalReference'],
-        message:
-          'Enter the transaction reference from the network. It is what stops the same payment being recorded twice.',
-      });
-    }
+      // A code the caller gave no rule for. Not an error here: the posting
+      // function names the channels in use, which is a better message than
+      // anything this layer could invent.
+      if (requires === undefined) return;
 
-    // Refused rather than ignored: silently dropping a reference a staff
-    // member typed would lose information they believed they had recorded.
-    if (!isMobileMoney && (value.externalReference ?? null) !== null) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['externalReference'],
-        message:
-          'A cash payment has no network reference. Its payment number is its reference.',
-      });
-    }
-  });
+      if (requires && (value.externalReference ?? null) === null) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['externalReference'],
+          message:
+            'Enter the transaction reference from the network or the bank. It is what stops the same payment being recorded twice.',
+        });
+      }
+
+      // Refused rather than ignored: silently dropping a reference a staff
+      // member typed would lose information they believed they had recorded.
+      if (!requires && (value.externalReference ?? null) !== null) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['externalReference'],
+          message: `${paymentMethodLabel(value.paymentMethod, labels)} payments carry no external reference. The payment number is the reference.`,
+        });
+      }
+    });
+}
+
+/** The shape alone, for a caller with no register to hand. */
+export const recordPaymentSchema = recordPaymentSchemaFor();
 
 export type RecordPaymentInput = z.infer<typeof recordPaymentSchema>;
 

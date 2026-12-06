@@ -14,10 +14,15 @@ import { ROUTES } from '@/config/app';
 import { contextCan } from '@/lib/auth/context';
 import { guardPermission } from '@/lib/auth/guard';
 import { getDocumentBranding } from '@/lib/data/company';
+import { getPaymentChannels } from '@/lib/data/finance';
 import { getPayment, getPaymentAllocations } from '@/lib/data/payments';
 import { getLoan } from '@/lib/data/loans';
 import { formatInstant } from '@/lib/domain/datetime';
-import { PAYMENT_METHOD_LABELS, PAYMENT_STATUS_LABELS } from '@/lib/domain/payment';
+import {
+  paymentMethodLabel,
+  paymentMethodLabels,
+  PAYMENT_STATUS_LABELS,
+} from '@/lib/domain/payment';
 import { DateValue } from '@/components/ui/data-value';
 import { PageHeader } from '@/components/ui/page-header';
 
@@ -55,11 +60,17 @@ export default async function PaymentDetailPage({
 
   if (payment === null) notFound();
 
-  const [allocations, branding, loan] = await Promise.all([
+  const [allocations, branding, loan, channels] = await Promise.all([
     getPaymentAllocations(paymentId),
     getDocumentBranding(),
     getLoan(payment.loanId),
+    // Phase 7, F17: the channel register names the method. On a receipt this
+    // matters more than anywhere else — a borrower's proof of payment should
+    // not read `sacco_counter`.
+    getPaymentChannels(),
   ]);
+
+  const methodLabels = paymentMethodLabels(channels);
 
   const isReversed = payment.status === 'reversed';
 
@@ -77,6 +88,7 @@ export default async function PaymentDetailPage({
           receivedAt={payment.receivedAt}
           outstandingAfter={payment.outstandingAfter}
           timeZone={branding.timezone}
+          methodLabels={methodLabels}
         />
       ) : null}
 
@@ -132,7 +144,9 @@ export default async function PaymentDetailPage({
                 <Money amount={payment.amount} struck={isReversed} />
               </span>
             </Detail>
-            <Detail label="Method">{PAYMENT_METHOD_LABELS[payment.paymentMethod]}</Detail>
+            <Detail label="Method">
+              {paymentMethodLabel(payment.paymentMethod, methodLabels)}
+            </Detail>
             {payment.externalReference === null ? null : (
               <Detail label="Transaction reference">
                 <span className="font-mono break-all">{payment.externalReference}</span>
@@ -260,6 +274,7 @@ export default async function PaymentDetailPage({
           reversedAt={payment.reversedAt}
           reversalReason={payment.reversalReason}
           allocations={allocations}
+          methodLabels={methodLabels}
         />
       </section>
 

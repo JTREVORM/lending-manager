@@ -12,6 +12,8 @@ import { ROUTES } from '@/config/app';
 import { guardPermission } from '@/lib/auth/guard';
 import { getOwnClientRecord } from '@/lib/data/clients';
 import { getPortalBranding } from '@/lib/data/company';
+import { getPaymentChannels } from '@/lib/data/finance';
+import { paymentMethodLabels } from '@/lib/domain/payment';
 import { listClientPayments } from '@/lib/data/payments';
 import {
   getSavingsAccountForClient,
@@ -102,7 +104,7 @@ export default async function PortalPage() {
   // name, locale, timezone and logo, with the registration and tax numbers
   // left out. The portal shell above already reads it, so with the
   // request-scoped memoisation on that function this costs nothing here.
-  const [payments, branding, positions, loans, savingsAccount, benefitClaims] =
+  const [payments, branding, positions, loans, savingsAccount, benefitClaims, channels] =
     await Promise.all([
       client === null ? Promise.resolve([]) : listClientPayments(client.id),
       getPortalBranding(),
@@ -116,6 +118,10 @@ export default async function PortalPage() {
       // whose column list is the disclosure policy — so an assessor's note
       // cannot reach this page even if a later edit asked for every column.
       client === null ? Promise.resolve([]) : listPortalClaims(),
+      // Phase 7, F17. Readable by any signed-in reader, this member included:
+      // the channel names are on the face of their own payment history, and
+      // the row says nothing confidential.
+      getPaymentChannels(),
     ]);
 
   // The second round of savings reads, which need the account id from the
@@ -223,7 +229,10 @@ export default async function PortalPage() {
           savings come first: a claim is money the business owes the member,
           and a loan is money they owe it. Absent rather than empty for
           somebody who has never claimed. */}
-      <PortalClaimsPanel claims={benefitClaims} />
+      <PortalClaimsPanel
+        claims={benefitClaims}
+        methodLabels={paymentMethodLabels(channels)}
+      />
 
       {client !== null && current.length > 0 ? (
         <section aria-labelledby="my-loans-heading" className="min-w-0 space-y-4">
@@ -268,7 +277,11 @@ export default async function PortalPage() {
             Payments you have made
           </h2>
 
-          <PortalPaymentHistory payments={payments} timeZone={branding.timezone} />
+          <PortalPaymentHistory
+            payments={payments}
+            timeZone={branding.timezone}
+            methodLabels={paymentMethodLabels(channels)}
+          />
 
           <p className="text-text-muted text-sm">
             Quote the receipt number if you ever need to ask about a payment. For your
