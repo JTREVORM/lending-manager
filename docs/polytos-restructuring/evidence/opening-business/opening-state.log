@@ -1,0 +1,47 @@
+=== the installation this run was executed against ===
+      database       |                                                                  server                                                                  
+---------------------+------------------------------------------------------------------------------------------------------------------------------------------
+ lending_opening_e2e | PostgreSQL 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1) on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, 64-bit
+(1 row)
+
+
+=== migrations applied ===
+ERROR:  relation "supabase_migrations.schema_migrations" does not exist
+LINE 1: ...lect pg_catalog.count(*)::text as migrations from supabase_m...
+                                                             ^
+
+=== the book, after the whole opening walk ===
+           what           | how_many 
+--------------------------+----------
+ clients                  | 1
+ loans                    | 0
+ membership_fee_receipts  | 1
+ memberships              | 1
+ savings_accounts         | 1
+ staff (non-client roles) | 3
+(6 rows)
+
+
+=== the terms the Owner settled, as revisions of the shipped 2.0 ===
+ version |   status   | interest_basis | interest_method | savings_to_loan_multiplier_bps | qualifying_months_consecutive | savings_withdrawal_with_active_loan | medical_benefit_cap_mode | death_confirmations_required 
+---------+------------+----------------+-----------------+--------------------------------+-------------------------------+-------------------------------------+--------------------------+------------------------------
+ 1.0     | draft      |                |                 |                                |                               |                                     |                          |                             
+ 2.0     | superseded | per_month      | flat            |                          20000 | f                             | blocked                             |                          |                            3
+ 2.1     | superseded | per_month      | flat            |                          15000 | f                             | blocked                             |                          |                            3
+ 2.2     | active     | per_month      | flat            |                          15000 | f                             | blocked                             | no_separate_cap          |                            3
+(4 rows)
+
+
+=== the write-once monthly convention, answered in a browser ===
+   key   |    month_anchor    
+---------+--------------------
+ monthly | clamp_to_month_end
+(1 row)
+
+
+=== intake, per activity, on the version now in force ===
+ version | enrolment | savings | lending | benefits 
+---------+-----------+---------+---------+----------
+ 2.2     | t         | t       | t       | t
+(1 row)
+

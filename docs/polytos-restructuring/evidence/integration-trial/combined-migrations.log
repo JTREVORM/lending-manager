@@ -1,0 +1,65 @@
+================================================================
+ POLYTOS - combined migration verification, 6 December 2026
+ Track A fcb53d7 + Track B 1c66576, trial merge, local only.
+ No production database was contacted. No migration was applied
+ to anything but these four throwaway local databases.
+================================================================
+
+INVENTORY
+  common ancestor 3751574 ......... 243 migrations
+  Track A adds .................... 3  (20261204010000-20261204030000)
+  Track B adds .................... 4  (20261204120000-20261204150000)
+  combined ........................ 250
+  historical migrations modified .. 0 on either branch
+  duplicate version numbers ....... 0
+
+PATH 1 - fresh installation (lending_combined_trial / lending_combined_test)
+  250 of 250 applied to an empty database, ON_ERROR_STOP=1, no error.
+
+PATH 2 - upgrade from the common development baseline, chronological
+  243 baseline, then Track A's 3, then Track B's 4: all applied.
+
+PATH 3 - upgrade from the common development baseline, REVERSED
+  243 baseline, then Track B's 4, then Track A's 3: all applied.
+  The seven migrations are mutually independent.
+
+PATH 4 - upgrade from the released production baseline (lending_upgrade236_test)
+  236 migrations, then three staff accounts seeded as production already
+  holds them, then the remaining 14 migrations.
+
+  Staff identity across the upgrade (whole-row md5 and role assignment):
+    IDENTICAL - no existing profile row or role assignment changed.
+
+  Capabilities per role, before -> after (added only, none removed):
+    owner_admin ............ 129 -> 133
+    secretary_treasurer .... 54  -> 63
+    manager ................ 96  -> 100
+
+  Role-permission grants, upgraded vs fresh install:
+    299 rows each, byte-identical.
+
+  Configuration records on the upgraded database:
+    branches = 1
+    business_settings = 1
+    company_settings = 1
+    finance_settings = 1
+    loan_products = 6
+    membership_policy_versions = 2
+    membership_settings = 1
+
+SCHEMA EQUIVALENCE
+  pg_dump --schema-only, normalized and sorted, 33,377 lines:
+5853c12b6c03a58f923d4c6533281f73    sch-lending_combined_test.txt
+5853c12b6c03a58f923d4c6533281f73    sch-lending_upgrade236_test.txt
+5853c12b6c03a58f923d4c6533281f73    n-up_chrono.txt
+5853c12b6c03a58f923d4c6533281f73    n-up_reversed.txt
+  All four paths produce the identical schema.
+
+HISTORICAL FINANCIAL DATA
+  None of the fourteen migrations executes UPDATE, DELETE or TRUNCATE
+  against journal_entries, journal_lines, loan_payments, loans,
+  savings_transactions, savings_accounts, membership_fee_receipts,
+  benefit_payments, agency_transactions, memberships, clients, profiles
+  or user_roles at migration time. Checked with function bodies excluded,
+  because a DML statement inside a function is that function's behaviour
+  and not something the migration runs.

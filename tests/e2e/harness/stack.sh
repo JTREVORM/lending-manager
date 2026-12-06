@@ -28,6 +28,16 @@
 # ## Usage
 #
 #   tests/e2e/harness/stack.sh up     start everything and seed
+#
+#   E2E_STORAGE=1 tests/e2e/harness/stack.sh up
+#                                     ...and a real Supabase Storage service,
+#                                     so document upload can be driven through
+#                                     a browser. See storage.sh.
+#
+#   E2E_OPENING_BUSINESS=1 tests/e2e/harness/stack.sh up
+#                                     every migration, then nothing but the
+#                                     first Owner — no seed and no book, so a
+#                                     browser can walk an opening business.
 #   tests/e2e/harness/stack.sh down   stop everything
 #   tests/e2e/harness/stack.sh env    print the environment for a client
 # ===========================================================================
@@ -43,6 +53,23 @@ PG_DB="${E2E_PG_DB:-lending_e2e}"
 POSTGREST_PORT="${E2E_POSTGREST_PORT:-3001}"
 SHIM_PORT="${E2E_SHIM_PORT:-8443}"
 APP_PORT="${E2E_APP_PORT:-3000}"
+# Polytos: when 1, a real Supabase Storage service is brought up alongside
+# everything else and `/storage/v1` is proxied to it. Off by default, so the
+# existing stack, both CI gates and every suite behave exactly as before.
+STORAGE="${E2E_STORAGE:-0}"
+STORAGE_PORT="${E2E_STORAGE_PORT:-5000}"
+
+# Polytos: when 1, the stack is brought up as a business opening for the first
+# time — every migration applied, and then nothing but the one bootstrap a
+# real installation gets. No seed, no book, no staff but the first Owner.
+#
+# Phase 8 §16.4 recorded that the empty-installation path was verified at the
+# database layer and not in a browser, and said why: "the harness seeds a
+# working book before the application starts, so no browser session exists
+# against a database with no company in it". This is that missing stack.
+OPENING="${E2E_OPENING_BUSINESS:-0}"
+OPENING_OWNER_NAME="${E2E_OPENING_OWNER_NAME:-Nakabugo Christine Ssali}"
+OPENING_OWNER_PHONE="${E2E_OPENING_OWNER_PHONE:-0772400401}"
 
 # The harness's own credentials. Synthetic, local-only, and never a secret:
 # the database listens on loopback, the shim signs with a key generated into
@@ -148,6 +175,29 @@ start() {
   log "database"
   if [[ -n "${E2E_REAL_AUTH_BINARY:-}" ]]; then
     node "${HARNESS_DIR}/real-auth-bootstrap.mjs"
+  elif [[ "${STORAGE}" == "1" ]]; then
+    # The real storage schema has to exist before this project's migrations
+    # run — 20261001000700 inserts into `storage.buckets` and three later
+    # migrations create policies on `storage.objects`. `storage.sh prepare`
+    # creates the database and lets the real service install its own schema
+    # into it; the migrations then go on top, which is the order a hosted
+    # project is already in. `storage.sh` explains what happens if they are
+    # applied the other way round.
+    #
+    # The cluster has to be up before the database can be created, and
+    # `pg-local.sh start` is idempotent.
+    PGLOCAL_PORT="${PG_PORT}" PGLOCAL_DB="${PG_DB}" \
+      "${PROJECT_ROOT}/scripts/pg-local.sh" init >/dev/null
+    PGLOCAL_PORT="${PG_PORT}" PGLOCAL_DB="${PG_DB}" \
+      "${PROJECT_ROOT}/scripts/pg-local.sh" start >/dev/null
+    E2E_PG_PORT="${PG_PORT}" E2E_PG_USER="${PG_USER}" E2E_PG_DB="${PG_DB}" \
+    E2E_RUN_DIR="${RUN_DIR}" E2E_STORAGE_PORT="${STORAGE_PORT}" \
+      "${HARNESS_DIR}/storage.sh" prepare
+    PGLOCAL_KEEP_DATABASE=1 PGLOCAL_PORT="${PG_PORT}" PGLOCAL_DB="${PG_DB}" \
+      "${PROJECT_ROOT}/scripts/pg-local.sh" migrate >/dev/null
+    E2E_PG_PORT="${PG_PORT}" E2E_PG_USER="${PG_USER}" E2E_PG_DB="${PG_DB}" \
+    E2E_RUN_DIR="${RUN_DIR}" E2E_STORAGE_PORT="${STORAGE_PORT}" \
+      "${HARNESS_DIR}/storage.sh" grants
   else
   PGLOCAL_PORT="${PG_PORT}" PGLOCAL_DB="${PG_DB}" "${PROJECT_ROOT}/scripts/pg-local.sh" setup >/dev/null 2>&1 ||
     PGLOCAL_PORT="${PG_PORT}" PGLOCAL_DB="${PG_DB}" "${PROJECT_ROOT}/scripts/pg-local.sh" migrate >/dev/null
@@ -185,6 +235,14 @@ start() {
   psql "postgresql://${PG_USER}@127.0.0.1:${PG_PORT}/${PG_DB}" \
     -q -c "notify pgrst, 'reload schema';" >/dev/null
 
+  # Empty unless storage mode is on, in which case the shim proxies
+  # `/storage/v1` to it. Empty means the shim answers 503 there with the
+  # reason, which a suite can tell apart from a refusal.
+  local storage_url=""
+  if [[ "${STORAGE}" == "1" ]]; then
+    storage_url="http://127.0.0.1:${STORAGE_PORT}"
+  fi
+
   log "auth shim"
   if [[ -n "${E2E_REAL_AUTH_BINARY:-}" ]]; then
     setsid node "${HARNESS_DIR}/real-auth-serve.mjs" </dev/null > "${RUN_DIR}/real-auth.log" 2>&1 &
@@ -196,16 +254,35 @@ start() {
   E2E_PG_PORT="${PG_PORT}" E2E_PG_DB="${PG_DB}" E2E_PG_USER="${PG_USER}" \
   E2E_POSTGREST_PORT="${POSTGREST_PORT}" E2E_SHIM_PORT="${SHIM_PORT}" \
   E2E_PUBLISHABLE_KEY="${PUBLISHABLE_KEY}" E2E_SECRET_KEY="${SECRET_KEY}" \
+  E2E_STORAGE_URL="${storage_url}" \
     setsid node "${HARNESS_DIR}/shim.mjs" </dev/null > "${RUN_DIR}/shim.log" 2>&1 &
   echo $! > "${RUN_DIR}/shim.pid"
 
   await_service "the auth shim" "${RUN_DIR}/shim.log" \
     curl -skf -o /dev/null "https://127.0.0.1:${SHIM_PORT}/auth/v1/health"
 
+  if [[ "${OPENING}" == "1" ]]; then
+    # The one thing a real installation is given, by the real script, through
+    # the real API: `scripts/bootstrap-owner.ts`. It is the only path in the
+    # system that creates authority from nothing, it needs the secret key, it
+    # refuses to run twice, and it leaves the account owing a password change.
+    # Nothing else is written — no company, no product, no client, no
+    # membership terms — because the point of this stack is that the Owner has
+    # to configure all of it through the interface.
+    log "opening business (bootstrap owner only — no seed)"
+    # shellcheck disable=SC1090
+    source <(print_env)
+    BOOTSTRAP_OWNER_PASSWORD="${HARNESS_PASSWORD:-Screenshot#Demo2026}" \
+      npx tsx "${PROJECT_ROOT}/scripts/bootstrap-owner.ts" \
+        --name "${OPENING_OWNER_NAME}" \
+        --phone "${OPENING_OWNER_PHONE}" > "${RUN_DIR}/bootstrap.log" 2>&1 ||
+      { tail -20 "${RUN_DIR}/bootstrap.log" >&2; exit 1; }
+  else
   log "seed"
   E2E_DATABASE_URL="postgresql://${PG_USER}@127.0.0.1:${PG_PORT}/${PG_DB}" \
     node "${HARNESS_DIR}/seed.mjs" > "${RUN_DIR}/seed.log" 2>&1 ||
     { tail -20 "${RUN_DIR}/seed.log" >&2; exit 1; }
+  fi
 
   log "application"
   if [[ -n "${E2E_REAL_AUTH_BINARY:-}" ]]; then
@@ -231,11 +308,19 @@ start() {
       # sign-in path answers. A stack that fails between those points is
       # exactly what produced four `auth.setup.ts` timeouts and 519 specs
       # "did not run" in CI, with nothing in the output to say why.
+      if [[ "${OPENING}" == "1" ]]; then
+        # `verify.mjs` checks the sign-in path against the seed manifest, and
+        # the opening stack has no manifest and no seeded owner. The
+        # equivalent check here is the bootstrapped Owner's own sign-in, which
+        # is the first thing the suite does and the only account that exists.
+        log "opening business: ${OPENING_OWNER_PHONE} owes a password change"
+      else
       log "verifying the sign-in path"
       if ! E2E_POSTGREST_URL="http://127.0.0.1:${POSTGREST_PORT}" \
            node "${HARNESS_DIR}/verify.mjs"; then
         echo "error: the stack is serving but cannot sign anybody in." >&2
         exit 1
+      fi
       fi
       log "ready on http://127.0.0.1:${APP_PORT}"
       return 0
@@ -274,6 +359,14 @@ stop() {
   kill_ours "shim.mjs"
   kill_ours "postgrest"
 
+  # Removed unconditionally rather than only in storage mode: `down` is also
+  # how a stack brought up with E2E_STORAGE=1 is cleared by someone who has
+  # forgotten they set it, and leaving the container behind would hold the
+  # port and the database open.
+  if command -v "${E2E_CONTAINER_RUNTIME:-docker}" >/dev/null 2>&1; then
+    E2E_RUN_DIR="${RUN_DIR}" "${HARNESS_DIR}/storage.sh" down >/dev/null 2>&1 || true
+  fi
+
   log "stopped"
 }
 
@@ -302,6 +395,14 @@ export E2E_DATABASE_URL="postgresql://${PG_USER}@127.0.0.1:${PG_PORT}/${PG_DB}"
 export E2E_PG_DB="${PG_DB}"
 export E2E_PG_USER="${PG_USER}"
 export E2E_PG_PORT="${PG_PORT}"
+# Polytos: set only in storage mode. A suite reads it to decide whether this
+# stack has an object store at all, rather than guessing from a failed upload.
+export E2E_STORAGE="${STORAGE}"
+# Polytos: 1 when this stack is an installation opening for the first time.
+export E2E_OPENING_BUSINESS="${OPENING}"
+export E2E_OPENING_OWNER_PHONE="${OPENING_OWNER_PHONE}"
+export E2E_OPENING_OWNER_NAME="${OPENING_OWNER_NAME}"
+$(if [[ "${STORAGE}" == "1" ]]; then echo "export E2E_STORAGE_URL=\"http://127.0.0.1:${STORAGE_PORT}\""; fi)
 ENV
 }
 

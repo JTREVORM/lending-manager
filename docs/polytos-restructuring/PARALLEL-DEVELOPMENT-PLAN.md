@@ -215,6 +215,29 @@ capability set; the combination is a state neither track has ever built.
 
 Phases 9 and 10 run after integration, not before.
 
+### Preparation done, 6 December 2026 — steps 1 to 3, and dry runs of 4 to 8
+
+The client authorized **preparation only**: *"You may perform a disposable local trial merge
+of the existing verified snapshots for conflict analysis. Do not push that trial merge or
+update polytos-integration… Actual integration requires my explicit approval after
+Phase 7."* The trial was done in a throwaway local worktree on Track A `fcb53d7` and Track B
+`1c66576`, and the worktree and its databases were removed afterwards. All three branch heads
+were confirmed unmoved: `polytos-integration` `3751574`, `polytos-finance-agency` `1c66576`,
+`polytos-customer-lending` `fcb53d7`.
+
+| Step of the list above | What preparation established |
+| --- | --- |
+| 1, 2, 3 | Done. `INTEGRATION-CONFLICT-MATRIX.md`: **10 conflicts**, each with its cause and the resolution it takes, plus the 10 shared files whose automatic merge can be trusted — `lib/navigation/nav-items.ts` among them, despite +251 lines on one side and −503 on the other |
+| 4 | Dry-run. Every conflict has a resolution that keeps **both** implementations; none is resolved by taking one side wholesale. A first crude `--theirs` pass produced 29 `tsc` errors and was discarded — that was the resolution's fault, not the merge's |
+| 5 | `types/database.types.ts` is regenerated, not merged. `COMBINED-MIGRATION-PLAN.md` |
+| 6, 7 | Dry-run. **250 migrations** into an empty database, 0 errors, and four upgrade paths — fresh, from the 236-migration production baseline, from the common development baseline, and each track's range first — all producing one identical schema, md5 `5853c12b6c03a58f923d4c6533281f73`. An upgrade from 236 left the seeded staff identity's row unchanged, added capabilities only, and produced 299 function grants identical to a fresh install |
+| 8 | Dry-run. `tsc` clean, **2,981** unit and integration tests passing, all **19** database projects passing (**2,794** tests), the money audit and the security certification clean |
+| 9, 10 | **Not attempted.** A browser acceptance suite and the four CI gates on a combined build are not preparation; they need the real merge, which is not authorized |
+
+**Nothing about the integrated application is therefore verified.** Every integrated row in
+`FINAL-OPERATIONAL-TEST-PLAN.md` is marked `NOT VERIFIED`, and must stay so until the
+branches are actually combined and tested under the client's authorization.
+
 ---
 
 ## 9. Production restrictions, in force for both tracks
@@ -240,8 +263,10 @@ Phases 9 and 10 run after integration, not before.
 | --- | --- | --- |
 | Branch | `polytos-customer-lending` | `polytos-finance-agency` |
 | Assigned phases | 3, 4, 8 | 5, 6, 7 |
-| Authorized now | **Phase 4 only** — Phase 3 approved by the client 5 Dec 2026 (Decision H); Phase 8 waits for a further approval | per the client's instruction to Claude 2 |
-| Migration range | `20261204010000`–`20261204095959` — Phase 3 needed no migration; Phase 4's are listed in `CUSTOMER-LENDING-HANDOVER.md` §6 | `20261204120000`–`20261204235959` |
+| Delivered | 3, 4 and 8 — **all three accepted** by the client (8 on 6 Dec 2026). Integration preparation done on top | 5 (PASS, `6039b97`) and 6 (`1c66576`) |
+| Authorized now | **Nothing.** Track A waits for the authorization to integrate, which waits on Phase 7 | Phase 7, per the client's instruction to Claude 2 |
+| Migration range | `20261204010000`–`20261204095959` — 3 used `20261203*`, Phase 4 one file, Phase 8 two | `20261204120000`–`20261204235959` — 4 files |
+| Latest commit | `fcb53d7` | `1c66576`; implementation certification on `a3c4260` and `8b6323b` |
 | Handover | `CUSTOMER-LENDING-HANDOVER.md` | Claude 2's own |
 
 Track A's live status, commit by commit, is in `CUSTOMER-LENDING-HANDOVER.md`. Phase 3's
@@ -250,8 +275,19 @@ acceptance decision is in `PHASE-3-HANDOVER.md`; Phase 4's is in `PHASE-4-HANDOV
 ### Integration considerations already recorded
 
 Per §4's rule and the client's instruction that a shared change of the other track's is to
-be recorded rather than overwritten, the known ones are tabulated in
-`CUSTOMER-LENDING-HANDOVER.md` §5.1. At 5 December 2026 there is one, **I-1**: Track B's
-change to `tests/e2e/specs/forced-password-api.spec.ts`, which reads the PostgREST port
-from the environment so the six forced-password boundary tests can run against an isolated
-stack. Track A has never touched that file, so it merges one-sidedly.
+be recorded rather than overwritten, the first one was tabulated in
+`CUSTOMER-LENDING-HANDOVER.md` §5.1 — **I-1**: Track B's change to
+`tests/e2e/specs/forced-password-api.spec.ts`, which reads the PostgREST port from the
+environment so the six forced-password boundary tests can run against an isolated stack.
+Track A has never touched that file, so it merges one-sidedly.
+
+**Since 6 December 2026 the authoritative list is `INTEGRATION-CONFLICT-MATRIX.md`**, which
+supersedes that single entry: ten conflicts C-1…C-10, each measured on the trial merge, with
+the resolution each takes. Two are worth knowing before any work on either branch continues:
+
+- **The harness `stack.sh` and its seed are changed on both sides.** Track A added the
+  object store and the opening-business bootstrap; Track B added its own isolation. Neither
+  may reimplement the other's — the resolution keeps both, and the matrix says how.
+- **F17 is not Track B's alone.** Dynamic payment methods reach 7 database CHECK constraints
+  and 23 TypeScript modules, two of the affected tables being Track A's, so Phase 7 should be
+  planned against the combined schema. Raised with the client as **Q10**.

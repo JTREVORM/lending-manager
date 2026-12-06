@@ -13,6 +13,11 @@
  * Security and the real privileges, which is why PostgREST refuses `anon`
  * reads exactly as the schema intends.
  *
+ * Polytos: `/storage/v1` is proxied to the real `supabase/storage-api` when
+ * `tests/e2e/harness/storage.sh` has started one, which is what closes the
+ * limitation Phase 4 and Phase 8 both recorded — that document upload had
+ * never been exercised through a browser against real object storage.
+ *
  * HARNESS ONLY. The JWT secret and the certificate below are throwaway values
  * generated for this container; nothing here is a credential for anything.
  */
@@ -49,6 +54,12 @@ const POSTGREST = {
   host: '127.0.0.1',
   port: Number(process.env.E2E_POSTGREST_PORT ?? 3001),
 };
+
+// The real Supabase Storage service, when `tests/e2e/harness/storage.sh` has
+// started one. Absent, `/storage/v1` answers 503 with the reason rather than
+// a 404 that reads like a missing object — a test must be able to tell
+// "there is no object store here" from "the upload was refused".
+const STORAGE_URL = process.env.E2E_STORAGE_URL ?? null;
 
 const db = new Client({
   connectionString:
@@ -428,6 +439,71 @@ function handleRest(req, res, url, body) {
   proxied.end();
 }
 
+/**
+ * `/storage/v1` → the real `storage-api`.
+ *
+ * The same key translation as `handleRest`, for the same reason: the
+ * application presents a Supabase API key, and the service behind this door
+ * wants a JWT. The secret key becomes a `service_role` token; a session's own
+ * JWT is passed through untouched, which is what makes the fifteen Row Level
+ * Security policies on `storage.objects` evaluate as the signed-in member of
+ * staff rather than as a superuser.
+ *
+ * Streamed in both directions rather than buffered. An upload is a
+ * `multipart/form-data` body of up to ten megabytes and a download is the
+ * document itself; buffering either would change what is being tested from
+ * "the bytes cross the wire" to "the bytes fit in memory".
+ *
+ * A signed URL is minted by the service as a path under `/object/sign/...`,
+ * which `supabase-js` joins to this origin — so the browser fetches the
+ * signed URL back through this same proxy, and the signature is verified by
+ * the service that issued it.
+ */
+function handleStorage(req, res, url) {
+  if (STORAGE_URL === null) {
+    return send(res, 503, {
+      message:
+        'No object store in this harness. Start one with ' +
+        '`tests/e2e/harness/storage.sh` and set E2E_STORAGE_URL, or bring the ' +
+        'stack up with E2E_STORAGE=1.',
+    });
+  }
+
+  const token = bearer(req);
+  const headers = { ...req.headers };
+  delete headers.host;
+
+  if (token === SECRET_KEY) {
+    const now = Math.floor(Date.now() / 1000);
+    headers.authorization = `Bearer ${signJwt({
+      role: 'service_role',
+      iat: now,
+      exp: now + 300,
+    })}`;
+  } else if (token === null || token === PUBLISHABLE_KEY) {
+    // No session. Left unauthenticated on purpose: the buckets are private,
+    // so the service must refuse it, and that refusal is one of the things
+    // the acceptance suite asserts.
+    delete headers.authorization;
+  }
+
+  const target = new URL(
+    url.pathname.replace('/storage/v1', '') + (url.search ?? ''),
+    STORAGE_URL,
+  );
+
+  const proxied = httpRequest(target, { method: req.method, headers }, (upstream) => {
+    res.writeHead(upstream.statusCode ?? 502, upstream.headers);
+    upstream.pipe(res);
+  });
+
+  proxied.on('error', (error) => {
+    send(res, 502, { message: `Storage unreachable: ${String(error)}` });
+  });
+
+  req.pipe(proxied);
+}
+
 // ---------------------------------------------------------------------------
 // Server
 // ---------------------------------------------------------------------------
@@ -455,6 +531,10 @@ const server = createServer(
       });
     }
 
+    if (url.pathname.startsWith('/storage/v1')) {
+      return handleStorage(req, res, url);
+    }
+
     if (url.pathname.startsWith('/rest/v1')) {
       if (req.method === 'GET' || req.method === 'HEAD') {
         return handleRest(req, res, url, undefined);
@@ -468,4 +548,9 @@ const server = createServer(
 
 server.listen(PORT, '127.0.0.1', () => {
   console.log(`supabase shim listening on https://127.0.0.1:${String(PORT)}`);
+  console.log(
+    STORAGE_URL === null
+      ? 'storage: none (uploads will be refused with 503)'
+      : `storage: ${STORAGE_URL}`,
+  );
 });

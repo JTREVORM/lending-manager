@@ -1,0 +1,27 @@
+
+Running 22 tests using 1 worker
+
+  ✓   1 [setup] › tests/e2e/specs/auth.setup.ts:35:7 › sign in once per role › clear whatever a previous run spent (24ms)
+  ✓   2 [setup] › tests/e2e/specs/auth.setup.ts:40:9 › sign in once per role › owner (929ms)
+  ✓   3 [setup] › tests/e2e/specs/auth.setup.ts:40:9 › sign in once per role › manager (769ms)
+  ✓   4 [setup] › tests/e2e/specs/auth.setup.ts:40:9 › sign in once per role › secretary (628ms)
+  ✓   5 [setup] › tests/e2e/specs/auth.setup.ts:40:9 › sign in once per role › borrower (572ms)
+  ✓   6 [setup] › tests/e2e/specs/auth.setup.ts:49:7 › sign in once per role › the credentials are the harness’s own, not a person’s (5ms)
+  ✓   7 [document-storage] › tests/e2e/specs/document-storage.write.spec.ts:261:7 › an authorized officer files a client document › uploads a photograph, and the bytes are in the object store (1.3s)
+  ✓   8 [document-storage] › tests/e2e/specs/document-storage.write.spec.ts:297:7 › an authorized officer files a client document › the photograph is then retrievable through a signed URL (902ms)
+  ✓   9 [document-storage] › tests/e2e/specs/document-storage.write.spec.ts:321:7 › an authorized officer files a client document › refuses an executable that claims to be a photograph (958ms)
+  ✓  10 [document-storage] › tests/e2e/specs/document-storage.write.spec.ts:344:7 › an authorized officer files a client document › says what to do again when an upload is refused (1.3s)
+  ✓  11 [document-storage] › tests/e2e/specs/document-storage.write.spec.ts:366:7 › an authorized officer files a client document › a replaced photograph does not destroy the one it replaced (890ms)
+  ✓  12 [document-storage] › tests/e2e/specs/document-storage.write.spec.ts:387:7 › an authorized officer files a client document › stores an identity document as a PDF, privately (1.2s)
+  ✓  13 [document-storage] › tests/e2e/specs/document-storage.write.spec.ts:414:7 › an authorized officer files a client document › the identity document opens through a one-minute signed URL (560ms)
+  ✓  14 [document-storage] › tests/e2e/specs/document-storage.write.spec.ts:439:7 › supporting documents on a loan application › files a supporting document and records its metadata (2.9s)
+  ✓  15 [document-storage] › tests/e2e/specs/document-storage.write.spec.ts:496:7 › supporting documents on a loan application › refuses a disguised executable, and keeps what was typed (2.5s)
+  ✓  16 [document-storage] › tests/e2e/specs/document-storage.write.spec.ts:528:7 › the Secretary/Treasurer may not file client documents › is not offered the controls, and the identity document stays restricted (791ms)
+  ✓  17 [document-storage] › tests/e2e/specs/document-storage.write.spec.ts:552:7 › a customer cannot reach staff-held documents › cannot open the staff client record at all (495ms)
+  ✓  18 [document-storage] › tests/e2e/specs/document-storage.write.spec.ts:563:7 › a customer cannot reach staff-held documents › a stored object is not readable by a customer, even at its exact path (170ms)
+  ✓  19 [document-storage] › tests/e2e/specs/document-storage.write.spec.ts:606:7 › a customer cannot reach staff-held documents › an unauthenticated request reaches no object (23ms)
+  ✓  20 [document-storage] › tests/e2e/specs/document-storage.write.spec.ts:627:7 › a client document cannot be deleted or overwritten › the Owner cannot delete a stored client document (135ms)
+  ✓  21 [document-storage] › tests/e2e/specs/document-storage.write.spec.ts:646:7 › a client document cannot be deleted or overwritten › an existing object cannot be replaced in place (108ms)
+  ✓  22 [document-storage] › tests/e2e/specs/document-storage.write.spec.ts:663:7 › a client document cannot be deleted or overwritten › a path outside a known client folder is refused (111ms)
+
+  22 passed (18.3s)

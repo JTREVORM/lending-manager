@@ -4,11 +4,19 @@
 pick the project up from here.
 
 **Last updated** 6 December 2026
-**Updated at commit** `dc808df` on `polytos-customer-lending` — **Phases 1, 2, 3
-and 4 are approved. Phase 8 is complete, signed off as PASS, and awaits the client's
-acceptance. Nothing else is authorized for Track A:** the client's instruction is
-*"Complete Phase 8 only, then stop for my approval."* Track B passed **Phase 5** (PASS on
-`6039b97`, run 47511207385) and is authorized for Phase 6 on its own branch.
+**Updated at commit** `fcb53d7` on `polytos-customer-lending` — **Phases 1, 2, 3, 4 and 8
+are accepted by the client.** Phase 8 was accepted on 6 December 2026 on the four green
+gates of run 47623610062. What followed it, and what this file was last updated for, is
+**integration preparation and the authorized closure of the outstanding verification
+gaps** — not a new phase. **Integration itself is not authorized**; it needs the client's
+explicit approval after Track B completes Phase 7. Track B passed **Phase 5** (PASS on
+`6039b97`, run 47511207385), has delivered **Phase 6** (`1c66576`) and is proceeding with
+Phase 7 on its own branch.
+
+**The five integration-preparation deliverables are the current reading order for anyone
+resuming Track A:** `INTEGRATION-READINESS-REPORT.md`, `INTEGRATION-CONFLICT-MATRIX.md`,
+`COMBINED-MIGRATION-PLAN.md`, `FINAL-OPERATIONAL-TEST-PLAN.md`,
+`EXISTING-PORTFOLIO-IMPORT-ASSESSMENT.md`.
 
 **The project is now in parallel development on two branches.** Read
 `PARALLEL-DEVELOPMENT-PLAN.md` to learn which track owns what, then the handover for the
@@ -116,19 +124,46 @@ git log --oneline -5 origin/ccr-0c30cbdc-1gvsu9
 | **Phase 3 — client and member login accounts** | `PHASE-3-HANDOVER.md` §1–§10, commits `8a2f330` … `7b84b16` | The provisioning layer, the counter's screens and §5 |
 | **Phase 3 — the customer and membership portal, and its acceptance suite** | `PHASE-3-HANDOVER.md` §11–§15, `CUSTOMER-LENDING-HANDOVER.md`, commits `fc82f65` … `f6695fe` | **Approved** by the client, 5 Dec 2026 |
 | **Phase 4 — loan applications and member lending** | `PHASE-4-HANDOVER.md`, commits `21439c2` … `9f6bd92` | **Accepted** by the client, 5 Dec 2026, conditional on the CI certification, which passed. Three limitations preserved — §16 of the Phase 8 handover restates them |
-| **Phase 8 — Membership Settings replaces the policy workflow** | `PHASE-8-HANDOVER.md`, commits `6016f38` … `dc808df` | **Verified in a browser. PASS. Awaiting the client's acceptance** |
+| **Phase 8 — Membership Settings replaces the policy workflow** | `PHASE-8-HANDOVER.md`, commits `6016f38` … `fcb53d7` | **Accepted** by the client, 6 Dec 2026, on run 47623610062 |
 | The contract between the two parallel tracks | `PARALLEL-DEVELOPMENT-PLAN.md`, commit `74df1d3` | In force |
+| **The closure of the outstanding verification gaps** — document upload against real object storage, fresh business setup through a browser, the harness defects | `PHASE-8-HANDOVER.md` §16.8, `evidence/document-storage/`, `evidence/opening-business/` | **Done.** 22 + 19 browser tests on stacks built from nothing |
+| **Integration preparation** — assessment, conflict matrix, combined migration plan, operational test plan, portfolio-import assessment | the five documents named at the top of this file | **Done. Integration itself is NOT authorized** |
 
 ---
 
 ## 3. Current task
 
-**Phase 8 — simplified membership settings — is complete and awaits the client's
-acceptance. No other work is authorized for Track A.** The client accepted Phase 4 and
-authorized Phase 8 on 5 December 2026 (Decision I); Phase 8 was completed on 6 December
-2026. Its report is `PHASE-8-HANDOVER.md`, and its verdict is §18 of that document.
+**Nothing is in progress. Track A waits for the client on two things:** the authorization to
+integrate with Track B, which cannot be given until Track B completes Phase 7, and the five
+decisions listed in §10 and §11.
 
-Phase 8 delivered, on `polytos-customer-lending`:
+**What was done after Phase 8's acceptance** (the work this file was last updated for) was
+the client's integration-preparation order of 6 December 2026. In brief:
+
+- **The limitation that gated production acceptance is closed.** Supporting-document upload
+  is verified through a browser against the real `supabase/storage-api` with a file backend
+  — authorized upload, storage, metadata, retrieval, validation, refusal of unauthorized
+  access, cross-customer isolation, a private bucket, failure recovery and refusal of
+  replacement or deletion. 22 tests on a stack built from nothing.
+  `tests/e2e/specs/document-storage.write.spec.ts`, `tests/e2e/harness/storage.sh`,
+  `evidence/document-storage/`.
+- **A genuine opening-business scenario is verified through a browser.** From a newly
+  migrated installation holding nothing but the bootstrapped Owner: the Owner signs in and
+  is forced to change the bootstrap password, configures the company, creates the Manager
+  and the Secretary/Treasurer, answers all ten membership decisions and the write-once
+  monthly convention, membership becomes available, the Secretary registers the first
+  member and creates their login, enrols them, and the member reaches their own portal.
+  19 tests, `tests/e2e/specs/opening-business.write.spec.ts`, `evidence/opening-business/`.
+- **Three harness defects corrected narrowly** — §9 below.
+- **The membership acceptance limitation was measured, not guessed**, and is put to the
+  client as five options with two recommended. It is a contractual question, not a defect,
+  and nothing was decided. `INTEGRATION-READINESS-REPORT.md` §4.4.
+- **The integration was measured on a disposable local trial merge** that was never pushed:
+  10 conflicts with known resolutions, `tsc` clean, 2,981 unit and integration tests
+  passing, 250 migrations applying, all 19 database projects passing. The trial worktrees
+  and databases were removed afterwards and all three branch heads confirmed unmoved.
+
+Phase 8 itself delivered, on `polytos-customer-lending`:
 
 - **one Membership Settings screen** at `/membership/settings`, in the five sections the
   client's §4 names — general membership, savings, member lending, membership benefits,
@@ -279,30 +314,29 @@ docs/polytos-restructuring/evidence/phase-2/                   48 screenshots + 
 
 ## 5. Exact next steps
 
-**Phase 8 is complete and nothing else is authorized for Track A.** Track A's own brief is
-`CUSTOMER-LENDING-HANDOVER.md` §10. In short:
+**Phase 8 is accepted, integration is prepared, and nothing further is authorized for
+Track A.** Track A's own brief is `CUSTOMER-LENDING-HANDOVER.md` §10. In short:
 
-1. Read `PHASE-8-HANDOVER.md` — §13 for the 30 scenarios one by one, §14 for the actual
-   verification numbers, §15 for the eleven defects, §16 for the seven limitations, §18 for the
-   verdict. Nothing in Phase 8's scope is left open; what is deliberately not done is §17.
-2. **Wait for the client.** §19 of the Phase 8 order: *"Complete Phase 8 only, then stop
-   for my approval."* Phase 9 is not authorized, and Phases 5–7 are Track B's.
-3. Do not rebuild a Phase 3 or Phase 4 feature. Both are approved; they must stay working,
-   and the full regression on this head is the evidence that they do.
-4. **The one limitation that gates production acceptance** is Phase 4's first:
-   supporting-document upload is not verified through a browser against real object storage,
-   because the harness has no object store. It is not Phase 8's to close.
-5. **Do not merge Track B.** Integration needs the client's explicit authorization and
-   targets `polytos-integration`. Track B passed Phase 5 (PASS on `6039b97`, run
-   47511207385) and is authorized for Phase 6; its one shared-harness change is recorded as
-   integration consideration **I-1** in `CUSTOMER-LENDING-HANDOVER.md` §5.1, deliberately
-   not reimplemented.
-6. Two Phase 8 things are deliberately hard to undo. The monthly repayment convention is
-   **write-once**, so a suite that answers it needs an installation of its own —
-   `E2E_PG_DB=lending_fresh_e2e bash tests/e2e/harness/stack.sh up`, then
-   `npx playwright test --project=fresh-install`. And the in-force chain refuses UPDATE and
-   DELETE for every caller including the table owner, so a test restores state by saving the
-   business content back, never by deleting a row.
+1. Read the five integration-preparation documents, starting with
+   `INTEGRATION-READINESS-REPORT.md`. §1 of it is the verdict with the measurement table;
+   §6 is the five decisions the client owes.
+2. **Wait for the client.** The integration-preparation order ends: *"Actual integration
+   will be authorized after Claude 2 completes Phase 7."* Phase 9 is not authorized.
+3. Do not rebuild a Phase 3, 4 or 8 feature. All three are accepted; they must stay
+   working, and the regression on this head is the evidence that they do.
+4. **Do not merge Track B.** The trial merge was disposable, local and never pushed.
+   `polytos-integration` still stands at `3751574` and must not be moved without the
+   client's authorization. `INTEGRATION-CONFLICT-MATRIX.md` holds the ten conflicts and the
+   resolution each one takes; `COMBINED-MIGRATION-PLAN.md` holds the nine-step procedure.
+5. **Three browser projects each need a stack of their own**, because each one spends
+   something that cannot be spent twice. `document-storage` needs the object store
+   (`E2E_STORAGE=1 E2E_PG_DB=lending_storage_e2e`); `opening-business` needs an installation
+   nobody has touched (`E2E_OPENING_BUSINESS=1 E2E_PG_DB=lending_opening_e2e`);
+   `fresh-install` needs one whose monthly convention is unanswered
+   (`E2E_PG_DB=lending_fresh_e2e`). Each skips itself with its remedy when its stack is
+   absent, so the ordinary CI run is unaffected — verified: 35 skipped, 6 passed, exit 0.
+6. The in-force chain refuses UPDATE and DELETE for every caller including the table owner,
+   so a test restores state by saving the business content back, never by deleting a row.
 7. Push every verified milestone as its own commit. Do not accumulate a phase.
 
 ---
@@ -311,6 +345,13 @@ docs/polytos-restructuring/evidence/phase-2/                   48 screenshots + 
 
 The repository stands at **246 migrations**, all forward-only. **No historical migration has
 been edited.**
+
+Track B has four of its own, outside Track A's reserved range. **The combined inventory is
+250**, measured on the trial merge, not estimated — and the two ranges are independent, so
+either ordering produces the same schema. `COMBINED-MIGRATION-PLAN.md` has the four upgrade
+paths and the nine-step procedure. Note that the local harness does **not** maintain
+`supabase_migrations.schema_migrations`; the hosted project does, and duplicate-version
+prevention depends on it.
 
 Phase 8 added two, and Phase 4 one, all inside Track A's reserved range
 `20261204010000`–`20261204095959`:
@@ -362,6 +403,43 @@ Both paths the client requires were run, and the logs are committed:
 ---
 
 ## 7. Tests executed, and the actual results
+
+### Gap closure and integration preparation — 6 December 2026
+
+On `polytos-customer-lending`, after Phase 8's acceptance:
+
+```
+typecheck                      clean
+lint                           clean
+format:check                   clean (repository-wide)
+unit + integration             2,936 passed                   (101 files)
+database, all 19 projects      2,762 passed, 111 files, 0 failed
+money arithmetic audit         no hazard
+security certification         "No unreviewed privileged exposure"
+document-storage project       22 passed, real supabase/storage-api v1.28.3, file backend
+opening-business project       19 passed, installation built from nothing
+new projects on an ordinary    35 skipped, 6 passed, exit 0 — neither can redden CI
+  stack (the CI condition)
+```
+
+On the **disposable local trial merge** of Track A `fcb53d7` and Track B `1c66576`, which
+was never pushed and whose worktree and databases were removed afterwards:
+
+```
+merge conflicts                10, every one with a known resolution
+typecheck after resolution     0 errors
+unit + integration             2,981 passed
+migrations, from zero          250 into an empty database, 0 errors
+database, all 19 projects      2,794 passed, 0 failed
+four migration paths           one identical schema, md5 5853c12b6c03a58f923d4c6533281f73
+upgrade from 236               staff identity row unchanged; capabilities added only;
+                               299 grants identical to a fresh install
+```
+
+`INTEGRATION-CONFLICT-MATRIX.md` and `COMBINED-MIGRATION-PLAN.md` carry the detail. **None
+of this makes the integrated application verified** — `FINAL-OPERATIONAL-TEST-PLAN.md`
+marks every integrated scenario `NOT VERIFIED` and must stay that way until the branches
+are actually combined with the client's authorization and tested.
 
 ### Phase 8 — 6 December 2026, branch head `dc808df`
 
@@ -490,7 +568,12 @@ Two things worth knowing before the next browser run:
   design — `loan-lifecycle.write.spec.ts` withdraws the pending application, for instance.
   Run `stack.sh down && stack.sh up` between full runs.
 - **`tests/e2e/harness/fixtures.json` is generated** by `stack.sh up` and its UUIDs change
-  every time. A diff on that file is not a change anybody made.
+  every time. A diff on that file is not a change anybody made. It **cannot** simply be
+  untracked: the `security release rehearsal` gate reads the committed file before anything
+  seeds. `.gitattributes` marks it so a diff is at least quiet about it.
+- **Three projects need a stack of their own** and step aside when they do not have one —
+  §5 item 5 names the three command lines. `fresh-install` must stay last in
+  `playwright.config.ts`; the config now throws at load time if it is not.
 
 ---
 
@@ -521,6 +604,25 @@ failure during provisioning can leave an orphaned authentication identity that o
 Owner can clear, and a retry is then refused with the remedy named rather than creating a
 second identity.
 
+### Corrected on 6 December 2026, under the integration-preparation order
+
+| Defect | Correction |
+| --- | --- |
+| A bare `npm test` ran the database suites against whatever `DATABASE_URL` happened to hold | `tests/db/guarantor-concentration.test.ts` carried the last unguarded path; the guard now covers it. The suites refuse to run unless the database name ends `_test` or `_e2e` and equals `PGLOCAL_DB` |
+| `fresh-install` had to be declared last in `playwright.config.ts`, by convention only | `playwright.config.ts` now throws at load time if it is not, so the ordering cannot be broken silently |
+| `fixtures.json` churn looked like a change somebody made | `.gitattributes` marks it. It cannot be untracked — §8 says why |
+| Two new browser projects would have reddened the CI `browser` gate, which runs with no project filter | Both now `test.skip` on their environment precondition and name the remedy, while still failing hard on a *spent* installation. Verified empirically: 35 skipped, 6 passed, exit 0 |
+
+**Two findings worth knowing, neither a defect in the product:**
+
+- `/users` renders every staff name twice — a phone card marked `md:hidden` and a table
+  marked `hidden md:block`. `getByText(name).first()` therefore resolves to a hidden node at
+  desktop width. Filter on visibility instead.
+- `auth.sign-in` is limited to **8 attempts per 300 seconds, per address *and* per
+  identifier**, consumed before the password is even checked. A browser suite that signs in
+  more than eight times in five minutes locks itself out. Carry `storageState` instead of
+  signing in repeatedly; do not reach for `resetRateLimits()`.
+
 ---
 
 ## 10. Outstanding blockers
@@ -530,17 +632,24 @@ second identity.
 | ~~The client's approval of Phase 2~~ | ~~Phase 3~~ | **Given** |
 | ~~The client's approval of Phase 3~~ | ~~Phase 4~~ | **Given**, 5 Dec 2026 |
 | ~~The client's acceptance of Phase 4~~ | ~~Phase 8~~ | **Given**, 5 Dec 2026, conditional on the CI certification, which passed |
-| **The client's acceptance of Phase 8** | everything after it in Track A | The client — this is where Track A stops |
+| ~~The client's acceptance of Phase 8~~ | ~~integration preparation~~ | **Given**, 6 Dec 2026, on the four green gates of run 47623610062 |
+| **Authorization to integrate Track A and Track B** | the integrated build, and everything after it | The client, after Claude 2 completes Phase 7. Preparation is done: `INTEGRATION-READINESS-REPORT.md` |
+| **Five client decisions** | see the table | The client — `INTEGRATION-READINESS-REPORT.md` §6 |
 | Open question **Q1** — confirm Decision D4 (Manager may register providers) | Phase 6 | The client. **Track B's**, with Phase 6 |
 | Open question **Q2** — do capital or agency transactions exist in production? | Phases 5–7 | The client. **Track B's** |
 | Open question **Q3** — the original specification is not in the repository | Fidelity of Phases 3–10 | The client |
 | Open question **Q4** — Scenarios A–G are not defined anywhere | Phase 10 | The client |
 | ~~Open question **Q5** — Phase 8 policy architecture design approval~~ | ~~Phase 8~~ | **Answered** 5 Dec 2026 by the work order, which authorized Phase 8 directly and specified the interface. Decision I |
 
-Track A is blocked only by the acceptance of Phase 8. Q3 still affects how faithfully the
-remaining phases can be built, and is worth raising again with that acceptance. The one
-*product* limitation that gates production acceptance — supporting-document upload verified
-against real object storage — is Phase 4's, restated in `PHASE-8-HANDOVER.md` §16.
+Track A is now blocked only by the authorization to integrate, which waits on Phase 7. Q3 still
+affects how faithfully the remaining phases can be built and is worth raising again.
+
+**The limitation that gated production acceptance is closed.** Supporting-document upload is
+verified through a browser against real object storage — the real `supabase/storage-api` with a
+file backend, 22 tests passing on a stack built from nothing, files written to the backend.
+`PHASE-8-HANDOVER.md` §16.8 and `evidence/document-storage/`. Phase 8's §16.2, §16.4 and §16.6
+are closed there too; §16.5 is reviewed and put to the client as five options
+(`INTEGRATION-READINESS-REPORT.md` §4.4).
 
 ---
 
@@ -573,6 +682,11 @@ Full text in `DECISION-LOG.md`. In brief:
 | D6 | The counter gets two narrow capabilities, not staff administration | ✅ In force, implemented |
 | D7 | Portal notifications are derived from the customer's own records | ✅ **Answered by the client 4 Dec 2026.** Built and verified |
 | D8 | `clients:manage_login` goes to the counter, not only to the Owner | ✅ In force, implemented |
+| J | Phase 8 accepted; integration prepared; integration itself waits for Phase 7 | ✅ In force (6 Dec 2026) |
+| — | Acceptance of changed membership terms: options A–E | **Awaiting the client.** `INTEGRATION-READINESS-REPORT.md` §4.4; C and D recommended |
+| — | Whether a customer may read their own photograph in the portal | **Awaiting the client.** §4.2; currently refused by design |
+| — | Whether F17 is planned against the combined schema rather than Track B alone | **Awaiting the client.** It touches two of Track A's tables |
+| — | Scope of the existing-portfolio import | **Awaiting the client.** `EXISTING-PORTFOLIO-IMPORT-ASSESSMENT.md` §B.6 |
 
 ---
 
@@ -595,6 +709,15 @@ Full text in `DECISION-LOG.md`. In brief:
   file. Playwright re-imports it per worker, so a seed landing mid-run changes the IDs under
   the suite and the failures that follow are an artefact, not a defect.
   `CUSTOMER-LENDING-HANDOVER.md` §7 has the detail; Phase 8 lost a full regression to it.
+- **Integration:** `polytos-integration` is at `3751574` and must not be moved. Do not merge
+  Track A into Track B or Track B into Track A, and do not push a trial merge. A trial merge
+  for analysis is allowed only in a disposable local worktree, and must be removed.
+  Integration needs the client's explicit authorization, after Track B completes Phase 7.
+- **Track B's branch is read-only** to Track A. Where both tracks have changed the same
+  harness, document the required integration rather than build a competing implementation.
+- **Historical finance:** an existing portfolio's past disbursements and repayments must
+  never be posted as newly occurring financial transactions. They enter as opening balances.
+  `EXISTING-PORTFOLIO-IMPORT-ASSESSMENT.md`.
 - **Do not** access the old testing database, resume backup development, or introduce paid
   services.
 - **Commit discipline:** push continuity docs before a phase; push each verified milestone
@@ -613,7 +736,8 @@ Full text in `DECISION-LOG.md`. In brief:
    state in a conversation you cannot see.
 3. **Check §3 for the current task and §5 for the exact next step.** Work from those, not
    from your own reading of what seems most urgent.
-4. **Ask the client only the five open questions in §10**, and only if they block you.
+4. **Ask the client only the open questions in §10 and the pending decisions in §11**, and
+   only if they block you. Four of them were raised on 6 December 2026 and are unanswered.
 5. **Keep this file current.** Update it before you end a task or a session — branch, commit,
    completed work, current task, files changed, migrations, tests and their *actual* results,
    defects, blockers, next steps. A handover that says "tests pass" without a count is not a

@@ -1,0 +1,31 @@
+Auto-merging components/layout/app-shell.tsx
+Auto-merging components/layout/nav-items.ts
+Auto-merging components/layout/primary-nav.tsx
+CONFLICT (content): Merge conflict in components/layout/primary-nav.tsx
+Auto-merging docs/polytos-restructuring/ACCEPTANCE-TEST-MATRIX.md
+CONFLICT (content): Merge conflict in docs/polytos-restructuring/ACCEPTANCE-TEST-MATRIX.md
+Auto-merging docs/polytos-restructuring/DECISION-LOG.md
+CONFLICT (content): Merge conflict in docs/polytos-restructuring/DECISION-LOG.md
+Auto-merging docs/polytos-restructuring/MASTER-ROADMAP.md
+CONFLICT (content): Merge conflict in docs/polytos-restructuring/MASTER-ROADMAP.md
+Auto-merging docs/polytos-restructuring/PROGRESS-TRACKER.md
+CONFLICT (content): Merge conflict in docs/polytos-restructuring/PROGRESS-TRACKER.md
+Auto-merging lib/auth/routing.ts
+Auto-merging lib/permissions/permissions.ts
+Auto-merging lib/supabase/proxy.ts
+Auto-merging playwright.config.ts
+CONFLICT (content): Merge conflict in playwright.config.ts
+Auto-merging scripts/lib/clean-slate.mjs
+Auto-merging tests/db/clean-slate.test.ts
+Auto-merging tests/e2e/specs/evidence.ts
+CONFLICT (content): Merge conflict in tests/e2e/specs/evidence.ts
+Auto-merging tests/e2e/specs/fixtures.ts
+CONFLICT (content): Merge conflict in tests/e2e/specs/fixtures.ts
+Auto-merging tests/integration/navigation.test.tsx
+Auto-merging tests/unit/permissions.test.ts
+Auto-merging types/database.types.ts
+Auto-merging work/financial-reconciliation.json
+CONFLICT (content): Merge conflict in work/financial-reconciliation.json
+Auto-merging work/policy-upgrade-financial-report.json
+CONFLICT (content): Merge conflict in work/policy-upgrade-financial-report.json
+Automatic merge failed; fix conflicts and then commit the result.

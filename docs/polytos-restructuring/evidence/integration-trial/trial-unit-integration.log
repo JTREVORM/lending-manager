@@ -1,0 +1,9 @@
+
+ RUN  v5.0.3 /tmp/claude-0/s/337486726723/trial-merge
+
+
+ Test Files  102 passed | 1 skipped (103)
+      Tests  2981 passed | 6 skipped (2987)
+   Start at  10:30:28
+   Duration  19.90s (tests 41%, environment 35%, import 10%, transform 9%, setup 5%, worker 1%)
+

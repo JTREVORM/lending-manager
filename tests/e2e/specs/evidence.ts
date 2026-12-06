@@ -98,6 +98,43 @@ export async function evidencePhase8(page: Page, name: string): Promise<void> {
   await saveEvidence(page, name, EVIDENCE_PHASE_8);
 }
 
+/**
+ * Polytos document-storage verification. Its own directory, beside Phase 8's.
+ *
+ * Not a phase's directory, because this is not a phase: it is the closure of
+ * the one limitation Phase 4 (L-1) and Phase 8 (§16.1) both carried forward —
+ * *"supporting-document upload is not verified through a browser against real
+ * object storage"* — and the client's instruction is that it be resolved
+ * before production acceptance. A directory of its own so that no approved
+ * screenshot of Phases 2, 3, 4 or 8 can be overwritten by it.
+ */
+const EVIDENCE_STORAGE = join(
+  process.cwd(),
+  'docs/polytos-restructuring/evidence/document-storage',
+);
+
+export async function evidenceStorage(page: Page, name: string): Promise<void> {
+  await saveEvidence(page, name, EVIDENCE_STORAGE);
+}
+
+/**
+ * Polytos opening-business verification. Its own directory again.
+ *
+ * This closes Phase 8 §16.4 — *"the empty-installation path is verified at
+ * the database layer, not in a browser"* — so it is the record of a business
+ * being set up from nothing, not of a phase. Separate from every phase
+ * directory for the reason the others are: no approved screenshot of Phases
+ * 2, 3, 4 or 8 can be overwritten from here.
+ */
+const EVIDENCE_OPENING = join(
+  process.cwd(),
+  'docs/polytos-restructuring/evidence/opening-business',
+);
+
+export async function evidenceOpening(page: Page, name: string): Promise<void> {
+  await saveEvidence(page, name, EVIDENCE_OPENING);
+}
+
 async function saveEvidence(page: Page, name: string, directory: string): Promise<void> {
   const project = test.info().project.name;
 

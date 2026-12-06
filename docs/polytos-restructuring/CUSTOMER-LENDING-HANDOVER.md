@@ -488,10 +488,15 @@ member rather than hidden.
    the verification numbers, §15 the eleven defects, §16 the seven limitations, §18 the verdict.
    Phase 4's is `PHASE-4-HANDOVER.md`, on the same plan. This section is not the place that
    tracks either.
-3. **The one limitation that gates production acceptance** is Phase 4's first:
-   supporting-document upload is not verified through a browser against real object storage.
-   The harness has no object store. It must be done before final production acceptance, and
-   it is not Phase 8's to close.
+3. **~~The one limitation that gates production acceptance~~ — closed on 6 December 2026.**
+   Phase 4's L-1 and Phase 8's §16.1 both said supporting-document upload was not verified
+   through a browser against real object storage, because the harness had no object store.
+   It has one now: `tests/e2e/harness/storage.sh` runs the real `supabase/storage-api` with
+   its file backend, so the gap was a property of the harness rather than of the feature.
+   **22 passed** on a stack built from nothing, with files actually written to the backend.
+   See `INTEGRATION-READINESS-REPORT.md` §3.1, `PHASE-8-HANDOVER.md` §16.8 and
+   `evidence/document-storage/`. Phase 8's §16.2, §16.4 and §16.6 are closed in the same
+   place; §16.5 is reviewed and put to the client as five options.
 4. **Two things in Phase 8 are deliberately hard to undo, and a resumer should know why.**
    The monthly repayment convention is write-once, enforced in the function and in a table
    guard (D14), so a suite that answers it needs its own installation —
@@ -508,6 +513,20 @@ member rather than hidden.
    API test harness is recorded in §5 as an integration consideration and has **not** been
    overwritten.
 7. Push every verified milestone as its own commit. Do not accumulate a phase.
+8. **Integration is prepared but not authorized.** A disposable trial merge of `fcb53d7` and
+   Track B's `1c66576` was performed locally, measured and destroyed: 10 conflicts with known
+   resolutions, `tsc` clean, 2,981 unit and integration tests passing, 250 combined migrations
+   applying from zero, all 19 database projects passing on the combined schema (2,794 tests),
+   and a fresh install, two baseline upgrades and an upgrade from the released 236-migration
+   production baseline all producing the identical schema. It was never pushed; neither branch
+   was modified; `polytos-integration` was not touched. The five documents are
+   `INTEGRATION-READINESS-REPORT.md`, `INTEGRATION-CONFLICT-MATRIX.md`,
+   `COMBINED-MIGRATION-PLAN.md`, `FINAL-OPERATIONAL-TEST-PLAN.md` and
+   `EXISTING-PORTFOLIO-IMPORT-ASSESSMENT.md`.
+9. **Three browser projects each need a stack of their own**, and each consumes the
+   installation it runs on: `fresh-install`, `document-storage` and `opening-business`. The
+   commands are in `FINAL-OPERATIONAL-TEST-PLAN.md` §4. On the ordinary seeded stack all three
+   step aside, so a plain `npx playwright test` stays green.
 
 **Standing restrictions, in force for both tracks** (the client's §18, verbatim in
 `PARALLEL-DEVELOPMENT-PLAN.md` §9): no production Supabase, no old testing database, no

@@ -316,8 +316,47 @@ transactions, benefit claims and withdrawals are untouched: §7 of the order lim
 simplification to *business configuration*.
 
 **Outcome.** Phase 8 was completed on 6 December 2026 and signed off **PASS** with seven
-stated limitations — `PHASE-8-HANDOVER.md` §16, §18. Work **stops** for the client's
-approval, per §19: *"Complete Phase 8 only, then stop for my approval."*
+stated limitations — `PHASE-8-HANDOVER.md` §16, §18. Work **stopped** for the client's
+approval, per §19, and the client gave it the same day. See Decision J.
+
+---
+
+## Decision J — Phase 8 is accepted; integration is prepared but not performed
+
+**Approved** 6 December 2026, by the client's work order *"Track A Phase 8 Acceptance and
+Integration Preparation"*. **Phase** integration. **Status** In force.
+
+Phase 8's implementation is accepted. The client independently confirmed the four GitHub
+Actions gates green on `dc808df` (run 47620220518), and the documentation-only head
+`fcb53d7` carries the same four green on run 47623610062.
+
+**What the order authorizes.** Closing the outstanding verification gaps; reviewing the
+remaining membership limitation; preparing the integration; preparing the combined migration
+strategy; consolidating the final acceptance matrix; a read-only assessment of importing an
+existing portfolio.
+
+**What it does not authorize, in the client's own words.** *"You may perform a disposable
+local trial merge of the existing verified snapshots for conflict analysis. Do not push that
+trial merge or update polytos-integration. Do not merge either implementation into the other
+developer's branch. Actual integration requires my explicit approval after Phase 7."* Also:
+*"Do not begin additional membership feature development without authorization"*, *"Do not
+implement the import module during this assignment"*, *"Do not begin Phase 9"*, *"Do not
+claim Phase 10 completion"*, *"Do not deploy."*
+
+**Two conditions carried from Phase 4 and Phase 8, and how they stand.** The client's
+instruction on the document-upload gap was *"If the environment cannot support this
+verification, report the precise blocker. Do not claim the upload is verified."* The
+environment did support it: a real `supabase/storage-api` under Docker with a file backend
+and no paid service, synthetic documents only, 22 browser tests on a stack built from
+nothing. The gap is **closed**, with evidence. The fresh-business gap is closed the same way
+— *"Do not substitute an already configured financial book for a genuine opening-business
+scenario"* — by an installation holding nothing but the bootstrapped Owner, 19 browser
+tests. `PHASE-8-HANDOVER.md` §16.8.
+
+**Outcome.** Preparation is complete; the five deliverables are named at the top of
+`SESSION-HANDOVER.md`. Nothing about the integrated application is claimed as verified, and
+`FINAL-OPERATIONAL-TEST-PLAN.md` marks every integrated scenario `NOT VERIFIED` until the
+branches are actually combined and tested under the client's authorization.
 
 ---
 
@@ -649,6 +688,10 @@ choices; they are the operating conditions of the whole programme.
 | Q4 | **Please re-supply the definitions of acceptance Scenarios A–G.** They are referenced by the audit and enumerated nowhere in the repository. | Phase 10 | This commit |
 | ~~Q5~~ | ~~**Phase 8 policy architecture design** must be brought for approval before implementation.~~ **Answered 5 December 2026** by the client's work order, which authorized Phase 8 directly and specified the interface: *"Replace them with a straightforward Membership Settings interface."* See Decision I. | — | Phase 1 audit §10 |
 | ~~Q6~~ | ~~**Confirm D7:** should portal notifications be derived from the customer's own records, or should a borrower-addressed notification table be built?~~ **Answered 4 December 2026** by the Track A work order §4.1 and §4.3: derived from the customer's own records. See D7. | — | Phase 3 audit |
+| Q7 | **Must a member record their acceptance of changed membership terms, and on what footing?** The machinery exists, is granted and is audited; no screen reaches it, so after an ordinary settings save every existing member is governed by terms they have not accepted while `membership_terms_are_accepted()` still reports true, because it compares against the version frozen at enrolment. Measured, not inferred — `evidence/membership-acceptance/`. **Five options, A–E; C and D recommended.** This is a contractual question about the client's own obligations to their members, so no business policy was invented and nothing was decided. | Production acceptance of the membership programme; possibly a new phase | 6 Dec 2026, `INTEGRATION-READINESS-REPORT.md` §4.4 |
+| Q8 | **May a customer read their own photograph in the portal?** It is currently refused by design — the storage policies admit staff only, and the portal shows no photograph. Closing it would be a deliberate widening of a customer's read surface, so it is brought for approval rather than taken. | Nothing today | 6 Dec 2026, `INTEGRATION-READINESS-REPORT.md` §4.2 |
+| Q9 | **What is the scope of the existing-portfolio import?** No import capability of any kind exists. Six questions must be answered before an implementation can be specified — chiefly whether historical interest already accrued is restated or carried as an opening balance. **Historical disbursements and repayments must never be posted as newly occurring transactions**, which the assessment holds to throughout. | Going live for a business that already has clients, members, loans and savings | 6 Dec 2026, `EXISTING-PORTFOLIO-IMPORT-ASSESSMENT.md` §B.6 |
+| Q10 | **Should F17 (dynamic payment methods) be planned against the combined schema rather than Track B's branch alone?** It touches 7 database CHECK constraints and 23 TypeScript modules, and two of the affected tables are Track A's. Planning it on one branch alone will produce a conflict at integration. | Phase 7 | 6 Dec 2026, `INTEGRATION-CONFLICT-MATRIX.md` |
 
 ---
 
@@ -672,6 +715,16 @@ Recorded so that a later session does not mistake silence for permission.
   found it needs **no** extending either: the `profile_id = current_profile_id()`
   self-clauses are already complete across twenty migrations, and Phase 3 added nothing to
   them and relaxed nothing in them.
+- **No policy on members accepting changed terms.** Q7 is open and deliberately
+  undecided. No screen was built, no notification was sent, no member was recorded as having
+  accepted anything, and nothing in the system was changed to imply that members accept
+  changed terms automatically. The historical terms of existing loans and obligations stay
+  as they are.
+- **No portfolio import.** `EXISTING-PORTFOLIO-IMPORT-ASSESSMENT.md` is an assessment and a
+  proposal. No import code, no staging tables, no migration and no capability were created.
+- **No integration.** The trial merge of 6 December 2026 was local, disposable and never
+  pushed; its worktree and databases were removed. `polytos-integration` stands at
+  `3751574`, `polytos-finance-agency` at `1c66576`, both unmoved.
 - **No second identity for a member.** One person has one online account covering their
   customer and membership activity. What a member sees comes from their membership record,
   not from a second role or a second login (Phase 3 §4).

@@ -1,0 +1,41 @@
+POLYTOS — document-storage verification environment
+captured 2026-12-06T09:50:22Z, on a stack brought up from nothing
+
+service image             : supabase/storage-api:v1.28.3 — the service a hosted Supabase project runs
+backend                   : file (FILE_STORAGE_BACKEND_PATH), not S3. No paid infrastructure, nothing leaves the machine
+database                  : lending_storage_e2e — isolated, dropped and recreated by the harness
+front door                : https://127.0.0.1:8443/storage/v1  ->  http://127.0.0.1:5000
+application               : the production Next.js build, the same one the browser gate serves
+auth                      : the harness shim, signing with the secret the storage service verifies
+
+-- the real storage schema was installed BEFORE the project's migrations --
+storage.migrations applied : 44 (the service's own tenant migrations)
+real storage tables        : buckets, buckets_analytics, iceberg_namespaces, iceberg_tables, migrations, objects, prefixes, s3_multipart_uploads, s3_multipart_uploads_parts
+                            (not the reduced two-table stand-in in tests/helpers/supabase-shim.sql)
+
+-- the project's own migrations then applied on top, with no error --
+project migrations        : 246
+buckets                   : benefit-documents (private), client-documents (private), company-assets (private), guarantor-documents (private), loan-documents (private), membership-consent (private)
+policies on storage.objects: 15
+row level security         : enabled
+
+-- what is in the object store, and how it got there --
+Two kinds of row, told apart because the difference is the whole point of
+this exercise. The seed inserts metadata rows directly in SQL, as it always
+has, and no bytes exist behind them. The suite uploads through a browser
+form, so its rows have real bytes on the backend.
+
+  benefit-documents|9 rows|184320 bytes claimed
+  client-documents|4 rows|308 bytes claimed
+  loan-documents|1 rows|74 bytes claimed
+
+  files actually written to the backend : 5
+    client-documents : 4  (uploaded through the browser by this suite)
+    loan-documents   : 1  (uploaded through the browser by this suite)
+    benefit-documents: 0  (seeded rows only — the seed writes no bytes, and that is unchanged)
+
+-- every document in this suite is synthetic --
+The uploaded bytes are generated in tests/e2e/specs/document-storage.write.spec.ts.
+Each carries the literal text 'POLYTOS SYNTHETIC TEST DOCUMENT'. There is no
+customer photograph and no real identity document anywhere in this suite, which
+is what makes committing its screenshots acceptable.

@@ -15,7 +15,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { getClient, query, queryOne } from '../helpers/db';
+import { getClient, hasDatabase, query, queryOne, skipReason } from '../helpers/db';
 import {
   approveLoan,
   createDraftLoan,
@@ -77,7 +77,24 @@ async function activeLoansBacked(backerId: string): Promise<number> {
   return row.count;
 }
 
-describe('the guarantor concentration ceiling', () => {
+/**
+ * The database guard every other suite in `tests/db` already carries.
+ *
+ * Without it this file was the one of 111 that *failed* rather than skipped
+ * when `DATABASE_URL` is unset — a bare `npm test` reported five red tests
+ * that were a missing connection string, not a broken ceiling. Phase 4 and
+ * Phase 8 both recorded it as an outstanding harness defect; this is the
+ * omission that caused it, and the pattern is `money-movement.test.ts`'s.
+ */
+const describeDb = hasDatabase ? describe : describe.skip;
+
+if (!hasDatabase) {
+  describe('guarantor concentration suite', () => {
+    it.skip(`skipped — ${skipReason}`, () => undefined);
+  });
+}
+
+describeDb('the guarantor concentration ceiling', () => {
   it('refuses the disbursement that would take a guarantor past the ceiling', async () => {
     // The original defect, end to end, by the exact route that reaches it.
     //

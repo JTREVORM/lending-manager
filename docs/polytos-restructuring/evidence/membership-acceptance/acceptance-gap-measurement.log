@@ -1,0 +1,116 @@
+============================================================================
+POLYTOS - measurement of Phase 8 limitation 16.5
+unterminated quoted string
+
+terms with signedunterminated quoted string
+
+
+Read-only except for one settings save, made inside a transaction that is
+rolled back. Local harness database only. No production contact.
+============================================================================
+
+=== 1. BEFORE: every member is governed by the version they accepted ===
+ membership_number | status  | governed_by_now | accepted | accepted_check 
+-------------------+---------+-----------------+----------+----------------
+ MB260001          | active  | 998.2           | 998.2    | t
+ MB260002          | active  | 998.2           | 998.2    | t
+ MB260003          | active  | 998.2           | 998.2    | t
+ MB260004          | active  | 998.2           | 998.2    | t
+ MB260005          | pending | 998.2           |          | f
+ MB260006          | active  | 998.2           | 998.2    | t
+ MB260007          | active  | 998.2           | 998.2    | t
+ MB260008          | active  | 998.2           | 998.2    | t
+ MB260009          | active  | 998.2           | 998.2    | t
+(9 rows)
+
+
+=== 2. the acceptance recorded at enrolment, and what it required ===
+ADR-050: pending -> active is refused unless membership_fee_is_posted()
+and membership_terms_are_accepted() are both true. So an acceptance of
+the enrolling terms is mandatory and is on the record.
+ policy_version |   consent_method    | verification_status | has_signature_name | has_witness | has_evidence_digest 
+----------------+---------------------+---------------------+--------------------+-------------+---------------------
+ 998.2          | witnessed_in_branch | verified            | t                  | t           | t
+ 998.2          | witnessed_in_branch | verified            | t                  | t           | t
+ 998.2          | witnessed_in_branch | verified            | t                  | t           | t
+ 998.2          | witnessed_in_branch | verified            | t                  | t           | t
+ 998.2          | witnessed_in_branch | verified            | t                  | t           | t
+(5 rows)
+
+
+=== 3. what membership_terms_are_accepted() actually compares ===
+Against memberships.policy_version_id - the version the membership is
+HELD TO, frozen at enrolment - not against the version now governing it.
+                                      definition                                       
+---------------------------------------------------------------------------------------
+ CREATE OR REPLACE FUNCTION public.membership_terms_are_accepted(p_membership_id uuid)+
+  RETURNS boolean                                                                     +
+  LANGUAGE sql                                                                        +
+  STABLE SECURITY DEFINER                                                             +
+  SET search_path TO ''                                                               +
+ AS $function$                                                                        +
+   select exists (                                                                    +
+     select 1                                                                         +
+     from public.membership_terms_acceptances a                                       +
+     join public.memberships m on m.id = a.membership_id                              +
+     where a.membership_id = p_membership_id                                          +
+       and a.policy_version_id = m.policy_version_id                                  +
+       and a.verification_status = 'verified'                                         +
+   );                                                                                 +
+ $function$                                                                           +
+ 
+(1 row)
+
+
+=== 4. AFTER an ordinary Owner settings save (rolled back) ===
+BEGIN
+SET
+           acting_as_owner            
+--------------------------------------
+ 9e09d7fc-d30e-494a-a3a3-7f02d6ce544e
+(1 row)
+
+                                claims                                 
+-----------------------------------------------------------------------
+ {"sub":"9e09d7fc-d30e-494a-a3a3-7f02d6ce544e","role":"authenticated"}
+(1 row)
+
+            new_version_id            
+--------------------------------------
+ 0564c84a-546b-485c-9786-57fbf7d0638e
+(1 row)
+
+RESET
+ membership_number | status  | governed_by_now | accepted | accepted_check 
+-------------------+---------+-----------------+----------+----------------
+ MB260001          | active  | 998.3           | 998.2    | t
+ MB260002          | active  | 998.3           | 998.2    | t
+ MB260003          | active  | 998.3           | 998.2    | t
+ MB260004          | active  | 998.3           | 998.2    | t
+ MB260005          | pending | 998.3           |          | f
+ MB260006          | active  | 998.3           | 998.2    | t
+ MB260007          | active  | 998.3           | 998.2    | t
+ MB260008          | active  | 998.3           | 998.2    | t
+ MB260009          | active  | 998.3           | 998.2    | t
+(9 rows)
+
+ROLLBACK
+
+=== 5. what is reachable, and from where ===
+The machinery is complete and granted; no screen reaches it.
+                proname                |                                                                                            args                                                                                            
+---------------------------------------+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ accept_membership_policy_version      | p_membership_id uuid, p_policy_version_id uuid, p_consent_method text, p_signature_name text, p_signature_path text, p_witness_profile_id uuid, p_challenge_id uuid, p_accepted_place text
+ begin_membership_policy_transition    | p_to_version_id uuid, p_effective_on date, p_note text
+ complete_membership_policy_transition | p_transition_id uuid
+ preview_membership_policy_transition  | p_to_version_id uuid, p_effective_on date
+ transition_membership_to_policy       | p_transition_id uuid, p_membership_id uuid
+(5 rows)
+
+
+=== 6. the consent methods the table already accepts ===
+                                                                             consent_methods                                                                              
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ CHECK ((consent_method = ANY (ARRAY['member_portal'::text, 'one_time_code'::text, 'signature_document'::text, 'witnessed_in_branch'::text, 'legacy_typed_name'::text])))
+(1 row)
+

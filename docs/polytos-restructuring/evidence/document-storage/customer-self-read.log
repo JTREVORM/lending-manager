@@ -1,0 +1,51 @@
+POLYTOS — an observation the object store made visible for the first time
+captured 2026-12-06T09:51:18Z
+
+QUESTION
+  Can a customer signed in to the portal see their own photograph?
+
+ANSWER: no. Not their photograph and not their identity document.
+
+WHY
+  storage.objects policy client_documents_read, as it stands today:
+
+    ((bucket_id = 'client-documents'::text) AND (storage_path_client_id(name) IS NOT NULL) AND (EXISTS ( SELECT 1
+       FROM clients c
+      WHERE (c.id = storage_path_client_id(objects.name)))) AND
+    CASE storage_path_kind(name)
+        WHEN 'photo'::text THEN user_has_permission('clients:view'::text)
+        WHEN 'id'::text THEN user_has_permission('clients:view_nin'::text)
+        ELSE false
+    END)
+
+  Reading a photograph requires clients:view; reading an identity
+  document requires clients:view_nin. There is no self-clause — no
+  'or this object is in my own folder'. The capabilities each role holds:
+
+    manager|clients:documents, clients:view, clients:view_nin
+    owner_admin|clients:documents, clients:view, clients:view_nin
+    secretary_treasurer|clients:view
+    client            (holds none of the three)
+
+MEASURED, not inferred
+  Against the real storage service, with real tokens:
+    a Manager uploads a photograph into a customer's own client folder : 200
+    that same customer then reads it                                  : refused
+    that same customer asks the service to sign a URL for it          : refused
+
+CONSEQUENCE IN THE PRODUCT
+  app/(portal)/portal/profile/page.tsx calls signedDocumentUrl('clients',
+  client.photoPath). For a customer that call can only ever return null, so
+  the portal profile shows no photograph even when one is on record.
+
+POSITION
+  This is not a defect being hidden and it is not a weakness: it fails
+  closed, and the whole of Phase 3's isolation model is built on customers
+  holding no staff capability. But it is a product question nobody has
+  answered, because until there was an object store it could not be seen:
+  is a customer meant to see their own photograph in the portal?
+
+  NOT CHANGED HERE. Letting a customer read their own folder means adding
+  a clause to a storage policy that governs identity evidence, and the
+  'id' kind must stay out of it whatever is decided about 'photo'. That is
+  a decision for the client, recorded for approval rather than taken.

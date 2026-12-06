@@ -6,6 +6,12 @@ Every business workflow that must pass before the system is accepted.
 (Track A; contains every commit of `ccr-128be40c-1h8ogb` and of `ccr-0c30cbdc-1gvsu9`, the
 transitions being recorded in `SESSION-HANDOVER.md`)
 
+**This matrix covers Track A, branch by branch.** The plan for the **integrated**
+application — Track A and Track B combined — is `FINAL-OPERATIONAL-TEST-PLAN.md`. Every
+integrated scenario there is marked `NOT VERIFIED` and must stay so until the branches are
+actually combined, under the client's authorization, and tested. Nothing in this matrix may
+be read across to the integrated build.
+
 ## Columns
 
 | Column | Meaning |
@@ -38,10 +44,24 @@ transitions being recorded in `SESSION-HANDOVER.md`)
 | Auth | The repository's own GoTrue-compatible shim (the only substitution) |
 | Application | The production Next.js build, **not** the dev server |
 | Browser | Chromium via Playwright, signed in as real Owner, Manager and Secretary accounts |
+| Object storage | The real `supabase/storage-api:v1.28.3` under Docker, `STORAGE_BACKEND=file` — the same server Supabase runs, with a local disk behind it instead of S3. Brought up only for the `document-storage` project, by `tests/e2e/harness/storage.sh`. No paid service |
 | Harness | `tests/e2e/harness/stack.sh up` |
 
 Production (`lbmgfummtfqivjrjdcbx`) is never contacted. The old testing database is never
-accessed.
+accessed. Every document uploaded in a test is synthetic.
+
+**Three projects need a stack of their own**, because each spends something that cannot be
+spent twice — the object store, an untouched installation, or the write-once monthly
+convention:
+
+```bash
+E2E_STORAGE=1          E2E_PG_DB=lending_storage_e2e  bash tests/e2e/harness/stack.sh up
+E2E_OPENING_BUSINESS=1 E2E_PG_DB=lending_opening_e2e  bash tests/e2e/harness/stack.sh up
+                       E2E_PG_DB=lending_fresh_e2e    bash tests/e2e/harness/stack.sh up
+```
+
+Each skips itself and names its remedy when its stack is absent, so the ordinary CI run is
+unaffected.
 
 ---
 
@@ -536,12 +556,15 @@ accepted. Phase-scoped, and mostly not yet exercised.
 | W-18 | Secretary | Record an agent banking transaction | 6 | **Not started** |
 | W-19 | Secretary | Record a Mobile Money transaction from the Mobile Money module | 6 | **Not started** — F12 |
 | W-20 | Secretary | Take a utility or bill payment (Yaka, water, GOtv, DStv, school fees) | 7 | **Not started** — Decision D2 |
-| W-21 | Owner | Open the membership programme from a single settings form | 8 | **Not started** |
-| W-22 | Owner | Change a membership rule and be told what it means for existing members | 8 | **Not started** — no implementation today |
+| W-21 | Owner | Open the membership programme from a single settings form | 8 | **Verified** (Phase 8; and again from nothing on 6 Dec 2026 — the opening-business suite answers all ten decisions and the write-once convention from the settings screen on an installation holding only the bootstrapped Owner, and membership becomes available in that act) |
+| W-22 | Owner | Change a membership rule and be told what it means for existing members | 8 | **Verified** (Phase 8 — the effects panel sits on the settings screen above the Save). **One part is not delivered:** no screen records an individual member's acceptance of the changed terms. Reviewed, measured and put to the client as Q7 — `INTEGRATION-READINESS-REPORT.md` §4.4 |
 | W-23 | Member | Take a member loan against savings | 4, 8 | **Verified as a workflow** (Phase 4 — P4-21, P4-23a–d, under a valid configuration in an isolated fixture). **Not yet available on a fresh installation**, which needs Phase 8 — the two readinesses are distinguished in `PHASE-4-HANDOVER.md` §6, as the client's §9 requires |
 | W-24 | Secretary | Record a member savings deposit and a withdrawal request | 2, 4 | **Not started.** Savings deposits and withdrawals are **outside the client's Phase 4 work order**, whose §4–§12 are loan applications and member lending; the phase label here predates that order |
 | W-25 | Manager | Approve and post a savings withdrawal | 4 | **Not started** — outside the client's Phase 4 work order, as W-24 |
 | W-26 | Secretary → Manager → Owner | Open, assess and pay a benefit claim | 4 | **Not started** — outside the client's Phase 4 work order, as W-24 |
+| W-27 | Secretary | Attach a supporting document to a loan application and retrieve it | 4 | **Verified** 6 Dec 2026 against real object storage — `tests/e2e/specs/document-storage.write.spec.ts`, 22 tests, `evidence/document-storage/`. Upload, storage, metadata, retrieval, validation, refusal of unauthorized access, cross-customer isolation, a private bucket, failure recovery, and refusal of replacement or deletion |
+| W-28 | Owner → Secretary → member | Open a business from nothing: sign in, configure the company, create the staff, open membership, register and enrol the first member, and have that member reach their portal | 2, 3, 8 | **Verified** 6 Dec 2026 — `tests/e2e/specs/opening-business.write.spec.ts`, 19 tests, `evidence/opening-business/`. From a newly migrated installation holding only the bootstrapped Owner, with no seeded book |
+| W-29 | Owner | Import an existing portfolio: clients, members, live loans, repayment history, outstanding balances, schedules, savings and opening balances | — | **Not possible today.** No import capability of any kind exists, and `disburse_loan(p_loan_id)` takes no date, so history cannot be posted as history. Assessed read-only; proposal and accounting risks in `EXISTING-PORTFOLIO-IMPORT-ASSESSMENT.md`. **Q9** |
 
 ---
 
@@ -583,6 +606,10 @@ Screenshots and run artefacts are committed under
 | Phase 2 | 48 screenshots across desktop, tablet and mobile, plus four run logs — listed below |
 | Phase 3 | 58 screenshots across desktop, tablet and mobile — `evidence/phase-3/` |
 | Phase 8 | 16 screenshots — each mapped to the scenario it evidences in `PHASE-8-HANDOVER.md` §13 — plus the run logs for this phase's certification — `evidence/phase-8/`: the settings screen at three viewports, the fresh-installation screen, the monthly conventions side by side, the write-once refusal, the field-specific refusal that keeps what was typed, the five decisions set from one screen, and the approved loan keeping its terms through a rate change |
+| Document storage | `evidence/document-storage/` — the browser run against the real `supabase/storage-api`, every test named with its result, plus the screenshots of an authorized upload, a retrieval, a refused file type and a refused cross-customer read |
+| Opening business | `evidence/opening-business/` — `acceptance-run.log` (19 passed), `opening-state.log` (the installation proved empty before anything happened: 0 clients, 0 loans, 0 memberships, 0 journal entries, 0 savings accounts, 1 member of staff, the monthly convention unanswered) and 19 screenshots, one per step of the opening |
+| Membership acceptance | `evidence/membership-acceptance/acceptance-gap-measurement.log` — the six measurements behind Q7, including a settings save made and rolled back to show what it does to the nine existing members |
+| Integration trial | `evidence/integration-trial/` — `trial-merge-conflicts.log`, `trial-unit-integration.log`, `trial-database-suite.log`, `combined-migrations.log` and `new-projects-step-aside.log`, all from a disposable local worktree that was never pushed and has been removed |
 | Phase 4 | 50 screenshots — each mapped to the scenario it evidences in `PHASE-4-HANDOVER.md` §9 — plus five run logs — `evidence/phase-4/`: `migration-fresh-database.log` (244 migrations into an empty database), `migration-upgrade-path.log` (the 243-migration baseline, then the Phase 4 migration alone, then re-applied), `database-suite.log` (all 18 vitest database projects), `financial-certification.log` (the 41-identity reconciliation), `browser-suite.log` (the whole browser regression, every test named with its result) |
 
 ### Phase 2, screenshot by screenshot

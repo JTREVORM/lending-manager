@@ -1,0 +1,24 @@
+
+Running 19 tests using 1 worker
+
+  ✓   1 [opening-business] › tests/e2e/specs/opening-business.write.spec.ts:188:7 › the installation before anybody has done anything › holds the one Owner the bootstrap made, and no book at all (10ms)
+  ✓   2 [opening-business] › tests/e2e/specs/opening-business.write.spec.ts:211:7 › the installation before anybody has done anything › has not answered the monthly collection question (6ms)
+  ✓   3 [opening-business] › tests/e2e/specs/opening-business.write.spec.ts:224:7 › the Owner signs in for the first time › is sent to change the bootstrap password, and does (1.1s)
+  ✓   4 [opening-business] › tests/e2e/specs/opening-business.write.spec.ts:266:7 › the Owner, now signed in › can open the dashboard of an empty business (2.1s)
+  ✓   5 [opening-business] › tests/e2e/specs/opening-business.write.spec.ts:286:7 › the Owner configures the company › saves the trading name and it is what the shell then shows (3.4s)
+  ✓   6 [opening-business] › tests/e2e/specs/opening-business.write.spec.ts:371:7 › the Owner creates the staff › creates the Manager (1.0s)
+  ✓   7 [opening-business] › tests/e2e/specs/opening-business.write.spec.ts:376:7 › the Owner creates the staff › creates the Secretary/Treasurer (1.3s)
+  ✓   8 [opening-business] › tests/e2e/specs/opening-business.write.spec.ts:413:7 › the Owner configures the membership programme › opens Membership Settings on the terms the business itself recorded (1.4s)
+  ✓   9 [opening-business] › tests/e2e/specs/opening-business.write.spec.ts:493:7 › the Owner configures the membership programme › saves the general section, which is what opens enrolment (1.8s)
+  ✓  10 [opening-business] › tests/e2e/specs/opening-business.write.spec.ts:527:7 › the Owner configures the membership programme › answers the two savings decisions (1.5s)
+  ✓  11 [opening-business] › tests/e2e/specs/opening-business.write.spec.ts:554:7 › the Owner configures the membership programme › answers the three lending decisions and chooses the monthly convention (3.5s)
+  ✓  12 [opening-business] › tests/e2e/specs/opening-business.write.spec.ts:605:7 › the Owner configures the membership programme › answers the five benefit decisions (3.9s)
+  ✓  13 [opening-business] › tests/e2e/specs/opening-business.write.spec.ts:628:7 › the Owner configures the membership programme › membership is now available, and the readiness panel says so (1.2s)
+  ✓  14 [opening-business] › tests/e2e/specs/opening-business.write.spec.ts:706:7 › the Owner configures the membership programme › and the enrolment screen is open rather than explaining a refusal (602ms)
+  ✓  15 [opening-business] › tests/e2e/specs/opening-business.write.spec.ts:721:7 › the Secretary registers the first member › signs in, changes the temporary password, and registers the customer (1.9s)
+  ✓  16 [opening-business] › tests/e2e/specs/opening-business.write.spec.ts:789:7 › the Secretary registers the first member › the customer login exists and is linked to the client record (22ms)
+  ✓  17 [opening-business] › tests/e2e/specs/opening-business.write.spec.ts:826:7 › the Secretary enrols that customer as a member › takes the fee and opens the savings account (1.7s)
+  ✓  18 [opening-business] › tests/e2e/specs/opening-business.write.spec.ts:896:7 › the member signs in to the portal › changes the temporary password and reaches their own sections (21.2s)
+  ✓  19 [opening-business] › tests/e2e/specs/opening-business.write.spec.ts:936:7 › the member, now signed in › sees their own membership and savings, and no staff route (2.2s)
+
+  19 passed (50.8s)

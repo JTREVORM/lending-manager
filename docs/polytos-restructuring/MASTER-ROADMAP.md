@@ -2,8 +2,11 @@
 
 **Repository** JTREVORM/lending-manager
 **Current development branches** `polytos-customer-lending` (Track A) and
-`polytos-finance-agency` (Track B). Neither is merged into the integration branch; that
-needs the client's explicit authorization. Branch history is in `SESSION-HANDOVER.md`.
+`polytos-finance-agency` (Track B). Neither is merged into the integration branch, which
+still stands at `3751574`; merging needs the client's explicit authorization, after Track B
+completes Phase 7. **Integration has been prepared and measured** — see the five documents
+listed under the phase status summary — **but not performed.** Branch history is in
+`SESSION-HANDOVER.md`.
 **Document owner** The client (business owner). Claude maintains it; the client approves it.
 **Last updated** 6 December 2026
 
@@ -438,7 +441,7 @@ correctly on verification.
 
 ---
 
-## Phase 6 — Agency restructuring  ·  🟢 AUTHORIZED, IN PROGRESS (Track B)
+## Phase 6 — Agency restructuring  ·  ✅ DELIVERED (Track B)
 
 *Reconstructed from the Phase 1 audit's citations of specification §6 (F3, F4, F11, F12, F14).*
 
@@ -486,7 +489,7 @@ are all query-string variants of one screen.
 
 ---
 
-## Phase 7 — Dynamic providers and services  ·  ⚪ NOT STARTED
+## Phase 7 — Dynamic providers and services  ·  🟢 IN PROGRESS (Track B)
 
 *Reconstructed from the Phase 1 audit's citations of specification §7 (F16, F17) and §5.*
 
@@ -502,7 +505,10 @@ Real gaps:
   migration; a new *category* does. An `other` escape hatch exists.
 - **F17.** Payment methods hardcode `mtn_mobile_money` and `airtel_money` in
   `lib/domain/payment.ts`, in the low-balance settings, and as fixed columns in the
-  collection report.
+  collection report. **Measured for integration, 6 December 2026:** the hardcoding reaches
+  **7 database CHECK constraints and 23 TypeScript modules**, and two of the affected tables
+  belong to Track A. Planning F17 against Track B's branch alone will produce a conflict at
+  integration — **Q10** in `DECISION-LOG.md`.
 - The nine seeded providers (MTN, Airtel, Stanbic, DStv, GOtv, NWSC, UEDCL/Yaka, School Fees,
   Lycamobile) are all `is_provisional = true` and `is_active = false`, so none is usable out
   of the box.
@@ -516,7 +522,7 @@ belong **inside Agent Banking** as additional registered providers, with the mod
 
 ---
 
-## Phase 8 — Simplified membership settings  ·  ✅ COMPLETE, AWAITING APPROVAL
+## Phase 8 — Simplified membership settings  ·  ✅ COMPLETE, ACCEPTED
 
 *Reconstructed from the Phase 1 audit's citations of specification §8.2 (F9), and governed
 by the client's work order of 5 December 2026 (§2–§19 of that order).*
@@ -658,10 +664,25 @@ errors; and browser-based regression tests.
 | 3 — Client and member login accounts | ✅ Complete, **accepted** 5 Dec 2026 (Track A) |
 | 4 — Loan applications and member lending | ✅ Complete, **accepted** 5 Dec 2026 (Track A), conditional on the CI certification that passed |
 | 5 — Capital and opening financial setup | ✅ Complete, **PASS** — Track B, commit `6039b97`, run 47511207385 |
-| 6 — Agency restructuring | 🟢 Authorized, in progress — Track B |
-| 7 — Dynamic providers and services | ⚪ Not started (Track B) |
-| 8 — Simplified membership settings | ✅ Complete, **PASS** — awaiting the client's approval (Track A) |
+| 6 — Agency restructuring | ✅ Delivered — Track B, commit `1c66576` |
+| 7 — Dynamic providers and services | 🟢 In progress — Track B |
+| 8 — Simplified membership settings | ✅ Complete, **accepted** 6 Dec 2026 (Track A), on run 47623610062 |
+| — Integration of Track A and Track B | 🟡 **Prepared, not authorized.** Measured on a disposable local trial merge that was never pushed. Needs the client's approval after Phase 7 |
 | 9 — Professional usability and navigation | ⚪ Not started |
 | 10 — Real-world operational acceptance testing | ⚪ Not started (scenario definitions missing) |
 
 Live detail for every task, defect and migration is in `PROGRESS-TRACKER.md`.
+
+### Integration, and what has to happen before Phase 9
+
+Phase 9 and Phase 10 both act on the **integrated** application, so integration comes first,
+and it is not Track A's to perform unasked. Five documents prepare it, all measured rather
+than estimated:
+
+| Document | What it settles |
+| --- | --- |
+| `INTEGRATION-READINESS-REPORT.md` | The verdict, what each track brings, the closed verification gaps, the reviewed membership limitation, and the five decisions the client owes |
+| `INTEGRATION-CONFLICT-MATRIX.md` | Ten conflicts, each with its cause and the resolution it takes, and the ten merges that can be trusted |
+| `COMBINED-MIGRATION-PLAN.md` | 250 migrations, four upgrade paths producing one identical schema, and the nine-step procedure |
+| `FINAL-OPERATIONAL-TEST-PLAN.md` | What must be tested on the combined build across all 18 areas. **Every integrated row is `NOT VERIFIED`** |
+| `EXISTING-PORTFOLIO-IMPORT-ASSESSMENT.md` | Whether an existing book can be brought in — it cannot today — and what a safe import would require |

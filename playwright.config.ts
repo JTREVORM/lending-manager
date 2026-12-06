@@ -57,7 +57,7 @@ if (process.env.E2E_DATABASE_URL) {
 const executablePath = process.env.E2E_CHROMIUM ?? '/opt/pw-browsers/chromium';
 const browser = existsSync(executablePath) ? { launchOptions: { executablePath } } : {};
 
-export default defineConfig({
+const config = defineConfig({
   testDir: './tests/e2e/specs',
   outputDir: './.e2e/playwright',
 
@@ -107,7 +107,16 @@ export default defineConfig({
       dependencies: ['setup'],
       // Polytos Phase 8. The fresh-installation suite is excluded from every
       // ordinary project and has one of its own, below.
-      testIgnore: [/auth\.setup\.ts$/, /membership-fresh-install\.write\.spec\.ts$/],
+      // Polytos Phase 8. The fresh-installation suite is excluded from every
+      // ordinary project and has one of its own, below; the document-storage
+      // suite is excluded for the same reason — it needs an object store that
+      // the ordinary stack does not start.
+      testIgnore: [
+        /auth\.setup\.ts$/,
+        /membership-fresh-install\.write\.spec\.ts$/,
+        /document-storage\.write\.spec\.ts$/,
+        /opening-business\.write\.spec\.ts$/,
+      ],
       use: {
         ...devices['Desktop Chrome'],
         ...browser,
@@ -157,6 +166,83 @@ export default defineConfig({
       testIgnore: [/\.write\.spec\.ts$/, /auth\.setup\.ts$/],
     },
     {
+      // A business opening for the first time.
+      //
+      // Phase 8 §16.4: *"the empty-installation path is verified at the
+      // database layer, not in a browser. The harness seeds a working book
+      // before the application starts, so no browser session exists against a
+      // database with no company in it."* `stack.sh` now has a mode that
+      // applies every migration and then runs only the real production
+      // bootstrap, `scripts/bootstrap-owner.ts`, so that stack exists:
+      //
+      //     bash tests/e2e/harness/stack.sh down
+      //     E2E_OPENING_BUSINESS=1 E2E_PG_DB=lending_opening_e2e \
+      //       bash tests/e2e/harness/stack.sh up
+      //     source <(E2E_OPENING_BUSINESS=1 E2E_PG_DB=lending_opening_e2e \
+      //       bash tests/e2e/harness/stack.sh env)
+      //     npx playwright test --project=opening-business
+      //
+      // **No `setup` dependency**, which is the one thing that makes this
+      // project different in kind. `auth.setup.ts` signs in the four seeded
+      // roles; on this installation three of them do not exist. The suite
+      // signs its three people in itself — once each, saving the session, so
+      // that it stays inside the eight-in-five-minutes sign-in limit it is
+      // also subject to — and those sign-ins are part of what it verifies.
+      //
+      // On the ordinary seeded stack the suite steps aside, the way
+      // `fresh-install` does, so the `browser` gate stays green.
+      //
+      // It answers the write-once monthly convention, like `fresh-install`,
+      // so it runs on a database of its own and is declared above that
+      // project — which the assertion below keeps last.
+      name: 'opening-business',
+      testMatch: /opening-business\.write\.spec\.ts$/,
+      use: {
+        ...devices['Desktop Chrome'],
+        ...browser,
+        viewport: { width: 1440, height: 900 },
+      },
+    },
+    {
+      // Document upload against a real object store.
+      //
+      // Phase 4 recorded limitation L-1 and Phase 8 restated it as §16.1:
+      // *"supporting-document upload is not verified through a browser
+      // against real object storage. The harness has no object store."* It
+      // now can have one — `tests/e2e/harness/storage.sh` starts the real
+      // `supabase/storage-api` and `shim.mjs` proxies `/storage/v1` to it —
+      // but only when the stack is brought up asking for it, because the
+      // service needs a container runtime and the ordinary gates do not have
+      // one to depend on.
+      //
+      // A project of its own rather than a spec in `desktop`, for two
+      // reasons. The ordinary stack has no object store, so every test here
+      // would be asserting against a 503 there — the suite steps aside when
+      // `E2E_STORAGE_URL` is unset, which is what keeps a plain
+      // `npx playwright test` (the `browser` gate) green without anything
+      // being weakened; what closes the limitation is the recorded run, not
+      // the guard. And the real storage schema has to be installed *before*
+      // this project's migrations run, which is a different database build:
+      //
+      //     bash tests/e2e/harness/stack.sh down
+      //     E2E_STORAGE=1 E2E_PG_DB=lending_storage_e2e \
+      //       bash tests/e2e/harness/stack.sh up
+      //     source <(E2E_STORAGE=1 E2E_PG_DB=lending_storage_e2e \
+      //       bash tests/e2e/harness/stack.sh env)
+      //     npx playwright test --project=document-storage
+      //
+      // Declared above `fresh-install` because that one must stay last; the
+      // assertion below enforces it.
+      name: 'document-storage',
+      dependencies: ['setup'],
+      testMatch: /document-storage\.write\.spec\.ts$/,
+      use: {
+        ...devices['Desktop Chrome'],
+        ...browser,
+        viewport: { width: 1440, height: 900 },
+      },
+    },
+    {
       // Polytos Phase 8, §6 and §9.
       //
       // One suite that cannot run beside the others, because the decision it
@@ -190,3 +276,42 @@ export default defineConfig({
     },
   ],
 });
+
+/**
+ * `fresh-install` must be the last project, and that is now checked.
+ *
+ * Phase 8 recorded this as an ordinary ordering dependency rather than a
+ * guarantee, and said so in its §16: the project answers the monthly
+ * repayment convention, which is write-once (D14), and several suites —
+ * `member-loans.spec.ts` and `phase4-member-lending.write.spec.ts` — exist to
+ * show the refusals that only happen while that question is still open. With
+ * `workers: 1` a plain `npx playwright test` runs the projects in the order
+ * they are declared, so the suite is green because this project is declared
+ * last.
+ *
+ * Nothing said so to a reader moving a project, and the failure it causes
+ * surfaces somewhere else entirely: eligibility scenarios failing on terms
+ * they expected to be open, several files away, with nothing pointing here.
+ *
+ * Playwright's `dependencies` cannot express it — naming the other projects
+ * there would also drag them into `--project=fresh-install`, which is the
+ * dedicated command this project is run by. So the invariant is asserted
+ * instead. It costs nothing at run time and it fails at load, before any
+ * browser starts, naming the reason.
+ */
+const LAST_PROJECT = 'fresh-install';
+const declared = (config.projects ?? []).map((project) => project.name);
+const position = declared.indexOf(LAST_PROJECT);
+
+if (position !== -1 && position !== declared.length - 1) {
+  throw new Error(
+    `The '${LAST_PROJECT}' project must be declared last; it is at position ` +
+      `${String(position + 1)} of ${String(declared.length)} (${declared.join(', ')}). ` +
+      'It answers the write-once monthly repayment convention (D14), and the ' +
+      'suites that assert the refusals which only occur while that question is ' +
+      'open must therefore run before it. Moving it up turns those suites red ' +
+      'for a reason that is not theirs. See the project note above.',
+  );
+}
+
+export default config;

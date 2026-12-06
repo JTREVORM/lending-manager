@@ -1,0 +1,33 @@
+# ===========================================================================
+# Which files in this repository are written by a tool rather than by a person.
+#
+# Phase 4 and Phase 8 both had to warn their readers, in prose, that a diff
+# they were about to see was not a change anybody made. That warning belongs
+# here, where the review tooling can act on it, rather than in a handover
+# nobody reads before opening a diff.
+#
+# Nothing here changes what is committed, what CI runs, or what any test
+# asserts. It changes only how a diff is presented.
+# ===========================================================================
+
+# The browser harness's fixture manifest.
+#
+# `tests/e2e/harness/seed.mjs` rewrites it on every `stack.sh up`, and every
+# identifier in it is a fresh UUID, so its diff is pure churn with no
+# information in it. It is committed rather than ignored because the security
+# release rehearsal gate (`scripts/rehearse-security-release.mjs`, run before
+# any seed in the `security-release-rehearsal` job) reads this file as an
+# input. So it has to stay tracked, and it has to stop looking like a change.
+tests/e2e/harness/fixtures.json -diff linguist-generated
+
+# The preserved browser evidence.
+#
+# The client requires testing evidence to be kept in the repository, so these
+# are committed deliberately and are never to be deleted. They are also
+# rewritten wholesale whenever a capture script runs, which makes a re-capture
+# look like 190 modified files. Marked binary and generated so a review reads
+# past them to the code.
+docs/polytos-restructuring/evidence/**/*.png binary linguist-generated
+
+# Run logs, kept for the same reason, and appended to rather than edited.
+docs/polytos-restructuring/evidence/**/*.log -diff linguist-generated

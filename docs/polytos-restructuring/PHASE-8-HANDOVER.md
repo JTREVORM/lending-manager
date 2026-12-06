@@ -628,6 +628,11 @@ doing well rather than a malformed reference.
 Stated rather than smoothed over, and the first three are Phase 4's, preserved as §1 of the
 work order requires.
 
+> **Addendum, 6 December 2026 — four of these seven are now closed, and a fifth is reviewed.**
+> The client's Track A Phase 8 acceptance order authorized closing the verification gaps. The
+> list below is left exactly as Phase 8 wrote it, because a limitation that was real should not
+> be edited out of the record; what changed is recorded in §16.8 beneath it, with the evidence.
+
 1. **Supporting-document upload is not verified through a browser against real object
    storage.** The harness has no object store. The form, the requirement list and the
    metadata path are exercised; the upload itself is not. **This must be completed before
@@ -668,6 +673,36 @@ work order requires.
 7. **`certification-responsive.spec.ts` writes this phase's three-viewport evidence.** If
    that sweep is ever narrowed, the evidence stops being captured; it is named here so the
    dependency is visible.
+
+### 16.8 What has since been closed
+
+Done under the client's Phase 8 acceptance and integration-preparation order of 6 December
+2026. Each closure is a run that was executed, not a guard that was added;
+`INTEGRATION-READINESS-REPORT.md` §3 is the full account and the evidence directories are
+named there.
+
+| | Limitation | Status |
+| --- | --- | --- |
+| §16.1 | Document upload unverified against real object storage | **CLOSED.** The real `supabase/storage-api:v1.28.3` now runs beside the harness with its file backend (no paid service, nothing leaves the machine); its own 44 migrations are installed before the project's, which is the hosted order. 6 buckets all private, 15 `storage.objects` policies with RLS on. **22 passed** on a stack built from nothing, 5 files actually written to the backend. `evidence/document-storage/`. |
+| §16.2 | Bare `npm test` reports five database failures | **CLOSED.** 110 of 111 `tests/db/*.test.ts` carried the `hasDatabase` guard; `guarantor-concentration.test.ts` did not. Guard added. `vitest run --project db` with no `DATABASE_URL` now exits 0 with 91 skipped. |
+| §16.3 | Member lending works under a valid membership configuration | Unchanged — it was a statement of scope, not a gap. |
+| §16.4 | The empty-installation path verified at the database layer, not in a browser | **CLOSED.** `stack.sh` has a mode that applies every migration and then runs only `scripts/bootstrap-owner.ts`, with no seed. The installation is empty, asserted not assumed. **19 passed**: the Owner's forced password change through to the first member reading their own portal. `evidence/opening-business/`. |
+| §16.5 | No self-service screen for recording acceptance of changed terms | **REVIEWED, not changed.** The behaviour is measured in `INTEGRATION-READINESS-REPORT.md` §4 and five options are put to the client in §4.4. The decisive measurement: after an ordinary save, all nine members are governed by terms they have not accepted and `membership_terms_are_accepted()` still returns true, because it compares against the version the membership is *held to* rather than the version governing it. No feature development was begun. |
+| §16.6 | `fresh-install` depends on being declared last | **CLOSED.** `playwright.config.ts` now computes the project's position at load time and throws, naming it, if it is not last. Proven by reordering deliberately and reverting. |
+| §16.7 | `certification-responsive.spec.ts` writes the three-viewport evidence | Unchanged — a dependency to keep visible, not a defect. |
+
+Two notes that belong with these rather than in the integration documents.
+
+**The two new browser projects step aside rather than fail.** They were first written to fail
+when the stack they need is absent, on the reasoning that a skip is how §16.1 and §16.4
+survived two phases. That was wrong about CI: the `browser` gate runs `npx playwright test`
+with no project filter, so both would have turned a required gate red on every run. They now
+step aside exactly as `fresh-install` does — measured on the ordinary seeded stack: 35 skipped,
+6 passed, exit 0 — and what closes a limitation is the recorded run, not the guard.
+
+**`tests/e2e/harness/fixtures.json` cannot be untracked**, which is why the churn is addressed
+with `.gitattributes` instead. The `security-release-rehearsal` gate runs
+`scripts/rehearse-security-release.mjs` before any seed and reads the committed file.
 
 ---
 

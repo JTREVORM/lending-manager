@@ -12,6 +12,7 @@
 #
 #   ./scripts/pg-local.sh setup      initdb, start, create database, migrate
 #   ./scripts/pg-local.sh migrate    re-create the database and re-apply
+#                                   (PGLOCAL_KEEP_DATABASE=1 keeps it)
 #   ./scripts/pg-local.sh psql       open a shell on it
 #   ./scripts/pg-local.sh url        print the DATABASE_URL to use
 #   ./scripts/pg-local.sh teardown   stop and delete the cluster
@@ -106,9 +107,29 @@ cmd_start() {
 }
 
 cmd_migrate() {
-  echo "re-creating database '${DB_NAME}'..."
-  as_pg "${PG_BIN}/psql -h 127.0.0.1 -p ${PORT} -U '${DB_USER}' -d postgres -v ON_ERROR_STOP=1 -q -c \"drop database if exists ${DB_NAME} with (force)\"" >/dev/null
-  as_pg "${PG_BIN}/psql -h 127.0.0.1 -p ${PORT} -U '${DB_USER}' -d postgres -v ON_ERROR_STOP=1 -q -c \"create database ${DB_NAME}\"" >/dev/null
+  # PGLOCAL_KEEP_DATABASE=1 applies the shim and the migrations to the
+  # database that is already there, instead of dropping it first.
+  #
+  # Added for the storage harness, which needs the *real* Supabase storage
+  # schema in place before the migrations run: migration
+  # 20261001000700_storage_buckets inserts into `storage.buckets`, and the
+  # three Phase-1/Phase-3 storage policy migrations create policies on
+  # `storage.objects`, so both tables must already exist in the form the real
+  # storage service maintains. `tests/e2e/harness/storage.sh` creates the
+  # database, lets the real `storage-api` install its own 44 migrations into
+  # it, and then calls this with the flag set.
+  #
+  # Unset — which is every other caller, including `setup`, the `db` vitest
+  # global setup and both CI gates — the behaviour is unchanged: the database
+  # is dropped and recreated, so every run still re-proves that the
+  # migrations apply to an empty database.
+  if [[ "${PGLOCAL_KEEP_DATABASE:-0}" == "1" ]]; then
+    echo "keeping existing database '${DB_NAME}' (PGLOCAL_KEEP_DATABASE=1)..."
+  else
+    echo "re-creating database '${DB_NAME}'..."
+    as_pg "${PG_BIN}/psql -h 127.0.0.1 -p ${PORT} -U '${DB_USER}' -d postgres -v ON_ERROR_STOP=1 -q -c \"drop database if exists ${DB_NAME} with (force)\"" >/dev/null
+    as_pg "${PG_BIN}/psql -h 127.0.0.1 -p ${PORT} -U '${DB_USER}' -d postgres -v ON_ERROR_STOP=1 -q -c \"create database ${DB_NAME}\"" >/dev/null
+  fi
 
   echo "applying Supabase shim (test harness only)..."
   as_pg "${PG_BIN}/psql -h 127.0.0.1 -p ${PORT} -U '${DB_USER}' -d '${DB_NAME}' -v ON_ERROR_STOP=1 -q -f '${PROJECT_ROOT}/tests/helpers/supabase-shim.sql'"
