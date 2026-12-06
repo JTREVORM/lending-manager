@@ -123,6 +123,17 @@ const PAGES = [
   // measuring exactly that form.
   '/agency/staffing',
   '/agency/providers',
+  // Phase 7, F16. The provider category register, for the same reason as
+  // every entry above: this round raised the bundle-total ceiling from 736 to
+  // 742, and a total raised without the new route under a per-page budget
+  // would be a total raised on trust.
+  //
+  // The screen is three forms over one table, and they are one client
+  // component taking its field list as data — so this budget measures that
+  // component once rather than three copies of it. Everything else on the
+  // route is a Server Component: the register's table, the audit history and
+  // every sentence the forms show.
+  '/agency/categories',
 ] as const;
 
 interface PageCost {

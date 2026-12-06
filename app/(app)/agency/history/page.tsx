@@ -7,11 +7,14 @@ import { Card, CardHeader } from '@/components/ui/card';
 import { PageHeader } from '@/components/ui/page-header';
 import { ROUTES } from '@/config/app';
 import { guardPermission } from '@/lib/auth/guard';
-import { getAgencyProviders, getAgencyTransactions } from '@/lib/data/agency';
+import {
+  getAgencyProviders,
+  getAgencyTransactions,
+  getCategoriesForModule,
+} from '@/lib/data/agency';
 import { AGENCY_STATUSES, isAgencyStatus, type AgencyStatus } from '@/lib/domain/agency';
 import {
   AGENCY_MODULE_META,
-  categoriesForModule,
   readAgencyModule,
   type AgencyModule,
 } from '@/lib/agency/modules';
@@ -90,8 +93,7 @@ export default async function AgencyHistoryPage({
   await guardPermission(ROUTES.agencyHistory, 'agency:reports');
   const filter = readFilter(await searchParams);
 
-  const categories =
-    filter.agencyModule === null ? null : categoriesForModule(filter.agencyModule);
+  const categories = await getCategoriesForModule(filter.agencyModule);
 
   const [rows, providers] = await Promise.all([
     getAgencyTransactions({
@@ -154,11 +156,7 @@ export default async function AgencyHistoryPage({
                   active: filter.providerCode === null,
                 },
                 ...providers.rows
-                  .filter(
-                    (p) =>
-                      categories === null ||
-                      (categories as readonly string[]).includes(p.category),
-                  )
+                  .filter((p) => categories === null || categories.includes(p.category))
                   .map((p) => ({
                     href: href({ provider: p.code }),
                     label: p.name,

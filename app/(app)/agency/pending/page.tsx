@@ -8,12 +8,8 @@ import { PageHeader } from '@/components/ui/page-header';
 import { ROUTES } from '@/config/app';
 import { contextCan } from '@/lib/auth/context';
 import { guardPermission } from '@/lib/auth/guard';
-import { getAgencyTransactions } from '@/lib/data/agency';
-import {
-  AGENCY_MODULE_META,
-  categoriesForModule,
-  readAgencyModule,
-} from '@/lib/agency/modules';
+import { getAgencyTransactions, getCategoriesForModule } from '@/lib/data/agency';
+import { AGENCY_MODULE_META, readAgencyModule } from '@/lib/agency/modules';
 
 type SearchParams = Record<string, string | string[] | undefined>;
 
@@ -54,7 +50,7 @@ export default async function AgencyPendingPage({
 }) {
   const context = await guardPermission(ROUTES.agencyPending, 'agency:reports');
   const agencyModule = readAgencyModule(await searchParams);
-  const categories = agencyModule === null ? null : categoriesForModule(agencyModule);
+  const categories = await getCategoriesForModule(agencyModule);
 
   const rows = await getAgencyTransactions({
     statuses: ['awaiting_verification', 'returned'],

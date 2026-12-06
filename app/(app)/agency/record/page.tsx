@@ -10,12 +10,12 @@ import { guardPermission } from '@/lib/auth/guard';
 import {
   AGENCY_MODULE_META,
   agencyModuleReportsHref,
-  categoriesForModule,
   readAgencyModule,
 } from '@/lib/agency/modules';
 import {
   getAgencyProviders,
   getAgencyServiceTypes,
+  getCategoriesForModule,
   getOperatingBranches,
   getPostableFloatTills,
 } from '@/lib/data/agency';
@@ -138,11 +138,9 @@ export default async function RecordAgencyTransactionPage({
   //
   // The readiness gate refuses a provisional or inactive provider in the
   // database; offering one here would be offering a refusal.
-  const inModule =
-    agencyModule === null
-      ? () => true
-      : (category: string): boolean =>
-          (categoriesForModule(agencyModule) as readonly string[]).includes(category);
+  const moduleCategories = await getCategoriesForModule(agencyModule);
+  const inModule = (category: string): boolean =>
+    moduleCategories === null || moduleCategories.includes(category);
 
   const live = new Set(
     providers.rows

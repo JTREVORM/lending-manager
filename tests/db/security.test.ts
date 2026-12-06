@@ -127,6 +127,15 @@ describeDb('row level security', () => {
       'agency_payable_settlement_register:SELECT',
       'agency_payable_settlements:SELECT',
       'agency_payable_summary:SELECT',
+      // Phase 7, F16. SELECT and nothing else, on the register, its audit
+      // history and the two reading views. Every write to the register goes
+      // through one of three SECURITY DEFINER functions requiring
+      // agency:providers, so the Data API is given no insert, update or
+      // delete to reach.
+      'agency_provider_categories:SELECT',
+      'agency_provider_category_history:SELECT',
+      'agency_provider_category_register:SELECT',
+      'agency_provider_category_revisions:SELECT',
       'agency_provider_float_accounts:SELECT',
       // Operational task 5. Each activation precondition answered, so a
       // screen can list what is outstanding rather than offer a button that
@@ -486,6 +495,12 @@ describeDb('row level security', () => {
       'agency_float_replenishments:SELECT',
       'agency_float_trades:SELECT',
       'agency_payable_settlements:SELECT',
+      // Phase 7, F16. Read policies only, on agency:reports. A category is
+      // configuration every commission figure is computed from, so the
+      // register is readable by anybody who may read an agency report and
+      // writable through nothing but its three functions.
+      'agency_provider_categories:SELECT',
+      'agency_provider_category_revisions:SELECT',
       'agency_provider_float_accounts:SELECT',
       'agency_service_providers:SELECT',
       'agency_transaction_audit_log:SELECT',
@@ -1026,6 +1041,12 @@ describeDb('views', () => {
         'agency_mobile_money_dashboard',
         'agency_payable_settlement_register',
         'agency_payable_summary',
+        // Phase 7, F16. The category register as the Owner's configuration
+        // screen reads it, and the audit history with the actor named. Both
+        // security_invoker, so the register table's own select policy —
+        // agency:reports — decides what comes back.
+        'agency_provider_category_history',
+        'agency_provider_category_register',
         // Operational task 5. Each activation precondition answered
         // separately. `security_invoker` over the provider registry.
         'agency_provider_readiness',
@@ -1200,7 +1221,10 @@ describeDb('views', () => {
     // (task 2), the capital register (task 3) and the provider readiness
     // view (task 5). Views rather than functions for the same reason — each
     // reads tables whose own policies decide what the reader may see.
-    expect(rows.filter((row) => row.grantee === 'authenticated')).toHaveLength(73);
+    // And two from Phase 7 F16: the category register and its audit history,
+    // both security_invoker, so the register table's own select policy
+    // decides what either returns.
+    expect(rows.filter((row) => row.grantee === 'authenticated')).toHaveLength(75);
   });
 });
 
@@ -1766,6 +1790,10 @@ describeDb('privileged functions', () => {
       'register_agency_agent_line',
       // Operational task 1. Registers a partner as provisional and inactive, with its ledger accounts derived from its category.
       'register_agency_provider',
+      // Phase 7, F16. The three category-register RPCs. DEFINER only so that
+      // they may write a table the Data API is granted select on and nothing
+      // more; each refuses a caller without agency:providers first.
+      'register_agency_provider_category',
       'register_member_beneficiary',
       'register_receipt_restrictions',
       'reject_agency_cash_banking',
@@ -1821,6 +1849,7 @@ describeDb('privileged functions', () => {
       // `settings:view` inside, because the grant alone decides nothing.
       'review_meeting_absence_notice',
       // Operational task 1. Corrects proposed terms nobody has approved yet.
+      'revise_agency_provider_category',
       'revise_agency_provider_terms',
       'revoke_agency_account_staff',
       'revoke_member_beneficiary',
@@ -1852,6 +1881,7 @@ describeDb('privileged functions', () => {
       'set_agency_agent_line_suspended',
       // Operational task 5. Approves the most float a partner has agreed to advance.
       'set_agency_float_facility',
+      'set_agency_provider_category_active',
       'set_agency_provider_commission_source',
       'set_agency_provider_float_model',
       'set_agency_service_limit',
@@ -2040,6 +2070,11 @@ describeDb('privileged functions', () => {
       // Owner what stands in the way of closing a line.
       'agency_agent_line_obligations',
       'agency_category_income_code',
+      // Phase 7, F16. Which of the two Agency modules a category belongs to.
+      // Granted for the same reason the two account helpers are: it answers
+      // one fact about a category the caller has already named, and the
+      // register it reads is itself readable on agency:reports.
+      'agency_category_module',
       'agency_category_payable_code',
       'approve_agency_cash_reconciliation',
       'approve_agency_float_reconciliation',
@@ -2266,6 +2301,9 @@ describeDb('privileged functions', () => {
       'redeem_membership_consent_code',
       'register_agency_agent_line',
       'register_agency_provider',
+      // Phase 7, F16. The three category-register RPCs, each refusing a
+      // caller without agency:providers before it reads an argument.
+      'register_agency_provider_category',
       'register_member_beneficiary',
       'reject_agency_cash_banking',
       'reject_agency_float_trade',
@@ -2304,6 +2342,7 @@ describeDb('privileged functions', () => {
       // has already named, and both are what the policy's live-loan rule is
       // written against — so they must give the same answer to every caller.
       'review_meeting_absence_notice',
+      'revise_agency_provider_category',
       'revise_agency_provider_terms',
       'revoke_agency_account_staff',
       'revoke_member_beneficiary',
@@ -2323,6 +2362,7 @@ describeDb('privileged functions', () => {
       'schedule_membership_meeting',
       'set_agency_agent_line_suspended',
       'set_agency_float_facility',
+      'set_agency_provider_category_active',
       'set_agency_provider_commission_source',
       'set_agency_provider_float_model',
       'set_agency_service_limit',

@@ -58,6 +58,11 @@ describeDb('tables', () => {
     'agency_float_replenishments',
     'agency_float_trades',
     'agency_payable_settlements',
+    // Phase 7, F16. The provider category register and its append-only
+    // audit history, which replaced a seven-value CHECK constraint and two
+    // CASE statements mapping a category to its ledger accounts.
+    'agency_provider_categories',
+    'agency_provider_category_revisions',
     'agency_provider_float_accounts',
     'agency_service_providers',
     'agency_transaction_audit_log',
@@ -453,6 +458,14 @@ describeDb('foreign keys', () => {
       'agency_payable_settlements.provider_id -> agency_service_providers (r)',
       'agency_payable_settlements.reversal_entry_id -> journal_entries (r)',
       'agency_payable_settlements.reversed_by -> profiles (r)',
+      // Phase 7, F16. The register's own authorship, and the audit
+      // history's link to the category it describes — RESTRICT on both,
+      // because a category with a history is a configuration record and
+      // deleting either end would take the audit trail with it.
+      'agency_provider_categories.created_by -> profiles (r)',
+      'agency_provider_categories.updated_by -> profiles (r)',
+      'agency_provider_category_revisions.category_id -> agency_provider_categories (r)',
+      'agency_provider_category_revisions.changed_by -> profiles (r)',
       'agency_provider_float_accounts.branch_id -> branches (r)',
       'agency_provider_float_accounts.ledger_account_id -> ledger_accounts (r)',
       'agency_provider_float_accounts.provider_id -> agency_service_providers (r)',
@@ -463,6 +476,10 @@ describeDb('foreign keys', () => {
       // archived officer's row is worth less than NULL, and the audit log
       // keeps the name and the instrument the decision was taken under.
       'agency_service_providers.activated_by -> profiles (n)',
+      // Phase 7, F16. What used to be a seven-value CHECK constraint.
+      // RESTRICT, so a category holding providers cannot be deleted and
+      // no historical provider row can be orphaned by one going away.
+      'agency_service_providers.category -> agency_provider_categories (r)',
       'agency_service_providers.deactivated_by -> profiles (n)',
       'agency_service_providers.facility_approved_by -> profiles (n)',
       'agency_service_providers.income_account_id -> ledger_accounts (r)',

@@ -66,10 +66,7 @@
  * parameter.
  */
 import { ROUTES } from '@/config/app';
-import {
-  AGENCY_PROVIDER_CATEGORIES,
-  type AgencyProviderCategory,
-} from '@/lib/domain/agency';
+import { type AgencyProviderCategory } from '@/lib/domain/agency';
 import type { Permission } from '@/lib/permissions';
 
 import type { AgencyReportScope } from './reporting';
@@ -117,13 +114,49 @@ export function moduleForScope(scope: AgencyReportScope): AgencyModule | null {
   return null;
 }
 
-/** Mobile Money is one category. Agent Banking is every other one — see above. */
+/**
+ * What each category says its module is.
+ *
+ * Phase 7 (F16) turned the categories into rows of
+ * `agency_provider_categories`, each carrying its own `agency_module`. So this
+ * is the shape the registry is passed to the pure functions below in: read
+ * once per request with `getAgencyCategoryModules()`, then handed to whichever
+ * of them the screen needs.
+ */
+export interface AgencyCategoryModule {
+  readonly code: AgencyProviderCategory;
+  readonly agencyModule: string;
+}
+
+/**
+ * The categories in one module.
+ *
+ * Phase 6 answered this with a rule — "Mobile Money is `mobile_money`, Agent
+ * Banking is everything else" — because the set of categories was closed and a
+ * rule over seven values could be checked for being disjoint and total. Phase 7
+ * opened the set, and §3 is explicit that module membership must then be an
+ * assignment rather than a rule:
+ *
+ *   > Every provider category must have an unambiguous module assignment.
+ *   > Do not determine module membership through provider names.
+ *
+ * "Everything else is Agent Banking" is not an assignment; it is what happens
+ * to a category nobody assigned. So the module is a column, the database
+ * constrains it to the two modules §3 names, and this reads it.
+ *
+ * The partition is still disjoint and total, and now by construction:
+ * `agency_module` is `not null` and admits exactly two values, so every
+ * category is in exactly one module and there is no third place to fall into.
+ * `tests/unit/agency-modules.test.ts` asserts that over the registry's own
+ * rows rather than over a list in this file.
+ */
 export function categoriesForModule(
   module: AgencyModule,
+  categories: readonly AgencyCategoryModule[],
 ): readonly AgencyProviderCategory[] {
-  return module === 'mobile_money'
-    ? ['mobile_money']
-    : AGENCY_PROVIDER_CATEGORIES.filter((category) => category !== 'mobile_money');
+  return categories
+    .filter((category) => category.agencyModule === module)
+    .map((category) => category.code);
 }
 
 interface AgencyModuleMeta {
@@ -146,8 +179,6 @@ interface AgencyModuleMeta {
   readonly scope: AgencyReportScope;
   /** The module's own landing screen, which predates Phase 6. */
   readonly overviewHref: string;
-  /** The `category` parameter the shared roster screen reads. */
-  readonly rosterCategory: AgencyProviderCategory;
 }
 
 export const AGENCY_MODULE_META: Readonly<Record<AgencyModule, AgencyModuleMeta>> = {
@@ -158,7 +189,6 @@ export const AGENCY_MODULE_META: Readonly<Record<AgencyModule, AgencyModuleMeta>
     openLabel: 'Open an agent account',
     scope: 'banking',
     overviewHref: ROUTES.agencyBanking,
-    rosterCategory: 'agency_banking',
   },
   mobile_money: {
     label: 'Mobile Money',
@@ -167,7 +197,6 @@ export const AGENCY_MODULE_META: Readonly<Record<AgencyModule, AgencyModuleMeta>
     openLabel: 'Open an agent line',
     scope: 'mobile_money',
     overviewHref: ROUTES.agencyMoney,
-    rosterCategory: 'mobile_money',
   },
 };
 
@@ -426,10 +455,11 @@ export function agencyModuleSections(
       permission: 'agency:provider_registration',
     },
     {
-      href: withModule(
-        `${ROUTES.agencyBankingAccounts}?category=${meta.rosterCategory}`,
-        module,
-      ),
+      // Phase 7 (F16) dropped the `?category=` this link used to carry. The
+      // register is scoped by module now and covers every category assigned to
+      // it, so naming one category here would have hidden a second wallet or a
+      // second bill-payment category from the module that owns it.
+      href: withModule(ROUTES.agencyBankingAccounts, module),
       label: module === 'mobile_money' ? 'Registered lines' : 'Banks & agent accounts',
       group: 'Configuration',
       permission: 'agency:reports',
@@ -441,10 +471,18 @@ export function agencyModuleSections(
       permission: 'agency:providers',
     },
     {
-      href: withModule(
-        `${ROUTES.agencyStaffing}?category=${meta.rosterCategory}`,
-        module,
-      ),
+      // Phase 7, F16. Both modules offer it, and it is the same register in
+      // both: a category's module is the thing being configured there, so a
+      // screen showing one module's categories only would hide exactly the
+      // rows an Owner moving a category between modules has to see. The
+      // module travels so the back link returns where the reader came from.
+      href: withModule(ROUTES.agencyCategories, module),
+      label: 'Provider categories',
+      group: 'Configuration',
+      permission: 'agency:providers',
+    },
+    {
+      href: withModule(ROUTES.agencyStaffing, module),
       label: module === 'mobile_money' ? 'Line authorisations' : 'Account authorisations',
       group: 'Configuration',
       permission: 'agency:settlements',

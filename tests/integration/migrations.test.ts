@@ -358,6 +358,11 @@ describe('column type discipline', () => {
       // Polytos Phase 3. The row *is* the record that savings were pledged,
       // so its creation instant already has a name that says what it means.
       member_loan_savings_pledges: 'pledged_at',
+      // Polytos Phase 7. The row *is* the record that a provider category was
+      // changed, so its creation instant already has a name that says what it
+      // means. A `created_at` beside `changed_at` would be two columns holding
+      // one value, which is how they eventually come to disagree.
+      agency_provider_category_revisions: 'changed_at',
       // Polytos Phase 4, for the same reason as the Phase 3, 4 and 12
       // snapshots: the row records the moment the business fixed what it
       // relied on to decide a benefit. A `created_at` beside `captured_at`
@@ -513,6 +518,13 @@ describe('column type discipline', () => {
       // edited would make every corrected entry unexplainable.
       'benefit_assessment_snapshots',
       'meeting_attendance_corrections',
+      // Polytos Phase 7, F16. A provider category's revision history is the
+      // evidence of what the accounting configuration was when a transaction
+      // posted against it, so UPDATE and DELETE are both refused by trigger
+      // and neither privilege is granted. An `updated_at` would be a column
+      // that can never advance — and worse, one implying the history itself
+      // could be corrected.
+      'agency_provider_category_revisions',
     ]);
 
     for (const table of createdTables) {
@@ -777,6 +789,16 @@ describe('types stay in step with the schema', () => {
       // counts changes to the figures, the other records the version the
       // second officer was handed. Both fire as the table owner and are
       // revoked from every exposed role, so neither is callable over the API.
+      // Phase 7, F16. Four guards on the provider-category registry: the two
+      // accounting accounts really are an active, postable 4500-series income
+      // account and 2200-series liability (which spans two tables and so
+      // cannot be a CHECK); a category's code never changes; a category is
+      // never deleted; and its revision history never changes. All four fire
+      // as the table owner and are revoked from every exposed role.
+      'agency_provider_category_accounts_guard',
+      'agency_provider_category_code_is_stable',
+      'agency_provider_category_is_never_deleted',
+      'agency_provider_category_revisions_append_only',
       'agency_transaction_revision_guard',
       'agency_transaction_submitted_revision',
       // Phase 4E. Four more of the same kind. Two guard what cannot be a

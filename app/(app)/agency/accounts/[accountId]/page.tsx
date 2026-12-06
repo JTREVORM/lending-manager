@@ -16,14 +16,12 @@ import { ROUTES } from '@/config/app';
 import { guardPermission } from '@/lib/auth/guard';
 import {
   getAgencyAgentAccount,
+  getAgencyCategoryModules,
+  getAgencyCategoryNames,
   getAgencyFloatTrades,
   getAgencyTransactions,
 } from '@/lib/data/agency';
-import {
-  agentAccountName,
-  agentAccountNoun,
-  AGENCY_CATEGORY_LABELS,
-} from '@/lib/domain/agency';
+import { agentAccountName, agentAccountNoun } from '@/lib/domain/agency';
 
 export async function generateMetadata({
   params,
@@ -97,13 +95,25 @@ export default async function AgentAccountPage({
   if (account.row === null) notFound();
 
   const row = account.row;
-  const isMoney = row.providerCategory === 'mobile_money';
-  const noun = agentAccountNoun(row.providerCategory);
 
-  const [transactions, trades] = await Promise.all([
+  // Phase 7, F16. Which module this account belongs to comes from its
+  // category's row, not from the category's name. The screen's noun, its icon
+  // and its back link all follow the module, so an account in a newly
+  // registered wallet category is a line and goes back to Mobile Money.
+  const [transactions, trades, categoryNames, categoryModules] = await Promise.all([
     getAgencyTransactions({ floatAccountId: accountId, limit: 50 }),
     getAgencyFloatTrades({ providerCode: row.providerCode, limit: 50 }),
+    getAgencyCategoryNames(),
+    getAgencyCategoryModules(),
   ]);
+
+  const agencyModule =
+    (categoryModules.ok
+      ? categoryModules.rows.find((entry) => entry.code === row.providerCategory)
+          ?.agencyModule
+      : undefined) ?? 'banking';
+  const isMoney = agencyModule === 'mobile_money';
+  const noun = agentAccountNoun(agencyModule);
 
   // The float trade register is per provider, so a line's page shows the
   // trades that touched *this* line — either side of a transfer counts,
@@ -118,7 +128,7 @@ export default async function AgentAccountPage({
   return (
     <div className="min-w-0 space-y-4">
       <PageHeader
-        eyebrow={AGENCY_CATEGORY_LABELS[row.providerCategory]}
+        eyebrow={categoryNames.get(row.providerCategory) ?? row.providerCategory}
         icon={isMoney ? Smartphone : Landmark}
         title={agentAccountName(row)}
         description={`${row.providerName} · ${row.branchName} (${row.branchCode})`}

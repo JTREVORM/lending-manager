@@ -10,13 +10,19 @@ import { PageHeader } from '@/components/ui/page-header';
 import { EmptyState } from '@/components/ui/states';
 import { ROUTES } from '@/config/app';
 import { guardPermission } from '@/lib/auth/guard';
-import { getAgencyAgentAccounts, getAgencyProvidersByCategory } from '@/lib/data/agency';
-import { toUgx } from '@/lib/domain/money';
 import {
-  isAgencyProviderCategory,
-  type AgencyProviderCategory,
-} from '@/lib/domain/agency';
-import { AGENCY_MODULE_META, moduleFromParams } from '@/lib/agency/modules';
+  getAgencyAgentAccounts,
+  getAgencyCategoryModules,
+  getAgencyProvidersByCategory,
+} from '@/lib/data/agency';
+import { toUgx } from '@/lib/domain/money';
+import { isAgencyProviderCategoryCode } from '@/lib/domain/agency';
+import {
+  AGENCY_MODULE_META,
+  categoriesForModule,
+  moduleFromParams,
+  type AgencyModule,
+} from '@/lib/agency/modules';
 
 type SearchParams = Record<string, string | string[] | undefined>;
 
@@ -35,34 +41,64 @@ function readProvider(params: SearchParams): string | null {
 }
 
 /**
- * Which register this is: banks and their agent accounts, or Mobile Money
- * lines.
+ * Which register this is, and which categories it covers.
  *
- * One screen for both, because a bank agent account and a Mobile Money line
- * are one row of `agency_provider_float_accounts` with the same float,
- * commission and history behind them — the finding that makes Phase 6 a
- * navigation phase rather than a data-model one. What differs is the category
- * it reads and the words it uses for it.
+ * ## The two parameters, and why the module wins
  *
  * Before Phase 6 this screen hard-coded `agency_banking`, so the Mobile Money
  * module's own roster link — `?category=mobile_money` — returned the banks.
  * That is the shape of defect F12: a parameter offered by the navigation and
- * ignored by the page.
+ * ignored by the page. Phase 6 made it read `?category=`.
  *
- * `?module=` is honoured as well as `?category=`, because every section link
- * carries the module and a reader who followed one should not land on the
- * other register. An unrecognised value falls back to Agent Banking, which is
- * what an unparameterised visit has always shown.
+ * Phase 7 (F16) made a category a row, and that changes which parameter is
+ * the right one. A register scoped to one category would show a business that
+ * registered a second wallet category only half its lines, and §3 puts every
+ * category in exactly one of the two modules precisely so that a module is a
+ * complete set. So `?module=` decides, and covers every category assigned to
+ * it; `?category=` is honoured only when no module is given, which keeps a
+ * bookmark or an exported link made before Phase 7 working and narrow.
+ *
+ * An unrecognised value falls back to Agent Banking, which is what an
+ * unparameterised visit has always shown.
  */
-function readCategory(params: SearchParams): AgencyProviderCategory {
+function readCategoryParam(params: SearchParams): string | null {
   const raw = params.category;
   const value = typeof raw === 'string' ? raw : undefined;
-  if (isAgencyProviderCategory(value)) return value;
+  return isAgencyProviderCategoryCode(value) ? value : null;
+}
 
-  const agencyModule = moduleFromParams(params);
-  return agencyModule === null
-    ? 'agency_banking'
-    : AGENCY_MODULE_META[agencyModule].rosterCategory;
+interface RegisterScope {
+  readonly agencyModule: AgencyModule;
+  readonly categories: readonly string[];
+}
+
+async function readScope(params: SearchParams): Promise<RegisterScope> {
+  const fromParams = moduleFromParams(params);
+  const categoryParam = readCategoryParam(params);
+  const registry = await getAgencyCategoryModules();
+  const rows = registry.ok ? registry.rows : [];
+
+  if (fromParams !== null) {
+    const categories = categoriesForModule(fromParams, rows);
+    return {
+      agencyModule: fromParams,
+      // A module with no configured category reads back as itself rather than
+      // as every category: an empty list shows an empty register, which is
+      // true, where no list would show the other module's rows.
+      categories,
+    };
+  }
+
+  if (categoryParam !== null) {
+    const assigned = rows.find((row) => row.code === categoryParam);
+    return {
+      agencyModule:
+        assigned?.agencyModule === 'mobile_money' ? 'mobile_money' : 'banking',
+      categories: [categoryParam],
+    };
+  }
+
+  return { agencyModule: 'banking', categories: categoriesForModule('banking', rows) };
 }
 
 export async function generateMetadata({
@@ -72,7 +108,8 @@ export async function generateMetadata({
 }): Promise<{ readonly title: string }> {
   const params = await searchParams;
   const code = readProvider(params);
-  const lines = readCategory(params) === 'mobile_money';
+  const scope = await readScope(params);
+  const lines = scope.agencyModule === 'mobile_money';
   if (code !== null) return { title: `${code} ${lines ? 'lines' : 'agent accounts'}` };
   return { title: lines ? 'Registered lines' : 'Banks & agent accounts' };
 }
@@ -102,15 +139,15 @@ export default async function BankAgentAccountsPage({
   await guardPermission(ROUTES.agencyBankingAccounts, 'agency:reports');
   const params = await searchParams;
   const providerCode = readProvider(params);
-  const category = readCategory(params);
-  const lines = category === 'mobile_money';
-  const meta = AGENCY_MODULE_META[lines ? 'mobile_money' : 'banking'];
+  const scope = await readScope(params);
+  const lines = scope.agencyModule === 'mobile_money';
+  const meta = AGENCY_MODULE_META[scope.agencyModule];
   const word = meta.accountWord;
 
   const [banks, accounts] = await Promise.all([
-    getAgencyProvidersByCategory([category]),
+    getAgencyProvidersByCategory(scope.categories),
     getAgencyAgentAccounts({
-      categories: [category],
+      categories: scope.categories,
       ...(providerCode === null ? {} : { providerCode }),
     }),
   ]);
@@ -179,7 +216,7 @@ export default async function BankAgentAccountsPage({
           title={`No ${providerWord} is registered under the code ${providerCode}`}
           description={`The code in the address does not match any ${meta.label} provider on the register. It may have been renamed, or the link may be out of date.`}
           action={{
-            href: `${ROUTES.agencyBankingAccounts}?category=${category}`,
+            href: `${ROUTES.agencyBankingAccounts}?module=${scope.agencyModule}`,
             label: lines ? 'All networks & lines' : 'All banks & accounts',
           }}
         />
@@ -208,7 +245,7 @@ export default async function BankAgentAccountsPage({
               description={`Each ${word} holds its own electronic float, its own commission position and its own history.`}
               action={
                 <Link
-                  href={`${ROUTES.agencyLines}?module=${lines ? 'mobile_money' : 'banking'}`}
+                  href={`${ROUTES.agencyLines}?module=${scope.agencyModule}`}
                   className="text-link text-xs font-semibold hover:underline"
                 >
                   {lines ? 'Register a line' : 'Register an account'}
@@ -217,7 +254,7 @@ export default async function BankAgentAccountsPage({
             />
             <AgentAccountTable
               rows={rows}
-              category={category}
+              agencyModule={scope.agencyModule}
               caption={
                 providerCode === null
                   ? `${lines ? 'Mobile Money' : 'Bank'} ${word}s`

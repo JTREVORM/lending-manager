@@ -619,6 +619,12 @@ describeDb('payment row level security', () => {
         'agency_mobile_money_dashboard',
         'agency_payable_settlement_register',
         'agency_payable_summary',
+        // Phase 7, F16. The category register as the Owner's configuration
+        // screen reads it, and the audit history with the actor named. Both
+        // security_invoker, so the register table's own select policy —
+        // agency:reports — decides what comes back.
+        'agency_provider_category_history',
+        'agency_provider_category_register',
         // Operational task 5. Each activation precondition answered
         // separately. `security_invoker` over the provider registry.
         'agency_provider_readiness',

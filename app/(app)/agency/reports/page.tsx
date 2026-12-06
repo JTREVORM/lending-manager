@@ -14,6 +14,7 @@ import {
   getAgencyAgentAccounts,
   getAgencyCashBankings,
   getAgencyCashCounts,
+  getAgencyCategoryModules,
   getAgencyCashMovement,
   getAgencyCommission,
   getAgencyCommissionDaily,
@@ -42,9 +43,13 @@ export async function generateMetadata({
 }: {
   readonly searchParams: Promise<ParamRecord>;
 }): Promise<{ readonly title: string }> {
+  // The title needs the section and the scope, neither of which depends on
+  // the category registry, so it is read with an empty one rather than paying
+  // for a database round trip to name a page.
   const filter = readAgencyReportFilter(
     paramsWithModuleScope(await searchParams),
     BUSINESS_TIMEZONE,
+    [],
   );
   const agencyModule = moduleForScope(filter.scope);
   const where = agencyModule === null ? 'Agency' : AGENCY_MODULE_META[agencyModule].label;
@@ -102,7 +107,15 @@ export default async function AgencyReportsPage({
   await guardPermission(ROUTES.agencyReports, 'agency:reports');
 
   const params = paramsWithModuleScope(await searchParams);
-  const filter = readAgencyReportFilter(params, BUSINESS_TIMEZONE);
+  // Phase 7, F16. The categories are rows now, so the scope's
+  // `provider_category` predicate is resolved from the registry rather than
+  // from a list compiled into this application.
+  const categoryModules = await getAgencyCategoryModules();
+  const filter = readAgencyReportFilter(
+    params,
+    BUSINESS_TIMEZONE,
+    categoryModules.ok ? categoryModules.rows : [],
+  );
 
   // Phase 6 §6.1. Each module has a Reports entry, and what makes this screen
   // that module's is the scope it arrived with. `categoriesForScope` turns the

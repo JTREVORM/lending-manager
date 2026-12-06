@@ -107,7 +107,7 @@ describeBundle('the browser bundle', () => {
     ).toBeLessThanOrEqual(120);
   });
 
-  it('keeps every chunk the application has under 736 KB gzipped in total', () => {
+  it('keeps every chunk the application has under 742 KB gzipped in total', () => {
     // The sum of every chunk, which is the ceiling on what the application
     // could *ever* ask a phone to download across a whole session. It was
     // 410 KB over forty chunks when this was written, and 506 KB over
@@ -481,9 +481,44 @@ describeBundle('the browser bundle', () => {
     // refused password reset does not clear the message from a successful
     // activation, and the temporary-password fields are held in state through
     // a refusal for the reason Phase 2 established.
+    //
+    // ## 736 → 742, for Phase 7 F16's category register
+    //
+    // Measured 737, so 742 keeps the five kilobytes of headroom every raise
+    // before this one left.
+    //
+    // The arguments, the same five this test has held every raise to:
+    //
+    //   - **No new dependency.** `package.json` is unchanged, and the largest
+    //     chunk did not move: 72 KB before and after, against the 120 KB
+    //     ceiling above, which is the assertion that catches a dependency
+    //     sneaking in.
+    //   - **One client component, not three.** Registering a category,
+    //     revising one and retiring one are three Server Actions over one
+    //     table, and the forms differ only in which fields they carry. Three
+    //     components were three copies of one twelve-field layout and cost
+    //     3.9 KB; `CategoryForm` takes the field list as data and costs 3.4.
+    //   - **The register and the history ship no JavaScript.** The table of
+    //     categories, the audit history with what changed from what to what,
+    //     and every explanation on the screen are Server Components.
+    //   - **Every word is rendered on the server.** Ten field hints, two
+    //     legends and the option text of six selects arrive as props, so no
+    //     sentence of the screen is in the browser's bundle — the division
+    //     `provider-provisioning.tsx` keeps with `provisioning-forms.tsx`.
+    //   - **The new route is under a per-page budget.** `/agency/categories`
+    //     joined the budgeted pages in `tests/e2e/specs/performance.spec.ts`
+    //     against the same unchanged ceilings. Raising a total without that
+    //     would be raising it on trust.
+    //
+    // What the six kilobytes bought: an Owner can add the provider category
+    // the business actually uses — insurance premiums, a second wallet,
+    // government collections — without a migration. Before this screen the
+    // category list was a seven-value CHECK constraint, two CASE statements,
+    // a `z.enum` and a literal array of seven objects, and adding one meant a
+    // hand-written migration touching every copy.
     const total = chunks.reduce((sum, path) => sum + gzippedSize(path), 0);
 
-    expect(Math.round(total / 1024)).toBeLessThanOrEqual(736);
+    expect(Math.round(total / 1024)).toBeLessThanOrEqual(742);
   });
 
   it('emits no source map for the browser', () => {

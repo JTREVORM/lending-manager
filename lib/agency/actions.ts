@@ -42,6 +42,9 @@ import {
   agencyAgentAccountSchema,
   agencyFloatFacilitySchema,
   agencyProviderActivationSchema,
+  agencyProviderCategoryActivationSchema,
+  agencyProviderCategoryRegistrationSchema,
+  agencyProviderCategoryRevisionSchema,
   agencyProviderDeactivationSchema,
   agencyProviderFloatModelSchema,
   agencyProviderRegistrationSchema,
@@ -110,6 +113,11 @@ function revalidateAgency(): void {
     ROUTES.agencyCashBanking,
     ROUTES.agencyTransfers,
     ROUTES.agencyStaffing,
+    // Phase 7, F16. Registering, revising or retiring a category changes what
+    // the provider forms offer and which module a provider's transactions are
+    // reported under, so the register and the provider screen are both stale.
+    ROUTES.agencyCategories,
+    ROUTES.agencyProviders,
     ROUTES.dashboard,
   ]) {
     revalidatePath(route);
@@ -201,6 +209,22 @@ function settle(
     message: success,
     recordId: typeof recordId === 'string' ? recordId : undefined,
   };
+}
+
+/**
+ * A revision form's three-state answer: yes, no, or leave it alone.
+ *
+ * A checkbox cannot express the third. An unticked box and an absent field
+ * both arrive as "nothing", so a revision form built from checkboxes would
+ * turn every field the Owner did not touch into `false` — silently taking the
+ * cash-payable model away from a category because the form that renamed it
+ * had an unticked box on it. The selects therefore send `'true'`, `'false'`
+ * or `''`, and only the first two are an answer.
+ */
+function readTriState(value: FormDataEntryValue | null): boolean | null {
+  if (value === 'true') return true;
+  if (value === 'false') return false;
+  return null;
 }
 
 // ===========================================================================
@@ -2009,5 +2033,227 @@ export async function deactivateAgencyProviderAction(
     error,
     'Taking a provider out of service',
     'Provider is out of service. Nothing further may be posted against it; corrections to what is already posted are still possible.',
+  );
+}
+
+// ===========================================================================
+// Phase 7, F16 — the provider category register
+//
+// Three actions, all the Owner's (`agency:providers`), none of them a
+// proposal. `PROVIDER_PROPOSAL` deliberately does not appear below: decision
+// D4 let the Manager propose a *provider*, and said nothing about the
+// accounting classifications providers are registered into. A category names
+// the income account every commission on it is recognised in and the payable
+// every provider in it is owed on, and it decides which of the two Agency
+// modules its transactions are reported under. That is a chart-of-accounts
+// decision, so it stays where `agency:providers` already was, and
+// `register_agency_provider_category()` refuses the Manager again.
+//
+// None of the three can delete anything. There is no deletion action here
+// because there is no deletion function to call: a BEFORE DELETE trigger
+// refuses every delete on the table, so retiring a category is
+// `setAgencyProviderCategoryActiveAction` with `isActive` false — which
+// leaves its providers, their transactions and their history exactly where
+// they are and only stops new providers being registered into it.
+// ===========================================================================
+
+/**
+ * Register a provider category — F16's answer to "without a migration".
+ *
+ * Nothing here checks whether the accounts named are the right *kind* of
+ * account. `agency_provider_category_accounts_guard()` does, as a trigger, on
+ * every insert and every update: an income account that is not active,
+ * postable, of type income and free of a cash kind is refused, and so is a
+ * payable that is not an active postable liability. A pre-check here would be
+ * a second opinion read before the form was submitted, and the one that
+ * matters is taken inside the transaction that writes the row.
+ */
+export async function registerAgencyProviderCategoryAction(
+  _previous: AgencyActionResult | undefined,
+  formData: FormData,
+): Promise<AgencyActionResult> {
+  const allowed = await authorize('agency:providers', 'agency.configure');
+  if (!allowed.ok) return { ok: false, message: allowed.message };
+
+  // `getAll` because the four direction boxes share one name, and a filter
+  // rather than `String(...)` because a FormData entry can be a File — which
+  // would stringify to "[object File]" and be refused by the schema with a
+  // message about letter case.
+  const directions = formData
+    .getAll('allowedDirections')
+    .filter((value): value is string => typeof value === 'string');
+  const models = formData
+    .getAll('moneyModels')
+    .filter((value): value is string => typeof value === 'string');
+
+  const parsed = parseSafely(agencyProviderCategoryRegistrationSchema, {
+    code: formData.get('code'),
+    name: formData.get('name'),
+    agencyModule: formData.get('agencyModule'),
+    incomeAccountCode: formData.get('incomeAccountCode'),
+    payableAccountCode: formData.get('payableAccountCode'),
+    description: formData.get('description') ?? null,
+    // The two money models are one checkbox group, so they arrive as the
+    // values that were ticked rather than as two fields. Presence, not a
+    // parsed string: a box the person left alone is simply absent from the
+    // FormData, and `optionalField` cannot help with a field that is not
+    // there to receive anything.
+    allowsProviderFloat: models.includes('provider_float'),
+    allowsCashPayable: models.includes('cash_payable'),
+    allowedDirections: directions,
+    reason: formData.get('reason'),
+  });
+  if (!parsed.success) {
+    return {
+      ok: false,
+      message: describeFieldErrors(parsed.error.fieldErrors, INVALID),
+      fieldErrors: parsed.error.fieldErrors,
+    };
+  }
+
+  const input = parsed.data;
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.rpc('register_agency_provider_category', {
+    p_code: input.code,
+    p_name: input.name,
+    p_agency_module: input.agencyModule,
+    p_income_account_code: input.incomeAccountCode,
+    p_payable_account_code: input.payableAccountCode,
+    p_description: input.description ?? null,
+    p_allows_provider_float: input.allowsProviderFloat,
+    p_allows_cash_payable: input.allowsCashPayable,
+    p_allowed_directions: [...input.allowedDirections],
+    p_reason: input.reason,
+  });
+
+  return settle(
+    error,
+    'Registering a provider category',
+    'Category registered. Providers can be registered into it, and its transactions are reported under the module you assigned it to.',
+    data,
+  );
+}
+
+/**
+ * Revise one.
+ *
+ * A blank field means "leave it", which is what the function reads a null as,
+ * so the form carries every field and sends only what was answered. The code
+ * is not revisable at all: a trigger refuses changing it, because
+ * `agency_service_providers.category` cites it and every historical provider
+ * row would be orphaned by a rename. The *name* is revisable, which is what
+ * "renaming a category" means on this screen and what scenario 20 asks for —
+ * the display name changes, the identifier every posted row carries does not.
+ */
+export async function reviseAgencyProviderCategoryAction(
+  _previous: AgencyActionResult | undefined,
+  formData: FormData,
+): Promise<AgencyActionResult> {
+  const allowed = await authorize('agency:providers', 'agency.configure');
+  if (!allowed.ok) return { ok: false, message: allowed.message };
+
+  // `getAll` because the four direction boxes share one name, and a filter
+  // rather than `String(...)` because a FormData entry can be a File — which
+  // would stringify to "[object File]" and be refused by the schema with a
+  // message about letter case.
+  const directions = formData
+    .getAll('allowedDirections')
+    .filter((value): value is string => typeof value === 'string');
+
+  const parsed = parseSafely(agencyProviderCategoryRevisionSchema, {
+    code: formData.get('code'),
+    name: formData.get('name') ?? null,
+    description: formData.get('description') ?? null,
+    agencyModule: formData.get('agencyModule') ?? null,
+    incomeAccountCode: formData.get('incomeAccountCode') ?? null,
+    payableAccountCode: formData.get('payableAccountCode') ?? null,
+    // Three states, not two. A revision form's checkbox cannot mean "false"
+    // and "leave it" with the same empty value, so each money model is a
+    // select over yes/no/unchanged and "unchanged" is sent as null.
+    allowsProviderFloat: readTriState(formData.get('allowsProviderFloat')),
+    allowsCashPayable: readTriState(formData.get('allowsCashPayable')),
+    // Likewise: no box ticked is "leave the directions alone", because a
+    // category with no direction at all is refused by the function.
+    allowedDirections: directions.length === 0 ? null : directions,
+    reason: formData.get('reason'),
+  });
+  if (!parsed.success) {
+    return {
+      ok: false,
+      message: describeFieldErrors(parsed.error.fieldErrors, INVALID),
+      fieldErrors: parsed.error.fieldErrors,
+    };
+  }
+
+  const input = parsed.data;
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.rpc('revise_agency_provider_category', {
+    p_code: input.code,
+    p_name: input.name ?? null,
+    p_description: input.description ?? null,
+    p_agency_module: input.agencyModule ?? null,
+    p_income_account_code: input.incomeAccountCode ?? null,
+    p_payable_account_code: input.payableAccountCode ?? null,
+    p_allows_provider_float: input.allowsProviderFloat ?? null,
+    p_allows_cash_payable: input.allowsCashPayable ?? null,
+    p_allowed_directions:
+      input.allowedDirections === null || input.allowedDirections === undefined
+        ? null
+        : [...input.allowedDirections],
+    p_reason: input.reason,
+  });
+
+  return settle(
+    error,
+    'Revising a provider category',
+    'Revised. The change is on the category\u2019s audit history, and no posted transaction was altered: a provider keeps the category code it was registered under.',
+    data,
+  );
+}
+
+/**
+ * Retire a category, or bring a retired one back.
+ *
+ * Retiring is not deleting and is not a financial operation. Its providers
+ * keep their category, their float, their commission and their transactions;
+ * its historical rows stay in every report. What stops is registration: no
+ * new provider may be registered into a retired category, which is the whole
+ * of what scenario 21 asks of a category.
+ */
+export async function setAgencyProviderCategoryActiveAction(
+  _previous: AgencyActionResult | undefined,
+  formData: FormData,
+): Promise<AgencyActionResult> {
+  const allowed = await authorize('agency:providers', 'agency.configure');
+  if (!allowed.ok) return { ok: false, message: allowed.message };
+
+  const parsed = parseSafely(agencyProviderCategoryActivationSchema, {
+    code: formData.get('code'),
+    isActive: formData.get('isActive') === 'true',
+    reason: formData.get('reason'),
+  });
+  if (!parsed.success) {
+    return {
+      ok: false,
+      message: describeFieldErrors(parsed.error.fieldErrors, INVALID),
+      fieldErrors: parsed.error.fieldErrors,
+    };
+  }
+
+  const input = parsed.data;
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.rpc('set_agency_provider_category_active', {
+    p_code: input.code,
+    p_active: input.isActive,
+    p_reason: input.reason,
+  });
+
+  return settle(
+    error,
+    input.isActive ? 'Reinstating a provider category' : 'Retiring a provider category',
+    input.isActive
+      ? 'Reinstated. Providers may be registered into it again.'
+      : 'Retired. No new provider may be registered into it; its providers, their transactions and their history are untouched and still reported.',
+    data,
   );
 }

@@ -259,7 +259,7 @@ function Overview({
         {data.accounts.ok ? (
           <AgentAccountTable
             rows={accounts}
-            category={filter.scope === 'banking' ? 'agency_banking' : 'mobile_money'}
+            agencyModule={filter.scope === 'mobile_money' ? 'mobile_money' : 'banking'}
             caption="Agency accounts and lines"
             emptyMessage="No agent account or agent line is registered in this scope yet."
           />

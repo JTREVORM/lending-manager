@@ -546,16 +546,120 @@ export type AgencyProviderFloatModelInput = z.infer<
 // below is the form that sets it.
 // ===========================================================================
 
-/** The seven categories the chart of accounts is organised by. */
-export const agencyProviderCategorySchema = z.enum([
-  'mobile_money',
-  'agency_banking',
-  'utility',
-  'school_fees',
-  'tv_subscription',
-  'airtime_data',
-  'other',
-]);
+/**
+ * A provider category, by its stable code.
+ *
+ * ## Why this is no longer an enum
+ *
+ * Until Phase 7 it was `z.enum([...])` over the seven codes the chart of
+ * accounts was organised by, and that enum was F16's third copy of the list —
+ * after the `CHECK` constraint on `agency_service_providers.category` and the
+ * `CASE` in `agency_category_income_code()`. The Owner can now register a
+ * category without a migration, and a form that validated against the
+ * compiled-in seven would have refused the eighth before the database ever
+ * saw it: the Owner would register "Insurance premiums", open the provider
+ * form, and be told their own category is not a valid option.
+ *
+ * So what is checked here is what a code *is* — the same shape the table's own
+ * `CHECK` enforces — and what codes *exist* is checked where the answer is
+ * current, by the foreign key and by the registry lookup inside
+ * `register_agency_provider()`, whose refusal names the configured active
+ * codes rather than seven compiled-in ones.
+ *
+ * This is not a weakening. An unknown code was refused before and is refused
+ * now; the difference is that the refusal comes from the register rather than
+ * from a list that goes stale the moment a category is added.
+ */
+export const agencyProviderCategorySchema = z
+  .string()
+  .trim()
+  .min(2, 'Choose a category.')
+  .max(32, 'Use at most 32 characters.')
+  .regex(
+    /^[a-z][a-z0-9_]{1,31}$/,
+    'A category code is lower-case letters, digits and underscores, starting with a letter.',
+  );
+
+/** The two Agency modules, and nothing else. Exactly the column's `CHECK`. */
+export const agencyModuleSchema = z.enum(['banking', 'mobile_money']);
+
+/** An income account a category's commission may be recognised in: 45xx. */
+const categoryIncomeAccountSchema = z
+  .string()
+  .trim()
+  .regex(/^45[0-9]{2}$/, 'Choose an agency commission income account (4500-4599).');
+
+/** A liability a category's provider may be owed on: 22xx. */
+const categoryPayableAccountSchema = z
+  .string()
+  .trim()
+  .regex(/^22[0-9]{2}$/, 'Choose an agency payable account (2200-2299).');
+
+/**
+ * The directions a category's services may be configured for.
+ *
+ * A category admitting no direction could hold a provider with no service
+ * that could ever be posted, so at least one is required. The four values are
+ * the posting engine's own, and a fifth cannot be invented here any more than
+ * it can in the table: the engine has a branch for each of these and none for
+ * anything else.
+ */
+const categoryDirectionsSchema = z
+  .array(z.enum(['deposit', 'withdrawal', 'payment', 'transfer']))
+  .min(1, 'Choose at least one transaction direction.');
+
+/**
+ * Registering a provider category — F16, and the Owner's alone.
+ *
+ * The accounts are chosen rather than derived, because a category *is* the
+ * mapping: before Phase 7 the seven mappings lived in a `CASE` statement and
+ * an eighth meant a migration. What stops an arbitrary choice from corrupting
+ * the ledger is not this schema but `agency_provider_category_accounts_guard()`,
+ * which refuses an income account that is not an active, postable income
+ * account with no cash kind, and a payable that is not an active, postable
+ * liability with no cash kind. The code ranges here only keep the obvious
+ * mistake off the screen.
+ */
+export const agencyProviderCategoryRegistrationSchema = z.object({
+  code: agencyProviderCategorySchema,
+  name: nonEmptyString('Name', 120),
+  agencyModule: agencyModuleSchema,
+  incomeAccountCode: categoryIncomeAccountSchema,
+  payableAccountCode: categoryPayableAccountSchema,
+  description: optionalString(500),
+  allowsProviderFloat: z.boolean(),
+  allowsCashPayable: z.boolean(),
+  allowedDirections: categoryDirectionsSchema,
+  reason: reasonSchema,
+});
+
+/**
+ * Revising one.
+ *
+ * Every field is optional and a blank one means "leave it", which is what
+ * `revise_agency_provider_category()` reads a null as. The code is not here
+ * at all: a trigger refuses changing it, because historical provider rows
+ * cite it and a renamed code would orphan them.
+ */
+export const agencyProviderCategoryRevisionSchema = z.object({
+  code: agencyProviderCategorySchema,
+  name: optionalString(120),
+  description: optionalString(500),
+  agencyModule: optionalField(agencyModuleSchema),
+  incomeAccountCode: optionalField(categoryIncomeAccountSchema),
+  payableAccountCode: optionalField(categoryPayableAccountSchema),
+  allowsProviderFloat: optionalField(z.boolean()),
+  allowsCashPayable: optionalField(z.boolean()),
+  allowedDirections: optionalField(categoryDirectionsSchema),
+  reason: reasonSchema,
+});
+
+/** Retiring a category, or bringing a retired one back. */
+export const agencyProviderCategoryActivationSchema = z.object({
+  code: agencyProviderCategorySchema,
+  isActive: z.boolean(),
+  reason: reasonSchema,
+});
 
 /**
  * Registering a partner.

@@ -237,6 +237,13 @@ const ROUTE_PERMISSIONS: readonly {
   // line creates a ledger account and is the Owner's; D4 did not move it, so
   // the rail must not offer the Manager a screen that would refuse them.
   { prefix: ROUTES.agencyProviders, permission: 'agency:provider_registration' },
+  // Phase 7, F16. The category register is the Owner's, not the Manager's.
+  // A category names the income account every commission on its providers is
+  // recognised in and decides which module they are reported under, so it
+  // guards `agency:providers` — the same capability the three functions
+  // behind it require, and deliberately not the narrower one D4 gave the
+  // Manager for preparing a provider.
+  { prefix: ROUTES.agencyCategories, permission: 'agency:providers' },
   { prefix: ROUTES.agencyLines, permission: 'agency:providers' },
   { prefix: ROUTES.agencyMoney, permission: 'agency:reports' },
   { prefix: ROUTES.agencyPending, permission: 'agency:reports' },

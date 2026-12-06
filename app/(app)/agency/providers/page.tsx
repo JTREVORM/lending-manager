@@ -17,16 +17,18 @@ import { contextCan } from '@/lib/auth/context';
 import { guardAnyPermission } from '@/lib/auth/guard';
 import {
   getAgencyAgentAccountRegister,
+  getAgencyCategoryNames,
+  getAgencyProviderCategories,
   getAgencyProviderReadiness,
   getAgencyProviders,
   getAgencyServiceTypes,
   getLiabilityAccountOptions,
   getOperatingBranches,
+  getCategoriesForModule,
 } from '@/lib/data/agency';
 import {
   AGENCY_MODULE_META,
   agencyModuleReportsHref,
-  categoriesForModule,
   readAgencyModule,
 } from '@/lib/agency/modules';
 import { providerBlockedReason } from '@/lib/domain/agency';
@@ -131,14 +133,11 @@ export default async function AgencyProvidersPage({
   const params = await searchParams;
   const agencyModule = readAgencyModule(params);
   const meta = agencyModule === null ? null : AGENCY_MODULE_META[agencyModule];
-  const categories =
-    agencyModule === null
-      ? null
-      : (categoriesForModule(agencyModule) as readonly string[]);
+  const categories = await getCategoriesForModule(agencyModule);
   const inModule = (category: string): boolean =>
     categories === null || categories.includes(category);
 
-  const [providers, types, liabilities, readiness, agentAccounts, branches] =
+  const [providers, types, liabilities, readiness, agentAccounts, branches, registry] =
     await Promise.all([
       getAgencyProviders(),
       getAgencyServiceTypes(),
@@ -146,7 +145,20 @@ export default async function AgencyProvidersPage({
       getAgencyProviderReadiness(),
       getAgencyAgentAccountRegister(),
       getOperatingBranches(context.profileId),
+      // F16. The categories the registration form offers, read rather than
+      // compiled in. Narrowed to the module when the screen is being read
+      // inside one, so "Register Bank" does not offer a wallet category.
+      getAgencyProviderCategories({
+        activeOnly: true,
+        ...(agencyModule === null ? {} : { agencyModule }),
+      }),
     ]);
+
+  // Every category's display name, retired ones included. The register above
+  // is the *choices*; this is the *labels*, and they are not the same list: a
+  // provider registered into a category that has since been retired still has
+  // to read as that category's name rather than as a bare code.
+  const categoryNames = await getAgencyCategoryNames();
 
   const header = (
     <PageHeader
@@ -235,7 +247,7 @@ export default async function AgencyProvidersPage({
                         <span className="font-mono text-xs">{p.code}</span>
                       </TableCell>
                       <TableCell>{p.name}</TableCell>
-                      <TableCell>{p.category}</TableCell>
+                      <TableCell>{categoryNames.get(p.category) ?? p.category}</TableCell>
                       <TableCell>
                         {p.floatModel === 'provider_float'
                           ? 'Electronic float'
@@ -382,6 +394,7 @@ export default async function AgencyProvidersPage({
       */}
       <ProviderProvisioning
         readiness={readiness.ok ? readiness.rows.filter((r) => inModule(r.category)) : []}
+        categories={registry.ok ? registry.rows : []}
         agentAccounts={
           agentAccounts.ok
             ? agentAccounts.rows.filter((a) => inModule(a.providerCategory))

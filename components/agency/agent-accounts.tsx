@@ -9,7 +9,6 @@ import {
   agentAccountName,
   agentAccountNoun,
   type AgencyAgentAccountRow,
-  type AgencyProviderCategory,
 } from '@/lib/domain/agency';
 
 /**
@@ -45,8 +44,9 @@ export function AgentAccountStatusBadge({
  * business logic into separate MTN and Airtel implementations."
  *
  * The one thing that does differ is the noun, and `agentAccountNoun()` decides
- * it from the provider's category so an empty state does not tell a bank it
- * has no "lines".
+ * it from the module so an empty state does not tell a bank it has no "lines".
+ * Phase 7 moved that decision from the category to the module: with categories
+ * as rows, a second wallet category would have been called an account.
  *
  * ## Why the identifier column is masked
  *
@@ -58,20 +58,20 @@ export function AgentAccountStatusBadge({
  */
 export function AgentAccountTable({
   rows,
-  category,
+  agencyModule,
   caption,
   showProvider = true,
   emptyMessage,
 }: {
   readonly rows: readonly AgencyAgentAccountRow[];
-  /** Decides the noun. Pass the category the page is about. */
-  readonly category: AgencyProviderCategory;
+  /** Decides the noun: `banking` or `mobile_money`. */
+  readonly agencyModule: string;
   readonly caption: string;
   /** Hidden on a single provider's own page, where every row is that provider. */
   readonly showProvider?: boolean;
   readonly emptyMessage?: string;
 }) {
-  const noun = agentAccountNoun(category);
+  const noun = agentAccountNoun(agencyModule);
 
   return (
     <DataTable caption={caption}>

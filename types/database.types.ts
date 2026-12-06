@@ -6105,8 +6105,189 @@ export type Database = {
         };
         Relationships: [];
       };
+      // --- Phase 7, F16: provider categories as rows ----------------------
+      //
+      // The registry that replaced the seven-value CHECK on
+      // agency_service_providers.category. Written only through
+      // register_agency_provider_category(), revise_agency_provider_category()
+      // and set_agency_provider_category_active(); no INSERT, UPDATE or DELETE
+      // policy exists, so these Insert and Update shapes describe what the
+      // SECURITY DEFINER functions write, not what a client may send.
+      agency_provider_categories: {
+        Row: {
+          id: string;
+          code: string;
+          name: string;
+          description: string | null;
+          agency_module: string;
+          income_account_code: string;
+          payable_account_code: string;
+          allows_provider_float: boolean;
+          allows_cash_payable: boolean;
+          allowed_directions: string[];
+          is_active: boolean;
+          is_system: boolean;
+          sort_order: number;
+          created_at: string;
+          created_by: string | null;
+          updated_at: string;
+          updated_by: string | null;
+        };
+        Insert: {
+          id?: string;
+          code: string;
+          name: string;
+          description?: string | null;
+          agency_module: string;
+          income_account_code: string;
+          payable_account_code: string;
+          allows_provider_float?: boolean;
+          allows_cash_payable?: boolean;
+          allowed_directions?: string[];
+          is_active?: boolean;
+          is_system?: boolean;
+          sort_order?: number;
+          created_at?: string;
+          created_by?: string | null;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Update: {
+          name?: string;
+          description?: string | null;
+          agency_module?: string;
+          income_account_code?: string;
+          payable_account_code?: string;
+          allows_provider_float?: boolean;
+          allows_cash_payable?: boolean;
+          allowed_directions?: string[];
+          is_active?: boolean;
+          sort_order?: number;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Relationships: [];
+      };
+      // Section 3's "Audit history": append-only, one row per change.
+      agency_provider_category_revisions: {
+        Row: {
+          id: string;
+          category_id: string;
+          category_code: string;
+          revision: number;
+          action: string;
+          changed_at: string;
+          changed_by: string | null;
+          reason: string | null;
+          previous_name: string | null;
+          new_name: string | null;
+          previous_description: string | null;
+          new_description: string | null;
+          previous_agency_module: string | null;
+          new_agency_module: string | null;
+          previous_income_account_code: string | null;
+          new_income_account_code: string | null;
+          previous_payable_account_code: string | null;
+          new_payable_account_code: string | null;
+          previous_allows_provider_float: boolean | null;
+          new_allows_provider_float: boolean | null;
+          previous_allows_cash_payable: boolean | null;
+          new_allows_cash_payable: boolean | null;
+          previous_allowed_directions: string[] | null;
+          new_allowed_directions: string[] | null;
+          previous_is_active: boolean | null;
+          new_is_active: boolean | null;
+        };
+        Insert: {
+          id?: string;
+          category_id: string;
+          category_code: string;
+          revision: number;
+          action: string;
+          changed_at?: string;
+          changed_by?: string | null;
+          reason?: string | null;
+          previous_name?: string | null;
+          new_name?: string | null;
+          previous_description?: string | null;
+          new_description?: string | null;
+          previous_agency_module?: string | null;
+          new_agency_module?: string | null;
+          previous_income_account_code?: string | null;
+          new_income_account_code?: string | null;
+          previous_payable_account_code?: string | null;
+          new_payable_account_code?: string | null;
+          previous_allows_provider_float?: boolean | null;
+          new_allows_provider_float?: boolean | null;
+          previous_allows_cash_payable?: boolean | null;
+          new_allows_cash_payable?: boolean | null;
+          previous_allowed_directions?: string[] | null;
+          new_allowed_directions?: string[] | null;
+          previous_is_active?: boolean | null;
+          new_is_active?: boolean | null;
+        };
+        Update: Record<string, never>;
+        Relationships: [];
+      };
     };
     Views: {
+      // --- Phase 7, F16: the provider categories, read ---------------------
+      agency_provider_category_register: {
+        Row: {
+          id: string | null;
+          code: string | null;
+          name: string | null;
+          description: string | null;
+          agency_module: string | null;
+          income_account_code: string | null;
+          income_account_name: string | null;
+          payable_account_code: string | null;
+          payable_account_name: string | null;
+          allows_provider_float: boolean | null;
+          allows_cash_payable: boolean | null;
+          allowed_directions: string[] | null;
+          is_active: boolean | null;
+          is_system: boolean | null;
+          sort_order: number | null;
+          provider_count: number | null;
+          active_provider_count: number | null;
+          created_at: string | null;
+          updated_at: string | null;
+        };
+        Relationships: [];
+      };
+      agency_provider_category_history: {
+        Row: {
+          id: string | null;
+          category_id: string | null;
+          category_code: string | null;
+          revision: number | null;
+          action: string | null;
+          changed_at: string | null;
+          changed_by: string | null;
+          changed_by_name: string | null;
+          reason: string | null;
+          previous_name: string | null;
+          new_name: string | null;
+          previous_description: string | null;
+          new_description: string | null;
+          previous_agency_module: string | null;
+          new_agency_module: string | null;
+          previous_income_account_code: string | null;
+          new_income_account_code: string | null;
+          previous_payable_account_code: string | null;
+          new_payable_account_code: string | null;
+          previous_allows_provider_float: boolean | null;
+          new_allows_provider_float: boolean | null;
+          previous_allows_cash_payable: boolean | null;
+          new_allows_cash_payable: boolean | null;
+          previous_allowed_directions: string[] | null;
+          new_allowed_directions: string[] | null;
+          previous_is_active: boolean | null;
+          new_is_active: boolean | null;
+        };
+        Relationships: [];
+      };
       // --- Operational task 2: the agent-account register -------------------
       //
       // Every registered agent account of every partner, on either float
@@ -8380,6 +8561,49 @@ export type Database = {
     };
 
     Functions: {
+      // --- Phase 7, F16: the category registry's write functions -----------
+      register_agency_provider_category: {
+        Args: {
+          p_code: string;
+          p_name: string;
+          p_agency_module: string;
+          p_income_account_code: string;
+          p_payable_account_code: string;
+          p_description?: string | null;
+          p_allows_provider_float?: boolean;
+          p_allows_cash_payable?: boolean;
+          p_allowed_directions?: string[] | null;
+          p_reason?: string | null;
+        };
+        Returns: string;
+      };
+      revise_agency_provider_category: {
+        Args: {
+          p_code: string;
+          p_name?: string | null;
+          p_description?: string | null;
+          p_agency_module?: string | null;
+          p_income_account_code?: string | null;
+          p_payable_account_code?: string | null;
+          p_allows_provider_float?: boolean | null;
+          p_allows_cash_payable?: boolean | null;
+          p_allowed_directions?: string[] | null;
+          p_reason?: string | null;
+        };
+        Returns: string;
+      };
+      set_agency_provider_category_active: {
+        Args: {
+          p_code: string;
+          p_active: boolean;
+          p_reason?: string | null;
+        };
+        Returns: string;
+      };
+      agency_category_module: {
+        Args: { p_category: string };
+        Returns: string;
+      };
       // --- Operational tasks 1, 2 and 5 -----------------------------------
       register_agency_provider: {
         Args: {

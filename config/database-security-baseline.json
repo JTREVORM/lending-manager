@@ -954,6 +954,15 @@
         "public_default_acl": false
       }
     },
+    "register_agency_provider_category(p_code text, p_name text, p_agency_module text, p_income_account_code text, p_payable_account_code text, p_description text, p_allows_provider_float boolean, p_allows_cash_payable boolean, p_allowed_directions text[], p_reason text)": {
+      "classification": "A",
+      "reason": "Phase 7 F16 agency RPC. Registers a provider category \u2014 the accounting classification a provider is registered into. Refuses a caller without agency:providers with SQLSTATE 42501 before it reads its arguments, deliberately not Phase 6's narrower agency:provider_registration, because a category names the income account every commission on its providers is recognised in. SECURITY DEFINER only so that it may write a table whose RLS grants the Data API select and no insert: every write to the register goes through one of these three functions. Cannot choose an arbitrary account mapping \u2014 agency_provider_category_accounts_guard() refuses an income account that is not an active, postable income account free of a cash kind and a payable that is not an active, postable liability, and the column CHECKs confine the codes to 45xx and 22xx. Cannot invent a module: agency_module is CHECKed to banking or mobile_money. Posts nothing, activates no provider, and records a revision 1 on the append-only audit history naming the actor.",
+      "surface": {
+        "anon": false,
+        "authenticated": true,
+        "public_default_acl": false
+      }
+    },
     "register_member_beneficiary(p_membership_id uuid, p_full_name text, p_relationship text, p_phone text, p_alternative_phone text, p_village_area text, p_district text, p_identity_document_kind text, p_identity_reference text, p_is_primary boolean, p_supersedes_id uuid)": {
       "classification": "A",
       "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
@@ -1233,6 +1242,15 @@
         "public_default_acl": false
       }
     },
+    "revise_agency_provider_category(p_code text, p_name text, p_description text, p_agency_module text, p_income_account_code text, p_payable_account_code text, p_allows_provider_float boolean, p_allows_cash_payable boolean, p_allowed_directions text[], p_reason text)": {
+      "classification": "A",
+      "reason": "Phase 7 F16 agency RPC. Revises a provider category's name, description, module, account mapping, money models or service directions; a null argument means leave that field alone. Refuses a caller without agency:providers with SQLSTATE 42501 before it reads its arguments. Cannot change the code \u2014 agency_provider_category_code_is_stable() refuses it, because agency_service_providers.category cites it and every historical provider row would be orphaned. Cannot widen the account mapping past the chart of accounts: the same accounts guard runs on update. Cannot withdraw a money model or a direction still in use by a provider or a service in the category. Alters no posted journal entry and no transaction: a provider keeps the category code it was registered under. Records a revision on the append-only audit history with the previous and new value of every field.",
+      "surface": {
+        "anon": false,
+        "authenticated": true,
+        "public_default_acl": false
+      }
+    },
     "revise_agency_provider_terms(p_provider_id uuid, p_commission_model text, p_commission_source text, p_commission_rate_bps integer, p_commission_fixed bigint, p_terms_reference text, p_clear_rate boolean, p_clear_fixed boolean)": {
       "classification": "A",
       "reason": "Operational task 1 agency RPC. Corrects the proposed commercial terms of a provider whose terms are not yet approved. Refuses a caller without agency:providers with SQLSTATE 42501 before it reads the provider, locks the row so a revision cannot race an approval, and refuses a confirmed provider outright. Audited by the configuration trigger.",
@@ -1317,6 +1335,15 @@
     "set_agency_float_facility(p_provider_id uuid, p_limit bigint, p_reference text, p_note text)": {
       "classification": "A",
       "reason": "Operational task 5 agency RPC. Approves the most electronic float a partner has agreed to advance, against a named instrument. Refuses a caller without agency:provider_approval with SQLSTATE 42501 before it reads the provider, refuses the profile that registered it with SD001, refuses a cash_payable partner, and refuses a facility smaller than the float already held. agency_float_facility_guard() then refuses any replenishment or purchase that would exceed it.",
+      "surface": {
+        "anon": false,
+        "authenticated": true,
+        "public_default_acl": false
+      }
+    },
+    "set_agency_provider_category_active(p_code text, p_active boolean, p_reason text)": {
+      "classification": "A",
+      "reason": "Phase 7 F16 agency RPC. Retires a provider category or reinstates one. Refuses a caller without agency:providers with SQLSTATE 42501 before it reads its arguments. Retiring is not deletion and not a financial operation: the category's providers keep their category, their float, their commission and their transactions, every historical row stays readable in every report, and what stops is registration \u2014 register_agency_provider() refuses a retired category. Deletion is impossible by any route: agency_provider_category_is_never_deleted() refuses every DELETE on the table and the provider foreign key is ON DELETE RESTRICT behind it. Records a revision on the append-only audit history naming the actor and the reason.",
       "surface": {
         "anon": false,
         "authenticated": true,

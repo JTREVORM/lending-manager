@@ -57,7 +57,7 @@ import {
   categoriesForModule,
 } from '@/lib/agency/modules';
 import { categoriesForScope } from '@/lib/agency/reporting';
-import { AGENCY_PROVIDER_CATEGORIES } from '@/lib/domain/agency';
+import { SEEDED_AGENCY_PROVIDER_CATEGORIES } from '@/lib/domain/agency';
 
 /** The Agency module, as declared. */
 function agencyModule(): NavModule {
@@ -291,29 +291,66 @@ describe('the Agency rail — nothing was deleted to simplify it', () => {
 });
 
 describe('the Agency rail — the two modules partition the categories', () => {
+  /*
+    Phase 7 (F16) made a category a row of `agency_provider_categories`, each
+    carrying its own `agency_module`. So the partition is no longer a rule this
+    file can check against a compiled-in list of seven — it is a property of
+    the registry, and `tests/db/agency-provisioning.test.ts` checks it against
+    the real table.
+
+    What these tests check is what remains this module's responsibility: that
+    `categoriesForModule` reads the assignment it is given and invents nothing,
+    in both directions and for a category nobody has seen. The registry below
+    is a fixture, and deliberately includes a category that did not exist
+    before Phase 7 — `insurance`, in Agent Banking — and a second Mobile Money
+    category, which is the case the old rule got wrong.
+  */
+  const REGISTRY = [
+    { code: 'mobile_money', agencyModule: 'mobile_money' },
+    { code: 'wallet_second', agencyModule: 'mobile_money' },
+    { code: 'agency_banking', agencyModule: 'banking' },
+    { code: 'utility', agencyModule: 'banking' },
+    { code: 'school_fees', agencyModule: 'banking' },
+    { code: 'tv_subscription', agencyModule: 'banking' },
+    { code: 'airtime_data', agencyModule: 'banking' },
+    { code: 'other', agencyModule: 'banking' },
+    { code: 'insurance', agencyModule: 'banking' },
+  ] as const;
+
   it('leaves no category in both modules and none in neither', () => {
     /*
       §9's rule in both directions: Agent Banking reports exclude Mobile Money
       and Mobile Money reports exclude Agent Banking. That is only a complete
-      rule if the two sets partition `provider_category` — otherwise a
+      rule if the two sets partition the configured categories — otherwise a
       `utility` provider's transactions appear in neither module, which is what
       happened while `categoriesForScope('banking')` returned
       `['agency_banking']` alone and a third rail group existed to show the
       rest.
 
-      Decision D2 settles it: the `cash_payable` billers are registered inside
-      Agent Banking. So Mobile Money is one category and Agent Banking is every
-      other, and a category added in future joins Agent Banking rather than
-      vanishing.
+      Phase 6 made it true by a rule over seven values. Phase 7 makes it true
+      by construction: `agency_module` is `not null` and admits exactly the two
+      modules, so there is no third place for a category to fall into and no
+      category that two modules can both claim.
     */
-    const banking = new Set(categoriesForModule('banking'));
-    const money = new Set(categoriesForModule('mobile_money'));
+    const banking = new Set(categoriesForModule('banking', REGISTRY));
+    const money = new Set(categoriesForModule('mobile_money', REGISTRY));
 
-    for (const category of AGENCY_PROVIDER_CATEGORIES) {
-      const inBanking = banking.has(category);
-      const inMoney = money.has(category);
-      expect(inBanking && inMoney, `${category} is in both modules`).toBe(false);
-      expect(inBanking || inMoney, `${category} is in neither module`).toBe(true);
+    for (const { code } of REGISTRY) {
+      const inBanking = banking.has(code);
+      const inMoney = money.has(code);
+      expect(inBanking && inMoney, `${code} is in both modules`).toBe(false);
+      expect(inBanking || inMoney, `${code} is in neither module`).toBe(true);
+    }
+  });
+
+  it('covers every seeded category, so no historical provider loses its module', () => {
+    const covered = new Set([
+      ...categoriesForModule('banking', REGISTRY),
+      ...categoriesForModule('mobile_money', REGISTRY),
+    ]);
+
+    for (const code of SEEDED_AGENCY_PROVIDER_CATEGORIES) {
+      expect(covered, `${code} is in no module`).toContain(code);
     }
   });
 
@@ -322,18 +359,41 @@ describe('the Agency rail — the two modules partition the categories', () => {
     // whose heading says Agent Banking over rows the module does not own.
     for (const agencyModule of AGENCY_MODULES) {
       const scope = agencyModule === 'mobile_money' ? 'mobile_money' : 'banking';
-      expect([...categoriesForScope(scope)].sort()).toEqual(
-        [...categoriesForModule(agencyModule)].sort(),
+      expect([...categoriesForScope(scope, REGISTRY)].sort()).toEqual(
+        [...categoriesForModule(agencyModule, REGISTRY)].sort(),
       );
     }
   });
 
   it('puts the utilities in Agent Banking, as D2 says', () => {
-    const banking = categoriesForModule('banking');
+    const banking = categoriesForModule('banking', REGISTRY);
     for (const category of ['utility', 'school_fees', 'tv_subscription'] as const) {
       expect(banking, category).toContain(category);
     }
-    expect(categoriesForModule('mobile_money')).toEqual(['mobile_money']);
+  });
+
+  it('reads a second Mobile Money category into Mobile Money', () => {
+    /*
+      The case Phase 6's rule got wrong, and the reason F16 had to move the
+      assignment into the data. "Mobile Money is `mobile_money`, Agent Banking
+      is everything else" would have filed a second wallet category — a
+      business adding a third network, or a second operator's agent line — into
+      Agent Banking, where its lines would have been called agent accounts and
+      its transactions reported under the wrong module.
+    */
+    expect(categoriesForModule('mobile_money', REGISTRY)).toEqual([
+      'mobile_money',
+      'wallet_second',
+    ]);
+    expect(categoriesForModule('banking', REGISTRY)).not.toContain('wallet_second');
+  });
+
+  it('invents no module for a category the registry does not hold', () => {
+    // An empty registry means "nothing is configured", which must read as an
+    // empty module rather than as every category — a screen showing rows it
+    // was not given would be the F12 defect in reverse.
+    expect(categoriesForModule('banking', [])).toEqual([]);
+    expect(categoriesForModule('mobile_money', [])).toEqual([]);
   });
 });
 
@@ -460,6 +520,33 @@ describe('the Agency rail — authorization', () => {
       for (const section of agencyModuleSections(agencyModule)) {
         expect(permissions, section.label).toContain(section.permission);
       }
+    }
+  });
+
+  it('offers the category register in both modules, to the Owner alone', () => {
+    // F16. The register is reachable from either module's Configuration list,
+    // because a category's module is the thing being configured there: a
+    // module-scoped register would hide exactly the rows an Owner moving a
+    // category between modules has to see.
+    for (const agencyModule of AGENCY_MODULES) {
+      const section = agencyModuleSections(agencyModule).find(
+        (entry) => navPath(entry.href) === ROUTES.agencyCategories,
+      );
+      expect(section, `${agencyModule} offers no category register`).toBeDefined();
+      expect(section?.group).toBe('Configuration');
+      // Not `agency:provider_registration`. D4 let the Manager prepare a
+      // provider; a category names the income account every commission on its
+      // providers is recognised in, so it stayed with the Owner.
+      expect(section?.permission).toBe('agency:providers');
+    }
+
+    const manager: readonly string[] = ROLE_PERMISSIONS.manager;
+    expect(manager).not.toContain('agency:providers');
+    for (const agencyModule of AGENCY_MODULES) {
+      const reachable = agencyModuleSections(agencyModule)
+        .filter((section) => manager.includes(section.permission))
+        .map((section) => navPath(section.href));
+      expect(reachable).not.toContain(ROUTES.agencyCategories);
     }
   });
 

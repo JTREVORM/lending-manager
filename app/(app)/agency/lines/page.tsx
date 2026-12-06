@@ -20,13 +20,10 @@ import {
   getAgencyLineCommission,
   getAgencyProviders,
   getAgencyServiceTypes,
+  getCategoriesForModule,
 } from '@/lib/data/agency';
 import { getBranchOptions } from '@/lib/data/products';
-import {
-  AGENCY_MODULE_META,
-  categoriesForModule,
-  readAgencyModule,
-} from '@/lib/agency/modules';
+import { AGENCY_MODULE_META, readAgencyModule } from '@/lib/agency/modules';
 
 type ParamRecord = Readonly<Record<string, string | string[] | undefined>>;
 
@@ -90,9 +87,9 @@ export default async function AgencyAgentLinesPage({
 
   const agencyModule = readAgencyModule(await searchParams);
   const meta = agencyModule === null ? null : AGENCY_MODULE_META[agencyModule];
-  const categories = agencyModule === null ? null : categoriesForModule(agencyModule);
+  const categories = await getCategoriesForModule(agencyModule);
   const inModule = (category: string): boolean =>
-    categories === null || (categories as readonly string[]).includes(category);
+    categories === null || categories.includes(category);
 
   // What this module calls the thing being opened, and what the screen is
   // called when no module asked. "Agent account or line" is deliberately both
