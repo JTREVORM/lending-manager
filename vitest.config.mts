@@ -116,6 +116,15 @@ export default defineConfig({
             // ordering, and it consumed reference numbers the client-number
             // assertions measure.
             'tests/db/agency-provider-categories.test.ts',
+            // Phase 7, F17. Its own project for the same reasons, and a
+            // stronger version of them: it commits cash kinds and payment
+            // channels, neither of which can be cleaned up afterwards — a
+            // BEFORE DELETE trigger refuses every delete on both registers,
+            // which is the schema behaving correctly. The payment vocabulary
+            // is global, so the exhaustive security and schema inventories in
+            // this project would pass or fail on file ordering if a suite
+            // registering channels shared their database.
+            'tests/db/payment-channels.test.ts',
             'tests/db/capital-funding.test.ts',
           ],
         },
@@ -309,6 +318,25 @@ export default defineConfig({
           // seven baseline categories are the seven, or that a category is
           // offered, would pass or fail on file ordering if it shared a
           // database with this one.
+          globalSetup: ['./tests/helpers/db-global-setup.ts'],
+          fileParallelism: false,
+          testTimeout: 120_000,
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'payment-channels',
+          environment: 'node',
+          include: ['tests/db/payment-channels.test.ts'],
+          // Its own database, for the reason above: this suite registers cash
+          // account kinds and payment channels and retires them, and both are
+          // global configuration — every payment form, every posting function
+          // and `payment_method_cash_kind()` read them. A suite asserting
+          // that the four baseline channels are the four would pass or fail
+          // on file ordering if it shared a database with this one. It also
+          // mints ledger accounts under new prefixes, which the trial-balance
+          // and cash-position assertions elsewhere measure.
           globalSetup: ['./tests/helpers/db-global-setup.ts'],
           fileParallelism: false,
           testTimeout: 120_000,

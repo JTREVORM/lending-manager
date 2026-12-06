@@ -400,7 +400,7 @@ Track B's range is `20261204120000`–`20261204235959`. Phase 5 used `…120000`
 | Version | Subject |
 | --- | --- |
 | `20261204160000` | F16. `agency_provider_categories`, its revision history, the accounting guard, the foreign key, the category functions |
-| `20261204170000` | F17. `cash_account_kinds`, `payment_channels`, `finance_low_balance_thresholds`, `payment_registry_revisions`, the six foreign keys replacing six method CHECKs, the five reference-shape triggers replacing seven CHECKs, nine functions rewritten as table reads, and the seven `finance:settings` write functions |
+| `20261204170000` | F17. `cash_account_kinds`, `payment_channels`, `finance_low_balance_thresholds`, `payment_registry_revisions`, the six foreign keys replacing five method CHECKs and the cash-kind CHECK, the five reference-shape triggers replacing seven CHECKs, nine functions rewritten as table reads, and the seven `finance:settings` write functions |
 | `20261204180000` | §10. `branch_cash_position` as a row per cash kind, `branch_liquidity`, `dashboard_collection_by_method`, and `dashboard_collection_summary` without its four per-channel columns |
 
 No historical migration is modified. Dependencies on Track A's three migrations

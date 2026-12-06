@@ -1298,6 +1298,22 @@ function ticked(formData: FormData, name: string): boolean {
   return formData.get(name) !== null;
 }
 
+/**
+ * One box of a group, by its value.
+ *
+ * Three independent booleans arrive as one checkbox group sharing a name,
+ * because that is the control the shared register form renders. `getAll`
+ * because a repeated name is a list, and a filter rather than `String(...)`
+ * because a FormData entry can be a File — which would stringify to
+ * "[object File]" and quietly count as a different box.
+ */
+function tickedIn(formData: FormData, group: string, value: string): boolean {
+  return formData
+    .getAll(group)
+    .filter((entry): entry is string => typeof entry === 'string')
+    .includes(value);
+}
+
 function invalid(
   fieldErrors: Readonly<Record<string, readonly string[]>>,
 ): FinanceActionResult {
@@ -1320,9 +1336,9 @@ export async function registerCashAccountKindAction(
     name: formData.get('name'),
     description: formData.get('description'),
     accountCodePrefix: formData.get('accountCodePrefix'),
-    branchProvisioned: ticked(formData, 'branchProvisioned'),
-    singleAccountPerBranch: ticked(formData, 'singleAccountPerBranch'),
-    confirmsReceipts: ticked(formData, 'confirmsReceipts'),
+    branchProvisioned: tickedIn(formData, 'kindRules', 'branchProvisioned'),
+    singleAccountPerBranch: tickedIn(formData, 'kindRules', 'singleAccountPerBranch'),
+    confirmsReceipts: tickedIn(formData, 'kindRules', 'confirmsReceipts'),
     reason: formData.get('reason'),
   });
   if (!parsed.success) return invalid(parsed.error.fieldErrors);

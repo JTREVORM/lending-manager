@@ -68,6 +68,14 @@ const ROUTE_PERMISSIONS: readonly {
   // to answer "what rate is a Salary Loan" — but holds no `settings:view`
   // and must not reach the company record or the finance thresholds.
   { prefix: ROUTES.loanProducts, permission: 'products:view' },
+  // Phase 7, F17. The payment-method and cash-account registers are the
+  // Owner's, so this prefix sits above the `/settings` one — the match is
+  // longest-prefix-first, which is what makes a narrower child route possible
+  // at all. `finance:settings` rather than `settings:view` because that is
+  // what the seven database functions behind the screen require, and a
+  // Manager who could open it on `settings:view` would meet a refusal on
+  // every form instead of being told at the door.
+  { prefix: ROUTES.paymentRegistries, permission: 'finance:settings' },
   { prefix: ROUTES.settings, permission: 'settings:view' },
   { prefix: ROUTES.clients, permission: 'clients:view' },
   // Polytos Phase 1. `membership:view` is the floor for the whole membership
