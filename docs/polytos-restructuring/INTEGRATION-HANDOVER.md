@@ -271,11 +271,15 @@ and the first signed-URL request threw `TypeError: Invalid URL` out of an unguar
 handler — **killing the shim process**. Every page after that point is the login screen.
 
 - Track A's other three gates are green at `23e084d`.
-- The browser gate had been in progress for **nearly four hours** when this was diagnosed,
-  which is what a dead harness looks like from outside: 1,270 remaining tests, each timing out.
+- **The browser gate has now finished and failed: 635 failed, 598 passed, 128 skipped, in 5.6
+  hours.** Its first failure is test **266**, `benefits.spec.ts › a claim awaiting approval`,
+  immediately after test 265 — the claim that has documents attached, whose signed-URL request
+  is the one that kills the shim. That is the same test, in the same order, at the same
+  boundary as the two local runs. The diagnosis is no longer inference.
 - The defect is **fixed on `polytos-integration`**, on both sides of the contract, and the fix
-  is proved: the exact fatal request now returns 503 with its reason, the shim survives it, and
-  the ten tests it broke pass.
+  is proved: the exact fatal request now returns 503 with its reason, the shim survives it, the
+  ten tests it broke pass, and the full suite on the integration head is **1,449 passed, 0
+  failed**.
 
 **§1 of the work order says to confirm Track A's final CI is green before integrating it. §3
 says not to modify either development branch.** At `23e084d` those two instructions cannot both
@@ -285,7 +289,7 @@ choice is yours:
 
 | Option | What it means |
 | --- | --- |
-| **A** | Authorize the push to `polytos-integration` with Track A's browser gate unconfirmed, on the basis that three of four are green, the fourth's only failure cause is identified and fixed here, and the integration branch's own four gates will then run on the repaired harness |
+| **A** | Authorize the push to `polytos-integration` with Track A's browser gate failed-and-explained rather than green, on the basis that three of four are green, the fourth's failure cause is identified, reproduced, fixed here and proved, and the integration branch's own four gates will then run on the repaired harness |
 | **B** | Authorize a **harness-only** commit on `polytos-customer-lending` — the same `shim.mjs` and `stack.sh` change, no product code — so that Track A's gate can go green at a new Track A checkpoint, which is then the commit integrated |
 | **C** | Hold everything until Phase 7 lands and integrate once, from checkpoints that are both green |
 

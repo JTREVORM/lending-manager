@@ -305,9 +305,19 @@ browser run, so from that moment every page redirected to the login screen.
   and `/auth/v1/health` still answers 200 afterwards. The ten benefits tests were re-run
   against the repaired harness: **20 of 20 passed in 11.3 s.**
 - **What it cost:** two partial browser runs on the integration branch, and Track A's CI
-  browser gate at `23e084d`, which had been in progress for nearly four hours when this was
-  found. Three of Track A's four gates are green at that commit; the fourth is burning on
-  H-2, one ten-second timeout at a time, and **it will not go green there.**
+  browser gate at `23e084d`. That gate has since **finished, and failed**, which settles the
+  diagnosis rather than leaving it as inference:
+
+  | Track A, run 47643374265, browser job | |
+  | --- | --- |
+  | Duration | **5.6 hours** |
+  | Result | **635 failed, 598 passed, 128 skipped** |
+  | First failure | test **266**, `benefits.spec.ts › a claim awaiting approval` |
+  | The test before it | test 265, `a paid claim` — **passed**; it is the claim that has documents attached, and its signed-URL request is the one that killed the shim |
+
+  The same test, in the same order, with the same 265-passes-266-fails boundary as locally.
+  Everything after it is the login screen. Three of Track A's four gates are green at that
+  commit; the fourth failed on H-2 and nothing else.
 - **What it does not cost:** anything in the application. No product code is involved on
   either side of the defect.
 
