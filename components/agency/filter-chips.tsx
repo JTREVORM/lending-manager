@@ -1,5 +1,7 @@
 import Link from 'next/link';
 
+import { cn } from '@/lib/utils/cn';
+
 /**
  * A row of filter chips, as links.
  *
@@ -23,6 +25,20 @@ import Link from 'next/link';
  *
  * `aria-current="page"` marks the active chip, so the selection is announced
  * rather than only coloured.
+ *
+ * ## Why a chip is touch-sized on a phone and compact above it
+ *
+ * The same two densities every control in this application uses — see
+ * `Input`, `SelectField` and `Button`: `min-h-touch` (44px, the reference's
+ * minimum comfortable target) on a phone, the compact chip from `md` up.
+ *
+ * Phase 6 is why this matters rather than being a nicety. §6.1 folds each
+ * module's twenty-one float, commission, settlement and reconciliation
+ * screens into a section list, and that list *is* these chips: on a phone
+ * they stopped being a filter row and became the module's navigation. At
+ * `text-xs` with `py-1.5` a chip is 30px tall, which is below the floor the
+ * reference sets for a thing somebody taps at a counter. Scenario P6-29
+ * measures it at all three widths.
  */
 export interface FilterChip {
   readonly href: string;
@@ -48,11 +64,13 @@ export function FilterChips({
             key={option.href}
             href={option.href}
             aria-current={option.active ? 'page' : undefined}
-            className={
+            className={cn(
+              'min-h-touch inline-flex items-center rounded-full px-4 text-sm',
+              'md:min-h-8 md:px-3 md:py-1.5 md:text-xs',
               option.active
-                ? 'bg-brand rounded-full px-3 py-1.5 text-xs font-bold text-white'
-                : 'border-border bg-surface text-text hover:bg-surface-hover rounded-full border px-3 py-1.5 text-xs font-semibold'
-            }
+                ? 'bg-brand font-bold text-white'
+                : 'border-border bg-surface text-text hover:bg-surface-hover border font-semibold',
+            )}
           >
             {option.label}
           </Link>

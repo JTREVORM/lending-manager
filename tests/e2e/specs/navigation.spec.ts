@@ -680,10 +680,23 @@ test.describe('keyboard reach', () => {
  * — a branch exists, it discloses, its children are links — and leaves the
  * labels to the integration tests, which control their own fixtures.
  */
-test.describe('the Agency branch', () => {
+test.describe('the Agency rail, after Phase 6', () => {
   test.skip(({ viewport }) => (viewport?.width ?? 0) <= 500, 'wide viewports only');
 
-  test('discloses three branches, none of them open', async ({ page }) => {
+  /*
+    This block replaced the Phase 4 one, which asserted the structure §6.1
+    forbids: three branches including "Consolidated Agency Reports", a branch
+    per registered provider, and an "Agent lines" branch under each. Phase 6
+    removed all of it — the nine consolidated entries and the twelve others
+    moved into each module's own section list, and the per-provider branches
+    went with the two database reads they ran on every authenticated page.
+
+    The old assertions are not relaxed here, they are relocated: the fold-in
+    is asserted destination by destination in `phase6-agency.spec.ts`, against
+    a written-down list of everything the rail used to offer.
+  */
+
+  test('offers exactly two groups, and not the forbidden third', async ({ page }) => {
     await page.goto('/');
     const rail = page.getByRole('navigation', { name: 'Main navigation' });
 
@@ -692,114 +705,57 @@ test.describe('the Agency branch', () => {
     await agency.click();
     await expect(agency).toHaveAttribute('aria-expanded', 'true');
 
-    for (const branch of [
-      'Agent Banking',
-      'Mobile Money',
-      'Consolidated Agency Reports',
-    ]) {
-      const header = rail.getByRole('button', { name: branch, exact: true });
-      await expect(header, branch).toBeVisible();
-      // Closed on arrival at the dashboard: the rail opens the branch holding
-      // the page being viewed, and the dashboard is in none of them.
-      await expect(header, branch).toHaveAttribute('aria-expanded', 'false');
+    for (const group of ['Agent Banking', 'Mobile Money']) {
+      await expect(
+        rail.getByRole('button', { name: group, exact: true }),
+        group,
+      ).toBeVisible();
     }
+
+    await expect(
+      rail.getByRole('button', { name: 'Consolidated Agency Reports', exact: true }),
+    ).toHaveCount(0);
   });
 
-  test('opens Agent Banking onto its operations, including the new ones', async ({
+  test('gives each group the three entries §6.1 names, and no fourth', async ({
     page,
   }) => {
     await page.goto('/');
     const rail = page.getByRole('navigation', { name: 'Main navigation' });
-
     await rail.getByRole('button', { name: 'Agency', exact: true }).click();
-    await rail.getByRole('button', { name: 'Agent Banking', exact: true }).click();
 
-    for (const entry of [
-      'Overview',
-      'Record transaction',
-      'Cash banking',
-      'Account transfers',
-      'Float top-ups',
-    ]) {
-      await expect(
-        rail.getByRole('link', { name: entry, exact: true }),
-        entry,
-      ).toBeVisible();
+    for (const [group, register] of [
+      ['Agent Banking', 'Register Bank'],
+      ['Mobile Money', 'Register Line'],
+    ] as const) {
+      const header = rail.getByRole('button', { name: group, exact: true });
+      await header.click();
+
+      const panel = page.locator(
+        `#${String(await header.getAttribute('aria-controls'))}`,
+      );
+      await expect(panel).toBeVisible();
+
+      // Three links, named exactly as the client asked. The count is the
+      // assertion: a fourth entry creeping back in is the way this
+      // requirement stops being met.
+      await expect(panel.getByRole('link')).toHaveCount(3);
+      for (const entry of ['Record Transaction', register, 'Reports']) {
+        await expect(
+          panel.getByRole('link', { name: entry, exact: true }),
+          `${group} / ${entry}`,
+        ).toBeVisible();
+      }
+
+      // And no branch inside a group: the per-provider sub-branches are gone.
+      await expect(panel.getByRole('button')).toHaveCount(0);
     }
-
-    // The bank register is a branch of its own, one level deeper.
-    await expect(
-      rail.getByRole('button', { name: 'Banks & Agent Accounts', exact: true }),
-    ).toBeVisible();
   });
 
-  test('opens a provider three levels down and reaches its lines', async ({ page }) => {
-    await page.goto('/');
-    const rail = page.getByRole('navigation', { name: 'Main navigation' });
-
-    await rail.getByRole('button', { name: 'Agency', exact: true }).click();
-
-    const moneyHeader = rail.getByRole('button', { name: 'Mobile Money', exact: true });
-    await moneyHeader.click();
-
-    /*
-      Walk the tree by the panels, not by guessing labels.
-
-      Each branch header names its panel with `aria-controls`, so "the
-      providers under Mobile Money" is the buttons inside Mobile Money's own
-      panel. The seed decides which providers exist and what they are called;
-      this test is about the structure, so it takes the first one positionally
-      and never names a provider.
-    */
-    const moneyPanel = page.locator(
-      `#${String(await moneyHeader.getAttribute('aria-controls'))}`,
-    );
-    await expect(moneyPanel).toBeVisible();
-
-    const providers = moneyPanel.getByRole('button');
-    expect(
-      await providers.count(),
-      'the seed registered no Mobile Money provider',
-    ).toBeGreaterThan(0);
-
-    const provider = providers.first();
-    await provider.click();
-    await expect(provider).toHaveAttribute('aria-expanded', 'true');
-
-    const providerPanel = page.locator(
-      `#${String(await provider.getAttribute('aria-controls'))}`,
-    );
-    // The provider's own operations are links in its panel: a dashboard, its
-    // transactions, its float, its commissions, its reconciliation, its
-    // reports.
-    await expect(
-      providerPanel.getByRole('link', { name: 'Dashboard', exact: true }),
-    ).toBeVisible();
-
-    const lines = providerPanel.getByRole('button', { name: 'Agent lines', exact: true });
-    await expect(lines).toBeVisible();
-    await lines.click();
-    await expect(lines).toHaveAttribute('aria-expanded', 'true');
-
-    /*
-      The fourth level. Either a registered line, or the empty state saying
-      there is none — both are correct and which it is depends on the seed.
-      What must not happen is a branch that opens onto nothing at all, which
-      is the failure a reader would read as a fault in the application.
-    */
-    const linesPanel = page.locator(
-      `#${String(await lines.getAttribute('aria-controls'))}`,
-    );
-    await expect(linesPanel).toBeVisible();
-    await expect(linesPanel.locator('li')).not.toHaveCount(0);
-  });
-
-  test('opens the branch holding the page being viewed, on arrival', async ({ page }) => {
-    // Navigating to a banking screen opens Agency and Agent Banking without
-    // the reader touching either. A reader who had to open two branches to
-    // find where they already are is being asked to navigate to their own
-    // location.
-    await page.goto('/agency/cash-banking');
+  test('opens the group holding the page being viewed, on arrival', async ({ page }) => {
+    // A reader who had to open two branches to find where they already are is
+    // being asked to navigate to their own location.
+    await page.goto('/agency/record?module=banking');
     const rail = page.getByRole('navigation', { name: 'Main navigation' });
 
     await expect(
@@ -809,17 +765,24 @@ test.describe('the Agency branch', () => {
       rail.getByRole('button', { name: 'Agent Banking', exact: true }),
     ).toHaveAttribute('aria-expanded', 'true');
     await expect(
-      rail.getByRole('link', { name: 'Cash banking', exact: true }),
+      rail.getByRole('link', { name: 'Record Transaction', exact: true }).first(),
     ).toHaveAttribute('aria-current', 'page');
   });
 
-  test('lights exactly one reporting section', async ({ page }) => {
-    // Nine entries share the `/agency/reports` prefix and differ only by
-    // `?section=`. Two lit rows would tell the reader they are in two places.
-    await page.goto('/agency/reports?section=commission');
+  test('lights one entry, in one module, for one reporting section', async ({ page }) => {
+    // Both modules point at `/agency/reports`, and seven of each module's
+    // report sections differ only by `?section=`. Two lit rows would tell the
+    // reader they are in two places at once.
+    await page.goto('/agency/reports?module=banking&scope=banking&section=commission');
     const rail = page.getByRole('navigation', { name: 'Main navigation' });
 
     await expect(rail.locator('[aria-current="page"]')).toHaveCount(1);
-    await expect(rail.locator('[aria-current="page"]')).toHaveText(/Commission reports/);
+    await expect(rail.locator('[aria-current="page"]')).toHaveText(/Reports/);
+
+    // The module's own section list is what says *which* report it is.
+    const sections = page.getByRole('navigation', { name: 'Agent Banking sections' });
+    await expect(sections.locator('[aria-current="page"]')).toHaveText(
+      /Commission reports/,
+    );
   });
 });

@@ -39,7 +39,7 @@ export async function evidence(
    * which is where every screenshot taken before Phase 5 was written, so no
    * existing caller moves.
    */
-  phase: 'phase-2' | 'phase-5' = 'phase-2',
+  phase: 'phase-2' | 'phase-5' | 'phase-6' = 'phase-2',
 ): Promise<void> {
   const project = test.info().project.name;
   const directory = join(EVIDENCE_ROOT, phase);

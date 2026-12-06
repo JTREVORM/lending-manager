@@ -123,7 +123,7 @@ export default defineConfig({
       // workflow. Both are the read-only halves of their suites: the write
       // halves own the ledger and run once, on desktop.
       testMatch:
-        /(?:policy-update|certification-responsive|phase2-authorization|phase5-capital)\.spec\.ts$/,
+        /(?:policy-update|certification-responsive|phase2-authorization|phase5-capital|phase6-agency)\.spec\.ts$/,
       use: {
         ...devices['Desktop Chrome'],
         ...browser,

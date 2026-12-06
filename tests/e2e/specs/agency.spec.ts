@@ -430,7 +430,7 @@ test.describe('who may reach what', () => {
   test.describe('as a Manager', () => {
     test.use({ storageState: stateFile('manager') });
 
-    test('reconciles, and does not configure providers', async ({ page }) => {
+    test('reconciles, proposes a provider, and configures none', async ({ page }) => {
       for (const path of [
         '/agency/reconciliation/cash',
         '/agency/reconciliation/float',
@@ -440,10 +440,37 @@ test.describe('who may reach what', () => {
         await expectNoErrorBoundary(page);
       }
 
-      // `agency:providers` is the Owner's alone.
-      await page.goto('/agency/providers');
-      expect(page.url(), '/agency/providers must not open to a Manager').not.toContain(
+      /*
+        Phase 6 decision D4 changed this, and the change is the point.
+
+        Before it, `agency:providers` and `agency:provider_approval` were both
+        the Owner's alone and the approval functions refuse the registrant
+        (SQLSTATE SD001) — so in a company with one Owner there was no
+        sequence of actions by any combination of staff that produced a live
+        provider. The audit of what `agency:providers` actually governs found
+        twelve functions behind it, including the unbounded transaction
+        ceiling, so the Manager was granted a narrower capability of exactly
+        the decision's width: `agency:provider_registration`.
+
+        The Manager therefore reaches the registration screen now, and still
+        configures nothing: approval, float facilities, activation, service
+        ceilings and opening an agent account all remain the Owner's.
+      */
+      const registration = await page.goto('/agency/providers?module=banking');
+      expect(registration?.status()).toBe(200);
+      expect(page.url(), 'a Manager must reach the registration screen').toContain(
         '/agency/providers',
+      );
+      await expectNoErrorBoundary(page);
+
+      // The float-model control needs `agency:providers`, which they do not
+      // hold, so it is not on the screen for them.
+      await expect(page.getByText(/money model/i)).toHaveCount(0);
+
+      // And opening an agent account is still the Owner's.
+      await page.goto('/agency/lines?module=banking');
+      expect(page.url(), '/agency/lines must not open to a Manager').not.toContain(
+        '/agency/lines',
       );
     });
 

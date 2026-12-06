@@ -138,7 +138,10 @@ async function openLine(
   // and underscores.
   const tillName = unique('e2e').toLowerCase();
 
-  await page.goto('/agency/lines');
+  // Phase 6 §6.1 made this screen a module's own: `?module=` decides which
+  // providers it offers and what it calls what is being opened. A line is
+  // Mobile Money's, so that is where this helper opens one.
+  await page.goto('/agency/lines?module=mobile_money');
   await expectNoErrorBoundary(page);
 
   const form = page.getByRole('form', { name: 'Open an agent line' });

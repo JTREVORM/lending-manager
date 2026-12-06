@@ -394,18 +394,34 @@ export function ReviseTermsForm({
       <Result result={result} />
 
       <form ref={formRef} action={submit} className="grid min-w-0 gap-4 sm:grid-cols-2">
-        <Chooser
-          id="revise-terms-provider"
-          name="providerId"
-          label="Provider"
-          placeholder="Choose a provider awaiting approval"
-          options={options}
-        />
-        {errorFor('providerId') === undefined ? null : (
-          <p className="text-danger -mt-2 text-xs sm:col-span-2" role="alert">
-            {errorFor('providerId')}
-          </p>
-        )}
+        {/*
+          Controlled, and not the uncontrolled `Chooser` the other panels use,
+          because this form keeps its answers in `useFormValues` — and that
+          hook writes every value it holds back into the form's selects after
+          each render, so that a refusal does not silently empty the pickers.
+
+          An uncontrolled picker here is therefore worse than useless: its
+          name is a key of the state, the state's value for it is never set by
+          choosing an option, and the first keystroke in any other field
+          re-runs the write-back and puts the picker back on "Choose a
+          provider". The form then fails its own `required` check on submit,
+          which a browser reports as a tooltip on a control nobody touched —
+          so the button appears to do nothing at all.
+        */}
+        <div className="min-w-0 sm:col-span-2">
+          <SelectField
+            label="Provider whose terms to revise"
+            name="providerId"
+            required
+            placeholder="Choose a provider awaiting approval"
+            value={values.providerId}
+            error={errorFor('providerId')}
+            onChange={(event) => {
+              set('providerId', event.target.value);
+            }}
+            options={options.map((option) => ({ value: option.id, label: option.label }))}
+          />
+        </div>
 
         <SelectField
           label="Commission is recognised"
