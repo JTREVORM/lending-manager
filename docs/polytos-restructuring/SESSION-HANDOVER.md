@@ -420,7 +420,28 @@ document-storage project       22 passed, real supabase/storage-api v1.28.3, fil
 opening-business project       19 passed, installation built from nothing
 new projects on an ordinary    35 skipped, 6 passed, exit 0 — neither can redden CI
   stack (the CI condition)
+production build               clean
+full browser regression        STARTED, NOT COMPLETED — see below
 ```
+
+**The full browser regression on this head was not carried to completion.** It was started
+on a fresh ordinary stack and stopped by hand at test 247 of 1,391 when the session ended.
+**No result is claimed for it.** What is known:
+
+- the plan grew from 1,355 tests to 1,391, which is exactly the 36 declared-skip tests of
+  the two new projects appearing in the plan without being executed — the ordinary stack
+  cannot run them, and they say so rather than fail;
+- the 247 tests that did run were passing when it was stopped;
+- this commit changes **no application and no database code** — only test specs, the
+  harness, `playwright.config.ts`, `scripts/pg-local.sh`, `.gitattributes` and
+  documentation;
+- the last completed full regression is Phase 8's, on `dc808df`: **1,302 passed, 53
+  skipped**, with all four CI gates green on that head (run 47620220518) and on the
+  documentation head `fcb53d7` (run 47623610062).
+
+**The CI `browser E2E` gate on this commit is therefore the regression of record.** A
+resuming session should read it before treating this head as regressed, and should re-run
+the suite locally if the gate is not green.
 
 On the **disposable local trial merge** of Track A `fcb53d7` and Track B `1c66576`, which
 was never pushed and whose worktree and databases were removed afterwards:
@@ -571,6 +592,9 @@ Two things worth knowing before the next browser run:
   every time. A diff on that file is not a change anybody made. It **cannot** simply be
   untracked: the `security release rehearsal` gate reads the committed file before anything
   seeds. `.gitattributes` marks it so a diff is at least quiet about it.
+- **The full browser regression on `017af63` was started and stopped at 247 of 1,391**, by
+  hand, when the session ended. It is **unfinished, not failed**, and §7 says what is and is
+  not known about it. The CI `browser E2E` gate on that commit is the regression of record.
 - **Three projects need a stack of their own** and step aside when they do not have one —
   §5 item 5 names the three command lines. `fresh-install` must stay last in
   `playwright.config.ts`; the config now throws at load time if it is not.
