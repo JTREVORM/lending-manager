@@ -134,8 +134,9 @@ failed, the cause was found; no test was weakened, skipped or quarantined to obt
 | Security verification | pass |
 | Production build | pass |
 | **Full browser regression (1,538 tests)** | **1,448 passed, 1 failed, 89 skipped, in 30.4 min.** The single failure was test isolation, not a defect — see below |
-| Real document storage project, on a stack with a real object store | **not yet run on this head** |
-| Fresh business setup project, on a stack opening from empty | **not yet run on this head** |
+| Real document storage project, on a stack with a real object store | **22 passed** |
+| Fresh business setup project, on a stack opening from empty | **21 passed** |
+| Fresh-install membership project, on an ordinary stack of its own | **11 passed** |
 | The four GitHub Actions gates, on `polytos-integration` | **not yet run** — the branch is unpushed, §9 |
 
 ### The browser regression, stated honestly
@@ -179,14 +180,33 @@ ninth attempt is still proved by `auth.spec.ts`. Verified by re-running all thre
 touch sign-in limits together — `pwa`, `auth` and `security`: **63 passed**, including
 "repeated wrong guesses are eventually refused by the limiter" and the export-budget tests.
 
-### What run 3 does not cover
+### The three projects run 3 could not cover, each then run on a stack of its own
 
-`document-storage` and `opening-business` ran inside it, but on an **ordinary** stack: no
-object store, and a database that was already seeded rather than an installation opening for
-the first time. Those two projects each need a stack of their own —
-`E2E_STORAGE=1` and `E2E_OPENING_BUSINESS=1` — and until they have had one, §6's "real document
-storage tests" and "fresh business setup tests" are **not** satisfied by this run. They are the
-next thing to run, not a result already in hand.
+Run 3 was one ordinary stack, and three of the seven projects are defined precisely because
+they cannot share one. Inside run 3, `opening-business` stepped aside as designed and
+`document-storage` had no object store to talk to. Each was therefore run again, properly:
+
+| Project | Stack it needs | Result |
+| --- | --- | --- |
+| `document-storage` | `E2E_STORAGE=1` — a real Supabase Storage service | **22 passed** in 17.8 s |
+| `opening-business` | `E2E_OPENING_BUSINESS=1` — an installation where only the bootstrap Owner exists | **21 passed** in 2.2 min |
+| `fresh-install` | an ordinary stack on a database of its own | **11 passed** in 13.8 s |
+
+That completes §6's "real document storage tests" and "fresh business setup tests": the
+supporting-document upload is now verified through a browser against **real object storage**,
+and a business **opening for the first time** is verified from an empty installation through to
+a configured one.
+
+`fresh-install` needs its own database rather than its own mode, because it answers the
+write-once monthly repayment convention; on a shared stack that answer would retire the open
+decision several other suites exist to demonstrate. It is why that project must run last, and
+`playwright.config.ts` asserts at load that it does.
+
+**One environment note, for whoever runs this next.** `document-storage` needs a container
+runtime, and the daemon is not running when a fresh cloud container starts: the first attempt
+failed with "Cannot connect to the Docker daemon", which looks like a harness fault and is
+not one. `dockerd` has to be started by hand first. CI is unaffected — its runner has Docker
+already.
 
 ---
 
