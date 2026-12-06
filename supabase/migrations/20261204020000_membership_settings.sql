@@ -140,6 +140,49 @@ comment on column public.membership_policy_versions.in_force_from is
 comment on column public.membership_policy_versions.in_force_until is
   'The moment this version stopped being in force. NULL while it is in force. With in_force_from it gives the exact interval a version governed, which is what answers "which terms applied when this happened".';
 
+-- The backfill comes BEFORE the constraints, and that order is the whole
+-- point of this block rather than a matter of taste. A database that already
+-- has a version in force has it with no recorded start, because until this
+-- migration there was no column to record one in — so a constraint added
+-- first is validated against exactly the rows the backfill exists to repair,
+-- and the upgrade fails on a database that is in no way wrong. Phase 8's own
+-- fresh install did not catch this (both shipped versions are drafts, so
+-- there was nothing to backfill); `scripts/verify-policy-upgrade.mjs`, which
+-- seeds a book at an older migration state and upgrades it, did.
+--
+-- `coalesce(approved_at, created_at)`: the moment of approval where the row
+-- records one, and otherwise the moment the row was created. A version marked
+-- active took effect at some point, and `created_at` is the best recorded
+-- evidence of when; the alternative is refusing the upgrade outright, which
+-- would leave a business unable to move at all. Nothing is invented — both
+-- are facts already on the row — and the guard below still stops the
+-- migration if anything is left in force with no start it could derive.
+do $$
+declare
+  v_unchained bigint;
+begin
+  update public.membership_policy_versions
+     set in_force_from = coalesce(approved_at, created_at)
+   where status <> 'draft'
+     and in_force_from is null;
+
+  update public.membership_policy_versions
+     set in_force_until = pg_catalog.now()
+   where status = 'superseded'
+     and in_force_until is null;
+
+  select pg_catalog.count(*) into v_unchained
+  from public.membership_policy_versions
+  where status <> 'draft' and in_force_from is null;
+
+  if v_unchained > 0 then
+    raise exception
+      '% policy version(s) are in force or superseded with no recorded start. Record their in_force_from before upgrading.',
+      v_unchained using errcode = 'P0001';
+  end if;
+end;
+$$;
+
 -- A version is replaced at most once. Two versions claiming to replace the
 -- same predecessor would be two different histories of the same business.
 create unique index if not exists membership_policy_versions_supersedes_unique
@@ -196,37 +239,6 @@ drop index if exists public.membership_policy_versions_effective_from_unique;
 
 comment on index public.membership_policy_versions_supersedes_unique is
   'Polytos Phase 8. A version is superseded at most once, so the chain of terms is linear. Replaces membership_policy_versions_effective_from_unique, which assumed no two versions could share a calendar day — an assumption that stopped being true when saving settings became one act instead of five.';
-
--- The versions already in the database are both drafts, so there is no
--- interval to backfill. Asserted rather than assumed: if a deployment
--- somewhere has put one in force by hand, this migration stops instead of
--- leaving a version in force with no recorded start.
-do $$
-declare
-  v_unchained bigint;
-begin
-  update public.membership_policy_versions
-     set in_force_from = coalesce(approved_at, created_at)
-   where status <> 'draft'
-     and in_force_from is null
-     and approved_at is not null;
-
-  update public.membership_policy_versions
-     set in_force_until = pg_catalog.now()
-   where status = 'superseded'
-     and in_force_until is null;
-
-  select pg_catalog.count(*) into v_unchained
-  from public.membership_policy_versions
-  where status <> 'draft' and in_force_from is null;
-
-  if v_unchained > 0 then
-    raise exception
-      '% policy version(s) are in force or superseded with no recorded start. Record their in_force_from before upgrading.',
-      v_unchained using errcode = 'P0001';
-  end if;
-end;
-$$;
 
 -- The guard freezes contractual columns. The chain columns are provenance,
 -- not terms, and they are written by the publishing function as part of the
