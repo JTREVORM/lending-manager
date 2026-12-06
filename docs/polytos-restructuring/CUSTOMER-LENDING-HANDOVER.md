@@ -288,7 +288,7 @@ version outside the range requires coordination with the client first.
 
 Everything below was run on the working tree at commit `PENDING_COMMIT`, the head of
 `polytos-customer-lending`. `PHASE-8-HANDOVER.md` §14 carries the same table, and §15 the
-nine defects the phase found.
+ten defects the phase found.
 
 | Check | Result |
 | --- | --- |
@@ -387,7 +387,7 @@ stack's own seed — so the only fix is `down`, `up`, and run again.
 
 ## 8. Defects found and corrected
 
-### Phase 8 — nine
+### Phase 8 — ten
 
 Itemised in `PHASE-8-HANDOVER.md` §15. The one to read is the ninth, because it was not in
 the brief and it would have shipped: **a settings save closed the whole programme to every
@@ -402,16 +402,19 @@ It was found by `phase3-portal.spec.ts`, the first scenario in the regression th
 member's own screen after an Owner has saved something. 2,086 passing database tests did
 not find it, which is the argument for the rule at the top of `ACCEPTANCE-TEST-MATRIX.md`.
 
-The other eight divide three ways. **Three were about what the screen said**: a sentence
+The other nine divide three ways. **Three were about what the screen said**: a sentence
 claiming a switch could stop a member withdrawing their own savings, a comparison table
 printing raw ISO dates, and raw enum values on the read-only card a Secretary sees. **Three
 were in the tests**: a controlled checkbox clickable before hydration, five fixture writers
 leaving `in_force_from` unset, and a `getByText(/saved/i)` that asserted nothing because the
-savings prose already contains the word. **Two were product defects besides the ninth**: the
+savings prose already contains the word. **Three were product defects besides the ninth**: the
 two retired policy routes guarded by the capability of the screen that was removed, so an old
-bookmark gave a Secretary "no access" instead of the redirect; and a member with no savings
+bookmark gave a Secretary "no access" instead of the redirect; a member with no savings
 account quoted a borrowing ceiling of nought, where the truth is that there is nothing to
-work one out from.
+work one out from; and the clean-slate reset, which sorts every table into a bucket and
+refuses to run if one is in none — Phase 8's `membership_settings` was in none, so the launch
+procedure that hands a client an empty book would have stopped. It is preserved whole, beside
+the three other settings singletons.
 
 ### Phase 3 — six
 
@@ -474,7 +477,7 @@ member rather than hidden.
    then stop for my approval."* Do not start Phase 9, do not touch Phase 5–7 — those are
    Track B's — and do not pre-empt anything.
 2. **Phase 8's report is `PHASE-8-HANDOVER.md`.** §13 is the 30 scenarios one by one, §14
-   the verification numbers, §15 the nine defects, §16 the seven limitations, §18 the verdict.
+   the verification numbers, §15 the ten defects, §16 the seven limitations, §18 the verdict.
    Phase 4's is `PHASE-4-HANDOVER.md`, on the same plan. This section is not the place that
    tracks either.
 3. **The one limitation that gates production acceptance** is Phase 4's first:

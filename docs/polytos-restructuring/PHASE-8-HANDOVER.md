@@ -28,10 +28,10 @@ latest commit and the verdict. It is all here, in that order.
 | Implementation | Complete |
 | Acceptance scenarios | **30 of 30** accounted for — §13 of this document |
 | Browser evidence | 16 screenshots, `evidence/phase-8/`, plus the suite logs in the same directory |
-| Defects found and corrected during the phase | 9 — §15 |
+| Defects found and corrected during the phase | 10 — §15 |
 | Verdict | **PASS**, with the seven limitations §16 states, of which the first three are Phase 4's, preserved as §1 of the order requires — §18 |
 
-The ninth defect is the one worth reading first, because it was not in the brief and it
+The ninth of the ten is the one worth reading first, because it was not in the brief and it
 would have shipped: **a settings save closed the programme to every member already enrolled**
 (§6.2). It was found by the full browser regression, not by 2,086 database tests, and the
 migration that repairs it is the second of the two this phase adds.
@@ -525,7 +525,10 @@ Run on commit `PENDING_COMMIT`, 6 December 2026.
    believe a switch could confiscate a balance. Corrected in the two forms and in the
    database's own refusal, with a database test holding the corrected claim.
 2. **Five fixture writers left `in_force_from` unset**, so every seed violated
-   `membership_policy_in_force_matches_status` once the chain existed.
+   `membership_policy_in_force_matches_status` once the chain existed. A sixth turned up
+   later, in `tests/db/clean-slate.test.ts`, which activates a demonstration version by
+   hand: a version in force now has to say since when, because the point of the chain is
+   that *which terms governed this on that date* has an answer.
 3. **A controlled checkbox could be clicked before hydration**, failing one run in two;
    `waitForHydration` in `tests/e2e/specs/fixtures.ts` waits for React to claim the element.
 4. **`getByText(/saved/i)` asserted nothing** — the savings and lending prose already
@@ -540,6 +543,18 @@ Run on commit `PENDING_COMMIT`, 6 December 2026.
    from. Pre-existing, and only reachable once a settings save made every live membership
    resolve to one version.
 9. **A settings save closed the programme to every member already enrolled** — §6.2.
+10. **The clean-slate reset refused to run.** `scripts/lib/clean-slate.mjs` sorts every
+    table in the database into a bucket — preserved whole, preserved in part, emptied,
+    emptied-append-only, neutralised — and refuses the whole procedure if one is in no
+    bucket. Phase 8's `membership_settings` was in none, so on this head the launch
+    procedure that hands a client an empty book would have stopped before touching
+    anything. The guard did exactly its job; what it was asking for was the decision, and
+    the decision is **preserved whole**, beside the three other settings singletons: it is
+    configuration the business has chosen rather than a transaction it has recorded, and it
+    could not be emptied in any case, because `20261204020000` refuses INSERT and DELETE at
+    statement level so that one row exists for ever. Its `updated_by` is nulled with the
+    other singletons' when it names a demonstration actor. Found by the `clean-slate`
+    project, the last of the nineteen.
 
 **One hazard in the harness, found the hard way and written down rather than left to catch
 the next person.** `tests/e2e/harness/seed.mjs` writes `tests/e2e/harness/fixtures.json`, the

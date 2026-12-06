@@ -44,7 +44,7 @@ Phase 3 and Phase 4 feature is approved and must keep working.
    it is the part worth reading twice: three defects a browser found that 2,890 other tests
    could not, one of which this phase’s own correct grant created.
 8. Read `PHASE-8-HANDOVER.md` — the phase just delivered: what it did, what it did not,
-   its nine defects and its seven limitations. `PHASE-4-HANDOVER.md` and
+   its ten defects and its seven limitations. `PHASE-4-HANDOVER.md` and
    `PHASE-3-HANDOVER.md` are the approved sign-offs behind it.
 9. Only then start work, and only on the phase the client has authorized. **Nothing is
    authorized for Track A right now.** Phase 8 is complete and waiting on the client.
@@ -148,7 +148,7 @@ Phase 8 delivered, on `polytos-customer-lending`:
 - **two migrations**, `20261204020000` and `20261204030000`, both inside Track A's range,
   both applying to an empty database and both applying twice with the same result;
 - all **30** acceptance scenarios exercised in a browser, 16 screenshots and 3 run logs;
-- **nine** defects found and corrected — §15 of the handover — one of which was not in the
+- **ten** defects found and corrected — §15 of the handover — one of which was not in the
   brief and would have shipped.
 
 **The defect to know about.** A settings save closed the whole programme to every member
@@ -283,7 +283,7 @@ docs/polytos-restructuring/evidence/phase-2/                   48 screenshots + 
 `CUSTOMER-LENDING-HANDOVER.md` §10. In short:
 
 1. Read `PHASE-8-HANDOVER.md` — §13 for the 30 scenarios one by one, §14 for the actual
-   verification numbers, §15 for the nine defects, §16 for the seven limitations, §18 for the
+   verification numbers, §15 for the ten defects, §16 for the seven limitations, §18 for the
    verdict. Nothing in Phase 8's scope is left open; what is deliberately not done is §17.
 2. **Wait for the client.** §19 of the Phase 8 order: *"Complete Phase 8 only, then stop
    for my approval."* Phase 9 is not authorized, and Phases 5–7 are Track B's.

@@ -253,6 +253,12 @@ test.describe('working a loan in arrears', () => {
 
     const recovery = page.locator('section[aria-labelledby="recovery-heading"]');
 
+    // No reveal here, but the same race with a different symptom: a select
+    // React has not claimed keeps its default kind, the form is then refused
+    // for the outcome that kind requires, and nothing is recorded — so the
+    // entry this test goes on to correct is not there to find.
+    await waitForHydration(page, 'section[aria-labelledby="recovery-heading"] select');
+
     await recovery.getByLabel(/^What was done/).selectOption('note');
     await recovery
       .getByLabel(/^What happened/)

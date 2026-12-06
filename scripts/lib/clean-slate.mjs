@@ -71,10 +71,19 @@ export const PRESERVE_WHOLE = [
   'agency_service_providers',
   'agency_transaction_types',
   'agency_provider_float_accounts',
-  // The three settings singletons.
+  // The four settings singletons.
   'company_settings',
   'business_settings',
   'finance_settings',
+  // Polytos Phase 8. Which membership activities the business is currently
+  // offering, and the Owner's own reason for any it is withholding. Kept for
+  // two reasons. It is configuration of the same kind as the three above —
+  // a decision the business has made, not a transaction it has recorded — and
+  // it cannot be emptied in any case: `20261204020000` puts a
+  // statement-level trigger on INSERT and DELETE, because one row has to
+  // exist for ever or every membership gate becomes unanswerable. Its
+  // `updated_by` is nulled below if it names a demonstration actor.
+  'membership_settings',
   // The reference counters. The table and its rows are kept — one row per
   // scope, which the application reads to issue the next number — and the
   // values are reset in place by RESET_SEQUENCES below. Deleting the rows
@@ -436,6 +445,7 @@ export const NULL_PRESERVED_ACTOR_REFERENCES = [
   { table: 'company_settings', column: 'updated_by' },
   { table: 'business_settings', column: 'updated_by' },
   { table: 'finance_settings', column: 'updated_by' },
+  { table: 'membership_settings', column: 'updated_by' },
 ];
 
 /**

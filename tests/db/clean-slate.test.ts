@@ -735,10 +735,18 @@ describeDb('the clean slate', () => {
        returning id`,
     );
 
-    // draft -> active, which stamps the approval from the session.
+    // draft -> active, which stamps the approval from the session, and now
+    // records the moment the terms took effect: Polytos Phase 8 added
+    // `membership_policy_in_force_matches_status`, so a version that is in
+    // force has to say since when. The whole point of the chain is that
+    // "which terms governed this on that date" has an answer, and a version
+    // active since nobody-knows-when would not have one.
     await query(
       `update public.membership_policy_versions
-          set status = 'active', approved_at = pg_catalog.now() where id = $1`,
+          set status = 'active',
+              approved_at = pg_catalog.now(),
+              in_force_from = pg_catalog.now()
+        where id = $1`,
       [demo.id],
     );
     const active = await queryOne<{ status: string; approved_at: string | null }>(
@@ -783,9 +791,13 @@ describeDb('the clean slate', () => {
       ),
     ).rejects.toThrow(/can only be updated to DEFAULT/i);
 
-    // The sanctioned step.
+    // The sanctioned step. The interval closes as the status changes, for the
+    // same reason it had to open: a superseded version states the period it
+    // governed, and `membership_policy_chain_guard` lets it be completed once.
     await query(
-      `update public.membership_policy_versions set status = 'superseded' where id = $1`,
+      `update public.membership_policy_versions
+          set status = 'superseded', in_force_until = pg_catalog.now()
+        where id = $1`,
       [demo.id],
     );
     const retired = await queryOne<{ status: string }>(
