@@ -848,22 +848,10 @@ test.describe.serial('§11.11 — a Mobile Money operator the counter can use', 
   test('[P7-C12] §11.27 — the line reconciles against what it holds', async ({
     browser,
   }) => {
-    await signedIn(browser, 'owner', async (page) => {
-      // `/agency/reconciliation` is not a screen — §6.1 gives the two counts
-      // their own routes, `…/cash` and `…/float`, and asking for the parent
-      // returns a 404 that `expectNoErrorBoundary` is right not to call an
-      // error boundary. The float count is the one a line reconciles at.
-      await visit(page, '/agency/reconciliation/float');
-      await expectNoErrorBoundary(page);
-      // The new line is one of the positions to reconcile, named by the
-      // provider the Owner registered today rather than by a column somebody
-      // compiled in.
-      await expect(page.getByText(new RegExp(providerName)).first()).toBeVisible();
-      await evidence(page, 'p7-c12-reconciliation', 'phase-7');
-    });
-
     // What it holds, from the ledger: what was topped up, less the 40,000 the
-    // counter cashed in.
+    // counter cashed in. Read before the screen, because the reconciliation
+    // below states this figure as the provider's own and the screen has to
+    // agree with it rather than with whatever it would have computed.
     const held = await queryHarnessOne<{ balance: string }>(
       `select coalesce(sum(jl.debit - jl.credit), 0)::text as balance
          from public.agency_provider_float_accounts a
@@ -872,6 +860,63 @@ test.describe.serial('§11.11 — a Mobile Money operator the counter can use', 
       [provider.id],
     );
     expect(Number(held.balance)).toBe(funded - 40_000);
+
+    await signedIn(browser, 'owner', async (page) => {
+      // `/agency/reconciliation` is not a screen — §6.1 gives the two counts
+      // their own routes, `…/cash` and `…/float`, and asking for the parent
+      // returns a 404 that `expectNoErrorBoundary` is right not to call an
+      // error boundary. The float count is the one a line reconciles at.
+      await visit(page, '/agency/reconciliation/float');
+      await expectNoErrorBoundary(page);
+
+      // The claim is not that the provider's name appears somewhere on the
+      // page. On this screen the line is an <option> inside the till select,
+      // which is not a visible element and which an earlier version of this
+      // test asserted `toBeVisible()` on — it failed for being right. So the
+      // claim is made of the select: the line registered today is one of the
+      // positions offered, found by the provider's name rather than by a
+      // column somebody compiled in.
+      const form = formWithButton(page, /^record statement$/i);
+      const till = form.getByLabel(/^Float till/i);
+      await expect(
+        till.locator('option').filter({ hasText: new RegExp(providerName) }),
+      ).toHaveCount(1);
+
+      // And then it is actually reconciled. Stating the provider's figure as
+      // what the books hold is the only reading that can prove the position
+      // is the new line's own: a wrong one would show a difference.
+      await choose(form, /^Float till/i, new RegExp(providerName));
+      await form.getByLabel(/^Provider statement balance/i).fill(String(funded - 40_000));
+      await form.getByLabel(/^Statement reference/i).fill(`stmt-${suffix()}`);
+      await form.getByRole('button', { name: /^record statement$/i }).click();
+
+      // The register's own verdict, not a figure this test computed: the row
+      // for the new line agrees, and is waiting for a second officer.
+      const row = page.getByRole('row').filter({ hasText: new RegExp(providerName) });
+      await expect(row.first()).toBeVisible();
+      await expect(row.first()).toContainText(/Agrees/);
+      await expect(row.first()).toContainText(/Awaiting certification/);
+      await evidence(page, 'p7-c12-reconciliation', 'phase-7');
+    });
+
+    // The reading is on the record, against this line and nothing else.
+    const recorded = await queryHarnessOne<{
+      n: string;
+      variance: string;
+      status: string;
+    }>(
+      `select count(*)::text as n,
+              coalesce(max(r.variance), 0)::text as variance,
+              coalesce(max(r.status), '-') as status
+         from public.agency_float_reconciliations r
+         join public.agency_provider_float_accounts a
+           on a.id = r.float_account_id
+        where a.provider_id = $1`,
+      [provider.id],
+    );
+    expect(recorded.n).toBe('1');
+    expect(Number(recorded.variance)).toBe(0);
+    expect(recorded.status).toBe('open');
   });
 
   test('[P7-C13] §11.23 — nobody but an Owner configures any of this', async ({
