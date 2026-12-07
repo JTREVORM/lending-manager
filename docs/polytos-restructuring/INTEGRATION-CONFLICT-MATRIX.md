@@ -397,5 +397,6 @@ same reason.
   final changes merge separately, after Claude 2's certification.
 - **That the four CI gates have passed on the integration branch.** They are reported in
   `INTEGRATION-HANDOVER.md` with their run number, or recorded there as not yet run.
-- **That Phase 6 is approved.** Track B delivered it; the client has not approved it. Phase 6's
-  own acceptance is Track B's to seek.
+- ~~That Phase 6 is approved.~~ **Superseded: Phase 6 is accepted**, by the client's order of 7
+  December 2026. What this document says about Phase 6's *code* stands unchanged; only the
+  approval status has moved.

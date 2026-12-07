@@ -672,3 +672,152 @@ corrected as part of final Phase 7 integration rather than before it.
   the acceptance order requires approval before the last of them.
 - **That §8 is solved.** It is not. It is narrowed, and the narrowing is recorded so the next
   attempt starts where this one stopped.
+
+---
+
+## 13. Addendum, 7 December 2026 — Track B at `3907cd1`: three failures left, and none of them is Phase 7
+
+This review was written against `f0aa6f7`. Claude 2 has since pushed five commits to
+`polytos-finance-agency`, ending at **`3907cd1`**, and the picture has changed enough that
+acting on §11's order of work without reading this first would waste a day.
+
+**Track B was not modified to produce any of what follows.** Everything here comes from the CI
+log, from reading source with `git show`, and from experiments run on `polytos-integration`.
+
+### 13.1 Where the gates now stand — CI run 47817023239
+
+| Gate | Then (`f0aa6f7`) | Now (`3907cd1`) |
+| --- | --- | --- |
+| checks, unit/integration, build | PASS | **PASS** 4m54s |
+| security release rehearsal | PASS | **PASS** 3m54s |
+| database (real PostgreSQL) | **FAIL** — 11 unreviewed baseline entries | **PASS** 6m55s |
+| browser E2E | **FAIL** — 14 of 1,427 | **FAIL** — **3 of 1,427**: 1,424 passed, 3 failed, 54 skipped, 33.0m |
+
+**All fourteen are fixed, and the three that remain are new ones.** §1 is closed — the database
+gate was a bookkeeping failure and it has been put right. §§3, 4 and 5 are closed: the
+mis-cased letter, the copy change and the ten module-boundary failures are gone. So are the two
+that were genuinely unfinished Phase 7 work, which this review could only narrow: **`[P7-P9]`
+the retired service and `[P7-W1]` registering a new provider category both pass on `3907cd1`**,
+the second of which §8 left explicitly un-root-caused. Claude 2 found it.
+
+### 13.2 The three failures, and what they are not
+
+| | Spec | Width | Screen |
+| --- | --- | --- | --- |
+| 1 | `phase7-counter.write.spec.ts:1463` `[P7-C21]` | desktop | `/agency/record`, after the provider is taken out of service |
+| 2 | `phase7-registries.spec.ts:319` `[P7-R9]` | mobile | `/agency/record` |
+| 3 | `phase7-registries.spec.ts:319` `[P7-R9]` | mobile | `/agency/float/replenish` |
+
+**All three fail on the same line of the same helper** — `evidence.ts:49`,
+`page.screenshot({ fullPage: true })` — with:
+
+```
+Error: page.screenshot: Protocol error (Page.captureScreenshot): Unable to capture screenshot
+Call log:
+  - taking page screenshot
+  - waiting for fonts to load...
+  - fonts loaded
+```
+
+**Not one assertion failed in any of them.** In all three the test had already asserted what it
+exists to assert — no error boundary, the heading visible, a control visible, no sideways
+overflow, and in `[P7-C21]` that the two withdrawn services are no longer offered at the
+counter — and then failed while *saving a picture of the result*. The behaviour Phase 7 was
+commissioned to deliver was verified in every one of the three.
+
+### 13.3 Five explanations tested, and five disproved
+
+The obvious theory is that these pages are too tall to capture. **It is wrong**, and it is worth
+saying how wrong, because it is where the next day would otherwise go. Each of these was run on
+`polytos-integration`, on Playwright 1.63.0 and the Chromium it pins — the same versions CI
+uses:
+
+| Theory | Experiment | Result |
+| --- | --- | --- |
+| The page exceeds Chromium's 16,384px limit | Synthetic pages at 390px wide, 8,000 → 65,000px tall | **Captured, all of them.** No limit at 16,384 |
+| Height × device pixel ratio exceeds it | Pixel 7 emulation, dpr 2.625, up to 10,000 CSS px — 26,250 physical | **Captured** |
+| It is the real pages that are too big | The live `/agency/providers` at mobile: **13,423 CSS px, 35,235 physical px** | **Captured** |
+| A fixed or sticky element with `backdrop-filter` defeats `captureBeyondViewport` | Fixed bar, sticky header, and a full-screen overlay, each with `backdrop-filter`, at both widths | **Captured, all six** |
+| An infinite CSS animation stops the frame settling | A `position: fixed` element animating forever, both widths | **Captured** |
+
+### 13.4 What the run's own evidence settles
+
+**The same page, at the same width, in the same run, captured once and failed once.**
+`/agency/record` at desktop was captured successfully by `[P7-R9] the counter is usable at this
+width`, and failed in `[P7-C21]` — and the `[P7-C21]` state is the *smaller* of the two, because
+the provider's two services have just been withdrawn from the Service list. A page cannot be
+deterministically too large to capture when a larger version of itself captured minutes earlier.
+
+The same holds at mobile, where `/agency/providers` — by far the tallest screen in the suite —
+captured without complaint, while two much shorter forms did not. Both failing screens captured
+successfully at desktop and at tablet in that same run.
+
+**Conclusion, and it is the useful one: this is a transient capture failure in the harness, not
+a property of any page and not a defect in Phase 7.** Three captures of well over a hundred, in
+a 33-minute single-worker run on a shared runner. The mechanism inside Chromium is not
+established from outside — the artefacts that would settle it (`trace.zip`, `error-context.md`)
+are served from an Azure host this environment's egress proxy refuses, so they could not be
+read, and that is a limit of this review, not a finding.
+
+### 13.5 The correction — harness-only, and it weakens nothing
+
+`retries: 0` and `workers: 1` are deliberate and should stay: the suite shares seeded money, and
+retrying a write test would judge a book its first attempt wrote. So the fix belongs in
+`evidence()`, which takes pictures and asserts nothing:
+
+```ts
+// evidence.ts — a failed capture must be recorded, never silently swallowed,
+// and must not fail a test whose assertions have already passed.
+try {
+  await page.screenshot({ path: file, fullPage: true });
+} catch {
+  try {
+    // Second attempt, viewport only: the capture that fails is the
+    // beyond-viewport one, and a smaller picture is better than none.
+    await page.screenshot({ path: file });
+    test.info().annotations.push({
+      type: 'evidence-degraded',
+      description: `${name}: full-page capture failed; viewport captured instead`,
+    });
+  } catch (error) {
+    test.info().annotations.push({
+      type: 'evidence-missing',
+      description: `${name}: ${String(error)}`,
+    });
+  }
+}
+```
+
+Three properties make this honest rather than convenient:
+
+1. **No assertion is touched.** Every `expect` in all three tests stays exactly as it is, and
+   each of them already passed.
+2. **Nothing is hidden.** A degraded or missing capture is written into the test's annotations
+   and appears in the report, so a screenshot that stops being taken is visible rather than
+   quietly absent — which is what a bare `catch {}` would buy.
+3. **It is Claude 2's file to change**, on Track B. Nothing here has been applied to it.
+
+**What not to do:** do not make the pages shorter to suit the screenshotter, do not drop the
+`[P7-R9]` captures, and do not set `retries: 1` to paper over it — that last would let a failed
+write test re-run against the money its first attempt moved.
+
+### 13.6 What this means for certification, and for the merge
+
+With the three screenshots dealt with, Phase 7's browser gate has **no known failing
+assertion**, and the other three gates are green on `3907cd1` today. That is the state in which
+Claude 2's certification becomes a question of Phase 7's own completeness rather than of CI.
+
+**For the final integration, two things follow:**
+
+- `tests/e2e/specs/evidence.ts` **is a merge conflict waiting to happen** — Track A added
+  `evidencePhase10()` and the `phase-10` folder to it, Track B added the `'phase-7'` phase.
+  Both halves are wanted, and the hardening above belongs in the merged file. It is listed in
+  the integration runbook for that reason.
+- The failure mode is not Track B's alone. The same helper takes Phase 10's 55 captures, and the
+  same transience can hit them on a loaded runner. The merged suite should carry the
+  hardening whatever Track B does with it.
+
+**§6 of this review still stands and is still unfixed**: the dynamic Mobile Money category
+dashboard returns 404 for a category an Owner is allowed to create. It is on
+`polytos-integration` today, no test asks about it, and it is step 6 of the final integration
+order.

@@ -35,7 +35,7 @@ finished.**
 
 | Missing | Why |
 | --- | --- |
-| **Agent Banking and Mobile Money** | Phase 6 is delivered and not yet approved by the client, and Phase 7 is still changing how providers, categories and payment channels work. A manual written now would teach the wrong buttons |
+| **Agent Banking and Mobile Money** | **Phase 6 is accepted**, so the rail's shape is settled — but Phase 7 is still changing how providers, categories and payment channels work. A manual written now would teach the wrong buttons |
 | **Anything that names a payment method** | The same: the list of payment methods is being made configurable. Where a screen shows one today, this manual says "choose how the money came in" rather than naming them |
 
 When those land, the missing chapters are written and the manuals are reissued. Nothing else

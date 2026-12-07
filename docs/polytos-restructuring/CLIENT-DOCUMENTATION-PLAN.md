@@ -20,7 +20,7 @@ twice. Three things on the integrated build are still moving:
 | --- | --- |
 | **Phase 7 (F17)** — payment methods are still hardcoded to MTN and Airtel | Every screen that takes money: repayments, membership fees, savings deposits, benefit payments, agency transactions. A manual that lists two mobile networks will be wrong the week F17 lands |
 | **Phase 9** — the usability audit is running now | Labels, empty states, table layouts and the wording of refusals. `PHASE-9-AUDIT.md` |
-| **Phase 6's approval** — delivered, not yet approved by the client | The Agency rail's shape. If the client asks for a change, the Agency chapters change with it |
+| ~~**Phase 6's approval**~~ | **Settled. Phase 6 is accepted** (client order, 7 December 2026). The Agency rail's shape will not change for approval reasons; only Phase 7's own interfaces still move |
 
 So the sequence is: structure now (this document), prose once Phase 9's corrections are in,
 screenshots last, and the agency and payment chapters last of all.
@@ -265,7 +265,7 @@ Seven of the register's entries were **not** captured this way, and three could 
 
 | # | Screen | As | Held because |
 | --- | --- | --- | --- |
-| K-70 | Agency rail, two modules | Owner | Phase 6 is delivered and **not yet approved**; the rail's shape may change |
+| K-70 | Agency rail, two modules | Owner | **Phase 6 is accepted**; held now only until Phase 7's final interfaces land |
 | K-71 | Provider category register | Owner | the same |
 | K-72 | Register a category | Owner | the same |
 | K-73 | Provider register | Owner | the same |
@@ -314,8 +314,9 @@ payment-method list that Phase 7 is about to change.
   Agency chapters are missing for the reason §9.2 gives.
 - That every screenshot has been taken. **39 are**, and §9 says which of the rest are not and
   why.
-- That the Agency chapters can be written. Phase 6 is delivered and unapproved, and Phase 7 is
-  in progress. §9.2 and §9.3 hold for that reason, not for lack of effort.
+- That the Agency chapters can be written. **Phase 6 is accepted** — that half of the reason is
+  gone — but Phase 7 is still in progress, and §9.2 and §9.3 hold for that reason alone, not
+  for lack of effort.
 - That the five pending business decisions are settled. Q7 (members accepting changed terms),
   Q8 (a customer's photograph) and Q9 (portfolio import) each change a chapter. The portfolio
   import in particular has no chapter at all, because the capability does not exist.

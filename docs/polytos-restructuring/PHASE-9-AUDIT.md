@@ -71,7 +71,7 @@ to; the role pass has its own log, `evidence/phase-9/role-sweep.log`.
 | Out of scope | Why |
 | --- | --- |
 | Payment-method components | §7. Claude 2 is restructuring them under F17; a finding there would be against code that is being replaced |
-| The Agency rail's shape | Phase 6 is delivered and not yet approved. Auditing a shape the client may change is wasted work |
+| The Agency rail's shape | Was out of scope because Phase 6 was unapproved. **Phase 6 is now accepted** (7 December 2026), so the shape is settled; it is audited with the Phase 7 screens at the final integration, not before, because Phase 7 is still changing what sits on the rail |
 | Anything requiring a redesign rather than a repair | §7 forbids beginning broad Phase 9 work |
 
 ---

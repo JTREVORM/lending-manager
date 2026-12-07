@@ -288,7 +288,7 @@ separate from borrowing and whom to speak to.
 | --- | --- | --- |
 | 1 | **Phase 7 is not complete.** Claude 2 is finishing it on `polytos-finance-agency` | This integration is preliminary by definition. The final Phase 7 changes merge separately, after certification |
 | 2 | **F17 — payment methods are hardcoded** | 7 database CHECK constraints and 23 TypeScript modules. Two of the affected tables are Track A's, so F17 will touch the merged result, not just Track B's half |
-| 3 | Phase 6 is delivered and **not yet approved by the client** | The Agency rail's shape, and with it fifteen screenshots the manuals need — `CLIENT-DOCUMENTATION-PLAN.md` §9.2 |
+| 3 | ~~Phase 6 awaiting client approval~~ | **Closed. Phase 6 is accepted** — the client's Final Integration and Release Certification order of 7 December 2026 says so in terms, and instructs that its navigation approval no longer be treated as outstanding. The Agency rail's shape is settled; the fifteen held screenshots now wait on Phase 7's final interfaces alone |
 | 4 | **The 25 Phase 7-dependent acceptance scenarios cannot be run** | Specified and fixtured — `ACCEPTANCE-TEST-MATRIX.md` §7, `tests/e2e/specs/phase7-acceptance-fixtures.ts` — but they address interfaces that do not exist on this branch: `agency_provider_categories`, `cash_account_kinds`, `payment_channels`. Nothing was stubbed to make them pass |
 | 5 | **Track B's own four-gate failure is diagnosed but not fixed** | `PHASE-7-INDEPENDENT-REVIEW.md` is a read-only analysis, forwardable to Claude 2. The database security gate and the browser gate both fail on `f0aa6f7`. Track B was not modified |
 
