@@ -848,7 +848,7 @@ signs in through the real login form.
 | Financial book | `npm run certify:financial` | **41 identities: 39 pass, 2 explained, 0 vacuous, 0 fail** |
 | Audit action labels (F9-05) | `npx vitest run tests/unit/audit-action-labels.test.ts` | **7 passed** |
 | Typecheck, lint, format | `tsc --noEmit`, `eslint`, `prettier --check` | clean |
-| CI | run 47812616081 on `1a3ba05` | checks ✅ · database ✅ · security release rehearsal ✅ · browser E2E — check it |
+| CI | run 47812616081 on `1a3ba05` | **all four green** — checks 4m53s ✅ · security release rehearsal 4m34s ✅ · database 5m06s ✅ · browser E2E 48m42s ✅. Every commit after `1a3ba05` is documentation only, so this run certifies the code at the head |
 
 ## How to run the Phase 10 suite
 
