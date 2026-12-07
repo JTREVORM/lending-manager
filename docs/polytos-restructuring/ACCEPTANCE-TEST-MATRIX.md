@@ -3,7 +3,7 @@
 Every business workflow that must pass before the system is accepted.
 
 **Last updated** 7 December 2026 · **Branch** `polytos-integration`, which now carries
-Track A `23e084d` and Track B `e12e811`. Track A's sections were recorded on
+Track A `23e084d` and Track B `e12e811`, plus the Phase 10 suite at `55561a5`. Track A's sections were recorded on
 `polytos-customer-lending` and Track B's on `polytos-finance-agency`; branch transitions are
 recorded in `SESSION-HANDOVER.md`.
 
@@ -14,6 +14,13 @@ state neither track ever built. The plan for the **integrated** application is
 `FINAL-OPERATIONAL-TEST-PLAN.md`, where every integrated scenario is marked `NOT VERIFIED`,
 and its **§9** now says how to run each one. Nothing here may be read across to the integrated
 build.
+
+**§5 is now a real section.** The client supplied the A–G definitions in the accelerated
+acceptance order of 7 December 2026, and 68 of the 69 scenarios implemented from them have
+been executed against an empty, freshly migrated installation on `55561a5`. That run is
+**preliminary**: §2 of the order requires every one of them to be rerun against the final
+integrated release, and the 25 Phase 7-dependent scenarios of **§7** have not been executed
+at all. Phase 10 is not certified.
 
 **The preliminary integration's acceptance does not change that.** CI run 47677944259 on
 `4bc1570` passed all four gates and the client verified it independently, and three isolated
@@ -667,31 +674,200 @@ accepted. Phase-scoped, and mostly not yet exercised.
 
 ---
 
-## 5. Scenarios A–G — MISSING
+## 5. Scenarios A–G — the preliminary Phase 10 run
 
-> **⚠️ The acceptance scenarios the client defined as A–G are not stored in this repository.**
->
-> The Phase 1 audit refers to them as the measure of Phase 10 and records only two fragments:
->
-> - **Scenario A** stops at step 6 until capital can be recorded. *(Step 6 is therefore the
->   capital step; steps 1–5 and 7+ are unknown.)*
-> - **Scenario E step 1** is *"Register a new, previously unknown banking provider"*.
->
-> Phase 10 cannot be scoped, and the system cannot be declared accepted, until the client
-> re-supplies these definitions. This is tracked as open question **Q4** in
-> `DECISION-LOG.md`.
+> **The definitions are no longer missing.** The client supplied them in the accelerated
+> acceptance order of 7 December 2026, §1. They are **not** the A–G the Phase 1 audit
+> guessed at: that fragment ("Scenario E step 1: register a new, previously unknown banking
+> provider") belongs to the Phase 7-dependent set, which is **§7** below. Open question
+> **Q4** in `DECISION-LOG.md` is answered and should be closed.
 
-| Scenario | Definition | Status |
+Implemented as `tests/e2e/specs/phase10-lifecycle.write.spec.ts` — 69 browser tests in a
+Playwright project of their own, `phase-10`.
+
+**Why a project of its own, with no seeded fixtures.** Scenario G reconciles cash, capital,
+receivables, savings, income and the trial balance against the authoritative records. On a
+seeded stack none of those totals would mean anything, because the fixtures would have
+written most of them. So the suite begins from an installation that holds nothing but the
+bootstrapped Owner, and a guard in `beforeAll` refuses to run unless that is actually true —
+it asserts exactly one non-client `user_roles` row and that the Owner still owes a password
+change. The suite cannot quietly certify a database somebody else wrote.
+
+### How it was run
+
+```bash
+bash tests/e2e/harness/stack.sh down
+rm -f .e2e/state/phase10-*.json
+E2E_OPENING_BUSINESS=1 E2E_PG_DB=lending_phase10_e2e bash tests/e2e/harness/stack.sh up
+source <(E2E_OPENING_BUSINESS=1 E2E_PG_DB=lending_phase10_e2e bash tests/e2e/harness/stack.sh env)
+E2E_PHASE_10=1 npx playwright test --project=phase-10
+```
+
+The teardown and the state removal are not optional. The guard is doing its job when a
+re-run against the populated database refuses — that was observed, and it is the reason
+the three lines above come before the fourth.
+
+### Result of the last run
+
+| | |
+| --- | --- |
+| **Passed** | 68 |
+| **Skipped** | 1 — C-04, for the recorded reason below |
+| **Failed** | 0 |
+| **Duration** | about 3 minutes, one worker, serial |
+| **Evidence** | 55 screenshots under `evidence/phase-10/scenario-a` … `scenario-g` |
+| **Commit** | `55561a5` on `polytos-integration` |
+
+**Phase 10 is NOT certified by this run, and must not be recorded as certified.** §2 of the
+order requires every preliminary scenario to be rerun against the final integrated release,
+and the Phase 7-dependent scenarios of §7 below have not been executed at all.
+
+### Scenario A — Business setup
+**Role** Owner · **16 passed**, 0 failed
+
+An installation holding nothing but the bootstrapped Owner becomes a business that can trade: password changed, company named, staff created, lending and membership configured, accounts installed.
+
+| Test | Workflow | Actual outcome |
 | --- | --- | --- |
-| A | Unknown beyond "step 6 records capital" | **Blocked — definition missing** |
-| B | Unknown | **Blocked — definition missing** |
-| C | Unknown | **Blocked — definition missing** |
-| D | Unknown | **Blocked — definition missing** |
-| E | Step 1: register a new, previously unknown banking provider. Remainder unknown | **Blocked — definition missing** |
-| F | Unknown | **Blocked — definition missing** |
-| G | Unknown | **Blocked — definition missing** |
+| **A-01** | the installation holds the one bootstrapped Owner and no book | Passed. |
+| **A-02** | the Owner signs in and is made to change the bootstrap password | Passed. |
+| **A-03** | the dashboard of a business with no book says so in words | Passed. |
+| **A-04** | the company details save, and the shell then carries the name | Passed. |
+| **A-05** | the Owner creates the Manager | Passed. |
+| **A-06** | the Owner creates the Secretary/Treasurer | Passed. |
+| **A-07** | the Owner configures the ordinary lending requirements | Passed. First run was **correctly refused**: the ceiling was below a seeded product maximum. Test corrected, not the application. |
+| **A-08** | the Owner configures the applicable financial accounts | Passed. |
+| **A-09** | the chart of accounts is installed and every cash account is postable | Passed. |
+| **A-10** | nothing is running yet, and the screen says which decisions are open | Passed. |
+| **A-11** | the general section is saved, which is what opens enrolment | Passed. |
+| **A-12** | the savings decisions are answered | Passed. |
+| **A-13** | the member-lending decisions and the monthly convention are answered | Passed. |
+| **A-14** | the benefit decisions are answered | Passed. |
+| **A-15** | membership is now available, in the settings and in the database | Passed. |
+| **A-16** | the Owner puts the member loan product on offer | Passed. Added after E-05 showed `ML` ships inactive by design — its price comes from the membership policy, so it cannot be offered until those decisions are made. |
 
----
+### Scenario B — Capital
+**Role** Manager, then Owner · **6 passed**, 0 failed
+
+Cash capital is recorded by one officer and verified by another, the voucher is generated, and the ledger moves only on verification.
+
+| Test | Workflow | Actual outcome |
+| --- | --- | --- |
+| **B-01** | the Manager signs in and settles their own password | Passed. |
+| **B-02** | the capital is recorded, and nothing has posted yet | Passed. |
+| **B-03** | an internal capital voucher was generated for it | Passed. |
+| **B-04** | verification posts the journal and moves cash and equity | Passed. |
+| **B-05** | the available operating funds rose by the capital | Passed. |
+| **B-06** | the General Ledger and the Trial Balance reconcile | Passed. |
+
+### Scenario C — Customer management
+**Role** Secretary / Treasurer, then the customer · **5 passed**, **1 skipped**, 0 failed
+
+A client and a guarantor are registered, documents have a place to go, an online account is created, and the customer sees their own records and nothing else.
+
+| Test | Workflow | Actual outcome |
+| --- | --- | --- |
+| **C-01** | the Secretary signs in and settles their own password | Passed. |
+| **C-02** | registers an ordinary client, with an online account | Passed. |
+| **C-03** | registers a guarantor against that client | Passed. |
+| **C-04** | the client record offers a place to file supporting documents | **Skipped, for a recorded reason.** The screen is asserted; the upload itself needs an object store this stack does not start, and is certified by `--project=document-storage` (22 passed) against the real `supabase/storage-api`. |
+| **C-05** | the customer signs in to their own portal | Passed. |
+| **C-06** | the customer reaches their own records and no staff route | Passed. |
+
+### Scenario D — Ordinary lending
+**Role** Secretary, then Owner · **11 passed**, 0 failed
+
+A draft becomes an approved, disbursed, collected and finally cleared loan, with the customer portal agreeing at every step.
+
+| Test | Workflow | Actual outcome |
+| --- | --- | --- |
+| **D-01** | creates a draft loan application | Passed. |
+| **D-02** | the draft can be left and resumed from the register | Passed. |
+| **D-03** | the application is edited while it is still a draft | Passed. |
+| **D-04** | a guarantor is attached and the undertaking taken | Passed. First run was **correctly refused** — the acceptance checkbox was not ticked, and a signature against terms nobody accepted is not evidence. |
+| **D-05** | the outstanding requirements are shown, and then are none | Passed. |
+| **D-06** | the application is submitted for approval | Passed. |
+| **D-07** | the Owner approves it | Passed. First run was **correctly refused** — the guarantor had no identification number. |
+| **D-08** | the Owner disburses it, and the money leaves the drawer | Passed. |
+| **D-09** | a first repayment is recorded in cash | Passed. |
+| **D-10** | the customer portal shows the balance the records hold | Passed. |
+| **D-11** | the loan is repaid in full and closes | Passed. The terminal status is `cleared`, which `lib/domain/loan.ts` describes as *"Fully repaid."* and gives no onward transition. The test expected `closed`; the test was wrong. |
+
+### Scenario E — Membership
+**Role** Secretary, then Owner, then the member · **10 passed**, 0 failed
+
+A member is enrolled, pays the fee, saves, qualifies, borrows against those savings, repays, and sees the three member sections a client does not have.
+
+| Test | Workflow | Actual outcome |
+| --- | --- | --- |
+| **E-01** | registers the person who will become a member | Passed. |
+| **E-02** | enrols them, takes the fee and opens the savings account | Passed. |
+| **E-03** | records savings, enough to qualify for a member loan | Passed. Needed A-11 to set a one-month qualifying period: a qualifying month is a calendar month in which savings met the minimum, and no browser run can manufacture three. The rule was exercised, not bypassed — one month saved against one month required. |
+| **E-04** | the eligibility panel says what this member may borrow | Passed. |
+| **E-05** | a member loan is prepared against those savings | Passed. The draft carries **no** `membership_id`, which is the design: `approve_loan` freezes it, so an application cannot assert whose savings it is lent against. |
+| **E-06** | a guarantor backs it, and it is submitted | Passed. |
+| **E-07** | approves and disburses it | Passed, and now also asserts the membership being frozen onto the loan here, and the loan appearing in `member_loan_register` for the first time. |
+| **E-08** | records a repayment against the member loan | Passed. |
+| **E-09** | the member signs in and reaches their own portal | Passed. |
+| **E-10** | the member portal carries the three sections a client does not | Passed. |
+
+### Scenario F — Security and financial controls
+**Role** Every role, and a deactivated one · **9 passed**, 0 failed
+
+Nine refusals, each exercised rather than asserted: unauthorized approval, self-verification, double posting, overpayment, invalid amount, insufficient cash, cross-customer access, a deactivated session, and an authorized reversal that still balances.
+
+| Test | Workflow | Actual outcome |
+| --- | --- | --- |
+| **F-01** | an unauthorized role is refused an approval | Passed. |
+| **F-02** | the officer who recorded capital cannot verify it | Passed. |
+| **F-03** | a verified capital entry cannot be posted twice | Passed. |
+| **F-04** | a repayment larger than the outstanding balance is refused | Passed. The overpayment never reaches the database: Continue is disabled and the screen names the true balance — asserted against `loan_balances`, not against a figure the test chose. |
+| **F-05** | an invalid financial amount is refused, and the form keeps what was typed | Passed. |
+| **F-06** | a cash payment is refused more than the drawer holds | Passed. |
+| **F-07** | one customer cannot reach another customer’s records | Passed. |
+| **F-08** | a deactivated staff account is denied | Passed. First implementation skipped itself looking for a register button; deactivation is the Status control on the staff member’s own page. Now proves a session the Manager **already held** stops working, then restores the account. |
+| **F-09** | an authorized reversal reconciles, and the books still balance | Passed. First implementation skipped itself looking on the loan page; the panel is on the payment receipt. Now proves the row survives, the borrower owes the money again by exactly the amount reversed, and every entry still balances. |
+
+### Scenario G — Financial reconciliation
+**Role** Owner · **11 passed**, 0 failed
+
+Every figure the business would be asked about, read from the authoritative records rather than from the screen that printed it.
+
+| Test | Workflow | Actual outcome |
+| --- | --- | --- |
+| **G-01** | every journal entry balances on its own | Passed. |
+| **G-02** | the trial balance balances | Passed. |
+| **G-03** | the cash accounts hold what the journal says they hold | Passed. |
+| **G-04** | the capital on the books is the capital that was verified | Passed. |
+| **G-05** | loan receivables equal the principal the borrowers still owe | Passed. First run was **3,750 short**, and the books were right: `1200 Loans Receivable` holds principal only, interest reaching `4100` when received. Now asserts both halves — the control account agrees with the principal, and uncollected interest is **not** on the balance sheet. |
+| **G-06** | principal and interest are accounted for separately | Passed. |
+| **G-07** | membership fees are income and savings are a liability | Passed. |
+| **G-08** | income and expenses are on the books and nothing is unexplained | Passed. |
+| **G-09** | the General Ledger opens and every figure on it is a figure | Passed. |
+| **G-10** | the audit history records who did each of these things | Passed. |
+| **G-11** | the lifecycle produced the records it should have | Passed. |
+
+### What making it run established
+
+Seven of the ten corrections needed to get to green were corrections **to the tests**. In
+every one of those cases the application refused something and was right to. They are
+recorded here because each is a control a reader could mistake for a defect, and because
+"the test was wrong" is only an acceptable answer when the reason is written down:
+
+| Where | What was refused | Why the refusal is correct |
+| --- | --- | --- |
+| A-07 | Lending rules with a ceiling of 8,000,000 | The rules bind every product, and seeded products allow up to 20,000,000. A ceiling below a product's own maximum is incoherent. |
+| D-04 | An undertaking with no acceptance ticked | *"The guarantor must accept the undertaking before it can be recorded."* A signature stored against terms nobody accepted is evidence of something that did not happen. |
+| D-07 | Approval of a loan whose guarantor had no NIN | A guarantor the business cannot identify is not a guarantor it can enforce against. |
+| E-05 | A draft naming its own membership | `approve_loan` freezes it. A draft that could name its own membership could name somebody else's savings. |
+| F-04 | A repayment larger than the balance | Refused before the database, with the true balance named. A collector told only "too much" has to guess, and a guess at a closing payment is how a loan ends up short. |
+| G-05 | — | `1200` holds principal only. Booking contractual interest as a receivable would record money the business has not earned, and report a profit on a loan the day it was written. |
+| A-16 | A member loan on an inactive product | `ML` ships `inactive` because `interest_source = 'membership_policy'`. A business that could offer it earlier could write a member loan on terms nobody had chosen. |
+
+Two scenarios first skipped themselves and were made to run, because **a skip is not
+acceptance** and §1-F names both controls: F-08 (deactivation) and F-09 (reversal). The one
+remaining skip, C-04, is a stack limitation with a separately certified alternative, not an
+unexercised control.
 
 ## 6. Evidence
 
@@ -746,3 +922,93 @@ Each file is `<stem>--<viewport>.png`, full page.
 Committing these is acceptable **only** because every name, phone number and figure in the
 harness is invented. No real customer appears in any of them. The harness’s own
 `+25677210xxxx` range is reserved for exactly this.
+
+---
+
+## 7. The Phase 7-dependent scenarios — prepared, not executed
+
+§2 of the accelerated acceptance order authorizes **preparing** these scenarios now and
+completing them after the final Phase 7 integration, and forbids implementing the underlying
+Phase 7 functionality here. Nothing in this section has been executed. Nothing in this
+section may be marked verified until Phase 7 is certified, integrated and rerun.
+
+**Why they cannot be executed on `polytos-integration` today.** Of the three Phase 7
+registries, only **F16** is on this branch: `20261204160000_agency_provider_category_registry.sql`
+creates `agency_provider_categories` and `agency_provider_category_revisions`, and the seven
+seeded categories are rows with `is_system = true`. **F17** (`cash_account_kinds`,
+`payment_channels`) and the §5 registration screens are still on `polytos-finance-agency` at
+`f0aa6f7`, where two of the four CI gates are red — see `PHASE-7-INDEPENDENT-REVIEW.md`.
+
+### What is prepared
+
+`tests/e2e/specs/phase7-acceptance-fixtures.ts` — **data only**. It imports nothing from the
+application and names no Phase 7 function, screen or table, which is why it compiles and
+lints on this branch today. Every account code in it was verified against
+`public.ledger_accounts` on an empty installation; F16's own
+`agency_provider_category_accounts_guard()` refuses a category whose accounts do not exist,
+are inactive, are not postable or are of the wrong type, so a fixture that invented a code
+would be testing the guard by accident instead of testing the scenario.
+
+Two fixture choices are deliberate and should survive review:
+
+- **`NEW_CATEGORY` admits `payment` only.** A category admitting all four directions would
+  prove nothing about `allowed_directions` as a *restriction*.
+- **`NEW_CASH_KIND` is a new kind, not `airtel_money`.** A channel pointed at an existing
+  wallet's account would reconcile perfectly while being wrong: one wallet's float would
+  stand for another's, and the first reconciliation against the operator's own statement
+  would be the discovery.
+
+### The scenarios
+
+| ID | Role | Workflow | Expected outcome | Depends on | Fixture |
+| --- | --- | --- | --- | --- | --- |
+| **P7X-01** | Owner | Register a provider category the seeded seven do not cover | The category is stored, appears for new providers, and a revision row records who created it and why | F16 registration screen | `NEW_CATEGORY` |
+| **P7X-02** | Owner | Register a category whose commission account is a lending account | **Refused.** `income_account_code ~ '^45[0-9]{2}$'` rejects `4100 Interest Income`. A category that could point a commission at the lending book would misstate both | F16 constraint | `CATEGORY_WITH_A_LENDING_ACCOUNT` |
+| **P7X-03** | Owner, then Manager | Register a provider against the newly created category | The provider is registrable and usable, not merely storable. A category nobody can register against is a row, not a feature | F16 + §5 screen | `PROVIDER_ON_A_NEW_CATEGORY` |
+| **P7X-04** | Manager, then Owner | Register a previously unknown **banking** provider, then approve its terms | Registered provisional and inactive by the Manager; approved by the Owner. The Manager cannot approve their own registration (SD001) | §5 screen, `agency:provider_approval` | `NEW_BANK` |
+| **P7X-05** | Manager, then Owner | Register a previously unknown **Mobile Money** provider | The same, in the `mobile_money` module, and it appears in that module's screens and in no other | §5 screen | `NEW_WALLET` |
+| **P7X-06** | Owner | Give one provider two accounts with different thresholds | Both lines post independently; the low-balance warning fires on the tight line while the other stays quiet. A single shared threshold would make the two indistinguishable | §5 + float facility | `PROVIDER_ACCOUNTS` |
+| **P7X-07** | Owner | Register a new cash account kind | The kind is stored and a branch cash account is created for it. Asserted by name, not by code: the application assigns `1060-BR…` and a fixture naming a code would assert a numbering scheme | **F17** `cash_account_kinds` | `NEW_CASH_KIND` |
+| **P7X-08** | Owner | Register a payment channel onto that kind | The channel is offered for repayments and savings and resolves to the new account | **F17** `payment_channels` | `NEW_CHANNEL` |
+| **P7X-09** | Secretary | Take a loan repayment through the new channel | The money reaches the new cash account **and no other**, and the trial balance still balances. This is the case that would break if a channel were still a `CHECK` | F17 + posting engine | `NEW_CHANNEL` |
+| **P7X-10** | Owner | Configure three transaction services with their own prices and limits | Each service carries its own fee, commission and limits. The withdrawal cap is well below the deposit cap, so a limit that is the service's and not the provider's can be told apart | Configurable services | `PROVIDER_SERVICES` |
+| **P7X-11** | Secretary | Attempt a transaction outside a service's limits | **Refused**, naming the limit that was exceeded and which service set it | Configurable services | `PROVIDER_SERVICES` |
+| **P7X-12** | Owner | Top up a provider's float | Float rises by the exact amount; the journal moves cash to the float asset; no income is recognised on a top-up | Float operations | `MONEY.floatTopUp` |
+| **P7X-13** | Secretary | Trade against the float until it is low | Float falls transaction by transaction; the low-balance warning appears at the threshold, not before | Float operations | `PROVIDER_ACCOUNTS` |
+| **P7X-14** | Secretary | Attempt a withdrawal larger than the till holds | **Refused.** The same control Phase 10 F-06 proves for the lending drawer, on the agency till | Float operations | `MONEY.overdrawnWithdrawal` |
+| **P7X-15** | Owner | Verify the commission earned on a day's trading | 750,000 × 90 bps = **6,750**, credited to the category's own 4500-series account and to no other. Chosen so a reader can check it without a calculator | Commissions | `MONEY` |
+| **P7X-16** | Owner | Record a settlement with the provider | The payable is discharged by the settled amount; commission retained is not settled away; the entry balances | Settlements | `MONEY.settlementAmount` |
+| **P7X-17** | Owner | Reconcile the agency position | Float, payable, commission income and the till all agree with the authoritative records, as Scenario G does for lending | Reconciliation | `MONEY` |
+| **P7X-18** | Owner | Retire a provider that has traded | **Retirement is not deletion.** Every transaction posted against it survives, it still appears in reports covering the period it traded in, and no new transaction can be recorded against it | Provider retirement | `RETIREMENT_REASON` |
+| **P7X-19** | Owner | Attempt to retire a provider with an outstanding payable | **Refused**, or permitted only with the payable stated. A provider retired while the business still owed it money would hide a liability | Provider retirement | — |
+| **P7X-20** | Owner | Revise a `is_system = true` seeded category's module | Either refused, or recorded in `agency_provider_category_revisions` with before and after. What must not happen is the module changing out from under a posted transaction with no audit trail | F16 | — |
+| **P7X-21** | Manager | Attempt to create a category | **Refused.** Category creation is `agency:providers`, the Owner's alone; the Manager's `agency:provider_registration` does not reach it | F16 + permissions | `NEW_CATEGORY` |
+| **P7X-22** | Manager | Attempt to create a payment channel | **Refused.** Channel creation is `finance:settings`, the Owner's alone | F17 + permissions | `NEW_CHANNEL` |
+| **P7X-23** | Owner | Confirm the nine seeded provisional providers are untouched | All nine still present, still `is_provisional = true, is_active = false`. Phase 7 §6 requires that the system work with none of them active and that none be deleted | F16 seed | — |
+| **P7X-24** | Owner | Deactivate a category that providers already use | Existing providers keep working; the category stops being offered for new ones. A category that disappeared would orphan live providers | F16 | `NEW_CATEGORY` |
+
+### One scenario that is not Phase 7's, and must be fixed before it runs
+
+**P7X-25 — the money page decides its module by a category code literal.**
+
+`app/(app)/agency/money/[providerCode]/page.tsx` decides which module a provider belongs to
+by comparing its category **code** against literals, in three places. F16 made the module a
+column — `agency_provider_categories.agency_module` — precisely so that a new category could
+choose its module. A category registered by P7X-01 will therefore render on the wrong
+module's money page, or on neither.
+
+This is a **confirmed latent defect on the already-certified integration head**, recorded in
+`PHASE-7-INDEPENDENT-REVIEW.md` §6 and deliberately not corrected: the file is on F16's
+excluded surface, and §11 forbids modifying `polytos-finance-agency` or pre-empting Phase 7.
+It is listed here so that the final integration cannot close without it, and so that whoever
+runs P7X-01 is not surprised by it.
+
+### Status of this section
+
+| | |
+| --- | --- |
+| Scenarios defined | 25 |
+| Fixtures prepared and compiling | Yes — `tests/e2e/specs/phase7-acceptance-fixtures.ts` |
+| Specs implemented | **No.** They reference interfaces that are not on this branch |
+| Executed | **No** |
+| Blocked by | Phase 7 certification on `polytos-finance-agency`, then integration |
