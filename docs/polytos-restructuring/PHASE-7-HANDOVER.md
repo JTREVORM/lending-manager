@@ -242,6 +242,8 @@ screen's ability to *offer* an operation rather than the result of performing it
 | §11.3 | `register_agency_agent_line` refuses a `cash_payable` provider's account without a bank account number, and the Agent Banking registration form had no such field — so Agent Banking's own entry could not open an account | `lib/validation/agency.ts`, `lib/agency/actions.ts`, `components/agency/agent-line-forms.tsx` |
 | §11.11 | `getAgencyAccountRosters()` filtered providers with `.in('category', ['agency_banking', 'mobile_money'])`, so a line under a category the Owner created never appeared on the authorisations screen and could never be staffed — which made the counter refuse every transaction on it with `42501` | `lib/data/agency.ts` |
 | §11.20 | A provider's name could not be changed anywhere: `register_agency_provider` writes it once and `revise_agency_provider_terms` does not take it | `20261204210000` and its four application layers |
+| §11.9 | The counter ignored the three asks a service carries. `agency_transaction_types` has `requires_meter_number`, `requires_account_number` and `requires_customer_name`, and `record_agency_transaction` refuses with `P0001` when one is unmet — but the form showed a single "Customer identifier" and an optional "Customer name" whatever the service said, so a cashier learned the rule from a refusal | `lib/domain/agency.ts`, `lib/data/agency.ts`, `components/agency/record-form.tsx` |
+| §11.15 | F17 seeded the bank channel as "Bank transfer" where every screen had read "Bank Transfer" since Phase 4. The register is the single source of the label now, so the register was wrong, not the screens | `20261204220000` |
 
 The fourth of those is the one worth reading twice. It is the shape §4 forbids —
 *"do not replace the existing hardcoded list with another hardcoded list"* — and it had
@@ -269,6 +271,28 @@ category should show an empty register, and was getting the other answer from an
 `tests/integration/agency-navigation.test.tsx`, which is its only reader and the one
 legitimate use of such a list: asserting that every category the business already had
 still falls in a module, so no historical provider becomes reportable in neither.
+
+### What browser acceptance found that was not a defect
+
+Two findings are recorded because a later session will meet them again and should not
+spend a day on either.
+
+**The configuration rate limiter.** Five configuration scenarios failed in CI with no
+assertion error at all — each simply timed out, and the page snapshot showed
+`Too many configuration changes. Wait a few minutes and try again.` That is
+`lib/security/rate-limit.ts`'s `agency.configure` budget: twenty configuration writes per
+three hundred seconds per signed-in profile, failing closed. A browser acceptance pass
+that registers categories, providers, services, accounts, mandates and channels through
+real forms spends that budget legitimately, as a person never would. The limiter is
+correct and is left exactly as it is — `tests/db/rate-limits` and `security.spec.ts` both
+still assert that it trips. What changed is that the three Phase 7 write specs call
+`resetRateLimits()` in a `beforeEach`, the same helper `auth.setup.ts`, `auth.spec.ts`,
+`security.spec.ts` and `reports.spec.ts` already used.
+
+**The counter mandate.** `[P7-C10b]` exists because a line opened this morning has nobody
+authorized on it, and `agency:write` is not a mandate. The scenario is refused on the
+screen until the Owner names the officer. That is Phase 6 behaviour, confirmed here
+rather than changed.
 
 ---
 

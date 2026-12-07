@@ -1314,7 +1314,10 @@ test.describe.serial('§11.10 — the counter takes a bank deposit and a withdra
       await expectNoErrorBoundary(page);
 
       const form = formWithButton(page, /^revise the service$/i);
-      await choose(form, /^Service$/i, new RegExp(depositService));
+      // The register's own forms mark a required select with an asterisk, so
+      // its label reads "Service*" — the counter's reads "Service". Anchoring
+      // on the counter's spelling here matched nothing at all.
+      await choose(form, /^Service\*/i, new RegExp(depositService));
       await form.getByLabel(/^New name/i).fill(`${depositName} (over the counter)`);
       await choose(form, /^Ask for the customer/i, /^Yes$/);
       await form.getByLabel(/^Because/i).fill('the branch asked for the name as well');
