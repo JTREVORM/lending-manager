@@ -18,6 +18,7 @@ import { guardPermission } from '@/lib/auth/guard';
 import {
   getAgencyCommissionReconciliations,
   getAgencyLineCommission,
+  getModuleCategoryCodes,
 } from '@/lib/data/agency';
 
 export const metadata = { title: 'Provider statements' };
@@ -50,11 +51,19 @@ export default async function AgencyMoneyStatementsPage({
   const { providerCode } = await params;
   const context = await guardPermission(ROUTES.agencyMoney, 'agency:reports');
 
+  // Scoped to this module: the view carries bank agent accounts too, and
+  // since the Owner's decision 1 a bank can hold electronic float.
+  //
+  // Phase 7, QA-D1. The scope was the literal `['mobile_money']`, so a line
+  // under a category the Owner registered was absent from the statement
+  // comparison and its variance could not be certified.
+  const moduleCategories = await getModuleCategoryCodes('mobile_money');
+
   const [rows, lines] = await Promise.all([
     getAgencyCommissionReconciliations({ providerCode, limit: 100 }),
-    // Scoped to this module: the view carries bank agent accounts too, and
-    // since the Owner's decision 1 a bank can hold electronic float.
-    getAgencyLineCommission({ providerCode, categories: ['mobile_money'] }),
+    moduleCategories.ok
+      ? getAgencyLineCommission({ providerCode, categories: moduleCategories.rows })
+      : Promise.resolve(moduleCategories),
   ]);
 
   const canReconcile = contextCan(context, 'agency:reconcile');

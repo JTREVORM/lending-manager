@@ -14,7 +14,11 @@ import { EmptyTableRow } from '@/components/ui/states';
 import { ROUTES } from '@/config/app';
 import { contextCan } from '@/lib/auth/context';
 import { guardPermission } from '@/lib/auth/guard';
-import { getAgencyCommissionMonths, getAgencyLineCommission } from '@/lib/data/agency';
+import {
+  getAgencyCommissionMonths,
+  getAgencyLineCommission,
+  getModuleCategoryCodes,
+} from '@/lib/data/agency';
 import { toUgx } from '@/lib/domain/money';
 
 export const metadata = { title: 'Mobile Money commission' };
@@ -46,10 +50,19 @@ export default async function AgencyMoneyCommissionPage({
   const { providerCode } = await params;
   const context = await guardPermission(ROUTES.agencyMoney, 'agency:reports');
 
+  // Scoped to this module: the view carries bank agent accounts too, and
+  // since the Owner's decision 1 a bank can hold electronic float.
+  //
+  // Phase 7, QA-D1. The scope was the literal `['mobile_money']`, which is
+  // the code of one category rather than the module, so a provider under a
+  // category the Owner registered had no commission on this screen however
+  // much it had earned.
+  const moduleCategories = await getModuleCategoryCodes('mobile_money');
+
   const [lines, months] = await Promise.all([
-    // Scoped to this module: the view carries bank agent accounts too, and
-    // since the Owner's decision 1 a bank can hold electronic float.
-    getAgencyLineCommission({ providerCode, categories: ['mobile_money'] }),
+    moduleCategories.ok
+      ? getAgencyLineCommission({ providerCode, categories: moduleCategories.rows })
+      : Promise.resolve(moduleCategories),
     getAgencyCommissionMonths({ providerCode, limit: 60 }),
   ]);
 

@@ -517,33 +517,51 @@ export async function getAgencyExceptions(): Promise<AgencyRows<AgencyExceptionR
 // Configuration: providers and the services they offer
 // ---------------------------------------------------------------------------
 
+/**
+ * The columns every `AgencyProviderRow` is built from.
+ *
+ * Phase 7, QA-D1. The embedded `agency_provider_categories(agency_module)` is
+ * why this is one constant rather than a string in each reader: two readers
+ * returned the same row type from two select lists, and when the module was
+ * added to one of them the other kept answering the pre-F16 question. The
+ * embedding travels over `agency_providers_category_registered`, the one
+ * foreign key between these two tables, so it is unambiguous.
+ */
+const PROVIDER_SELECT =
+  'id, code, name, category, float_model, commission_model, commission_rate_bps, commission_fixed, is_active, is_provisional, agency_provider_categories(agency_module)';
+
+/** One provider row, from `PROVIDER_SELECT`. */
+function mapProviderRow(r: Record<string, unknown>): AgencyProviderRow {
+  const registered = r.agency_provider_categories as { agency_module?: unknown } | null;
+
+  return {
+    id: str(r.id),
+    code: str(r.code),
+    name: str(r.name),
+    category: str(r.category),
+    // Never guessed. A category whose row could not be read has no module,
+    // and the screens say so rather than assuming one.
+    agencyModule:
+      typeof registered?.agency_module === 'string' ? registered.agency_module : null,
+    floatModel: r.float_model === 'cash_payable' ? 'cash_payable' : 'provider_float',
+    commissionModel: r.commission_model === 'immediate' ? 'immediate' : 'deferred',
+    commissionRateBps: intOrNull(r.commission_rate_bps),
+    commissionFixed: ugxOrNull(r.commission_fixed),
+    isActive: r.is_active === true,
+    isProvisional: r.is_provisional === true,
+  };
+}
+
 export async function getAgencyProviders(): Promise<AgencyRows<AgencyProviderRow>> {
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase
     .from('agency_service_providers')
-    .select(
-      'id, code, name, category, float_model, commission_model, commission_rate_bps, commission_fixed, is_active, is_provisional',
-    )
+    .select(PROVIDER_SELECT)
     .order('name');
 
   if (error !== null || data === null) return failed('the registered providers', error);
 
-  return {
-    ok: true,
-    rows: data.map((r) => ({
-      id: str(r.id),
-      code: str(r.code),
-      name: str(r.name),
-      category: str(r.category),
-      floatModel: r.float_model === 'cash_payable' ? 'cash_payable' : 'provider_float',
-      commissionModel: r.commission_model === 'immediate' ? 'immediate' : 'deferred',
-      commissionRateBps:
-        typeof r.commission_rate_bps === 'number' ? r.commission_rate_bps : null,
-      commissionFixed: ugxOrNull(r.commission_fixed),
-      isActive: r.is_active === true,
-      isProvisional: r.is_provisional === true,
-    })),
-  };
+  return { ok: true, rows: data.map(mapProviderRow) };
 }
 
 /**
@@ -747,6 +765,29 @@ export async function getCategoriesForModule(
   if (!registry.ok) return null;
 
   return categoriesForModule(agencyModule, registry.rows);
+}
+
+/**
+ * The category codes of one module, or the reason they could not be read.
+ *
+ * Phase 7, QA-D1. `getCategoriesForModule` answers `null` for both "no module
+ * was asked for" and "the register could not be read", which is right for a
+ * screen that narrows an optional filter and wrong for one whose whole
+ * identity is a module. The four Mobile Money money routes are the second
+ * kind: on an unreadable register, treating `null` as "no narrowing" would
+ * list the banks under a Mobile Money heading and render a bank's agent
+ * accounts at a Mobile Money URL. So this distinguishes the two, and the
+ * caller shows a read failure instead of guessing.
+ *
+ * An empty list is a real answer, not a failure: a module the Owner has
+ * assigned no category to has nothing on its dashboard.
+ */
+export async function getModuleCategoryCodes(
+  agencyModule: AgencyModule,
+): Promise<AgencyRows<AgencyProviderCategory>> {
+  const registry = await getAgencyCategoryModules();
+  if (!registry.ok) return registry;
+  return { ok: true, rows: categoriesForModule(agencyModule, registry.rows) };
 }
 
 /** One category's audit history — §3's "Audit history", on the screen. */
@@ -1289,9 +1330,14 @@ export async function getAgencyMoneyConsolidated(options?: {
       providerId: str(r.provider_id),
       providerCode: str(r.provider_code),
       providerName: str(r.provider_name),
+      // `'other'` rather than `'mobile_money'`, as every other mapper in this
+      // file falls back: the column is NOT NULL and carries a registered
+      // code, so this is unreachable — but naming a module here would have
+      // filed an unreadable category under Mobile Money in a report, which is
+      // exactly the guess QA-D1 found on the screens.
       providerCategory: isAgencyProviderCategoryCode(r.provider_category)
         ? r.provider_category
-        : 'mobile_money',
+        : 'other',
       branchId: str(r.branch_id),
       branchCode: str(r.branch_code),
       agentLines: num(r.agent_lines),
@@ -1685,9 +1731,7 @@ export async function getAgencyProvidersByCategory(
   const supabase = await createSupabaseServerClient();
   let query = supabase
     .from('agency_service_providers')
-    .select(
-      'id, code, name, category, float_model, commission_model, commission_rate_bps, commission_fixed, is_active, is_provisional',
-    )
+    .select(PROVIDER_SELECT)
     .order('name', { ascending: true });
 
   if (categories !== undefined && categories !== null) {
@@ -1698,21 +1742,7 @@ export async function getAgencyProvidersByCategory(
 
   if (error !== null || data === null) return failed('the providers', error);
 
-  return {
-    ok: true,
-    rows: data.map((r) => ({
-      id: str(r.id),
-      code: str(r.code),
-      name: str(r.name),
-      category: str(r.category),
-      floatModel: r.float_model === 'cash_payable' ? 'cash_payable' : 'provider_float',
-      commissionModel: r.commission_model === 'immediate' ? 'immediate' : 'deferred',
-      commissionRateBps: intOrNull(r.commission_rate_bps),
-      commissionFixed: ugxOrNull(r.commission_fixed),
-      isActive: r.is_active === true,
-      isProvisional: r.is_provisional === true,
-    })),
-  };
+  return { ok: true, rows: data.map(mapProviderRow) };
 }
 
 // ---------------------------------------------------------------------------

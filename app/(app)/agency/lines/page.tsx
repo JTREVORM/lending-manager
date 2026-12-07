@@ -23,7 +23,11 @@ import {
   getCategoriesForModule,
 } from '@/lib/data/agency';
 import { getBranchOptions } from '@/lib/data/products';
-import { AGENCY_MODULE_META, readAgencyModule } from '@/lib/agency/modules';
+import {
+  AGENCY_MODULE_META,
+  isAgencyModule,
+  readAgencyModule,
+} from '@/lib/agency/modules';
 
 type ParamRecord = Readonly<Record<string, string | string[] | undefined>>;
 
@@ -129,6 +133,41 @@ export default async function AgencyAgentLinesPage({
     ? providers.rows.filter((p) => inModule(p.category))
     : [];
   const moduleProviderIds = new Set(moduleProviders.map((p) => p.id));
+
+  // What each card on this screen calls the thing it is about — decided by
+  // the row's provider's *module*, never by its category's code.
+  //
+  // That is QA-D1. These two words were chosen by
+  // `providerCategory === 'mobile_money'`, which was the same answer only
+  // while `mobile_money` was both a module and the single category in it.
+  // An Owner who registers a wallet category of their own — §11.21's
+  // "previously unknown category assigned to Mobile Money" — would have had
+  // its lines called agent accounts on this screen while every other Mobile
+  // Money screen called them lines.
+  //
+  // The module comes off the provider row, which carries its registered
+  // category's `agency_module` (see `AgencyProviderRow.agencyModule`). It is
+  // read per row rather than from `?module=` because this screen has a third
+  // state: no module at all, where it lists both kinds, and the screen's word
+  // would then be wrong about half the cards.
+  //
+  // When the providers read failed the screen already says so, above; the
+  // fallback is the module asked for, and failing that the word this screen
+  // used before it learned to list both kinds.
+  const moduleByProviderId = new Map(
+    (providers.ok ? providers.rows : []).map((p) => [p.id, p.agencyModule]),
+  );
+  const lineWords = (
+    providerId: string,
+  ): { readonly word: string; readonly cardName: string } => {
+    const rowModule = moduleByProviderId.get(providerId) ?? agencyModule;
+    const word = isAgencyModule(rowModule)
+      ? AGENCY_MODULE_META[rowModule].accountWord
+      : 'agent account';
+    // "Agent line Kampala till" / "Agent account Kampala till": the module's
+    // own noun, with the article this heading does not take.
+    return { word, cardName: `Agent ${word === 'line' ? 'line' : 'account'}` };
+  };
   const moduleServices = services.ok
     ? services.rows.filter(
         (t) => categories === null || moduleProviderIds.has(t.providerId),
@@ -196,16 +235,16 @@ export default async function AgencyAgentLinesPage({
             // ambiguous between the lines on the screen — to a screen
             // reader as much as to a test.
             //
-            // The word comes from the row's own category and not from the
-            // screen's module, because this screen has a third state: no
-            // `?module=` at all, where it lists both kinds. Naming those
-            // cards from the screen called a Mobile Money line an "agent
-            // account" — and quietly renamed the card every existing test
-            // and every screen reader addresses it by.
+            // The word comes from the row's own module and not from the
+            // screen's, because this screen has a third state: no `?module=`
+            // at all, where it lists both kinds. Naming those cards from the
+            // screen called a Mobile Money line an "agent account" — and
+            // quietly renamed the card every existing test and every screen
+            // reader addresses it by.
             <Card
               key={l.floatAccountId}
               role="group"
-              aria-label={`Agent ${l.providerCategory === 'mobile_money' ? 'line' : 'account'} ${l.label ?? l.tillName}`}
+              aria-label={`${lineWords(l.providerId).cardName} ${l.label ?? l.tillName}`}
             >
               <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-2">
                 <h2 className="text-sm font-semibold">
@@ -264,9 +303,7 @@ export default async function AgencyAgentLinesPage({
                   <AgentLineSuspension
                     line={l}
                     obligations={obligations.get(l.floatAccountId) ?? null}
-                    accountWord={
-                      l.providerCategory === 'mobile_money' ? 'line' : 'agent account'
-                    }
+                    accountWord={lineWords(l.providerId).word}
                   />
                 </div>
               )}
