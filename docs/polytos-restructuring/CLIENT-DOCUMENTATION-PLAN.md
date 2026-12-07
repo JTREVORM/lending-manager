@@ -252,7 +252,22 @@ Seven of the register's entries were **not** captured this way, and three could 
 | K-45 | Portal on a phone, navigation open | customer | — | D4, D5 |
 | K-46 | Counter rail on a phone | Secretary | — | D3 |
 
-### 9.2 HOLD — Agency, until Phase 6 is approved
+### 9.2 TAKEN — Agency
+
+**All seventeen are captured**, 7 December 2026, by `scripts/capture-manual-screens.mjs`
+against the integrated application on an isolated seeded installation (`lending_p9_e2e`), at
+1440×900 and a device scale of 2, after Phase 9's corrections. They are in
+[`../evidence/manuals/`](evidence/manuals/). The four counter screens are also at 820×1180 and
+390×844 per §9.4's rule 4, so seventeen numbers are twenty-five files.
+
+Two of the numbers describe screens that no longer exist separately. K-71/K-72 and K-73/K-74
+were written when registering a category and registering a provider were screens of their own;
+F16 and §6.1 made each the register screen's own section. K-74 keeps its own figure because it
+is taken as a **Manager**, who is offered different controls, which is the difference D2
+documents. K-72 would otherwise have been K-71 again under another name, so it photographs the
+*"Register a category"* card alone — a departure from rule 3 taken for the reason rule 3 exists.
+**The client may prefer to collapse K-71 and K-72 into one number**; that is a decision about
+the manual, not about the software.
 
 > **Renumbered 7 December 2026, because these numbers had been taken.** This list was written
 > as K-47 to K-61 while K-47 to K-53 were *already delivered* and committed —
@@ -283,7 +298,25 @@ Seven of the register's entries were **not** captured this way, and three could 
 | **K-85** | **Payment method register** (`Settings → Payment methods`) | Owner | **Added 7 December 2026 at integration.** F17 made the payment methods and cash account kinds a register with a screen of its own. This list was written before that screen existed, so the held range is **K-70 to K-86**, not K-70 to K-84. Referenced by D1 §10 |
 | **K-86** | **Float reconciliation** | Manager | **Added at integration**, for the same reason. Referenced by D2 §7 |
 
-### 9.3 HOLD — anything showing a payment method, until F17
+### 9.3 TAKEN — the payment-method screens, released by F17
+
+**F17 has landed, so the hold is lifted, and all five are captured.** This was recorded below as
+*"the largest single reason the manuals cannot be finished today"*. It is no longer a reason.
+
+Three corrections the capture produced, each worth keeping:
+
+1. **K-28 was pointed at the wrong screen.** "Repayment and its receipt" is not `/loans/<id>` —
+   that page carries no payment method and no repayment form. A repayment is recorded at
+   `/payments/new`, which is the screen that reads the channel register, and `?loanId=` prefills
+   it against a live loan. Capturing the loan page would have put a screen with no method list
+   into the manual as the figure for a repayment.
+2. **K-31's hold was over-broad.** A withdrawal *request* names no payment method at all — the
+   form has no such field, and the method is chosen later, when the request is paid. It was
+   never affected by the hardcoded list.
+3. **K-22 was listed twice, inconsistently.** §9's exceptions table says K-21 and K-22 were
+   already captured by the `opening-business` project; this section says K-22 is held until F17.
+   Both cannot be true, and no `K-22` file existed. It is now captured here, as the membership
+   fee receipt, which is where F17's register names the method.
 
 | # | Screen | Held because |
 | --- | --- | --- |

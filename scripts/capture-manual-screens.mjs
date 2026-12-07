@@ -61,6 +61,10 @@ mkdirSync(OUT, { recursive: true });
  * 404 that looks like a defect in the screen.
  */
 const ACCOUNT_ID = process.env.K76_ACCOUNT_ID ?? '';
+const MEMBERSHIP_ID = process.env.K22_MEMBERSHIP_ID ?? '';
+const LOAN_ID = process.env.K28_LOAN_ID ?? '';
+const SAVINGS_ID = process.env.K30_SAVINGS_ID ?? '';
+const CLAIM_ID = process.env.K33_CLAIM_ID ?? '';
 
 const DESKTOP = { name: 'desktop', width: 1440, height: 900 };
 const PHONE = { name: 'phone', width: 390, height: 844 };
@@ -136,6 +140,63 @@ const CAPTURES = [
     name: 'payment-method-register',
     role: 'owner',
     path: '/settings/payments',
+  },
+  /*
+   * §9.3's captures, held until F17 and released by it.
+   *
+   * Every one of these screens named a hardcoded payment-method list — MTN and
+   * Airtel — so a manual printed before F17 would have named two networks the
+   * business may not use. They now read the register, so they can be
+   * photographed. The plan calls this "the largest single reason the manuals
+   * cannot be finished today"; it is no longer a reason.
+   *
+   * All but K-33 belong to D3, the counter's manual, so rule 4 takes them at
+   * three widths. K-33 is D2's and is taken at the desktop width only.
+   */
+  {
+    k: 'K-22',
+    name: 'fee-receipt',
+    role: 'secretary',
+    path: MEMBERSHIP_ID === '' ? null : `/membership/${MEMBERSHIP_ID}`,
+    skip: MEMBERSHIP_ID === '' ? 'K22_MEMBERSHIP_ID is not set' : null,
+    viewports: COUNTER,
+  },
+  {
+    k: 'K-28',
+    name: 'repayment-and-receipt',
+    role: 'secretary',
+    // Not `/loans/<id>`: the loan's own page carries no payment method and no
+    // repayment form. A repayment is recorded at `/payments/new`, which is the
+    // screen that reads the channel register, and `?loanId=` prefills it
+    // against the live loan the register entry asks for. Capturing the loan
+    // page here would have put a screen with no method list into the manual
+    // as the figure for "Repayment and its receipt".
+    path: LOAN_ID === '' ? null : `/payments/new?loanId=${LOAN_ID}`,
+    skip: LOAN_ID === '' ? 'K28_LOAN_ID is not set' : null,
+    viewports: COUNTER,
+  },
+  {
+    k: 'K-30',
+    name: 'savings-deposit',
+    role: 'secretary',
+    path: SAVINGS_ID === '' ? null : `/savings/${SAVINGS_ID}/deposit`,
+    skip: SAVINGS_ID === '' ? 'K30_SAVINGS_ID is not set' : null,
+    viewports: COUNTER,
+  },
+  {
+    k: 'K-31',
+    name: 'withdrawal-request',
+    role: 'secretary',
+    path: SAVINGS_ID === '' ? null : `/savings/${SAVINGS_ID}/withdraw`,
+    skip: SAVINGS_ID === '' ? 'K30_SAVINGS_ID is not set' : null,
+    viewports: COUNTER,
+  },
+  {
+    k: 'K-33',
+    name: 'benefit-claim-assessed',
+    role: 'manager',
+    path: CLAIM_ID === '' ? null : `/benefits/claims/${CLAIM_ID}`,
+    skip: CLAIM_ID === '' ? 'K33_CLAIM_ID is not set' : null,
   },
   {
     k: 'K-86',
