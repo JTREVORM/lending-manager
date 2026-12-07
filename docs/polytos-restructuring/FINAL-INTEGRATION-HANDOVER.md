@@ -534,6 +534,28 @@ values**.
 
 ## 12b. A release-critical defect found by the clock, not by the diff
 
+### Run 47928179646, on the candidate `b461b66` — and the two test fixes confirmed
+
+| Gate | Result |
+| --- | --- |
+| checks, unit/integration, build | **success** |
+| security release rehearsal | **success** |
+| database (real PostgreSQL) | **failure** — 11 tests across 5 files |
+| browser E2E | **failure** — 4 failed, **1557 passed**, 48.6m |
+
+**The two fixes worked.** `agency-money:1328` and `[FM-2]` are both gone from the failure list,
+and the passing count rose from 1555 to 1557. Neither recurred.
+
+The four that remain:
+
+| | |
+| --- | --- |
+| `security-recovery` ×3 — a call, a promise, a correction | **the timezone defect, confirmed on CI.** The run spanned 22:00–22:45 UTC, inside the window |
+| `[mobile] agency.spec.ts:484` — *"Writing a difference off is the Owner's"* | **new, and not explained.** Plausibly the same family, because a reconciliation difference is date-scoped and would not exist if the as-of date is wrong — but that is an inference, not a measurement |
+
+So the candidate's gates stand at **two green, two red**, and both reds are the clock rather than
+the integration.
+
 **This is the most important finding in this document, and it was not caused by the
 integration.** It is pre-existing, it affects production behaviour, and it means the four gates
 can be made to look green by running them at a convenient hour.
@@ -624,10 +646,15 @@ overwhelmingly already does the right thing:
 | CHECK constraints | 0 | **4** — the table above |
 
 **Eight objects out of more than a hundred.** This is not a design that got the timezone wrong;
-it is a design that got it right and left eight stragglers behind. That also explains the
-browser failures exactly: three are recovery actions (the constraint and the two views) and the
-fourth is *"a Manager is offered the control"* for releasing a guarantor — which is
-`loan_guarantors_check_eligibility`, one of the two functions.
+it is a design that got it right and left eight stragglers behind. Three of the browser failures
+are accounted for exactly — the recovery actions, through the constraint and the two views.
+
+**A correction to an earlier claim in this section.** I first wrote that the fourth local
+failure, *"a Manager is offered the control"* for releasing a guarantor, was
+`loan_guarantors_check_eligibility`. The gate on the candidate says otherwise: that test
+**passed** on CI while the three recovery tests failed. So the guarantor function is a plausible
+suspect and not an established cause, and anyone fixing this should not start there on my word.
+It failed in my container and passed in CI's, which is a difference I have not explained.
 
 ### There is a second mechanism, and it is in the tests
 
