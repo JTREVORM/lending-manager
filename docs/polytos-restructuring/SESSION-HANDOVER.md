@@ -4,7 +4,7 @@
 pick the project up from here.
 
 **Last updated** 7 December 2026
-**Updated at commit** `66e2f80` on **`polytos-integration`** — **Phases 1, 2, 3, 4 and 8 are
+**Updated at commit** `ef46797` on **`polytos-integration`** — **Phases 1, 2, 3, 4 and 8 are
 accepted by the client, and so is the preliminary integration.** Phase 8 was accepted on 6 December 2026 on the four green gates of
 run 47623610062. Track B passed **Phase 5** (PASS on `6039b97`, run 47511207385), has
 delivered **Phase 6** (`1c66576`) and is completing **Phase 7** on its own branch.
@@ -18,6 +18,8 @@ histories preserved in full, neither development branch touched, Claude 2 still 
 and its final changes merge separately after certification.
 
 **Client delivery is promised for the morning of Wednesday 9 December 2026.**
+
+**The consolidated head is certified.** `ef46797` carries the preliminary integration plus the Phase 9 corrections, and CI run **47760349538** returned **all four gates green** on it — checks/unit/integration/build 3m34s, security release rehearsal 3m54s, database 6m37s, browser E2E 38m55s. That is the figure to quote for the integration branch as it stands. It does not make Phase 9 complete, and §14 of the acceptance order says not to declare it so without approval.
 
 ### Where to pick it up
 

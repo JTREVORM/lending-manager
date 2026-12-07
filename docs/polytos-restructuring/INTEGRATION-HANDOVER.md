@@ -366,6 +366,7 @@ Both histories stand as they were written.
 | | |
 | --- | --- |
 | **Integration branch** | `polytos-integration` |
+| **Certified head** | `ef46797` — CI run **47760349538**, **all four gates green** (checks/unit/integration/build 3m34s, security release rehearsal 3m54s, database 6m37s, browser E2E 38m55s) |
 | **Accepted checkpoint** | `4bc1570` — verified independently by the client, CI run **47677944259**, all four gates green |
 | **Track A checkpoint** | `17493c2` — CI run **47752384228**, all four gates green |
 | **Track B / Phase 7** | `polytos-finance-agency`, `8a97304`, three failed gates. **Claude 2's. Not touched, not modified, not finished on their behalf** |
@@ -399,13 +400,19 @@ Nothing is lost: `66e2f80` contains every line `c751575` did, so its own run giv
 gate the same code. But it cost CI time for no reason, and the remedy is the obvious one:
 hold documentation changes locally until the gate in flight reports.
 
+5. Phase 10 scenarios written as twelve executable stages, `FINAL-OPERATIONAL-TEST-PLAN.md`
+   §9, covering everything not dependent on unfinished Phase 7.
+6. Six user manuals drafted with 39 real screenshots, `docs/polytos-restructuring/manuals/`.
+7. **The full combined regression and all four gates on the consolidated head `ef46797`: green.**
+   This is the certification §12 asks for, and it is the figure to quote for the integration
+   branch as it stands.
+
 Queued, and not blocked on Claude 2:
 
-5. F9-02's copy.
-6. Phase 10 scenarios in `FINAL-OPERATIONAL-TEST-PLAN.md`, for everything not dependent on
-   unfinished Phase 7.
-7. The user manuals for the twelve stable modules in `CLIENT-DOCUMENTATION-PLAN.md`.
-8. The full combined regression and all four gates on the consolidated checkpoint.
+8. F9-02's and F9-03's copy — held only because both sit on the provider-category page, which
+   §5 excludes. The replacement wording is written down in `PHASE-9-AUDIT.md` §4, ready to
+   apply the moment Phase 7 lands.
+9. The Agency chapters of the manuals, deferred for the same reason.
 
 **Stopping for approval, per §14, before merging the completed Phase 7 implementation and
 before declaring Phase 9 complete.** Neither has been done.
@@ -420,6 +427,6 @@ before declaring Phase 9 complete.** Neither has been done.
   order is explicit that every one of them must be re-verified against the final integrated
   release.
 - That Phase 9 is complete. `PHASE-9-AUDIT.md` §8 lists what it still owes.
-- That the Phase 9 corrections in §6 have been through CI. They were verified locally — tsc,
-  eslint, prettier, 2,100 unit tests, 929 integration tests, and measurement in a browser
-  against the built application. The four gates run on the consolidated checkpoint.
+- That the Phase 9 corrections are finished work. They are through CI — run **47760349538** on
+  `ef46797`, all four gates — but §14 of the acceptance order stops short of declaring Phase 9
+  complete without approval, and this document does not declare it.

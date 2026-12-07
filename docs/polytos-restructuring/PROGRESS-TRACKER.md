@@ -2,7 +2,7 @@
 
 Status of every phase, task, defect, migration and outstanding requirement.
 
-**Last updated** 7 December 2026 · **Branch** `polytos-integration` · **Commit at last update** `66e2f80`
+**Last updated** 7 December 2026 · **Branch** `polytos-integration` · **Commit at last update** `ef46797`
 
 **Phase 8 is accepted. The preliminary integration is accepted.** The client verified CI run
 **47677944259** on `4bc1570` independently on 7 December 2026 and all four gates passed. It is
@@ -11,6 +11,8 @@ integration or production acceptance.** Phase 7 is still being completed by Clau
 `polytos-finance-agency` and merges separately after certification.
 
 **Client delivery is promised for the morning of Wednesday 9 December 2026.**
+
+**The consolidated head is certified.** `ef46797` carries the preliminary integration plus the Phase 9 corrections, and CI run **47760349538** returned **all four gates green** on it — checks/unit/integration/build 3m34s, security release rehearsal 3m54s, database 6m37s, browser E2E 38m55s. That is the figure to quote for the integration branch as it stands. It does not make Phase 9 complete, and §14 of the acceptance order says not to declare it so without approval.
 
 **The blocker is cleared.** §1 of the acceptance order approved the harness-only correction on
 `polytos-customer-lending`; it is committed at **`17493c2`** and certified by CI run
