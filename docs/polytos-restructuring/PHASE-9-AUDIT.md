@@ -50,11 +50,13 @@ show overflow.
 | **P-E. Landmarks, labels, console** | One `<main>`, one `<h1>`, every control named, no console error, no error boundary, nothing empty | **done** — §5 |
 | **P-F. Clipped content** | Whether anything is cut off with no way to reach it | **done** — §5.2 |
 | **P-G. Corrections** | The three findings §4 authorizes correcting, each verified before and after | **done** — §7 |
-| **P-H. Manager and member roles** | The two roles the first sweep did not sign in as | **pending** — §8 |
+| **P-H. Manager, Member and Client roles** | The three the first sweep did not sign in as, walked through the navigation each shell actually renders | **done** — §9 |
 
-**234 page loads** — 78 screens at three viewports, signed in as the Owner, the
-Secretary/Treasurer and a borrower. Screenshots of actual defects are in
-`evidence/phase-9/` and named in the findings they belong to.
+**438 page loads in total.** 234 in §5 — 78 screens at three viewports, signed in as the
+Owner, the Secretary/Treasurer and a borrower — and 204 in §9, walking the navigation the shell
+renders for the Manager, a Member and a non-member Client, again at three viewports.
+Screenshots of actual defects are in `evidence/phase-9/` and named in the findings they belong
+to; the role pass has its own log, `evidence/phase-9/role-sweep.log`.
 
 ---
 
@@ -335,7 +337,9 @@ viewports, and the four findings above are the whole list.
   must not be declared without approval. §8 lists what is still outstanding.
 - That any correction in §7 has been through CI. Each was verified locally as recorded there;
   the four gates run on the consolidated checkpoint.
-- That the two roles in §8 have been swept. They have not.
+- That a sweep is the same thing as a person using the system. It is not: it can prove that
+  nothing is broken, clipped, unnamed or mis-permissioned, and it cannot tell you that a screen
+  is confusing to someone who has never seen it before.
 
 ---
 
@@ -418,9 +422,102 @@ label for an action no map could list, because two migrations build action names
 
 | # | Outstanding | Why it is not done |
 | --- | --- | --- |
-| 1 | **Manager and Member sweeps.** The 234 page loads signed in as Owner/Administrator, Secretary/Treasurer and a borrowing Client. §6 of the acceptance order asks for all five roles | The two remaining roles need their own seeded identities on the integrated stack; the sweep is written and parameterized by phone number, so this is a run rather than a rewrite |
-| 2 | **F9-02** — *"No migration, and no developer"* addressed to a developer | Logged, not yet corrected. The copy sits on a Membership Settings panel; §4 puts it in scope and it is next |
-| 3 | **F9-03** — *"Installed with the schema"* in the category revision history | On `/agency/categories`, which is **provider category configuration** — §5's exclusion list by name. Held for after final Phase 7 integration |
-| 4 | **The tab title of an in-application 404** | §7.1, Outstanding |
+| 1 | **F9-02** — *"No migration, and no developer"* addressed to a developer | Logged, not yet corrected. The copy sits on a Membership Settings panel; §4 puts it in scope and it is next |
+| 2 | **F9-03** — *"Installed with the schema"* in the category revision history | On `/agency/categories`, which is **provider category configuration** — §5's exclusion list by name. Held for after final Phase 7 integration |
+| 3 | **The tab title of an in-application 404** | §7.1, Outstanding |
 
 Nothing in this list is a blocker for the isolated verification or for Phase 10 preparation.
+
+---
+
+## 9. Pass P-H — every user role, and what each one is offered
+
+§6 of the acceptance order asks that every role be verified: *"Ensure navigation
+and visible actions match legitimate permissions. Do not grant new financial privileges merely
+to make a button available. Do not change financial business rules during usability work."*
+Nothing in this pass changed a capability, a role, a permission or a business rule. It is a
+measurement.
+
+### 9.1 What the five roles are, in this application
+
+| Role in the order | How the system holds it | Identity used (synthetic) |
+| --- | --- | --- |
+| Owner/Administrator | `owner_admin` | `+256772100101` Nalubega Sarah Kiwanuka — swept in §5 |
+| Manager | `manager` | `+256772100102` Okello Daniel Omara — **this pass** |
+| Secretary/Treasurer | `secretary_treasurer` | `+256772100103` Namirembe Grace Atim — swept in §5 |
+| Client | `client`, with no membership | `+256772110043` Namusoke Grace Nalwoga — **this pass** |
+| Member | `client`, with a membership | `+256772110008` Mugisha Robert Tumwine — **this pass** |
+
+The last two are worth stating plainly, because the order names them as two roles and the
+system holds them as one with a fact attached: **a Member is a Client who has been enrolled.**
+There is no `member` role key, and there should not be — membership is a record in
+`memberships`, and enrolment is the act that creates it. What the person sees follows from that
+record, not from a second login.
+
+### 9.2 How the pass was run
+
+The sweep walks the navigation **the shell itself renders** for the signed-in role, rather than
+a hand-written list of paths. That is deliberate: the question §6 asks is whether what a person
+is *offered* matches what they may do, and a hand-written list cannot answer it — it would
+measure what the auditor expected the rail to contain.
+
+| | |
+| --- | --- |
+| **Against** | the built application on the isolated integrated stack (database `lending_int_e2e`), signed in through the real login form |
+| **Viewports** | desktop 1440×900, tablet 834×1112, phone 390×844 |
+| **Destinations** | Manager **51**, Member **10**, Client **7** — identical at all three viewports |
+| **Page loads** | **204** (68 destinations × 3 viewports) |
+| **Asserted on each** | HTTP 200, no error boundary, exactly one `<main>`, exactly one `<h1>`, no control without an accessible name, no console error, no sideways scroll, nothing clipped out of reach, no technical token (`undefined`, `NaN`, `null`, `[object Object]`) in the copy, `<main>` not nearly empty |
+| **Also** | 13 routes each role may not reach, and 2 pages a non-member reaches and has nothing on |
+| **Evidence** | `evidence/phase-9/role-sweep.log` |
+
+### 9.3 Result — no defect
+
+**204 page loads, 0 defects.** Every link the shell offered answered 200 and rendered cleanly
+at every width.
+
+**The thirteen refusals are all clean and all correct.** A Manager reaching `/users/new`,
+`/audit` or `/settings/products/new` lands on `/no-access` under the heading *"You do not have
+access to that"*. A Client or a Member reaching any staff route is returned to `/portal`. None
+of them is an error page, a blank page or a stack trace.
+
+**`/users` is readable by a Manager, and that is right.** The first draft of this pass listed
+it as forbidden and reported a defect. It was wrong: the page opens, lists the accounts, offers
+**no** button that would change one, no "New user" action, and says so in a sentence — *"You
+can see staff accounts but not change them. Account administration is carried out by the
+Owner/Administrator."* That is precisely what §6 asks for, and it is recorded here because the
+finding was raised and then withdrawn on the evidence.
+
+**A non-member is not offered membership, and is told why if they ask.** The portal rail gives
+a Member three destinations a Client does not have — `/portal/savings`, `/portal/membership`,
+`/portal/benefits` — and nothing else differs. A Client who types one of those URLs is not
+refused and is not shown somebody else's data: they get a heading and a sentence.
+
+> **You are not a member.** Membership is separate from borrowing. If you would like to join,
+> open a savings account and take up the member benefits, please speak to our staff.
+
+> **You do not have a savings account with us.** A savings account is opened when you become a
+> member. If you would like to join, please speak to our staff.
+
+That is the right answer to the question, in the right words, for the person asking it.
+
+### 9.4 Two false positives, written down on purpose
+
+The sweep's first run reported 36 pages with "elements past the viewport" and three sign-in
+failures. None was a defect, and all three causes are worth recording, because the next person
+to point a detector at this application will meet them.
+
+1. **The closed mobile drawer.** It sits off-canvas to the left with `visibility: hidden` on
+   its contents, inside a `position: fixed` `<nav>`. The children are `static`, so neither the
+   element's own position nor a scrolling ancestor rules them out — but nobody can see them,
+   and when the drawer opens it is on-screen.
+2. **An `sr-only` table on `/overdue`.** `print:not-sr-only`: a 547 px table inside a 1 px box
+   with `overflow: hidden`. It is announced to a screen reader, printed in full, and never seen
+   by a sighted reader at any width.
+3. **The sign-in rate limiter.** Nine sign-ins from one address in one run spends the per-IP
+   budget of 8 per 300 s. The limiter was working. The sweep now clears the counters between
+   roles, for the same reason `auth.spec.ts` and `security.spec.ts` do — so one file's spending
+   does not throttle the next — and the limiter's own spec still proves that it trips.
+
+A detector that needs three footnotes is not finished, so the detector was corrected rather
+than the count explained away. The 0 above comes from the corrected one.

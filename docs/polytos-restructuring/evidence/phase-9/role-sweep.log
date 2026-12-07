@@ -1,0 +1,67 @@
+POLYTOS — Phase 9, pass P-H: the Manager, Member and Client roles
+
+Run against the built integrated application on the isolated stack
+(database lending_int_e2e), signed in through the real login form as
+each role, at three viewports. Every destination below is one the shell
+itself rendered — the sweep walks the navigation rather than a
+hand-written list of paths, because the question is whether what a
+person is offered matches what they may do.
+
+Identities (all synthetic, seeded by tests/e2e/harness/seed.mjs):
+  manager  +256772100102  Okello Daniel Omara          role manager
+  member   +256772110008  Mugisha Robert Tumwine       role client, enrolled member
+  client   +256772110043  Namusoke Grace Nalwoga       role client, deliberately not a member
+
+Asserted on every page load: HTTP 200, no error boundary, exactly one
+<main>, exactly one <h1>, no control without an accessible name, no
+console error, no sideways scroll, nothing clipped out of reach, no
+technical token (undefined / NaN / null / [object Object]) in the copy,
+and <main> not nearly empty.
+
+navigation offered — manager@desktop: 51 destination(s)
+navigation offered — member@desktop: 10 destination(s)
+navigation offered — client@desktop: 7 destination(s)
+navigation offered — manager@tablet: 51 destination(s)
+navigation offered — member@tablet: 10 destination(s)
+navigation offered — client@tablet: 7 destination(s)
+navigation offered — manager@mobile: 51 destination(s)
+navigation offered — member@mobile: 10 destination(s)
+navigation offered — client@mobile: 7 destination(s)
+
+Page loads: 204 (68 destinations x 3 viewports).
+Defects found: 0.
+
+--- what each role is offered in the portal rail ---
+member only: /portal/savings, /portal/membership, /portal/benefits
+client only: (nothing but their own loan)
+
+--- refusals: a route the role may not reach ---
+manager /users/new -> /no-access (200) "You do not have access to that" OK
+manager /audit -> /no-access (200) "You do not have access to that" OK
+manager /settings/products/new -> /no-access (200) "You do not have access to that" OK
+member /clients -> /portal (200) "Welcome, Mugisha" OK
+member /users -> /portal (200) "Welcome, Mugisha" OK
+member /audit -> /portal (200) "Welcome, Mugisha" OK
+member /finance -> /portal (200) "Welcome, Mugisha" OK
+member /agency -> /portal (200) "Welcome, Mugisha" OK
+client /clients -> /portal (200) "Welcome, Namusoke" OK
+client /users -> /portal (200) "Welcome, Namusoke" OK
+client /audit -> /portal (200) "Welcome, Namusoke" OK
+client /finance -> /portal (200) "Welcome, Namusoke" OK
+client /agency -> /portal (200) "Welcome, Namusoke" OK
+
+--- empty states: a page a non-member reaches and has nothing on ---
+client /portal/membership "Membership" OK
+    says: Dashboard Membership Membership You are not a member Membership is separate from borrowing. If you would like to join, open a savings accoun
+client /portal/savings "My savings" OK
+    says: Dashboard My Savings My savings You do not have a savings account with us A savings account is opened when you become a member. If you would
+
+Two false positives were chased down and are recorded because the next
+person to run a sweep will meet them:
+  * the closed mobile navigation drawer sits off-canvas to the left
+    with visibility:hidden on its contents, inside a fixed <nav>;
+  * /overdue carries an sr-only print:not-sr-only table whose contents
+    are 547px wide inside a 1px clipped box — announced to a screen
+    reader, printed in full, never seen by a sighted reader.
+Neither is reachable content extending past the viewport.
+

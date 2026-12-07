@@ -1,15 +1,20 @@
 # POLYTOS — Preliminary Integration Handover
 
 **Branch:** `polytos-integration`
-**Date:** 6 December 2026
-**Authorization:** POLYTOS — Accelerated Preliminary Integration Authorization
-**Status:** preliminary integration performed and verified locally; **not pushed**, for the
-reason in §9.
+**Dates:** performed 6 December 2026; **accepted** 7 December 2026
+**Authorizations:** POLYTOS — Accelerated Preliminary Integration Authorization, then POLYTOS —
+Preliminary Integration Acceptance and Accelerated Phase 9 Preparation
+**Status:** the preliminary integration is **accepted**. The client verified CI run
+**47677944259** on `4bc157065e4bc0bbf0aad819948216e3e2c3d223` independently, and all four gates
+passed. Work continues on this branch under the second authorization; the blocker of §9 is
+cleared.
 
-This is a **preliminary** integration, as §3 of the work order defines it. It is not Phase 7
-acceptance, it is not final integration, and it does not make the system ready for the
-client. Claude 2 remains free on `polytos-finance-agency`; neither development branch was
-touched.
+**This is not final Phase 7 integration, and it is not production acceptance.** It does not
+make the system ready for the client. Claude 2 remains free on `polytos-finance-agency`;
+neither development branch has been touched except for the harness-only correction §1 of the
+acceptance order expressly approved, which is §9 below.
+
+**Client delivery is promised for the morning of Wednesday 9 December 2026.**
 
 ---
 
@@ -17,7 +22,7 @@ touched.
 
 | | Branch | Commit | CI at that commit |
 | --- | --- | --- | --- |
-| **Track A** | `polytos-customer-lending` | `23e084d4abea41e94c808b56b8b887e594a36dc4` | three of four gates green; the browser gate is **not** green — §9 |
+| **Track A** | `polytos-customer-lending` | `23e084d4abea41e94c808b56b8b887e594a36dc4` | three of four green at the time of merge; the browser gate failed on a harness defect, now corrected at `17493c2` with **all four green** — §9 |
 | **Track B** | `polytos-finance-agency` | `e12e811b862627ac34d24571002f103f489808fd` | **all four gates green**, run 47642711381 |
 | Ancestor | — | `3751574f9206748198d7225118a867573fcf787d` | the branch point `polytos-integration` stood at |
 | Production | `main` | `237c6cb` | untouched |
@@ -196,9 +201,33 @@ they cannot share one. Inside run 3, `opening-business` stepped aside as designe
 
 | Project | Stack it needs | Result |
 | --- | --- | --- |
-| `document-storage` | `E2E_STORAGE=1` — a real Supabase Storage service | **22 passed** in 17.8 s |
-| `opening-business` | `E2E_OPENING_BUSINESS=1` — an installation where only the bootstrap Owner exists | **21 passed** in 2.2 min |
-| `fresh-install` | an ordinary stack on a database of its own | **11 passed** in 13.8 s |
+| `document-storage` | `E2E_STORAGE=1` — a real Supabase Storage service | **22 passed** |
+| `opening-business` | `E2E_OPENING_BUSINESS=1` — an installation where only the bootstrap Owner exists | **19 passed** in 49.4 s |
+| `fresh-install` | an ordinary stack on a database of its own | **11 passed** in 16.2 s |
+
+All three were then **run again on the accepted head `4bc1570`**, because §2 of the acceptance
+order is explicit that the ordinary CI browser gate does not stand in for them, and because a
+first attempt at running them back to back was not trustworthy: `eval "$(stack.sh env)"`
+exported `E2E_STORAGE=1` into the shell, which then leaked into the next `stack.sh up`. The
+opening stack failed its bootstrap, `opening-business` reported **"19 skipped"**, and
+`fresh-install`'s own setup failed. A skip is not a pass, so none of that was recorded as one.
+
+Each project was re-run on its own, in a shell with the harness variables explicitly unset
+(`env -u E2E_STORAGE -u E2E_STORAGE_URL -u E2E_PG_DB -u E2E_OPENING_BUSINESS`), on a database
+of its own:
+
+| Project | Database | Result on `4bc1570` |
+| --- | --- | --- |
+| `document-storage` | `lending_store2_e2e` | **22 passed** |
+| `opening-business` | `lending_open3_e2e` | **19 passed** in 49.4 s, `up=0` |
+| `fresh-install` | `lending_fresh3_e2e` | **11 passed** in 16.2 s, `up=0` |
+
+The nineteen `opening-business` tests are the whole opening story end to end: the bootstrap
+Owner signing in for the first time and being made to change the password, the trading name,
+the Manager and the Secretary/Treasurer being created, all five sections of Membership Settings
+being answered, the monthly convention being chosen, enrolment opening, the Secretary
+registering the first customer and enrolling them as a member, and that member signing in to
+the portal and reaching their own sections and no staff route.
 
 That completes §6's "real document storage tests" and "fresh business setup tests": the
 supporting-document upload is now verified through a browser against **real object storage**,
@@ -220,21 +249,32 @@ already.
 
 ## 6. Phase 9 usability audit
 
-Prepared, not completed. `PHASE-9-AUDIT.md` carries the findings as they are confirmed, at
-desktop, tablet and mobile, classified CRITICAL / HIGH / MEDIUM / LOW with screenshots of
-actual defects.
+Begun as an audit under §7 of the preliminary authorization; **corrections are now authorized**
+by §4 of the acceptance order, and three have been made. `PHASE-9-AUDIT.md` is the record, with
+route, role, viewport, severity, root cause, before, correction, after, verification and
+outstanding dependencies for each.
 
-One finding is already confirmed and is worth naming here because it was found by accident
-while diagnosing H-2, and it predates both tracks:
+**438 page loads.** 234 at three viewports as the Owner, the Secretary/Treasurer and a
+borrower; 204 more walking the navigation the shell itself renders for the Manager, a Member
+and a non-member Client, again at three viewports. **Six findings in all**, and the three §4
+authorizes correcting are corrected:
 
-> **`app/not-found.tsx` renders its own `<main>`.** Inside the `(app)` route group the shell
-> already provides `<main id="main-content">`, so any route that calls `notFound()` nests one
-> inside the other and `locator('main')` resolves to two elements. It is an accessibility
-> defect — two main landmarks on one page — and it is **not** caused by the merge: both tracks
-> carry the file unchanged.
+| Finding | Class | State |
+| --- | --- | --- |
+| **F9-01** two `<main>` landmarks on any in-application 404 | HIGH | **corrected** — one `<main>` on all seven shell-and-viewport combinations |
+| **F9-05** raw machine identifiers in the audit trail's Action column and filter | HIGH | **corrected** under §7 of the earlier order; a genuine integration defect |
+| **F9-06** the audit trail's before-and-after rendered as raw JSON | MEDIUM | **corrected** — field-by-field rows; 0 braces, 0 bare nulls, 0 quoted keys left on the page |
+| **F9-04** a route constant pointing at no page | LOW | **corrected**, with a guard test over all 84 static constants |
+| **F9-02** copy addressed to a developer | MEDIUM | logged; next |
+| **F9-03** "Installed with the schema" in the category revision history | LOW | **held** — it is on provider category configuration, which §5 excludes until Phase 7 lands |
 
-Per §7, no broad Phase 9 redesign was begun, and **no payment-method component was touched**;
-those are Claude 2's, under restructuring.
+**No capability, role, permission, financial rule or migration was touched by any of it**, and
+no payment-method component was opened. §6's instruction is satisfied by measurement rather
+than by assertion: a Manager is offered 51 destinations and refused `/users/new`, `/audit` and
+`/settings/products/new` on a clean "You do not have access to that" page; a Member is offered
+three portal destinations a Client is not; and a Client who types one of those URLs is neither
+refused nor shown anybody else's data — they are told, in plain words, that membership is
+separate from borrowing and whom to speak to.
 
 ---
 
@@ -248,83 +288,119 @@ those are Claude 2's, under restructuring.
 
 ---
 
-## 8. Outside this authorization, and untouched
+## 8. The outstanding delivery register
 
-Per §9 of the work order, documented and **not implemented**:
+§10 of the acceptance order: *"Do not implement without separate authorization. Preserve these
+in the outstanding delivery register. Do not silently remove them from the roadmap."* This
+section is that register. Nothing on it has been implemented, and nothing has been dropped.
 
-- membership terms acceptance improvements (Q7);
-- historical customer and loan portfolio import (Q9) — assessed in
-  `EXISTING-PORTFOLIO-IMPORT-ASSESSMENT.md`; the capability does not exist;
-- customer photograph access changes (Q8).
+| # | Outstanding business decision | Where it is assessed | State |
+| --- | --- | --- | --- |
+| Q7 | **Membership terms acceptance enhancements** — a member's acceptance of changed terms | `INTEGRATION-HANDOVER.md` §2 and the Phase 8 review | **awaiting authorization.** Reviewed, not built. The present behaviour is recorded, not altered |
+| Q8 | **Customer photograph access changes** | `CLIENT-DOCUMENTATION-PLAN.md`, and the `document-storage` project's refusal tests | **awaiting authorization.** The current refusals are verified and unchanged |
+| Q9 | **Historical customer and loan portfolio import** | `EXISTING-PORTFOLIO-IMPORT-ASSESSMENT.md` | **awaiting authorization.** The capability does not exist. The assessment stands, including its warning that a historical disbursement or repayment must never be posted as a newly occurring financial transaction |
+
+Carried forward from the earlier authorization, and still true: none of the three has been
+begun, and each remains on the roadmap.
 
 ---
 
-## 9. The one blocker, and it needs a decision
+## 9. The blocker of 7 December, and how it was cleared
 
-**Track A's browser gate at `23e084d` will not go green, and the reason is a harness defect I
-introduced on Track A earlier today.**
+**Resolved.** §1 of the acceptance order approved Option B — *"a narrowly scoped harness-only
+correction on `polytos-customer-lending`"* — and it has been carried out and certified.
+
+### What the defect was
 
 Track A commit `017af63` added storage mode to `tests/e2e/harness/stack.sh` and, with it, an
-unconditional `E2E_STORAGE_URL=""` on every ordinary stack. The shim read that with `??`,
-which treats an empty string as a value, so its "no object store here, 503" guard was bypassed
-and the first signed-URL request threw `TypeError: Invalid URL` out of an unguarded request
-handler — **killing the shim process**. Every page after that point is the login screen.
+unconditional `E2E_STORAGE_URL=""` on every ordinary stack. The shim read that with `??`, which
+treats an empty string as a value, so its "no object store here, 503" guard was bypassed and
+the first signed-URL request threw `TypeError: Invalid URL` out of an unguarded request
+handler — **killing the shim process**. Every page after that point was the login screen.
 
-- Track A's other three gates are green at `23e084d`.
-- **The browser gate has now finished and failed: 635 failed, 598 passed, 128 skipped, in 5.6
-  hours.** Its first failure is test **266**, `benefits.spec.ts › a claim awaiting approval`,
-  immediately after test 265 — the claim that has documents attached, whose signed-URL request
-  is the one that kills the shim. That is the same test, in the same order, at the same
-  boundary as the two local runs. The diagnosis is no longer inference.
-- The defect is **fixed on `polytos-integration`**, on both sides of the contract, and the fix
-  is proved: the exact fatal request now returns 503 with its reason, the shim survives it, the
-  ten tests it broke pass, and the full suite on the integration head is **1,449 passed, 0
-  failed**.
+At `23e084d` that cost Track A's browser gate **635 failed / 598 passed / 128 skipped in 5.6
+hours**, with the first failure at test **266**, `benefits.spec.ts › a claim awaiting
+approval` — immediately after test 265, the claim with documents attached, whose signed-URL
+request is the one that killed the shim. The same test, the same order, the same boundary as
+two local runs.
 
-**§1 of the work order says to confirm Track A's final CI is green before integrating it. §3
-says not to modify either development branch.** At `23e084d` those two instructions cannot both
-be satisfied, because making that gate green requires a commit on
-`polytos-customer-lending`. So the merge is **committed locally and not pushed**, and the
-choice is yours:
+### The correction, and what it is certified at
 
-| Option | What it means |
+| | |
 | --- | --- |
-| **A** | Authorize the push to `polytos-integration` with Track A's browser gate failed-and-explained rather than green, on the basis that three of four are green, the fourth's failure cause is identified, reproduced, fixed here and proved, and the integration branch's own four gates will then run on the repaired harness |
-| **B** | Authorize a **harness-only** commit on `polytos-customer-lending` — the same `shim.mjs` and `stack.sh` change, no product code — so that Track A's gate can go green at a new Track A checkpoint, which is then the commit integrated |
-| **C** | Hold everything until Phase 7 lands and integrate once, from checkpoints that are both green |
+| **Branch** | `polytos-customer-lending` |
+| **Commit** | **`17493c2`** — *"Stop the harness shim dying on a signed URL, and make `env` answer for the stack it is"* |
+| **Scope** | exactly two files: `tests/e2e/harness/shim.mjs` and `tests/e2e/harness/stack.sh`. **No application code, no migration, no test weakened.** |
+| **CI run** | **47752384228** |
+| **Result** | **all four gates green** — browser E2E, security release rehearsal, database (real PostgreSQL), and checks/unit/integration/build |
+| **Browser gate** | **31 minutes**, against 5.6 hours of failures at `23e084d` |
 
-My recommendation is **B**: it leaves §1 satisfied rather than waived, it is the smallest
-possible change to Track A, it touches no product code, and it repairs a gate that is
-currently burning CI minutes on every push. It does mean one commit on a development branch,
-which is why I have not done it.
+Both halves of the contract were changed, so neither file alone can resurrect the defect:
+`shim.mjs` reads the variable with `||` and carries a comment saying why `??` is wrong, and
+`stack.sh` carries a comment above the line that sets it saying the same thing from the other
+side. The handler is wrapped and the process now logs an `uncaughtException` and stays up
+instead of dying mid-run.
+
+### Reconciliation with `polytos-integration`, without duplicating it
+
+§1 also says: *"Do not duplicate the same implementation when reconciling the corrected Track A
+checkpoint with `polytos-integration`. Verify that the patches are equivalent and preserve both
+histories safely."* That was done by measurement, and nothing was merged, cherry-picked or
+force-pushed:
+
+- `17493c2` touches **two** files and nothing else.
+- Both are **byte-identical** on the two branches — `git hash-object` gives
+  `b41f4e4471277e8a7bd3b35f5bf0c60ac5cb57a8` for `shim.mjs` and
+  `f0424988c28421c4ced07124489295a2b70d717d` for `stack.sh`, on Track A's head and on the
+  integration head alike.
+- `17493c2` is therefore the **only** Track A commit absent from `polytos-integration`, and its
+  entire content is already present there. There is nothing to apply, and applying it anyway
+  would have produced the duplicate §1 forbids.
+
+Both histories stand as they were written.
 
 ---
 
-## 10. Exact next steps
+## 10. Where the work stands now
 
-Blocked on §9:
+| | |
+| --- | --- |
+| **Integration branch** | `polytos-integration` |
+| **Accepted checkpoint** | `4bc1570` — verified independently by the client, CI run **47677944259**, all four gates green |
+| **Track A checkpoint** | `17493c2` — CI run **47752384228**, all four gates green |
+| **Track B / Phase 7** | `polytos-finance-agency`, `8a97304`, three failed gates. **Claude 2's. Not touched, not modified, not finished on their behalf** |
 
-1. The push of `a54faf6` and the commits above it to `polytos-integration`.
-2. The four GitHub Actions gates on `polytos-integration`.
+Done since acceptance:
 
-Not blocked, and in progress or queued:
+1. Track A's harness correction certified at `17493c2`, and reconciled with the integration
+   branch by verifying equivalence rather than by duplicating the patch.
+2. All three isolated browser projects re-run on `4bc1570`, each on its own stack and its own
+   database: `document-storage` 22 passed, `opening-business` 19 passed, `fresh-install` 11
+   passed.
+3. Three Phase 9 corrections, each independently verified, with before-and-after evidence.
+4. Pass P-H: the Manager, Member and Client roles, 204 page loads, 0 defects.
 
-3. The full browser regression on the repaired harness — **in flight**.
-4. The `document-storage` project, on its own stack with a real object store.
-5. The `opening-business` project, on its own stack from an empty database.
-6. `PHASE-9-AUDIT.md`: the desktop, tablet and mobile passes, with screenshots.
-7. Correction of integration-related usability defects only.
+Queued, and not blocked on Claude 2:
 
-Stopping for approval, per §13, before **final Phase 7 integration** and before **any broad
-Phase 9 implementation**. Neither has been begun.
+5. F9-02's copy.
+6. Phase 10 scenarios in `FINAL-OPERATIONAL-TEST-PLAN.md`, for everything not dependent on
+   unfinished Phase 7.
+7. The user manuals for the twelve stable modules in `CLIENT-DOCUMENTATION-PLAN.md`.
+8. The full combined regression and all four gates on the consolidated checkpoint.
+
+**Stopping for approval, per §14, before merging the completed Phase 7 implementation and
+before declaring Phase 9 complete.** Neither has been done.
 
 ---
 
 ## 11. What this document does not claim
 
 - That the system is ready for the client. It is not; Phase 7 is unfinished.
-- That Phase 10 is complete, started, or verifiable yet. It is none of those.
-- That the browser regression has passed. It is running.
-- That the `document-storage` and `opening-business` projects have been run on this head. They
-  have not.
-- That Track A's CI is green. It is not, and §9 is the whole story.
+- That this is final Phase 7 integration or production acceptance. It is neither.
+- That Phase 10 is complete or verified. The scenarios are being written; §8 of the acceptance
+  order is explicit that every one of them must be re-verified against the final integrated
+  release.
+- That Phase 9 is complete. `PHASE-9-AUDIT.md` §8 lists what it still owes.
+- That the Phase 9 corrections in §6 have been through CI. They were verified locally — tsc,
+  eslint, prettier, 2,100 unit tests, 929 integration tests, and measurement in a browser
+  against the built application. The four gates run on the consolidated checkpoint.
