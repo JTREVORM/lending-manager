@@ -92,6 +92,18 @@ test.describe.configure({ timeout: 180_000 });
 /** The branch every scenario records at. */
 const BRANCH = /BR2601/;
 
+/**
+ * The counter's identifier field, by whichever name the service gave it.
+ *
+ * §11.9: the label follows the service's configuration — "Meter number" for
+ * one that asks for a meter, "Account number" for one that asks for an
+ * account, "Customer identifier" for one that asks for neither. A helper
+ * that knew only the last of the three stopped finding the field the moment
+ * the counter started reading the register, which is how [P7-C2] came to time
+ * out on a form that was working correctly.
+ */
+const IDENTIFIER = /^(?:Customer identifier|Account number|Meter number)/i;
+
 /** A reference nothing else will carry. */
 const reference = (stem: string): string => `${stem}-${suffix().toUpperCase()}`;
 
@@ -228,7 +240,7 @@ async function recordAtCounter(
     await form.getByLabel(/^Customer fee \(UGX\)/i).fill(options.fee);
   }
   await form
-    .getByLabel(/^Customer identifier/i)
+    .getByLabel(IDENTIFIER)
     .fill(options.customerIdentifier ?? `ACCT-${suffix().toUpperCase()}`);
   await form.getByLabel(/^Provider reference/i).fill(options.providerReference);
 
@@ -387,7 +399,7 @@ test.describe.serial('§11.12 — the counter takes a bill payment for a new bil
       await choose(form, /^Service$/i, new RegExp(serviceName));
       await form.getByLabel(/^Amount \(UGX\)/i).fill('40000');
       await form.getByLabel(/^Customer fee \(UGX\)/i).fill('1500');
-      await form.getByLabel(/^Customer identifier/i).fill('STALL-114');
+      await form.getByLabel(IDENTIFIER).fill('STALL-114');
       // The same reference the provider gave for the payment above. Two rows
       // citing one provider reference would be the same money counted twice.
       await form.getByLabel(/^Provider reference/i).fill(paid);
