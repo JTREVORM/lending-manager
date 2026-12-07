@@ -195,6 +195,31 @@ should decide which: a per-service tariff is a schema change plus a counter chan
 screen tweak, and two days before delivery is not when to make it. **Recorded, not recommended
 for correction before release. Owner: the client, then Track B.**
 
+**Scope clarified by the client, 7 December 2026. The finding above is not
+withdrawn.** The per-service tariff is **deferred**: it is a schema change plus a
+counter change, and the client has decided it is not work for this release. In its
+place five requirements were approved as the acceptance scope for a transaction
+service, and all five are met by mechanisms Phase 4E and Phase 7 already shipped —
+**no competing commission implementation was introduced to satisfy them:**
+
+| | Approved requirement | Where it is met | Verified by |
+| --- | --- | --- | --- |
+| 1 | Manually entered transaction fees | `agency_transactions.customer_fee`, entered per transaction at the counter | **FM-1, FM-1b, FM-2, FM-3, FM-6** — real postings at 500, 600, 400 and 0 UGX |
+| 2 | Correct configured provider commission terms | The provider's approved `commission_rate_bps`, in force once the terms are approved and the provider is no longer provisional | **P7X-15** — a real day's trading, 750,000 × 90 bps = **6,750**, credited to the category's own 4500-series account and to no other |
+| 3 | Authorized commission exceptions | `authorise_agency_commission_exception(…)`, SECURITY DEFINER, recording `commission_exception_amount`, `_by`, `_reason` and `_evidence` | **P7X-10** — the authorized route exists and every column an audit needs is on the transaction |
+| 4 | Configurable service-specific limits | `agency_transaction_types.max_single_transaction`, per service | **P7X-10** (three services, three directions, three different ceilings) and **P7X-11** (a transaction outside one is refused, naming the limit) |
+| 5 | Accurate historical accounting | `commission_rate_bps_applied`, `commission_model_applied` and `commission_basis_applied` are snapshotted onto each transaction as it posts | **P7X-10** (the snapshot columns exist) and **P7X-17** (the agency position reconciles against the authoritative records) |
+
+**Independent financial reconciliation of the revised scope.** The book these
+transactions were written into balances to the shilling — see §7 — and **FM-7b**
+re-asserts it after the fee-mode scenarios, which post and then reverse real money.
+**FM-7** proves a reversal returns the drawer, the fee income and the float to
+exactly where they were.
+
+**P7X-10 now asserts the five approved requirements** rather than the per-service
+tariff, and its body records the original wording, this deferral and the reason, so
+the history is in the test as well as in this report.
+
 ### QA-D4 — a **silent** merge conflict that only `typecheck` catches · **CONFIRMED** · blocks the final integration, not the application
 
 Track B replaced `PAYMENT_METHOD_LABELS` in `lib/domain/payment.ts` with
