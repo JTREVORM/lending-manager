@@ -259,7 +259,11 @@ export const ROUTES = {
    * register is read beside the trial balance it explains.
    */
   capital: '/finance/capital',
-  newCapitalFunding: '/finance/capital/new',
+  // No `newCapitalFunding`. There is no `/finance/capital/new` page and there
+  // never was: capital is recorded on the register screen itself. The constant
+  // existed, pointed at nothing, was referenced nowhere in the application,
+  // and was removed in Phase 9 — it could only ever have sent somebody to a
+  // 404.
   ledger: '/finance/ledger',
 
   /**

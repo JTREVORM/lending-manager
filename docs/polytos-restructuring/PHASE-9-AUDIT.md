@@ -1,13 +1,26 @@
 # POLYTOS — Phase 9 Usability Audit
 
-**Audit only.** Prepared on `polytos-integration` (Track A `23e084d` + Track B `e12e811`)
-under §7 of the preliminary integration authorization, while Claude 2 completes Phase 7.
+Prepared on `polytos-integration` (Track A `23e084d` + Track B `e12e811`, now at `4bc1570`)
+while Claude 2 completes Phase 7.
 
-**Phase 9 implementation has not begun, and nothing in this document authorizes it.** §7 is
-explicit on both halves: *"Correct integration-related defects immediately. Do not begin broad
-Phase 9 redesign or modify payment-method components that Claude 2 is currently
-restructuring."* So a finding here is either corrected, because the merge caused it, or logged,
-because it did not.
+**Two authorizations, in order.** The audit was begun under §7 of the preliminary integration
+authorization, which was explicit on both halves — *"Correct integration-related defects
+immediately. Do not begin broad Phase 9 redesign or modify payment-method components that
+Claude 2 is currently restructuring"* — so every finding below was either corrected because the
+merge caused it, or logged because it did not.
+
+The **Preliminary Integration Acceptance and Accelerated Phase 9 Preparation** order of
+7 December 2026 then changed what may be done about them. Its §4 authorizes the complete
+usability audit at the three viewports across every relevant route and role, **and narrowly
+scoped corrections** in areas that do not overlap Claude 2's work, naming the nested `<main>`
+landmark in `not-found.tsx` and the unused route constants specifically. Its §5 keeps the
+exclusion list; its §7 asks that independently verified minor defects be corrected immediately
+and major architectural changes reported before implementation.
+
+So from §7 of this document onwards, a finding has a **correction** record as well: what was
+changed, the evidence before and after, how it was verified, and what it still depends on.
+Nothing outside §3's exclusion list has been redesigned, and no financial rule, capability or
+migration has been touched by any of it.
 
 ---
 
@@ -36,6 +49,8 @@ show overflow.
 | **P-D. Phone, 390×844** | The same 78 screens | **done** — §5 |
 | **P-E. Landmarks, labels, console** | One `<main>`, one `<h1>`, every control named, no console error, no error boundary, nothing empty | **done** — §5 |
 | **P-F. Clipped content** | Whether anything is cut off with no way to reach it | **done** — §5.2 |
+| **P-G. Corrections** | The three findings §4 authorizes correcting, each verified before and after | **done** — §7 |
+| **P-H. Manager and member roles** | The two roles the first sweep did not sign in as | **pending** — §8 |
 
 **234 page loads** — 78 screens at three viewports, signed in as the Owner, the
 Secretary/Treasurer and a borrower. Screenshots of actual defects are in
@@ -94,10 +109,9 @@ landmark is the one with the real message in it. The reader most likely to meet 
 page is a member of staff who has followed a stale link — exactly the person who needs the
 message found quickly.
 
-**The repair** is to have `app/not-found.tsx` render a `<div>` and let the shell own the
-landmark. It is a two-line change. **It is not made here**, because it is not
-integration-related and §7 confines immediate correction to defects the merge caused. Raised for
-Phase 9.
+**The repair** is to have the copy inside each shell render a `<div>` and let the shell own
+the landmark. **Corrected** under §4 of the acceptance order, which names this defect: see
+§7.1.
 
 ---
 
@@ -162,9 +176,8 @@ There is no `app/(app)/finance/capital/new/page.tsx`; capital is registered on
 comment in `tests/e2e/specs/phase2-authorization.spec.ts:541`, which says so explicitly.
 
 Nothing is broken, because nothing links to it. It is dead weight that will mislead the next
-person who reaches for a "register capital" route and finds two. **Not corrected here**;
-deleting an exported constant is a change with no usability benefit until someone is working in
-that file anyway.
+person who reaches for a "register capital" route and finds two. **Corrected** under §4, which
+asks that verified unused route constants be removed where safe: see §7.2.
 
 ---
 
@@ -291,10 +304,8 @@ workflow O-04 — read the audit trail — ends here, and this is where it stops
 Two things keep it at MEDIUM rather than HIGH: it is collapsed by default, and the row's own
 columns (when, what, which record, who) already answer the question most of the time.
 
-**Not corrected.** Rendering a change set as "Variance: −2,000 → written off: nil" is a
-component with field-name and value formatting behind it, which is Phase 9 work rather than an
-integration repair. Raised, with the evidence, as the first item of the Phase 9 queue after
-F9-01.
+**Corrected** under §4, which puts "confusing developer terminology" on the list to review
+and correct: see §7.3.
 
 ---
 
@@ -303,8 +314,8 @@ F9-01.
 The static pass predicted two `<main>` elements on a not-found page inside the application
 shell. The sweep confirms it at **all three viewports**: `/clients/<a client that does not
 exist>` returns 404 correctly and renders `main` twice. Evidence:
-`evidence/phase-9/not-found-two-mains-desktop.png`. Still **not corrected**, for the reason
-given in §4: it is not integration-related.
+`evidence/phase-9/not-found-two-mains-desktop.png`. **Corrected**, and re-measured at all
+three viewports and in both shells afterwards: §7.1.
 
 ---
 
@@ -318,9 +329,98 @@ viewports, and the four findings above are the whole list.
 
 ## 6. What this audit does not claim
 
-- That the application has been inspected in a browser. It has not, yet.
-- That the four findings above are all there are. They are what a static pass can see, and a
-  static pass cannot see overflow, contrast, focus order or a crushed table.
-- That any of them has been corrected. **None has**, because none is integration-related, and
-  §7 confines immediate correction to defects the merge caused.
-- That Phase 9 has begun. It has not.
+- That the six findings above are all there are. 234 page loads at three viewports found them;
+  a seventh may be sitting on a screen the sweep reached but a person would read differently.
+- That Phase 9 is complete. It is not, and §14 of the acceptance order is explicit that this
+  must not be declared without approval. §8 lists what is still outstanding.
+- That any correction in §7 has been through CI. Each was verified locally as recorded there;
+  the four gates run on the consolidated checkpoint.
+- That the two roles in §8 have been swept. They have not.
+
+---
+
+## 7. Corrections made under the acceptance order
+
+Three findings, each one authorized by name or by category in §4, each one small enough to
+review on its own. None of them touches a database function, a capability, a financial rule or
+anything on §3's exclusion list.
+
+### 7.1 F9-01 — one `<main>` landmark, wherever the page is reached from
+
+| Field | Value |
+| --- | --- |
+| **Route** | any route that calls `notFound()`; measured on `/clients/00000000-0000-0000-0000-000000000000`, `/portal/loans/00000000-…`, and `/no-such-page-at-all` |
+| **Role** | Owner/Administrator (staff shell), Client/borrower (portal shell) |
+| **Viewport** | desktop 1440×900, tablet 834×1112, phone 390×844 |
+| **Severity** | **HIGH** |
+| **Root cause** | One `app/not-found.tsx` served all three cases and carried its own `<main>`. Next renders `not-found.tsx` inside whichever layout is active, and both shells already render `<main id="main-content">` — `components/layout/sidebar-toggle.tsx:222` and `components/layout/portal-shell.tsx:123` — so every in-application 404 nested one landmark inside the other |
+| **Before** | `evidence/phase-9/not-found-two-mains-desktop.png`; `document.querySelectorAll('main').length === 2` at all three viewports |
+| **Correction** | The card moved to `components/layout/not-found-card.tsx`, which carries **no** landmark. `app/not-found.tsx` keeps its `<main>`, because an unmatched URL renders outside both shells and there is no landmark there at all. New `app/(app)/not-found.tsx` and `app/(portal)/not-found.tsx` render a `<div>` and let their shell own it. The reason is written into the card's own doc comment, so the next person to add a shell reads it before repeating the defect |
+| **After** | `evidence/phase-9/not-found-one-main-app-desktop.png`, `…-portal-desktop.png`, `…-unrouted-desktop.png` |
+| **Verification** | Measured in a browser against the built application on `lending_int_e2e`: `mains: 1, h1s: 1` on all **seven** combinations (staff 404 and unmatched URL × three viewports, plus the portal 404). The skip link now resolves to the shell's own landmark. Regression test added: `tests/integration/phase9-screens.test.tsx` → *"owns the main landmark only where there is no shell to provide one"*, which asserts the split at the source level, plus three behavioural tests on the card itself |
+| **Outstanding** | One cosmetic residue, deliberately left: the browser tab of an in-application 404 still reads *"Client · Lending Manager"*, because the route segment that called `notFound()` has already produced its metadata and Next keeps it. A `metadata` export in the group copies would look as if it set the title and would never do it, so there is none, and the reason is a comment in both files. Correcting the tab title properly needs each segment to handle its own absent record, which is a larger change than §4 contemplates |
+
+### 7.2 F9-04 — the dead route constant
+
+| Field | Value |
+| --- | --- |
+| **Route** | n/a — `config/app.ts` |
+| **Role** | n/a |
+| **Viewport** | n/a |
+| **Severity** | **LOW** |
+| **Root cause** | `newCapitalFunding: '/finance/capital/new'` was declared beside eighty-three constants that are real. There is no such page; capital is registered on `/finance/capital` itself |
+| **Before** | the constant, and a comment in `tests/e2e/specs/phase2-authorization.spec.ts:541` saying it leads nowhere |
+| **Correction** | Removed, and replaced in place by a comment saying what used to be there and why it went, so the removal cannot read as an oversight. The spec comment was updated to match |
+| **After** | `npx tsc --noEmit` clean; `grep` finds the name only in those two comments |
+| **Verification** | New guard test `tests/integration/route-constants.test.ts` resolves **all 84** static constants against the route tree, allowing the one legitimate prefix-only shape (`agencyAccounts`, which has no index page because a float account is always opened by id, and whose `[accountId]` child vouches for it). Proven to fail: re-introducing `'/finance/capital/new'` temporarily made it report `deadProbe → /finance/capital/new`, and it passed again when the constant was removed |
+| **Outstanding** | None. §4 asked for *verified* unused constants only, and the sweep found exactly one — `agencyAccounts` looked dead to a naive check and is not |
+
+### 7.3 F9-06 — the audit trail's before-and-after, in words
+
+| Field | Value |
+| --- | --- |
+| **Route** | `/audit` |
+| **Role** | Owner/Administrator (the only role with `audit:view`) |
+| **Viewport** | desktop 1440×900 (the disclosure is the same markup at every width) |
+| **Severity** | **MEDIUM** |
+| **Root cause** | `components/audit/audit-log.tsx` rendered the pair as `JSON.stringify({ before, after }, null, 2)` inside a `<pre>` |
+| **Before** | `evidence/phase-9/audit-raw-json-desktop.png` |
+| **Correction** | New `lib/domain/audit-changes.ts` turns the pair into rows — field in words, what it was, what it became — and the component renders a `<dl>`, changed fields first, with the old value struck through and an `sr-only` *"became"* so a screen reader hears a sentence rather than an arrow. The disclosure's own label now says how much is behind it and which way the entry runs: *"What changed (3)"*, *"What was recorded (6)"*, *"What was removed (1)"* |
+| **After** | `evidence/phase-9/audit-change-rows-after-desktop.png` |
+| **Verification** | 22 new unit tests in `tests/unit/audit-changes.test.ts`, all passing. Measured on the built application: 48 disclosures on the Owner's `/audit`, and the page's `<main>` now contains **0** braces, **0** bare `null`s and **0** quoted JSON keys. The first entry reads *"Status: open → became reconciled; Variance: Not set → became -2,000; Variance written off: Not set → became 0"*, with the two unchanged fields below it |
+| **Outstanding** | None for this finding. See the two notes below, which are design decisions rather than debts |
+
+**Two things this correction deliberately does not do.**
+
+**It does not make any value money.** `variance: -2000` is a figure in a column whose units
+this layer cannot know — minor units in one table, whole shillings in another — and a wrong
+currency on an audit record is worse than a bare number. Numbers get thousands separators,
+which changes how a quantity is read and never what it is. Nothing else.
+
+**It hides nothing.** An identifier is still shown in full, because an audit trail that drops a
+reference has stopped being a complete record of the change. What changed is that it is
+labelled in words and marked as a reference, instead of sitting unexplained among the facts.
+There is also no per-column dictionary: a lookup table would drift the moment a migration adds
+a column, and Phase 7 is adding columns now, so the name is turned into words mechanically —
+right often enough to be worth it, and never silently wrong about which column it is.
+
+### 7.4 What else the same sweep corrected, before this order
+
+F9-05 — raw machine identifiers in the audit trail's **Action** column and filter — was
+corrected under §7 of the preliminary authorization, because it is a genuine integration
+defect: Track A owns the label map and Track B emits the actions, so neither branch alone can
+show the gap. It is recorded in §5 with its evidence, and `auditActionLabel` now derives a
+label for an action no map could list, because two migrations build action names at runtime.
+
+---
+
+## 8. What is still outstanding in Phase 9
+
+| # | Outstanding | Why it is not done |
+| --- | --- | --- |
+| 1 | **Manager and Member sweeps.** The 234 page loads signed in as Owner/Administrator, Secretary/Treasurer and a borrowing Client. §6 of the acceptance order asks for all five roles | The two remaining roles need their own seeded identities on the integrated stack; the sweep is written and parameterized by phone number, so this is a run rather than a rewrite |
+| 2 | **F9-02** — *"No migration, and no developer"* addressed to a developer | Logged, not yet corrected. The copy sits on a Membership Settings panel; §4 puts it in scope and it is next |
+| 3 | **F9-03** — *"Installed with the schema"* in the category revision history | On `/agency/categories`, which is **provider category configuration** — §5's exclusion list by name. Held for after final Phase 7 integration |
+| 4 | **The tab title of an in-application 404** | §7.1, Outstanding |
+
+Nothing in this list is a blocker for the isolated verification or for Phase 10 preparation.

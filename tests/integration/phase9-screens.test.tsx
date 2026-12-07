@@ -4,8 +4,10 @@ import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 
 import { AuditLog } from '@/components/audit/audit-log';
+import { NotFoundCard } from '@/components/layout/not-found-card';
 import { PaymentRecorded } from '@/components/payments/payment-recorded';
 import { PageHeader, ActionLink, SectionHeader } from '@/components/ui/page-header';
+import { ROUTES } from '@/config/app';
 import type { AuditEntry } from '@/lib/domain/audit';
 import {
   PERIOD_SHORTCUTS,
@@ -267,10 +269,19 @@ describe('the audit trail', () => {
   it('offers a disclosure only on a row that has something behind it', () => {
     // The old page put "What changed" on every card, including the ones with
     // nothing behind it, which taught people it was never worth opening.
+    //
+    // The label itself now says how much is behind it and which way round the
+    // entry runs — F9-06 replaced the raw JSON body with field-by-field rows,
+    // and a record that only has an "after" is a recording, not a change. So
+    // this asserts the disclosure's presence through a pattern rather than one
+    // frozen string; what the summary must say exactly is
+    // tests/unit/audit-changes.test.ts.
+    const disclosure = /^What (changed|was recorded|was removed)\b/;
+
     const { unmount } = render(
       <AuditLog entries={[entry()]} timeZone="Africa/Kampala" />,
     );
-    expect(screen.queryByText('What changed')).toBeNull();
+    expect(screen.queryByText(disclosure)).toBeNull();
     unmount();
 
     render(
@@ -279,7 +290,7 @@ describe('the audit trail', () => {
         timeZone="Africa/Kampala"
       />,
     );
-    expect(screen.getAllByText('What changed').length).toBeGreaterThan(0);
+    expect(screen.getAllByText(disclosure).length).toBeGreaterThan(0);
   });
 
   it('keeps a compact card list for phones', () => {
@@ -417,5 +428,59 @@ describe('the accent token', () => {
     const screens =
       read('app/(app)/payments/page.tsx') + read('app/(app)/loans/page.tsx');
     expect(screens).not.toContain('accent-foreground');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Page not found — one landmark, wherever it is reached from (F9-01)
+// ---------------------------------------------------------------------------
+
+describe('the page-not-found screen', () => {
+  const shells = {
+    root: 'app/not-found.tsx',
+    app: 'app/(app)/not-found.tsx',
+    portal: 'app/(portal)/not-found.tsx',
+  };
+
+  it('shares one card between all three shells', () => {
+    for (const path of Object.values(shells)) {
+      expect(withoutComments(read(path)), path).toContain('<NotFoundCard />');
+    }
+    // And the card itself must not carry the landmark, or the split below
+    // would achieve nothing.
+    expect(withoutComments(read('components/layout/not-found-card.tsx'))).not.toContain(
+      '<main',
+    );
+  });
+
+  it('owns the main landmark only where there is no shell to provide one', () => {
+    // Phase 9, F9-01: a single `app/not-found.tsx` with its own `<main>` was
+    // rendered inside the staff shell's `<main id="main-content">` whenever a
+    // route called `notFound()` — a stale link to a client who has gone, which
+    // is the commonest way to reach this page. Two main landmarks on one page
+    // make "skip to main content" ambiguous.
+    expect(withoutComments(read(shells.root))).toContain('<main');
+    expect(withoutComments(read(shells.app))).not.toContain('<main');
+    expect(withoutComments(read(shells.portal))).not.toContain('<main');
+  });
+
+  it('shows one heading and a way back, and calls it a link', () => {
+    render(<NotFoundCard />);
+
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Page not found');
+
+    const back = screen.getByRole('link', { name: /return to the dashboard/i });
+    expect(back.getAttribute('href')).toBe(ROUTES.dashboard);
+    // A navigation control that renders as a `<button>` cannot be opened in a
+    // new tab and is not announced as a destination.
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('says nothing a person outside the office could not be told', () => {
+    render(<NotFoundCard />);
+
+    const text =
+      screen.getByRole('heading', { level: 1 }).closest('div')?.textContent ?? '';
+    expect(text).not.toMatch(/route|segment|notFound|404 page|undefined|null/i);
   });
 });

@@ -3,7 +3,9 @@ import { Card } from '@/components/ui/card';
 import { DataTable, TableCell, TableHead, TableRow } from '@/components/ui/data-table';
 import { DateValue } from '@/components/ui/data-value';
 import { EmptyState } from '@/components/ui/states';
+import { auditChangeRows, auditChangeSummary } from '@/lib/domain/audit-changes';
 import { auditActionLabel, type AuditEntry } from '@/lib/domain/audit';
+import { cn } from '@/lib/utils/cn';
 
 /**
  * The audit trail.
@@ -131,20 +133,71 @@ export function AuditLog({
  * is most of them. The old page rendered a "What changed" disclosure on every
  * card including the ones with nothing behind it, so the control taught
  * people it was never worth opening.
+ *
+ * ## Phase 9, F9-06
+ *
+ * What was behind the disclosure until now was `JSON.stringify` of the two
+ * records: braces, `null`, raw column names and bare identifiers, shown to an
+ * Owner whose job on this screen is to read what somebody did. It is now a
+ * three-column list — the field in words, what it was, what it became — with
+ * the fields that actually changed first, because those are what the
+ * disclosure was opened for. Nothing is dropped: an unchanged field is still
+ * listed, and an identifier is still shown, marked as a reference rather than
+ * left to look like a fact.
+ *
+ * No value is reformatted as money. See `lib/domain/audit-changes.ts` for
+ * why.
  */
 function Changes({ entry }: { readonly entry: AuditEntry }) {
   if (entry.newValues === null && entry.oldValues === null) {
     return <span className="text-text-muted text-xs">—</span>;
   }
 
+  const rows = auditChangeRows(entry.oldValues, entry.newValues);
+  if (rows.length === 0) {
+    return <span className="text-text-muted text-xs">—</span>;
+  }
+
   return (
     <details className="min-w-0">
       <summary className="text-accent min-h-8 cursor-pointer text-xs">
-        What changed
+        {auditChangeSummary(entry.oldValues, entry.newValues)}
       </summary>
-      <pre className="bg-surface-raised mt-2 max-w-full overflow-x-auto rounded-lg p-3 text-xs">
-        {JSON.stringify({ before: entry.oldValues, after: entry.newValues }, null, 2)}
-      </pre>
+      <dl className="bg-surface-raised mt-2 min-w-0 space-y-2 rounded-lg p-3 text-xs">
+        {rows.map((row) => (
+          <div key={row.field} className="min-w-0">
+            <dt className="text-text-muted flex min-w-0 items-baseline gap-1.5">
+              <span className="break-words">{row.field}</span>
+              {row.reference ? (
+                <span className="text-text-muted/70 shrink-0 text-[0.625rem] uppercase">
+                  reference
+                </span>
+              ) : null}
+            </dt>
+            <dd
+              className={cn(
+                'min-w-0 break-words',
+                row.changed ? 'text-text font-medium' : 'text-text-muted',
+              )}
+            >
+              {row.before === null ? (
+                <span>{row.after}</span>
+              ) : row.after === null ? (
+                <span>{row.before}</span>
+              ) : row.changed ? (
+                <>
+                  <span className="text-text-muted line-through">{row.before}</span>
+                  <span aria-hidden="true"> → </span>
+                  <span className="sr-only"> became </span>
+                  <span>{row.after}</span>
+                </>
+              ) : (
+                <span>{row.after}</span>
+              )}
+            </dd>
+          </div>
+        ))}
+      </dl>
     </details>
   );
 }

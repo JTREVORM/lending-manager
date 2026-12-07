@@ -538,9 +538,10 @@ test.describe('as an Owner/Administrator', () => {
   test('P2-14b — capital registration still opens and still marks its fields', async ({
     page,
   }) => {
-    // On `/finance/capital`, not `/finance/capital/new`. `ROUTES.newCapitalFunding`
-    // names a path that has no page — recorded in the handover's outstanding
-    // items — and the recording form is part of the register screen itself.
+    // On `/finance/capital`, not `/finance/capital/new`. There is no page at
+    // the latter; the recording form is part of the register screen itself.
+    // A `ROUTES.newCapitalFunding` constant used to name that path and was
+    // removed in Phase 9, having never been referenced by the application.
     const response = await page.goto('/finance/capital');
     expect(response?.status()).toBe(200);
     await expectNoErrorBoundary(page);
