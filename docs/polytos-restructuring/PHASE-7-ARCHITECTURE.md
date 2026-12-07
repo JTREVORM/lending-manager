@@ -402,6 +402,15 @@ Track B's range is `20261204120000`–`20261204235959`. Phase 5 used `…120000`
 | `20261204160000` | F16. `agency_provider_categories`, its revision history, the accounting guard, the foreign key, the category functions |
 | `20261204170000` | F17. `cash_account_kinds`, `payment_channels`, `finance_low_balance_thresholds`, `payment_registry_revisions`, the six foreign keys replacing five method CHECKs and the cash-kind CHECK, the five reference-shape triggers replacing seven CHECKs, nine functions rewritten as table reads, and the seven `finance:settings` write functions |
 | `20261204180000` | §10. `branch_cash_position` as a row per cash kind, `branch_liquidity`, `dashboard_collection_by_method`, and `dashboard_collection_summary` without its four per-channel columns |
+| `20261204190000` | §11.21 for a channel. A retired payment channel refuses a new payment at the five tables that cite it; every historical row keeps its code |
+| `20261204200000` | §5 and §8. `agency_provider_services` and its revision history — a provider's transaction types as rows the Owner registers, revises and retires, with required fields, ceilings and charges |
+| `20261204210000` | §8 and §11.20. `rename_agency_provider` — the name, and nothing else; see decision D10 |
+
+The last three were not in this record's first plan. Each answers a defect that only a
+real browser session could reach, and the handover's §4 says what each was. That is worth
+recording as a fact about the *method* rather than as three table rows: three of the six
+migrations in this phase exist because §11 was taken literally, and a static audit over
+the same code found none of them.
 
 No historical migration is modified. Dependencies on Track A's three migrations
 (`20261204010000`, `…020000`, `…030000`): **none** — they touch member loans and

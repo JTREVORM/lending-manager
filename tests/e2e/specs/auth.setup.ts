@@ -29,7 +29,10 @@ import type { Who } from './fixtures';
  * the one before it.
  */
 
-const ROLES: readonly Who[] = ['owner', 'manager', 'secretary', 'borrower'];
+// `owner2` is the second Owner/Administrator. Every two-officer control in
+// the Agency module refuses the officer who did the first half, so a spec
+// that has to get a provider all the way to live needs both.
+const ROLES: readonly Who[] = ['owner', 'owner2', 'manager', 'secretary', 'borrower'];
 
 test.describe('sign in once per role', () => {
   test('clear whatever a previous run spent', async () => {

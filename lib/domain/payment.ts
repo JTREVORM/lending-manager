@@ -137,7 +137,7 @@ export const HISTORICAL_PAYMENT_METHOD_LABELS: PaymentMethodLabels = {
   cash: 'Cash',
   mtn_mobile_money: 'MTN Mobile Money',
   airtel_money: 'Airtel Money',
-  bank: 'Bank transfer',
+  bank: 'Bank Transfer',
 };
 
 /**

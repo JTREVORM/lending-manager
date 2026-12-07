@@ -37,6 +37,7 @@ import {
 } from '@/lib/agency/modules';
 import {
   registerServiceAction,
+  renameAgencyProviderAction,
   reviseServiceAction,
   setServiceActiveAction,
 } from '@/lib/agency/actions';
@@ -620,6 +621,47 @@ export default async function AgencyProvidersPage({
                   name: 'reason',
                   label: 'Because',
                   hint: 'Optional. Recorded in the audit trail.',
+                },
+              ]}
+            />
+          </Card>
+
+          <Card>
+            <CardHeader
+              title="Rename a provider"
+              description="What the screens, the reports and the exports call this partner. Not its code: every transaction already recorded resolves the partner by that, so the code is immutable and the name is free to change. A partner that rebranded, or was registered with a typo, is renamed here and nothing posted moves."
+              as="h2"
+            />
+            <RegistryForm
+              action={renameAgencyProviderAction}
+              submit="Rename provider"
+              empty={
+                serviceProviderChoices.length === 0
+                  ? 'There is no provider to rename yet.'
+                  : undefined
+              }
+              fields={[
+                {
+                  kind: 'select',
+                  name: 'providerId',
+                  label: 'Provider to rename',
+                  required: true,
+                  options: serviceProviderChoices,
+                  placeholder: 'Choose a provider…',
+                  wide: true,
+                },
+                {
+                  kind: 'text',
+                  name: 'name',
+                  label: 'New name',
+                  required: true,
+                  hint: 'What the staff should see from now on. At most 120 characters.',
+                },
+                {
+                  kind: 'text',
+                  name: 'reason',
+                  label: 'Because',
+                  hint: 'Optional, and kept with both the old name and the new one, so a report from last quarter can still be traced to this partner.',
                 },
               ]}
             />

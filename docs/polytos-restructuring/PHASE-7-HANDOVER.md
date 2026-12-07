@@ -228,6 +228,48 @@ implemented so that it is a decision the Owner takes rather than one taken for t
 it widens what an agency settlement may touch. **This is the one item in §4 this phase
 leaves open**, and it is named in §9.
 
+### What browser acceptance found that the audit could not
+
+§14 asks for a static audit; §11 asks for browser acceptance. They are not two ways of
+checking one thing, and five of this phase's defects say so. Each was a live runtime
+branch that no test in the repository could reach, because the thing it broke was a
+screen's ability to *offer* an operation rather than the result of performing it.
+
+| Found by | Defect | Fix |
+| --- | --- | --- |
+| §11.21 | A retired payment channel still accepted a new payment at all five tables that cite it | `20261204190000` |
+| §11.8 | `agency_transaction_types` had no write path anywhere in the application — a provider's services could only be seeded | `20261204200000` |
+| §11.3 | `register_agency_agent_line` refuses a `cash_payable` provider's account without a bank account number, and the Agent Banking registration form had no such field — so Agent Banking's own entry could not open an account | `lib/validation/agency.ts`, `lib/agency/actions.ts`, `components/agency/agent-line-forms.tsx` |
+| §11.11 | `getAgencyAccountRosters()` filtered providers with `.in('category', ['agency_banking', 'mobile_money'])`, so a line under a category the Owner created never appeared on the authorisations screen and could never be staffed — which made the counter refuse every transaction on it with `42501` | `lib/data/agency.ts` |
+| §11.20 | A provider's name could not be changed anywhere: `register_agency_provider` writes it once and `revise_agency_provider_terms` does not take it | `20261204210000` and its four application layers |
+
+The fourth of those is the one worth reading twice. It is the shape §4 forbids —
+*"do not replace the existing hardcoded list with another hardcoded list"* — and it had
+survived every earlier gate, because a two-element list of category codes reads as a
+module filter and is one, until the set of categories opens. So the static audit was
+widened from provider names and payment-method codes to the **six seeded category
+codes**, which found four more of the same shape:
+
+| Location | Was | Now |
+| --- | --- | --- |
+| `app/(app)/agency/banking/page.tsx` | `getAgencyProvidersByCategory(['agency_banking'])` and the matching account read | `getCategoriesForModule('banking')` — the module's categories, from the registry |
+| `app/(app)/agency/transfers/page.tsx` | `getAgencyProvidersByCategory(['agency_banking', 'mobile_money'])`, meaning "both modules" | `getAgencyProvidersByCategory()` — every provider; the screen belongs to no module and narrows nothing |
+| `components/agency/report-sections.tsx` | Two Module columns reading `providerCategory === 'agency_banking' ? 'Agent Banking' : 'Mobile Money'` | `agencyModuleLabel(code, registry)` |
+| `lib/reports/agency-fields.ts` | The same comparison in the commission export's Module column | The same function, so the printout and the screen cannot disagree |
+| `components/agency/provisioning-forms.tsx` | `categories[0]?.id ?? 'agency_banking'` as the registration form's default | `''` — with no category on the register there is nothing to default to |
+
+`getAgencyProvidersByCategory` and `getAgencyAgentAccounts` now apply the same three
+cases, and the first of them is what the two pages could not express before: omitted or
+`null` narrows nothing, an empty list narrows to nothing, and a list narrows to it.
+`/agency/banking/accounts` already said in a comment that a module with no configured
+category should show an empty register, and was getting the other answer from an
+`options.categories.length > 0` guard; that is fixed in the same change.
+
+`SEEDED_AGENCY_PROVIDER_CATEGORIES` left `lib/domain/agency.ts` for
+`tests/integration/agency-navigation.test.tsx`, which is its only reader and the one
+legitimate use of such a list: asserting that every category the business already had
+still falls in a module, so no historical provider becomes reportable in neither.
+
 ---
 
 ## 5. §9 — permissions, and §5's ledger protections
@@ -294,11 +336,15 @@ Track B's range is `20261204120000`–`20261204235959`. Phase 5 used `…120000`
 | `20261204160000` | F16. `agency_provider_categories`, its revision history, the accounting guard, the foreign key, the two category functions as table reads |
 | `20261204170000` | F17. `cash_account_kinds`, `payment_channels`, `finance_low_balance_thresholds`, `payment_registry_revisions`; six foreign keys replacing five method CHECKs and the cash-kind CHECK; five reference triggers replacing seven CHECKs; nine functions rewritten as table reads; seven `finance:settings` write functions; three `security_invoker` register views |
 | `20261204180000` | §10. `branch_cash_position` as a row per kind, `branch_liquidity`, `dashboard_collection_by_method`, and `dashboard_collection_summary` without its four per-channel columns |
+| `20261204190000` | §11.21 for a payment channel. A retired channel refuses a new payment at the five tables that cite it, while every historical row keeps its code and stays reportable. Found by browser acceptance, not by a test. |
+| `20261204200000` | §5 and §8. `agency_provider_services`, its revision history, and `register`/`revise`/`retire` as `agency:providers` functions — a provider's transaction types become rows the Owner writes, with per-service required fields, ceilings and charges, and a retired service that refuses a new transaction while its posted ones stand. |
+| `20261204210000` | §8 and §11.20. `rename_agency_provider` — the one thing the Owner could not do to a provider at all. The name is the only field it writes; the code, the category, the float model and the commission terms are refused, so a rename cannot smuggle a re-identification, and both names go to the audit log. |
 
-No historical migration is modified. Each of the three ends in an in-transaction
+No historical migration is modified. Each of the six ends in an in-transaction
 assertion block, so a database that applied one cannot be in a state where its own
 invariants fail — including a `prosrc` static audit in `…170000` that fails the migration
-if any function still names one of the four codes.
+if any function still names one of the four codes, and one in `…210000` that fails it if
+`rename_agency_provider` is ever edited to write a second column.
 
 `scripts/lib/clean-slate.mjs` classifies the four new tables as preserved configuration,
 with the reasons in the file: the registers are RESTRICT-cited by `ledger_accounts` and by

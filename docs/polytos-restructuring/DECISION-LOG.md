@@ -405,6 +405,67 @@ not a provider name.
 
 ---
 
+## D10 — A provider may be renamed, and only renamed
+
+**Decided** 7 December 2026 by the implementation. **Phase** 7. **Status** In force.
+
+§11.20 asks that renaming a provider not break historical references. Phase 7 browser
+acceptance found there was nothing to test: a provider's name is written once by
+`register_agency_provider` and `revise_agency_provider_terms` does not take it, so in the
+whole system — screen, action, RPC — the Owner could not correct a misspelt bank.
+
+The obvious fix, adding `p_name` to the terms revision, was rejected. A terms revision is
+approved by a second officer under SD001 because it changes money; a spelling correction
+is not that, and routing it through the terms workflow would either make a typo wait for
+an approval or make the approval mean less than it does.
+
+So `rename_agency_provider` (`20261204210000`) writes the name and nothing else. It is
+guarded by `agency:providers`, refuses a no-op, and records the old name, the new name,
+the unchanged code and the reason to the audit log. The migration ends in an assertion
+block that fails it if the function's body is ever edited to assign `code`, `category`,
+`float_model`, `commission_rate_bps` or `is_active` — because what makes a rename safe for
+history is precisely that the provider's *identity* is the code, which no caller can
+touch. Every posted transaction continues to resolve to the same row; what changes is the
+word a reader sees.
+
+The screen says so in the words the Owner reads: *"Provider renamed. Every transaction
+already posted still resolves to it."*
+
+---
+
+## D11 — Module membership is read from the registry at every point of use
+
+**Decided** 7 December 2026 by the implementation. **Phase** 7. **Status** In force.
+
+F16 made the provider categories rows, each carrying its own `agency_module`. §3 is
+explicit that module membership must then be an assignment rather than a rule. Phase 7
+found five places that had kept the rule in a smaller form — two pages filtering on
+`['agency_banking']` or `['agency_banking', 'mobile_money']`, two report columns reading
+`providerCategory === 'agency_banking' ? 'Agent Banking' : 'Mobile Money'`, and one form
+defaulting to `'agency_banking'` — and in each the else-branch swallowed every category
+the Owner had created.
+
+Two consequences, both in force:
+
+1. **One function answers "which module is this category in", for a reader.**
+   `agencyModuleLabel(code, registry)` in `lib/agency/modules.ts`, used by the hub's
+   commission section and by the commission export, so the screen and the printout cannot
+   disagree. An unassigned or unreadable category prints its own code: a code in a cell is
+   visibly a fallback, where the wrong module name is not.
+2. **A category filter in the data layer has three cases, and a screen must state
+   which.** Omitted or `null` narrows nothing; an empty list narrows to nothing; a list
+   narrows to it. Both `getAgencyProvidersByCategory` and `getAgencyAgentAccounts` apply
+   them identically. The distinction is not pedantry: "the registry could not be read" and
+   "this module has no category" are different facts, and collapsing them shows a reader
+   either the other module's accounts under their own heading or an empty screen that
+   looks like an unconfigured business.
+
+`tests/integration/hardcoding-audit.test.ts` now scans for the six seeded category codes
+as well as the provider names and the payment-method codes, so the next instance is a
+failing gate rather than a defect found in a browser.
+
+---
+
 ## Standing production and safety decisions
 
 **In force since Phase 1. Reaffirmed 3 December 2026.** These are not negotiable per-phase

@@ -56,6 +56,7 @@ import type {
   AgencyTransactionRow,
   AgencyVarianceRow,
 } from '@/lib/domain/agency';
+import { agencyModuleLabel, type AgencyCategoryModule } from '@/lib/agency/modules';
 
 /** §6.1 — the transaction report. */
 export function agencyTransactionFields(): readonly ReportField<AgencyTransactionRow>[] {
@@ -163,16 +164,20 @@ export function agencyCommissionFields(): readonly ReportField<AgencyCommissionR
  * "Settled" would have a reader of the printout conclude a paying provider
  * had paid nothing.
  */
-export function agencyCommissionDailyFields(): readonly ReportField<AgencyCommissionDailyRow>[] {
+export function agencyCommissionDailyFields(
+  categories: readonly AgencyCategoryModule[] = [],
+): readonly ReportField<AgencyCommissionDailyRow>[] {
+  // The module a row belongs to, read from the category registry rather than
+  // from a comparison against a category code. `agencyModuleLabel` says what
+  // this column used to do and what it cost; the same function labels the
+  // same column in the hub's own commission section, so the printout and the
+  // screen cannot disagree about which module a provider is in.
   return [
     dateField('Date', (row) => row.businessDate),
     textField('Provider', (row) => row.providerName, { weight: 2.2 }),
-    textField(
-      'Module',
-      (row) =>
-        row.providerCategory === 'agency_banking' ? 'Agent Banking' : 'Mobile Money',
-      { weight: 1.6 },
-    ),
+    textField('Module', (row) => agencyModuleLabel(row.providerCategory, categories), {
+      weight: 1.6,
+    }),
     textField('Account', (row) => row.label ?? row.agentCode ?? row.tillName, {
       weight: 2,
     }),

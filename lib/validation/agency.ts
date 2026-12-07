@@ -488,6 +488,21 @@ export const serviceStateSchema = z.object({
 
 export type ServiceStateInput = z.infer<typeof serviceStateSchema>;
 
+/**
+ * Renaming a provider.
+ *
+ * §8 and §11.20. The code is not here and never will be: it is what every
+ * posted transaction resolves this partner by, and the reason a rename is
+ * safe at all is that it cannot reach it.
+ */
+export const providerRenameSchema = z.object({
+  providerId: uuidSchema,
+  name: nonEmptyString('Name', 120),
+  reason: optionalString(500),
+});
+
+export type ProviderRenameInput = z.infer<typeof providerRenameSchema>;
+
 export const serviceLimitSchema = z.object({
   transactionTypeId: uuidSchema,
   /** A ceiling of zero is refused by the database: it means "nothing may be transacted". */

@@ -79,6 +79,38 @@ const SEEDED_CODES: readonly string[] = [
   'agency_float',
 ];
 
+/**
+ * The seven provider-category codes F16 turned into rows.
+ *
+ * These are the ones the seven-value CHECK enumerated. A category code in
+ * executable code is the same defect as a payment-method code: a branch on
+ * one of them decides a module, an account or a column from a value the Owner
+ * can now add to, so anything they created is handled by the else.
+ *
+ * Two of these were still live when §11.11 and §11.18 were accepted in a
+ * browser. `getAgencyAccountRosters()` filtered providers with
+ * `.in('category', ['agency_banking', 'mobile_money'])`, which left a new
+ * provider's lines out of the authorisations screen and so made them
+ * unstaffable; the commission export's Module column read
+ * `providerCategory === 'agency_banking' ? 'Agent Banking' : 'Mobile Money'`,
+ * which printed every new category as Mobile Money. Neither was reachable by
+ * the earlier lists in this file, which is why this one exists.
+ *
+ * `mobile_money` is deliberately absent: it is also one of the two *module*
+ * values §3 fixes, `agency_module` is constrained to exactly those two, and
+ * `lib/agency/modules.ts` is where they belong. A scan that could not tell
+ * the module from the category would make this audit unreadable, which is
+ * the one thing an audit cannot afford.
+ */
+const CATEGORY_CODES: readonly string[] = [
+  'agency_banking',
+  'utility_payments',
+  'school_fees',
+  'airtime_data',
+  'bill_payments',
+  'money_transfer',
+];
+
 /** Provider and brand names, in the forms they appear in. */
 const PROVIDER_NAMES: readonly string[] = [
   'MTN',
@@ -174,6 +206,10 @@ function mentions(text: string): readonly string[] {
     const hits = text.match(new RegExp(`(?<![a-z0-9_])${code}(?![a-z0-9_])`, 'g'));
     if (hits) found.push(...hits);
   }
+  for (const code of CATEGORY_CODES) {
+    const hits = text.match(new RegExp(`(?<![a-z0-9_])${code}(?![a-z0-9_])`, 'g'));
+    if (hits) found.push(...hits);
+  }
   for (const provider of PROVIDER_NAMES) {
     const hits = text.match(new RegExp(`\\b${provider}\\b`, 'g'));
     if (hits) found.push(...hits);
@@ -214,6 +250,24 @@ describe('the static hardcoding audit (§14)', () => {
       for (const code of SEEDED_CODES) {
         if (new RegExp(`(?<![a-z0-9_])${code}(?![a-z0-9_])`).test(text)) {
           findings.push(`${name} names '${code}'`);
+        }
+      }
+    }
+
+    expect(findings, findings.join('\n')).toEqual([]);
+  });
+
+  it('names no seeded provider category in executable code', () => {
+    const findings: string[] = [];
+
+    for (const file of files) {
+      const name = named(file);
+      if (ALLOWED[name] !== undefined) continue;
+
+      const text = executable(readFileSync(file, 'utf8'));
+      for (const code of CATEGORY_CODES) {
+        if (new RegExp(`(?<![a-z0-9_])${code}(?![a-z0-9_])`).test(text)) {
+          findings.push(`${name} names the category '${code}'`);
         }
       }
     }

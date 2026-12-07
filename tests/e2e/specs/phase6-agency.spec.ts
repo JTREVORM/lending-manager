@@ -421,12 +421,31 @@ test.describe('§6.1 — the fold-in', () => {
 test.describe('§6 / §9 — the module boundary in the reports', () => {
   test.use({ storageState: stateFile('owner') });
 
-  /** Every provider of the other module, read from the register. */
+  /**
+   * Every provider of the *other* module, read from the category register.
+   *
+   * This asked the question Phase 6's way — `category = 'mobile_money'` for
+   * one module and `category <> 'mobile_money'` for the other — which was the
+   * rule F16 replaced: "Mobile Money is `mobile_money`, Agent Banking is
+   * everything else". It was true while the seven categories were a CHECK and
+   * silently wrong afterwards. A provider the Owner registers under a *new*
+   * Mobile Money category is Mobile Money's, and this helper filed it under
+   * Agent Banking, then found it in a Mobile Money report and reported a
+   * boundary breach that was the registry working correctly.
+   *
+   * That is what failed CI run 47758533223: the Phase 7 write scenarios
+   * register such a provider on the desktop project, and these five
+   * assertions then ran against it on tablet and mobile. So the module comes
+   * from `agency_provider_categories.agency_module`, which is what every
+   * screen under test reads.
+   */
   async function foreignNames(module: 'banking' | 'mobile_money'): Promise<string[]> {
     const rows = await queryHarness<{ name: string }>(
-      module === 'banking'
-        ? `select name from public.agency_service_providers where category = 'mobile_money'`
-        : `select name from public.agency_service_providers where category <> 'mobile_money'`,
+      `select p.name
+         from public.agency_service_providers p
+         join public.agency_provider_categories c on c.code = p.category
+        where c.agency_module <> $1`,
+      [module],
     );
     return rows.map((row) => row.name);
   }
@@ -608,8 +627,13 @@ test.describe('§6 / §9 — the module boundary in the reports', () => {
       /Banks & agent accounts/i,
     );
     body = (await page.locator('main').textContent()) ?? '';
+    // The same correction: whose providers these are is the register's answer,
+    // not a comparison against one category code.
     const money = await queryHarness<{ name: string }>(
-      `select name from public.agency_service_providers where category = 'mobile_money'`,
+      `select p.name
+         from public.agency_service_providers p
+         join public.agency_provider_categories c on c.code = p.category
+        where c.agency_module = 'mobile_money'`,
     );
     for (const row of money) {
       expect(body.includes(row.name), `${row.name} appeared in the bank register`).toBe(

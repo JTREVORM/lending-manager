@@ -282,7 +282,7 @@ export async function GET(request: Request): Promise<Response> {
         if (!daily.ok) return unavailable(daily.what);
         return respond(
           'agency-commission-daily',
-          agencyCommissionDailyFields(),
+          agencyCommissionDailyFields(categoryModules.ok ? categoryModules.rows : []),
           daily.rows,
           [
             money(

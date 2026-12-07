@@ -142,6 +142,10 @@ describeDb('row level security', () => {
       // fails. SELECT-only: it decides nothing.
       'agency_provider_readiness:SELECT',
       'agency_service_providers:SELECT',
+      // Phase 7 §5. The service register, read-only like every other view:
+      // it decides nothing, and `security_invoker` leaves the decision to
+      // `agency_services`' own policy.
+      'agency_service_register:SELECT',
       'agency_transaction_audit_log:SELECT',
       'agency_transaction_history:SELECT',
       'agency_transaction_types:SELECT',
@@ -1101,6 +1105,11 @@ describeDb('views', () => {
         // Operational task 5. Each activation precondition answered
         // separately. `security_invoker` over the provider registry.
         'agency_provider_readiness',
+        // Phase 7 §5. The service register: what each provider actually
+        // offers, with its own ceiling and its commission. `security_invoker`,
+        // so `agency_services`' own select policy decides the rows rather
+        // than the view's owner.
+        'agency_service_register',
         'agency_transaction_history',
         'agency_variance_report',
         'benefit_claim_portal_view',
@@ -1290,7 +1299,9 @@ describeDb('views', () => {
     // signed-in caller while the floors each carries come back NULL for a
     // reader without `settings:view`, and the history not at all for one
     // without `finance:settings`.
-    expect(rows.filter((row) => row.grantee === 'authenticated')).toHaveLength(80);
+    // And one from Phase 7 §5: `agency_service_register`, also
+    // security_invoker, over the services an Owner has configured.
+    expect(rows.filter((row) => row.grantee === 'authenticated')).toHaveLength(81);
   });
 });
 
@@ -1434,11 +1445,23 @@ describeDb('privileged functions', () => {
       'approve_transfer',
       'assert_agency_account_operator',
       'assert_agency_float_available',
+      // Phase 7 §11.21. A row trigger on `agency_transactions`: it refuses a
+      // new transaction through a retired service and lets a reversal of an
+      // old one through. DEFINER so the trigger can read `agency_services`
+      // whatever the posting session may select, and granted to nobody —
+      // revoked from public, anon and authenticated alike, because a trigger
+      // function has no caller to check.
+      'assert_agency_service_offered',
       'assert_agency_settlement_account',
       'assert_cash_account',
       'assert_cash_available',
       'assert_cash_funds_available',
       'assert_owner_admin_remains',
+      // Phase 7 §11.21. The same rule for a retired payment channel, on each
+      // table that records a payment method. Historical rows are never
+      // revalidated, so retiring a channel cannot invalidate what is already
+      // posted. DEFINER and granted to nobody, for the same reason.
+      'assert_payment_channel_offered',
       'assert_postable_account',
       // Polytos Phase 3. The member-loan eligibility assessment a screen
       // reads. DEFINER because it checks `member_loans:view_eligibility` on
@@ -1869,6 +1892,13 @@ describeDb('privileged functions', () => {
       // they may write a table the Data API is granted select on and nothing
       // more; each refuses a caller without agency:providers first.
       'register_agency_provider_category',
+      // Phase 7 §5. The three service-registry RPCs. A service is a provider,
+      // a direction its category permits, a ceiling and a commission — never
+      // a journal formula and never an account mapping, which is what keeps
+      // the ledger out of a configuration screen's reach. DEFINER for the
+      // same narrow reason as the category RPCs, each refusing a caller
+      // without agency:providers first.
+      'register_agency_transaction_type',
       'register_cash_account_kind',
       'register_member_beneficiary',
       'register_payment_channel',
@@ -1886,6 +1916,11 @@ describeDb('privileged functions', () => {
       // the loan keeps the number of guarantors its product requires.
       'release_loan_guarantor',
       'release_or_assert_receipt_reversal',
+      // Phase 7 §8 and §11.20. Changes a provider's display name only. The
+      // code every posting and report resolves it by is unique, immutable by
+      // CHECK and untouched, so no history is rewritten. DEFINER to write a
+      // table the Data API may only select from; needs agency:providers.
+      'rename_agency_provider',
       'repayment_frequencies_guard_identity',
       'request_benefit_information',
       'request_savings_withdrawal',
@@ -1928,6 +1963,7 @@ describeDb('privileged functions', () => {
       // Operational task 1. Corrects proposed terms nobody has approved yet.
       'revise_agency_provider_category',
       'revise_agency_provider_terms',
+      'revise_agency_transaction_type',
       'revise_cash_account_kind',
       'revise_payment_channel',
       'revoke_agency_account_staff',
@@ -1966,6 +2002,7 @@ describeDb('privileged functions', () => {
       'set_agency_service_limit',
       // Operational task 5. Sets the amount above which only the Owner may verify a service’s transactions.
       'set_agency_service_threshold',
+      'set_agency_transaction_type_active',
       // Polytos Phase 3. Moves a customer's portal profile between `active`
       // and `inactive`. Definer because it writes `profiles`, which a counter
       // session may not; it checks `clients:manage_login` and
@@ -2387,6 +2424,10 @@ describeDb('privileged functions', () => {
       // Phase 7, F16. The three category-register RPCs, each refusing a
       // caller without agency:providers before it reads an argument.
       'register_agency_provider_category',
+      // Phase 7 §5. The three service-registry RPCs, granted for the same
+      // reason as the category ones: the capability check is inside, and the
+      // grant alone decides nothing.
+      'register_agency_transaction_type',
       'register_cash_account_kind',
       'register_member_beneficiary',
       'register_payment_channel',
@@ -2399,6 +2440,9 @@ describeDb('privileged functions', () => {
       'reject_reconciliation',
       'reject_transfer',
       'release_loan_guarantor',
+      // Phase 7 §8. Renaming a partner: granted to `authenticated`, refused
+      // inside without agency:providers, and it moves no figure.
+      'rename_agency_provider',
       'request_benefit_information',
       'request_savings_withdrawal',
       'require_client_portal_password_change',
@@ -2429,6 +2473,7 @@ describeDb('privileged functions', () => {
       'review_meeting_absence_notice',
       'revise_agency_provider_category',
       'revise_agency_provider_terms',
+      'revise_agency_transaction_type',
       'revise_cash_account_kind',
       'revise_payment_channel',
       'revoke_agency_account_staff',
@@ -2454,6 +2499,7 @@ describeDb('privileged functions', () => {
       'set_agency_provider_float_model',
       'set_agency_service_limit',
       'set_agency_service_threshold',
+      'set_agency_transaction_type_active',
       'set_cash_account_kind_active',
       'set_client_portal_access',
       'set_low_balance_threshold',

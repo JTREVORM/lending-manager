@@ -134,7 +134,10 @@ export function RegisterProviderForm({
     {
       code: '',
       name: '',
-      category: categories[0]?.id ?? 'agency_banking',
+      // No fallback code. The select is populated from the registry, so with
+      // no category on it there is nothing to default to — and naming one
+      // here would have the form submit a code the register may not hold.
+      category: categories[0]?.id ?? '',
       floatModel: 'provider_float',
       commissionModel: 'deferred',
       commissionSource: 'configured',

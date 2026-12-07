@@ -80,6 +80,7 @@ import {
   serviceLimitSchema,
   serviceRegistrationSchema,
   serviceRevisionSchema,
+  providerRenameSchema,
   serviceStateSchema,
   serviceThresholdSchema,
   settlementReversalSchema,
@@ -1465,6 +1466,40 @@ function serviceTriState(formData: FormData, name: string): boolean | null {
   const raw = formData.get(name);
   if (typeof raw !== 'string' || raw === '') return null;
   return raw === 'true';
+}
+
+export async function renameAgencyProviderAction(
+  _previous: AgencyActionResult | undefined,
+  formData: FormData,
+): Promise<AgencyActionResult> {
+  const allowed = await authorize('agency:providers', 'agency.configure');
+  if (!allowed.ok) return { ok: false, message: allowed.message };
+
+  const parsed = parseSafely(providerRenameSchema, {
+    providerId: formData.get('providerId'),
+    name: formData.get('name'),
+    reason: formData.get('reason') ?? null,
+  });
+  if (!parsed.success) {
+    return {
+      ok: false,
+      message: describeFieldErrors(parsed.error.fieldErrors, INVALID),
+      fieldErrors: parsed.error.fieldErrors,
+    };
+  }
+
+  const input = parsed.data;
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase.rpc('rename_agency_provider', {
+    p_provider_id: input.providerId,
+    p_name: input.name,
+    p_reason: input.reason ?? null,
+  });
+  return settle(
+    error,
+    'Renaming a provider',
+    'Provider renamed. Every transaction already posted still resolves to it.',
+  );
 }
 
 export async function setServiceLimitAction(

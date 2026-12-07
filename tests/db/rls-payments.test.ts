@@ -628,6 +628,11 @@ describeDb('payment row level security', () => {
         // Operational task 5. Each activation precondition answered
         // separately. `security_invoker` over the provider registry.
         'agency_provider_readiness',
+        // Phase 7 §5. The service register: what each provider actually
+        // offers, with its own ceiling and its commission. `security_invoker`,
+        // so `agency_services`' own select policy decides the rows rather
+        // than the view's owner.
+        'agency_service_register',
         'agency_transaction_history',
         'agency_variance_report',
         'benefit_claim_portal_view',

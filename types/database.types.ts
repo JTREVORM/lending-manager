@@ -8948,6 +8948,14 @@ export type Database = {
         };
         Returns: string;
       };
+      rename_agency_provider: {
+        Args: {
+          p_name: string;
+          p_provider_id: string;
+          p_reason?: string | null;
+        };
+        Returns: undefined;
+      };
       register_agency_transaction_type: {
         Args: {
           p_provider_id: string;

@@ -839,26 +839,6 @@ export function isAgencyProviderCategoryCode(
 }
 
 /**
- * The seven categories the database is seeded with.
- *
- * Kept for exactly two purposes, and not as a vocabulary: the seed assertions
- * in `tests/db`, and the two modules' default roster category in
- * `lib/agency/modules.ts`, which has to name *a* category to open the
- * registered-accounts screen on. Nothing reads it to decide what a category
- * list contains, and `tests/integration/no-provider-hardcoding.test.ts`
- * asserts that no screen does.
- */
-export const SEEDED_AGENCY_PROVIDER_CATEGORIES = [
-  'mobile_money',
-  'agency_banking',
-  'utility',
-  'school_fees',
-  'tv_subscription',
-  'airtime_data',
-  'other',
-] as const;
-
-/**
  * One agent account or agent line, with its identity and today's position.
  *
  * The same row shape for a bank agent account and a Mobile Money line,
