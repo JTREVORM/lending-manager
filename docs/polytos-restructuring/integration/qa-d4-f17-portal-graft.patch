@@ -1,0 +1,236 @@
+From 67cf0c06658691a71ccc087cacea6f203e62e14e Mon Sep 17 00:00:00 2001
+From: trial <trial@local>
+Date: Mon, 7 Dec 2026 15:44:10 +0000
+Subject: [PATCH] QA-D4 and the F17 graft: the channel register reaches the
+ four portal surfaces
+
+---
+ app/(portal)/portal/benefits/page.tsx         | 11 +++++++++--
+ app/(portal)/portal/membership/page.tsx       | 15 +++++++++++++--
+ app/(portal)/portal/repayments/page.tsx       | 15 +++++++++++++--
+ app/(portal)/portal/statements/page.tsx       | 15 +++++++++++++--
+ components/portal/portal-membership-panel.tsx | 13 +++++++++++--
+ 5 files changed, 59 insertions(+), 10 deletions(-)
+
+diff --git a/app/(portal)/portal/benefits/page.tsx b/app/(portal)/portal/benefits/page.tsx
+index 8e4df31..a3e7ec9 100644
+--- a/app/(portal)/portal/benefits/page.tsx
++++ b/app/(portal)/portal/benefits/page.tsx
+@@ -12,6 +12,8 @@ import { guardPermission } from '@/lib/auth/guard';
+ import { listPortalClaims } from '@/lib/data/benefits';
+ import { getMembership } from '@/lib/data/membership';
+ import { getPortalFeatures } from '@/lib/data/portal';
++import { getPaymentChannels } from '@/lib/data/finance';
++import { paymentMethodLabels } from '@/lib/domain/payment';
+ 
+ export const metadata = { title: 'Benefits' };
+ 
+@@ -68,9 +70,14 @@ export default async function PortalBenefitsPage() {
+     );
+   }
+ 
+-  const [membership, claims] = await Promise.all([
++  const [membership, claims, channels] = await Promise.all([
+     getMembership(features.membershipId),
+     listPortalClaims(),
++    // Phase 7, F17. The channel register, so a payment reads as the name
++    // the business registered rather than a readable code. Any signed-in
++    // reader may select it (payment_channels_select_signed_in), this
++    // member included, and the row says nothing confidential.
++    getPaymentChannels(),
+   ]);
+ 
+   return (
+@@ -139,7 +146,7 @@ export default async function PortalBenefitsPage() {
+           />
+         </section>
+       ) : (
+-        <PortalClaimsPanel claims={claims} />
++        <PortalClaimsPanel claims={claims} methodLabels={paymentMethodLabels(channels)} />
+       )}
+     </div>
+   );
+diff --git a/app/(portal)/portal/membership/page.tsx b/app/(portal)/portal/membership/page.tsx
+index 752e906..a39e4b6 100644
+--- a/app/(portal)/portal/membership/page.tsx
++++ b/app/(portal)/portal/membership/page.tsx
+@@ -19,6 +19,8 @@ import {
+ } from '@/lib/data/member-loans';
+ import { getPortalFeatures } from '@/lib/data/portal';
+ import { getMembershipFeeReceipt } from '@/lib/data/savings';
++import { getPaymentChannels } from '@/lib/data/finance';
++import { paymentMethodLabels } from '@/lib/domain/payment';
+ 
+ export const metadata = { title: 'Membership' };
+ 
+@@ -78,7 +80,7 @@ export default async function PortalMembershipPage() {
+     );
+   }
+ 
+-  const [membership, feeReceipt, memberLoans, eligibility] = await Promise.all([
++  const [membership, feeReceipt, memberLoans, eligibility, channels] = await Promise.all([
+     getMembership(features.membershipId),
+     getMembershipFeeReceipt(features.membershipId),
+     features.clientId === null
+@@ -87,6 +89,11 @@ export default async function PortalMembershipPage() {
+     features.clientId === null
+       ? Promise.resolve(null)
+       : assessMemberLoanEligibility(features.clientId),
++    // Phase 7, F17. The channel register, so a payment reads as the name
++    // the business registered rather than a readable code. Any signed-in
++    // reader may select it (payment_channels_select_signed_in), this
++    // member included, and the row says nothing confidential.
++    getPaymentChannels(),
+   ]);
+ 
+   if (membership === null) {
+@@ -117,7 +124,11 @@ export default async function PortalMembershipPage() {
+         description="Your membership number and standing, the fee you paid, and what your membership entitles you to."
+       />
+ 
+-      <PortalMembershipPanel membership={membership} feeReceipt={feeReceipt} />
++      <PortalMembershipPanel
++        membership={membership}
++        feeReceipt={feeReceipt}
++        methodLabels={paymentMethodLabels(channels)}
++      />
+ 
+       <section aria-labelledby="member-lending-heading" className="min-w-0 space-y-3">
+         <h2 id="member-lending-heading" className="text-base">
+diff --git a/app/(portal)/portal/repayments/page.tsx b/app/(portal)/portal/repayments/page.tsx
+index 0ceaf94..094e70a 100644
+--- a/app/(portal)/portal/repayments/page.tsx
++++ b/app/(portal)/portal/repayments/page.tsx
+@@ -17,6 +17,8 @@ import { listClientDelinquency } from '@/lib/data/delinquency';
+ import { listClientPayments } from '@/lib/data/payments';
+ import { getPortalFeatures } from '@/lib/data/portal';
+ import { getLoanStatement } from '@/lib/data/reports';
++import { getPaymentChannels } from '@/lib/data/finance';
++import { paymentMethodLabels } from '@/lib/domain/payment';
+ 
+ export const metadata = { title: 'Repayments' };
+ 
+@@ -53,7 +55,7 @@ export default async function PortalRepaymentsPage() {
+   await guardPermission(ROUTES.portalRepayments, 'portal:view');
+   const features = await getPortalFeatures();
+ 
+-  const [positions, payments, branding] = await Promise.all([
++  const [positions, payments, branding, channels] = await Promise.all([
+     features.clientId === null
+       ? Promise.resolve([])
+       : listClientDelinquency(features.clientId),
+@@ -61,6 +63,11 @@ export default async function PortalRepaymentsPage() {
+       ? Promise.resolve([])
+       : listClientPayments(features.clientId),
+     getPortalBranding(),
++    // Phase 7, F17. The channel register, so a payment reads as the name
++    // the business registered rather than a readable code. Any signed-in
++    // reader may select it (payment_channels_select_signed_in), this
++    // member included, and the row says nothing confidential.
++    getPaymentChannels(),
+   ]);
+ 
+   const current = positions.filter((position) => position.state !== 'cleared');
+@@ -174,7 +181,11 @@ export default async function PortalRepaymentsPage() {
+           />
+         ) : (
+           <>
+-            <PortalPaymentHistory payments={payments} timeZone={branding.timezone} />
++            <PortalPaymentHistory
++              payments={payments}
++              timeZone={branding.timezone}
++              methodLabels={paymentMethodLabels(channels)}
++            />
+             <p className="text-text-muted text-sm">
+               Quote the receipt number if you ever need to ask about a payment. Every
+               receipt is also under{' '}
+diff --git a/app/(portal)/portal/statements/page.tsx b/app/(portal)/portal/statements/page.tsx
+index ae55b61..6ef1f3b 100644
+--- a/app/(portal)/portal/statements/page.tsx
++++ b/app/(portal)/portal/statements/page.tsx
+@@ -12,6 +12,8 @@ import { getPortalBranding } from '@/lib/data/company';
+ import { listClientPayments } from '@/lib/data/payments';
+ import { getPortalFeatures } from '@/lib/data/portal';
+ import { listClientLoans } from '@/lib/data/reports';
++import { getPaymentChannels } from '@/lib/data/finance';
++import { paymentMethodLabels } from '@/lib/domain/payment';
+ import { DateValue } from '@/components/ui/data-value';
+ import { Money } from '@/components/ui/money';
+ 
+@@ -50,12 +52,17 @@ export default async function PortalStatementsPage() {
+   await guardPermission(ROUTES.portalStatements, 'portal:view');
+   const features = await getPortalFeatures();
+ 
+-  const [loans, payments, branding] = await Promise.all([
++  const [loans, payments, branding, channels] = await Promise.all([
+     features.clientId === null ? Promise.resolve([]) : listClientLoans(features.clientId),
+     features.clientId === null
+       ? Promise.resolve([])
+       : listClientPayments(features.clientId),
+     getPortalBranding(),
++    // Phase 7, F17. The channel register, so a payment reads as the name
++    // the business registered rather than a readable code. Any signed-in
++    // reader may select it (payment_channels_select_signed_in), this
++    // member included, and the row says nothing confidential.
++    getPaymentChannels(),
+   ]);
+ 
+   // Statements exist for loans that were paid out. A draft or a cancelled
+@@ -141,7 +148,11 @@ export default async function PortalStatementsPage() {
+           />
+         ) : (
+           <>
+-            <PortalPaymentHistory payments={payments} timeZone={branding.timezone} />
++            <PortalPaymentHistory
++              payments={payments}
++              timeZone={branding.timezone}
++              methodLabels={paymentMethodLabels(channels)}
++            />
+             <p className="text-text-muted text-sm">
+               Quote the receipt number whenever you ask us about a payment. If you hold a
+               paper receipt that is not listed here, please bring it in and we will check
+diff --git a/components/portal/portal-membership-panel.tsx b/components/portal/portal-membership-panel.tsx
+index 3fb6557..3bc81ad 100644
+--- a/components/portal/portal-membership-panel.tsx
++++ b/components/portal/portal-membership-panel.tsx
+@@ -3,7 +3,7 @@ import { Badge } from '@/components/ui/badge';
+ import { Card } from '@/components/ui/card';
+ import { Money } from '@/components/ui/money';
+ import { DateValue } from '@/components/ui/data-value';
+-import { PAYMENT_METHOD_LABELS } from '@/lib/domain/payment';
++import { paymentMethodLabel, type PaymentMethodLabels } from '@/lib/domain/payment';
+ import { MEMBERSHIP_STATUS_LABELS, type MembershipStatus } from '@/lib/domain/membership';
+ import type { MembershipDetail } from '@/lib/data/membership';
+ import type { FeeReceiptSummary } from '@/lib/data/savings';
+@@ -45,10 +45,19 @@ import type { FeeReceiptSummary } from '@/lib/data/savings';
+ export function PortalMembershipPanel({
+   membership,
+   feeReceipt,
++  methodLabels,
+ }: {
+   readonly membership: MembershipDetail;
+   /** The registration fee as receipted, or null if none is posted. */
+   readonly feeReceipt: FeeReceiptSummary | null;
++  /**
++   * Phase 7, F17. The display names from the payment channel register, so a
++   * fee receipted through a channel the business registered reads as that
++   * channel's name. Optional, because `paymentMethodLabel` falls back to the
++   * historical names for a code recorded before the register existed — §8's
++   * requirement that an old receipt keeps reading correctly.
++   */
++  readonly methodLabels?: PaymentMethodLabels;
+ }) {
+   return (
+     <div className="min-w-0 space-y-4">
+@@ -147,7 +156,7 @@ export function PortalMembershipPanel({
+               <div className="min-w-0">
+                 <dt className="text-text-muted text-sm">How you paid</dt>
+                 <dd className="text-text break-words">
+-                  {PAYMENT_METHOD_LABELS[feeReceipt.paymentMethod]}
++                  {paymentMethodLabel(feeReceipt.paymentMethod, methodLabels)}
+                   {feeReceipt.externalReference === null
+                     ? ''
+                     : ` · ${feeReceipt.externalReference}`}
+-- 
+2.43.0
+
