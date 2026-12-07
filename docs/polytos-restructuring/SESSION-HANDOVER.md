@@ -3,24 +3,38 @@
 **Read this first.** It is written so that a Claude account with no conversation history can
 pick the project up from here.
 
-**Last updated** 6 December 2026
-**Updated at commit** `0b3f949` on **`polytos-integration`** — **Phases 1, 2, 3, 4 and 8 are
-accepted by the client.** Phase 8 was accepted on 6 December 2026 on the four green gates of
+**Last updated** 7 December 2026
+**Updated at commit** `66e2f80` on **`polytos-integration`** — **Phases 1, 2, 3, 4 and 8 are
+accepted by the client, and so is the preliminary integration.** Phase 8 was accepted on 6 December 2026 on the four green gates of
 run 47623610062. Track B passed **Phase 5** (PASS on `6039b97`, run 47511207385), has
 delivered **Phase 6** (`1c66576`) and is completing **Phase 7** on its own branch.
 
-**Preliminary integration is authorized and has been performed.** `polytos-integration` now
+**The preliminary integration is accepted.** The client verified CI run **47677944259** on
+`4bc1570` independently on 7 December 2026 and all four gates passed. `polytos-integration`
 carries Track A `23e084d` merged with the certified Track B checkpoint `e12e811` — both
 histories preserved in full, neither development branch touched, Claude 2 still free on
-`polytos-finance-agency`. It is *preliminary*, which means exactly this: **Phase 7 is not
-finished, and its final changes merge separately after certification.** Final integration and
-any broad Phase 9 implementation are **not authorized** and have not been begun.
+`polytos-finance-agency`. It is *preliminary*, and the acceptance order says so in terms:
+**this is not final Phase 7 integration or production acceptance.** Phase 7 is not finished,
+and its final changes merge separately after certification.
 
-**If you are resuming, read `INTEGRATION-HANDOVER.md` first** — it carries the exact commits
-integrated, the thirteen conflicts and their resolutions, the combined database result, what
-has and has not been run, and the one blocker that needs a decision (§9: the merge is
-committed locally and **not pushed**, because Track A's browser gate at `23e084d` will not go
-green on a harness defect introduced on Track A earlier today and fixed here). Then
+**Client delivery is promised for the morning of Wednesday 9 December 2026.**
+
+### Where to pick it up
+
+1. **`INTEGRATION-HANDOVER.md`** — the exact commits, the thirteen conflicts and their
+   resolutions, the combined database, what has and has not been run, how the Track A blocker
+   was cleared (§9), and where the work stands (§10).
+2. **`PHASE-9-AUDIT.md`** — six findings, three corrected, three held, with the evidence for
+   each and §8's list of what Phase 9 still owes.
+3. **`FINAL-OPERATIONAL-TEST-PLAN.md` §9** — the executable Phase 10 scenarios, twelve stages
+   of fourteen. Every row NOT VERIFIED, and §9.14 says why running them on the preliminary
+   integration would not count.
+4. **`manuals/`** — six first-draft user manuals with 39 real screenshots.
+
+**Two standing stops, from §14 of the acceptance order.** Stop for approval before merging the
+completed Phase 7 implementation, and before declaring Phase 9 complete. Neither has been done.
+
+Then
 `INTEGRATION-CONFLICT-MATRIX.md`, `COMBINED-MIGRATION-PLAN.md`,
 `FINAL-OPERATIONAL-TEST-PLAN.md`, `CLIENT-DOCUMENTATION-PLAN.md` and `PHASE-9-AUDIT.md`.
 

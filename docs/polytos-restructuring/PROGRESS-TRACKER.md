@@ -2,24 +2,32 @@
 
 Status of every phase, task, defect, migration and outstanding requirement.
 
-**Last updated** 6 December 2026 · **Branch** `polytos-integration` · **Commit at last update** `0b3f949`
+**Last updated** 7 December 2026 · **Branch** `polytos-integration` · **Commit at last update** `66e2f80`
 
-**Phase 8 is accepted.** **Preliminary integration is now authorized and has been performed**
-on `polytos-integration`: Track A `23e084d` merged with the certified Track B checkpoint
-`e12e811`, both histories preserved, neither development branch touched. It is *preliminary*:
-Phase 7 is still being completed by Claude 2 on `polytos-finance-agency` and merges separately
-after certification. Final integration and any broad Phase 9 implementation remain
-**unauthorized** and are not begun.
+**Phase 8 is accepted. The preliminary integration is accepted.** The client verified CI run
+**47677944259** on `4bc1570` independently on 7 December 2026 and all four gates passed. It is
+*preliminary*, and the acceptance order says so in terms: **this is not final Phase 7
+integration or production acceptance.** Phase 7 is still being completed by Claude 2 on
+`polytos-finance-agency` and merges separately after certification.
+
+**Client delivery is promised for the morning of Wednesday 9 December 2026.**
+
+**The blocker is cleared.** §1 of the acceptance order approved the harness-only correction on
+`polytos-customer-lending`; it is committed at **`17493c2`** and certified by CI run
+**47752384228** with **all four gates green** — the browser gate in 31 minutes, against 5.6
+hours of failures at `23e084d`. It touches two files, both byte-identical on
+`polytos-integration` already, so it was reconciled by verifying equivalence rather than by
+duplicating the patch, and both histories stand as written.
+
+**Phase 9 is authorized and under way, and is not complete.** Three corrections made, three
+findings held. `PHASE-9-AUDIT.md` is the record.
 
 The integration's own documents are `INTEGRATION-HANDOVER.md` (start here),
 `INTEGRATION-CONFLICT-MATRIX.md`, `COMBINED-MIGRATION-PLAN.md`,
-`FINAL-OPERATIONAL-TEST-PLAN.md`, `CLIENT-DOCUMENTATION-PLAN.md` and `PHASE-9-AUDIT.md`. The
-five earlier preparation documents are named at the top of `SESSION-HANDOVER.md`.
-
-**One blocker, needing a decision:** the merge is committed locally and **not pushed**, because
-Track A's browser gate at `23e084d` will not go green — a harness defect introduced on Track A
-earlier today, fixed here, which §1 and §3 of the authorization cannot both accommodate at that
-commit. `INTEGRATION-HANDOVER.md` §9 states the three options.
+`FINAL-OPERATIONAL-TEST-PLAN.md` (whose §9 is now the executable Phase 10 scenarios),
+`CLIENT-DOCUMENTATION-PLAN.md`, `PHASE-9-AUDIT.md`, and the six first-draft user manuals in
+`manuals/`. The five earlier preparation documents are named at the top of
+`SESSION-HANDOVER.md`.
 
 ## Status vocabulary
 

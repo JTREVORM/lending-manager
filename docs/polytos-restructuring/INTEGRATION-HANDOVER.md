@@ -380,6 +380,15 @@ Done since acceptance:
 3. Three Phase 9 corrections, each independently verified, with before-and-after evidence.
 4. Pass P-H: the Manager, Member and Client roles, 204 page loads, 0 defects.
 
+**One mistake of mine, recorded rather than tidied away.** §12 of the acceptance order says
+*"Avoid unnecessarily cancelling running CI through repeated documentation-only pushes."* I
+pushed the documentation commit `66e2f80` while `c751575`'s browser gate was still running, and
+GitHub cancelled it. Three of that run's four gates had already finished green — checks,
+database and security release rehearsal — and the fourth was cut at about forty minutes.
+Nothing is lost: `66e2f80` contains every line `c751575` did, so its own run gives the browser
+gate the same code. But it cost CI time for no reason, and the remedy is the obvious one:
+hold documentation changes locally until the gate in flight reports.
+
 Queued, and not blocked on Claude 2:
 
 5. F9-02's copy.

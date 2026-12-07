@@ -2,7 +2,7 @@
 
 Every business workflow that must pass before the system is accepted.
 
-**Last updated** 6 December 2026 · **Branch** `polytos-integration`, which now carries
+**Last updated** 7 December 2026 · **Branch** `polytos-integration`, which now carries
 Track A `23e084d` and Track B `e12e811`. Track A's sections were recorded on
 `polytos-customer-lending` and Track B's on `polytos-finance-agency`; branch transitions are
 recorded in `SESSION-HANDOVER.md`.
@@ -11,8 +11,17 @@ recorded in `SESSION-HANDOVER.md`.
 build.** That remains true after preliminary integration: a scenario proven on Track A was
 proven against Track A's schema, navigation and capability set, and the combination is a
 state neither track ever built. The plan for the **integrated** application is
-`FINAL-OPERATIONAL-TEST-PLAN.md`, where every integrated scenario is marked `NOT VERIFIED`.
-Nothing here may be read across to the integrated build.
+`FINAL-OPERATIONAL-TEST-PLAN.md`, where every integrated scenario is marked `NOT VERIFIED`,
+and its **§9** now says how to run each one. Nothing here may be read across to the integrated
+build.
+
+**The preliminary integration's acceptance does not change that.** CI run 47677944259 on
+`4bc1570` passed all four gates and the client verified it independently, and three isolated
+browser projects have since been run on that head — `document-storage` 22 passed,
+`opening-business` 19 passed, `fresh-install` 11 passed. That is a great deal of evidence that
+the combined build works. It is **not** operational acceptance, because none of it runs the
+business's life as a sequence, and because §8 of the acceptance order requires every final
+acceptance scenario to be re-verified against the final integrated release.
 
 ## Columns
 
