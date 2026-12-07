@@ -348,9 +348,7 @@ async function registerProvider(
   await form.getByLabel(/^Agreement reference/i).fill(`${code}-AGR`);
 
   await form.getByRole('button', { name: /^register provider$/i }).click();
-  await expect(page.getByText(code, { exact: false }).first()).toBeVisible({
-    timeout: 20_000,
-  });
+  await expect(page.getByText(/Provider registered/i)).toBeVisible({ timeout: 20_000 });
 
   const row = await queryHarnessOne<{ id: string }>(
     `select id::text as id from public.agency_service_providers where code = $1`,
@@ -371,6 +369,14 @@ async function approveTerms(
   await form.getByLabel(/^Agreement reference/i).fill(reference);
   await form.getByLabel(/^What you checked/i).fill('the signed agreement, clause 4');
   await form.getByRole('button', { name: /^approve terms$/i }).click();
+  // The action's own words, waited for before the caller's next step.
+  // Without this the chain raced its own submission: the next screen's
+  // chooser was read before the revalidation had put the provider in it, and
+  // a scenario reported a provisioning step as impossible when it had simply
+  // not finished.
+  await expect(page.getByText(/Commercial terms approved/i)).toBeVisible({
+    timeout: 20_000,
+  });
 }
 
 async function approveFacility(
@@ -385,6 +391,9 @@ async function approveFacility(
   await form.getByLabel(/^Facility/i).fill(limit);
   await form.getByLabel(/^Granted under/i).fill(reference);
   await form.getByRole('button', { name: /^approve facility$/i }).click();
+  await expect(page.getByText(/Float facility approved/i)).toBeVisible({
+    timeout: 20_000,
+  });
 }
 
 async function makeLive(page: Page, provider: RegExp, reference: string): Promise<void> {
@@ -393,6 +402,20 @@ async function makeLive(page: Page, provider: RegExp, reference: string): Promis
   await choose(form, /^Provider to make live/i, provider);
   await form.getByLabel(/^Authorized under/i).fill(reference);
   await form.getByRole('button', { name: /^make live$/i }).click();
+
+  // The page's own statement that it went live, rather than the action's
+  // sentence. Activation revalidates the route, which re-renders the
+  // provisioning panel and clears the result React was holding — so waiting
+  // on "Provider is live" raced the revalidation and reported a provider that
+  // had in fact gone live as one that had not. The chooser only offers
+  // providers that are complete and not yet live, so its no longer offering
+  // this one is the screen saying the same thing and surviving a re-render.
+  await expect(
+    page
+      .getByLabel(/^Provider to make live/i)
+      .locator('option')
+      .filter({ hasText: provider }),
+  ).toHaveCount(0, { timeout: 20_000 });
 }
 
 /** Register a service for a provider, through the Phase 7 form. */
@@ -469,16 +492,25 @@ async function mandate(page: Page, provider: RegExp): Promise<void> {
   await visit(page, '/agency/staffing');
   await expectNoErrorBoundary(page);
 
-  const forms = page.getByRole('form', { name: provider });
-  const count = await forms.count();
-  expect(count, 'no counter-mandate form for this provider').toBeGreaterThan(0);
+  const total = await page.getByRole('form', { name: provider }).count();
+  expect(total, 'no counter-mandate form for this provider').toBeGreaterThan(0);
 
-  for (let i = 0; i < count; i += 1) {
-    const form = forms.nth(i);
+  // Re-read the forms after each submission rather than holding an index into
+  // them. Authorising revalidates the route, so the list re-renders and an
+  // `nth(i)` taken before the first submit points at a detached node — which
+  // is how this helper came to wait out a three-minute timeout on a page that
+  // had done exactly what it was asked.
+  for (let done = 0; done < total; done += 1) {
+    const remaining = page
+      .getByRole('form', { name: provider })
+      .filter({ has: page.getByRole('option', { name: /Namirembe Grace/i }) });
+    if ((await remaining.count()) === 0) break;
+
+    const form = remaining.first();
     await choose(form, /^Authorise$/i, /Namirembe Grace/i);
     await form.getByLabel(/^Mandate reference or note/i).fill('P7X counter mandate');
     await form.getByRole('button', { name: /^authorise on this account$/i }).click();
-    await expect(page.getByText(/authoris|authoriz/i).first()).toBeVisible({
+    await expect(page.getByText(/Authorised\. They may now record/i).first()).toBeVisible({
       timeout: 20_000,
     });
   }
@@ -501,6 +533,7 @@ async function topUpFloat(
   await form.getByLabel(/^Provider reference$/i).fill(reference);
   await form.getByRole('button', { name: /^record top-up$/i }).click();
 }
+
 
 /**
  * Record one transaction at the counter, leaving it awaiting verification.
@@ -594,6 +627,53 @@ async function tradeOnce(
     await sendForVerification(page, options.reference);
   });
   await signedIn(browser, 'owner', (page) => verifyAndPost(page, options.reference));
+}
+
+/**
+ * Put opening capital in the branch till — fixture preparation, not a step
+ * under test.
+ *
+ * §4 of the acceptance order permits SQL *"for controlled fixture
+ * preparation"*, and this is the case it is for. A float top-up is refused
+ * when the till cannot cover it, which is the control working: `/agency/float/
+ * replenish` answered *"Cash at Hand — Head Office holds 0 shillings
+ * available … which is less than the 2000000 being taken out of it."*
+ *
+ * The seeded installation's till is spent, so a scenario about float would be
+ * asserting against the seed's cash position rather than against the float
+ * operations. This does what the business does first — Dr the branch till,
+ * Cr `3000 Owner Capital`, for the shortfall only — through `post_journal`,
+ * the same function and the same entry type `fixtures.ts` uses for the
+ * lending drawer, and for the same stated reason: there is no capital screen
+ * that posts owner capital into a till, and inventing one for a test would be
+ * inventing a product.
+ *
+ * Nothing under test is prepared this way. Every float top-up, trade,
+ * settlement and refusal below goes through a form.
+ */
+async function fundBranchTill(atLeast: number): Promise<void> {
+  await queryHarness(
+    `select public.post_journal(
+              b.id, public.business_date(), 'P7X opening capital for the branch',
+              'opening_balance', null, null, null,
+              jsonb_build_array(
+                jsonb_build_object('account_id',
+                                   public.branch_cash_account(b.id, 'cash_at_hand'),
+                                   'debit', g.shortfall, 'credit', 0),
+                jsonb_build_object('account_id', public.ledger_account_by_code('3000'),
+                                   'debit', 0, 'credit', g.shortfall)
+              ))
+       from public.branches b
+       cross join lateral (
+         select greatest(
+                  $1::bigint
+                    - public.cash_account_available_balance(
+                        public.branch_cash_account(b.id, 'cash_at_hand')),
+                  0)::bigint as shortfall
+       ) g
+      where b.status = 'active' and g.shortfall > 0`,
+    [atLeast],
+  );
 }
 
 /** The journal lines a posted transaction wrote, in account-code order. */
@@ -1442,5 +1522,559 @@ test.describe('P7X — a previously unknown Mobile Money provider', () => {
         timeout: 20_000,
       });
     });
+  });
+});
+
+// ===========================================================================
+// P7X-06, P7X-12, P7X-13, P7X-14 — several accounts on one provider, and float
+// ===========================================================================
+
+test.describe('P7X — multiple accounts, electronic float and its floor', () => {
+  const CAT = 'float.category';
+  const PRV = 'float.provider';
+  const T1 = 'float.till1';
+  const T2 = 'float.till2';
+  const SVC = 'float.service';
+
+  test('[P7X-06a] a float category, a provider and two accounts on it', async ({
+    browser,
+  }) => {
+    forget('float.');
+
+    const till1 = `p7x-head-${suffix()}`;
+    const till2 = `p7x-second-${suffix()}`;
+    remember(T1, till1);
+    remember(T2, till2);
+
+    const categoryCode = await signedIn(browser, 'owner', async (page) => {
+      const category = await registerCategory(page, {
+        ...NEW_WALLET_CATEGORY,
+        code: 'two_tills',
+        name: 'Two-till wallet agency',
+      });
+      remember(CAT, category.code);
+      return category.code;
+    });
+
+    // The Manager registers the partner and an Owner approves it. Not one
+    // officer doing both: `agency_provider_terms_approval_guard` refuses that
+    // with "You cannot approve or verify your own work", which is SD001 and
+    // the control P7X-04b asserts in its own right.
+    const provider = await signedIn(browser, 'manager', async (page) => {
+      const registered = await registerProvider(page, {
+        name: 'Nalubaale Wallet Services',
+        category: rx(categoryCode),
+        money: /Electronic float|float/i,
+        commissionBps: MONEY.commissionBps,
+      });
+      remember(PRV, registered.code);
+      remember(`${PRV}.name`, registered.name);
+      remember(`${PRV}.id`, registered.id);
+      return registered;
+    });
+
+    await signedIn(browser, 'owner', async (page) => {
+      await approveTerms(page, rx(provider.name), `${provider.code}-AGR`);
+      await approveFacility(
+        page,
+        rx(provider.name),
+        '20000000',
+        `${provider.code}-FAC`,
+      );
+      remember(
+        SVC,
+        await registerService(page, {
+          provider: rx(provider.code),
+          service: PROVIDER_SERVICES[0]!,
+          asks: [/^An account number$/i],
+        }),
+      );
+
+      // §7's "multiple bank agency accounts" and "multiple Mobile Money
+      // lines", which is the whole of the requirement: a provider with one
+      // account proves nothing about whether the posting engine keeps two
+      // apart. The two fixture accounts differ in their opening float and in
+      // their low-balance floor.
+      await openAccount(page, {
+        module: 'mobile_money',
+        provider: rx(provider.code),
+        tillName: till1,
+        label: PROVIDER_ACCOUNTS[0]!.label,
+      });
+      await openAccount(page, {
+        module: 'mobile_money',
+        provider: rx(provider.code),
+        tillName: till2,
+        label: PROVIDER_ACCOUNTS[1]!.label,
+      });
+      await shot(page, 'p7x-06a-two-lines-open');
+    });
+
+    await signedIn(browser, 'owner2', (page) =>
+      makeLive(page, rx(provider.name), `${provider.code}-BOARD`),
+    );
+
+    const rows = await queryHarness<{ till_name: string; code: string }>(
+      `select a.till_name, la.code
+         from public.agency_provider_float_accounts a
+         join public.ledger_accounts la on la.id = a.ledger_account_id
+        where a.provider_id = $1 and a.status = 'active'
+        order by a.till_name`,
+      [provider.id],
+    );
+    expect(rows.map((r) => r.till_name).sort()).toEqual([till1, till2].sort());
+
+    // Two accounts, two ledger accounts. One shared account would make the
+    // two lines indistinguishable in the books, which is the thing §7 is
+    // about.
+    expect(new Set(rows.map((r) => r.code)).size, 'the two lines share a ledger account').toBe(
+      2,
+    );
+  });
+
+  test('[P7X-12] topping up one line raises that line and recognises no income', async ({
+    browser,
+  }) => {
+    const provider = recallProvider(PRV, 'P7X-06a');
+    const till1 = required(T1, 'P7X-06a');
+
+    // The seeded till is spent, and a top-up it cannot cover is refused —
+    // which is the control working, and not what this scenario is about.
+    await fundBranchTill(MONEY.floatTopUp + MONEY.tradingVolume + 1_000_000);
+
+    const before = await floatHeld(provider.id);
+    const reference = ref('TOPUP');
+
+    await signedIn(browser, 'owner', async (page) => {
+      await topUpFloat(page, rx(till1), MONEY.floatTopUp, reference);
+      await expect(page.getByText(/Float replenished/i)).toBeVisible({
+        timeout: 20_000,
+      });
+      await shot(page, 'p7x-12-float-topped-up');
+    });
+
+    // "Float rises by the exact amount."
+    expect(await floatHeld(provider.id)).toBe(before + MONEY.floatTopUp);
+
+    // "The journal moves cash to the float asset; no income is recognised on
+    // a top-up." A top-up that credited commission would overstate income
+    // before a single customer had been served.
+    const lines = await queryHarness<{ code: string; debit: string; credit: string }>(
+      `select la.code, jl.debit::text as debit, jl.credit::text as credit
+         from public.agency_float_replenishments m
+         join public.journal_lines jl on jl.entry_id = m.journal_entry_id
+         join public.ledger_accounts la on la.id = jl.account_id
+        where m.provider_reference = $1`,
+      [reference],
+    );
+    expect(lines.length, 'the top-up wrote no journal').toBeGreaterThan(0);
+
+    const debits = lines.reduce((sum, l) => sum + Number(l.debit), 0);
+    const credits = lines.reduce((sum, l) => sum + Number(l.credit), 0);
+    expect(debits, 'the top-up journal does not balance').toBe(credits);
+    expect(debits).toBe(MONEY.floatTopUp);
+
+    for (const line of lines) {
+      expect(
+        line.code,
+        `the top-up touched income account ${line.code}`,
+      ).not.toMatch(/^4/);
+    }
+
+    // And the other line is untouched. §7's segregation requirement, read at
+    // the level of two accounts on one provider.
+    const other = await queryHarnessOne<{ balance: string }>(
+      `select coalesce(sum(jl.debit - jl.credit), 0)::text as balance
+         from public.agency_provider_float_accounts a
+         join public.journal_lines jl on jl.account_id = a.ledger_account_id
+        where a.provider_id = $1 and a.till_name <> $2`,
+      [provider.id, till1],
+    );
+    expect(Number(other.balance), 'a top-up on one line moved the other').toBe(0);
+  });
+
+  test('[P7X-06] the two lines carry their own low-balance floors', async ({
+    browser,
+  }) => {
+    /**
+     * §7: *"Both lines post independently; the low-balance warning fires on
+     * the tight line while the other stays quiet. A single shared threshold
+     * would make the two indistinguishable."*
+     *
+     * The fixture gives the two accounts floors of 500,000 and 1,000,000.
+     * `finance_low_balance_thresholds` has an `account_id` column and
+     * `set_low_balance_threshold()` takes `p_account_id`, so the database can
+     * hold a floor per account. The screen is what this scenario asks about.
+     */
+    const provider = recallProvider(PRV, 'P7X-06a');
+    const till1 = required(T1, 'P7X-06a');
+    const till2 = required(T2, 'P7X-06a');
+
+    const reachable = await signedIn(browser, 'owner', async (page) => {
+      await visit(page, '/settings/payments');
+      await expectNoErrorBoundary(page);
+      await shot(page, 'p7x-06-low-balance-register');
+
+      const form = formWithButton(page, /^set the floor$/i);
+      if ((await form.count()) === 0) return false;
+      // Can either line be named on the floor form at all?
+      return (
+        (await offers(form, /^Cash account\*/i, rx(till1))) ||
+        (await offers(form, /^Cash account\*/i, rx(till2)))
+      );
+    });
+
+    expect(
+      reachable,
+      'no screen sets a low-balance floor for an individual agency float ' +
+        'line: /settings/payments offers a floor per cash account *kind*, and ' +
+        'every provider float line in the business shares the kind ' +
+        "`agency_float`, so the two lines of one provider cannot be given " +
+        'different floors. set_low_balance_threshold(p_cash_kind, p_account_id, ' +
+        '…) accepts an account, and no screen passes one.',
+    ).toBe(true);
+
+    const floors = await queryHarness<{ till_name: string; threshold: string }>(
+      `select a.till_name, t.threshold::text as threshold
+         from public.agency_provider_float_accounts a
+         join public.finance_low_balance_thresholds t on t.account_id = a.ledger_account_id
+        where a.provider_id = $1 order by a.till_name`,
+      [provider.id],
+    );
+    expect(
+      new Set(floors.map((f) => f.threshold)).size,
+      'the two lines do not carry different floors',
+    ).toBe(2);
+  });
+
+  test('[P7X-13] trading draws the float down line by line', async ({ browser }) => {
+    const provider = recallProvider(PRV, 'P7X-06a');
+    const till1 = required(T1, 'P7X-06a');
+    const service = required(SVC, 'P7X-06a');
+
+    await signedIn(browser, 'owner', (page) => mandate(page, rx(provider.name)));
+
+    const before = await floatHeld(provider.id);
+    const reference = ref('TRADE');
+
+    await tradeOnce(browser, {
+      service: rx(service),
+      amount: MONEY.tradingVolume,
+      reference,
+      till: rx(till1),
+    });
+
+    // §7: *"Float falls transaction by transaction."* It falls, and that is
+    // the right direction: a customer deposit at an agency counter is the
+    // customer handing over cash and the agent sending electronic money the
+    // other way, so the till rises and the float is spent. The first draft of
+    // this assertion expected a rise and was wrong; the application was not.
+    const after = await floatHeld(provider.id);
+    expect(
+      after,
+      'a customer deposit did not draw the float down by the amount deposited',
+    ).toBe(before - MONEY.tradingVolume);
+
+    // The journal balances, line by line, which is the only reading that
+    // makes the figure above evidence rather than a coincidence.
+    const lines = await linesOf(reference);
+    expect(lines.length, 'the posted transaction wrote no journal').toBeGreaterThan(0);
+    const debits = lines.reduce((sum, l) => sum + l.debit, 0);
+    const credits = lines.reduce((sum, l) => sum + l.credit, 0);
+    expect(debits, 'the transaction journal does not balance').toBe(credits);
+
+    const book = await trialBalance();
+    expect(book.debit, 'the trial balance no longer balances').toBe(book.credit);
+  });
+
+  test('[P7X-14] a withdrawal larger than the float holds is refused', async ({
+    browser,
+  }) => {
+    const provider = recallProvider(PRV, 'P7X-06a');
+    const till1 = required(T1, 'P7X-06a');
+
+    // A withdrawal service on the same provider, so the refusal is about the
+    // money and not about the direction.
+    const service = await signedIn(browser, 'owner', (page) =>
+      registerService(page, {
+        provider: rx(provider.code),
+        service: { ...PROVIDER_SERVICES[1]!, maximumAmount: 99_999_999 },
+        asks: [/^An account number$/i],
+      }),
+    );
+
+    const before = await floatHeld(provider.id);
+    const reference = ref('OVERDRAWN');
+
+    await signedIn(browser, 'secretary', async (page) => {
+      await recordAtCounter(page, {
+        service: rx(service),
+        amount: MONEY.overdrawnWithdrawal,
+        reference,
+        till: rx(till1),
+      });
+      // The same control Phase 10 F-06 proves for the lending drawer, on the
+      // agency till: refused, and the screen says what it could not cover.
+      await expect(
+        page
+          .getByText(
+            /insufficient|not enough|cannot cover|exceeds|too (?:much|large)|float/i,
+          )
+          .first(),
+      ).toBeVisible({ timeout: 20_000 });
+      await shot(page, 'p7x-14-overdrawn-withdrawal-refused');
+    });
+
+    // Refused and nothing posted. A refusal that still wrote a journal would
+    // be worse than no control at all.
+    expect(await floatHeld(provider.id), 'a refused withdrawal moved the float').toBe(
+      before,
+    );
+    const posted = await queryHarness<{ status: string }>(
+      `select status from public.agency_transactions
+        where provider_reference = $1 and status = 'posted'`,
+      [reference],
+    );
+    expect(posted, 'a refused withdrawal was posted anyway').toEqual([]);
+
+    const book = await trialBalance();
+    expect(book.debit).toBe(book.credit);
+  });
+});
+
+// ===========================================================================
+// P7X-07, P7X-08, P7X-09, P7X-22 — a cash account kind, a payment channel,
+// and a repayment that reaches the new account and no other
+// ===========================================================================
+
+test.describe('P7X — dynamic cash account kinds and payment channels', () => {
+  const KIND = 'f17.kind';
+  const CHANNEL = 'f17.channel';
+  const CHANNEL_NAME = 'f17.channelName';
+
+  test('[P7X-07] the Owner registers a cash account kind, and a branch account appears', async ({
+    browser,
+  }) => {
+    forget('f17.');
+    const code = `${NEW_CASH_KIND.code}_${suffix()}`;
+    const name = `${NEW_CASH_KIND.name} ${code}`;
+    remember(KIND, code);
+    remember(`${KIND}.name`, name);
+
+    await signedIn(browser, 'owner', async (page) => {
+      await visit(page, '/settings/payments');
+      await expectNoErrorBoundary(page);
+
+      const form = formWithButton(page, /^register the cash account$/i);
+      await form.getByLabel(/^Code\*/i).fill(code);
+      await form.getByLabel(/^Name\*/i).fill(name);
+      // The 1000 series is current assets; the application assigns the number.
+      await form.getByLabel(/^Chart of accounts prefix/i).fill('1060');
+      await form.getByLabel(/^Each branch gets its own account/i).check();
+      await form.getByLabel(/^At most one account per branch/i).check();
+      await form.getByLabel(/^Because\*/i).fill('P7X acceptance scenario.');
+
+      await form
+        .getByRole('button', { name: /^register the cash account$/i })
+        .click();
+      await expect(page.getByText(/Cash kind registered/i)).toBeVisible({
+        timeout: 20_000,
+      });
+      await shot(page, 'p7x-07-cash-kind-registered');
+    });
+
+    const kind = await queryHarnessOne<{ prefix: string; is_active: boolean }>(
+      `select account_code_prefix as prefix, is_active
+         from public.cash_account_kinds where code = $1`,
+      [code],
+    );
+    expect(kind.is_active).toBe(true);
+    expect(kind.prefix).toBe('1060');
+
+    // §7: *"a branch cash account is created for it. Asserted by name, not by
+    // code: the application assigns `1060-BR…` and a fixture naming a code
+    // would assert a numbering scheme."*
+    const accounts = await queryHarness<{ code: string; name: string; type: string }>(
+      `select code, name, account_type as type from public.ledger_accounts
+        where cash_kind = $1`,
+      [code],
+    );
+    expect(accounts.length, 'no branch cash account was created for the kind').toBe(1);
+    expect(accounts[0]!.name).toContain(name);
+    expect(accounts[0]!.type).toBe('asset');
+    expect(accounts[0]!.code).toMatch(/^1060/);
+  });
+
+  test('[P7X-22] the Manager cannot create a payment channel', async ({ browser }) => {
+    const before = await queryHarnessOne<{ n: string }>(
+      `select count(*)::text as n from public.payment_channels`,
+    );
+
+    await signedIn(browser, 'manager', async (page) => {
+      await visit(page, '/settings/payments');
+
+      const form = formWithButton(page, /^register the method$/i);
+      if ((await form.count()) === 0) {
+        await shot(page, 'p7x-22-manager-has-no-register');
+        return;
+      }
+
+      const code = `mgr_${suffix()}`;
+      await form.getByLabel(/^Code\*/i).fill(code);
+      await form.getByLabel(/^Name\*/i).fill(`Manager attempt ${code}`);
+      await choose(form, /^Settles into\*/i, /Cash at hand/i);
+      await form.getByLabel(/^Because\*/i).fill('P7X acceptance scenario.');
+      await form.getByRole('button', { name: /^register the method$/i }).click();
+      await expect(
+        page.getByText(/not authorized|not authorised|permission/i).first(),
+      ).toBeVisible({ timeout: 20_000 });
+      await shot(page, 'p7x-22-manager-refused');
+    });
+
+    const after = await queryHarnessOne<{ n: string }>(
+      `select count(*)::text as n from public.payment_channels`,
+    );
+    expect(after.n, 'the Manager registered a payment channel').toBe(before.n);
+  });
+
+  test('[P7X-08] a payment channel settles into the kind just registered', async ({
+    browser,
+  }) => {
+    const kind = required(KIND, 'P7X-07');
+    const kindName = required(`${KIND}.name`, 'P7X-07');
+    const code = `${NEW_CHANNEL.code}_${suffix()}`;
+    // The code is in the name too: a payment form chooses a method by its
+    // name, so two runs leaving two identically named tiles would make the
+    // click ambiguous.
+    const name = `${NEW_CHANNEL.name} ${code}`;
+    remember(CHANNEL, code);
+    remember(CHANNEL_NAME, name);
+
+    await signedIn(browser, 'owner', async (page) => {
+      await visit(page, '/settings/payments');
+      await expectNoErrorBoundary(page);
+
+      const form = formWithButton(page, /^register the method$/i);
+      await form.getByLabel(/^Code\*/i).fill(code);
+      await form.getByLabel(/^Name\*/i).fill(name);
+      await choose(form, /^Settles into\*/i, rx(kindName));
+      // Set explicitly either way: the box arrives ticked, so a test that only
+      // ever checked it would register every method the same way.
+      await form
+        .getByLabel(/must enter a transaction reference/i)
+        .setChecked(false);
+      await form.getByLabel(/^Because\*/i).fill('P7X acceptance scenario.');
+
+      await form.getByRole('button', { name: /^register the method$/i }).click();
+      await expect(page.getByText(/Payment channel registered/i)).toBeVisible({
+        timeout: 20_000,
+      });
+      await shot(page, 'p7x-08-channel-registered');
+    });
+
+    const row = await queryHarnessOne<{ cash_kind: string; is_active: boolean }>(
+      `select cash_kind, is_active from public.payment_channels where code = $1`,
+      [code],
+    );
+    expect(row.cash_kind, 'the channel does not settle into the new kind').toBe(kind);
+    expect(row.is_active).toBe(true);
+
+    // §7: *"The channel is offered for repayments and savings."* Both, because
+    // a channel offered on one form and not the other is half a registration.
+    await signedIn(browser, 'owner', async (page) => {
+      await visit(page, `/payments/new?loanId=${fixtures.loans.current}`);
+      await expectNoErrorBoundary(page);
+      await expect(page.getByText(name, { exact: true }).first()).toBeVisible({
+        timeout: 20_000,
+      });
+      await shot(page, 'p7x-08-channel-on-repayment-form');
+
+      await visit(page, `/savings/${fixtures.savings.saving}/deposit`);
+      await expectNoErrorBoundary(page);
+      await expect(page.getByText(name, { exact: false }).first()).toBeVisible({
+        timeout: 20_000,
+      });
+      await shot(page, 'p7x-08-channel-on-savings-form');
+    });
+  });
+
+  test('[P7X-09] a repayment through the new channel reaches that account and no other', async ({
+    browser,
+  }) => {
+    const kind = required(KIND, 'P7X-07');
+    const channelCode = required(CHANNEL, 'P7X-08');
+    const channelName = required(CHANNEL_NAME, 'P7X-08');
+
+    const account = await queryHarnessOne<{ id: string; code: string }>(
+      `select id::text as id, code from public.ledger_accounts where cash_kind = $1`,
+      [kind],
+    );
+
+    const balanceOf = async (accountId: string): Promise<number> => {
+      const row = await queryHarnessOne<{ balance: string }>(
+        `select coalesce(sum(jl.debit - jl.credit), 0)::text as balance
+           from public.journal_lines jl where jl.account_id = $1`,
+        [accountId],
+      );
+      return Number(row.balance);
+    };
+
+    const otherKinds = await queryHarness<{ id: string; code: string }>(
+      `select id::text as id, code from public.ledger_accounts
+        where cash_kind is not null and cash_kind <> $1`,
+      [kind],
+    );
+    const before = new Map<string, number>();
+    for (const other of otherKinds) before.set(other.id, await balanceOf(other.id));
+    const beforeNew = await balanceOf(account.id);
+
+    const paid = await signedIn(browser, 'secretary', async (page) => {
+      await visit(page, `/payments/new?loanId=${fixtures.loans.current}`);
+      await expectNoErrorBoundary(page);
+
+      await page.getByText(channelName, { exact: true }).click();
+
+      // The minimum the form itself states. A figure typed into a test would
+      // be asserting against the seeded schedule, and Continue is disabled
+      // below the minimum — which looks exactly like a channel rule failing.
+      const hint = page.getByText(/At least UGX/);
+      await expect(hint).toBeVisible();
+      const text = (await hint.textContent()) ?? '';
+      const minimum = /At least UGX\s*([\d,]+)/.exec(text)?.[1]?.replace(/,/g, '');
+      expect(minimum, 'the form does not state a minimum payment').toBeDefined();
+
+      await page.getByLabel('Amount received').fill(minimum ?? '');
+      await page.getByRole('button', { name: /^continue$/i }).click();
+      await expect(page.getByText('Confirm this payment')).toBeVisible();
+      await page.getByRole('button', { name: /^record /i }).click();
+      await page.waitForURL(/\/payments\/[0-9a-f-]{36}/, { timeout: 30_000 });
+      await shot(page, 'p7x-09-repayment-receipt');
+      return Number(minimum);
+    });
+
+    // §7: *"The money reaches the new cash account **and no other**."*
+    expect(
+      await balanceOf(account.id),
+      `the repayment did not reach ${account.code}`,
+    ).toBe(beforeNew + paid);
+
+    for (const other of otherKinds) {
+      expect(
+        await balanceOf(other.id),
+        `a payment through ${channelCode} moved ${other.code}`,
+      ).toBe(before.get(other.id));
+    }
+
+    // And the payment carries the channel, which is what keeps it reportable.
+    const payment = await queryHarnessOne<{ method: string }>(
+      `select payment_method as method from public.loan_payments
+        order by created_at desc limit 1`,
+    );
+    expect(payment.method).toBe(channelCode);
+
+    // §7: *"and the trial balance still balances. This is the case that would
+    // break if a channel were still a CHECK."*
+    const book = await trialBalance();
+    expect(book.debit, 'the trial balance no longer balances').toBe(book.credit);
   });
 });
