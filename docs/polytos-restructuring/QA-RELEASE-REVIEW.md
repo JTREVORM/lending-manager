@@ -36,8 +36,9 @@ corrected rather than deleted.
 
 > # NO-GO for production on Wednesday morning — and the reason is no longer the software.
 >
-> **Every software condition I was asked to test is now met on a real integrated
-> commit. The conditions that forbid Wednesday are the three nobody has touched.**
+> **The application meets every §7 requirement I was asked to test, on a real
+> integrated commit. What forbids Wednesday is production, which nobody has touched —
+> and one gate that is red on two tests rather than on the software.**
 >
 > 1. **Production has never been read**, and **there is no approved recovery point.**
 >    This forbids a Wednesday deployment *independently of every test result in this
@@ -57,7 +58,12 @@ corrected rather than deleted.
 > full acceptance suite passes on the release candidate and the book it writes
 > reconciles to the shilling.
 >
-> **No open release-critical software defect is known to me on `9f3e9f2`.**
+> **No open release-critical *application* defect is known to me on `9f3e9f2`.** The
+> browser gate is red on two tests, and I have reproduced and diagnosed both: one
+> expects a float account code that per-line segregation has superseded, and one is
+> an assertion that can no longer fail for the reason it was written. **QA-D7.**
+> Neither is a defect in the application, and **the gate is still red**, so condition
+> 5 is not met.
 
 ---
 
@@ -182,7 +188,7 @@ once it has been run against the thing it describes.**
 | 2 | Final integration complete | ❌ | ✅ **satisfied** | **Changed.** `polytos-integration` `2d951dc` contains Phase 7, the fee correction and this branch. It typechecks, lints and builds; **QA-D4 is corrected in it** |
 | 3 | Phase 9 complete | ⚠️ | ⚠️ **reported complete, not verified by me** | `9f3e9f2` records the three-viewport run, 61 of 64, with the three failures attributed to an ordering dependency in a test. Outside my assignment; **I did not re-run it** |
 | 4 | Phase 10 complete | ❌ preliminary | ✅ **satisfied for the §7 scope** | **48 passed, 0 failed, 2.7 minutes** on a freshly seeded installation at `9f3e9f2` — all 25 §7 scenarios, the three §6 inspections and the five OD-5 counter scenarios. The same suite passed **43 of 43** at `2d951dc` before the five were added |
-| 5 | Four gates green on the final release | ❌ | ⚠️ **three of four, the fourth running** | At `9f3e9f2`, CI run **47910749842**: checks, database and security release rehearsal all **success**; browser E2E still in progress when this was written. **Confirm it before sign-off** |
+| 5 | Four gates green on the final release | ❌ | ❌ **not satisfied — three of four** | At `9f3e9f2`, CI run **47910749842**: checks, database and security release rehearsal **success**; **browser E2E failed**, 2 of 1,557. Both failures are defects in tests, not in the application — see **§7** — but the condition reads *four green gates* and it is **not met** |
 | 6 | Real document upload verified | ✅ | ✅ **accepted, not re-run** | Outside my assignment |
 | 7 | Fresh business setup verified | ✅ | ✅ **corroborated** | The suite provisions categories, providers, kinds, channels, services and lines from a seeded installation, and they work |
 | 8 | Financial reconciliation passed | ✅ | ✅ **independently corroborated** | My own read-back of the book the suite authored at `9f3e9f2`: **34,129,943 debits = 34,129,943 credits, difference 0** over 764 lines, **0** unbalanced entries, **0** accounts where the stored balance disagrees with the journal, **6** float lines each on its own ledger account and **0** shared. (At `2d951dc`, the same reads gave **33,724,343 = 33,724,343** over 743 lines.) Read with my own SQL against the database, not through the application |
@@ -191,8 +197,10 @@ once it has been run against the thing it describes.**
 | 11 | Production identities preserved | ❌ | ❌ **not satisfied** | Nothing about production was read by me. **Not waived** |
 | 12 | Release and recovery procedures approved | ❌ | ❌ **not satisfied, and decisive** | No recovery point exists. **Not waived** |
 
-**Count: 7 satisfied · 3 satisfied with a qualification · 2 not satisfied — and the
-two that are not satisfied are both about production, not about software.**
+**Count: 6 satisfied · 3 satisfied with a qualification · 3 not satisfied.** Two of
+the three are about production and not about software. The third is condition 5,
+and it is open on two red tests rather than on a red application — which is a
+distinction for the coordinator to act on, not one that makes the gate green.
 
 ---
 
@@ -204,7 +212,8 @@ two that are not satisfied are both about production, not about software.**
 | 2 | **The withdrawal fee mode interface** | was a commissioned capability with no screen | **CLOSED.** Delivered in `d05539f`; 12 of 12 database acceptance and 5 of 5 counter acceptance |
 | 3 | **QA-D6** — the acceptance suite read registers before its own writes landed | High, for certification | **Corrected.** It never affected the application. It did affect what was believed about it |
 | 4 | **QA-D3** — no per-service tariff | Low, specification | **No.** Deferred by the client, with five requirements approved and verified in its place |
-| 5 | A duplicate, unused OD-5 vocabulary in `lib/domain/agency.ts` | Cosmetic | **No.** Pre-existing dead code; delete it when convenient (§3) |
+| 5 | **QA-D7** — the browser gate is red on two **test** defects | **Blocking for condition 5** | **Yes, until the gate is green.** Neither is an application defect. Both are Track B's or the integration's to fix; see §7 |
+| 6 | A duplicate, unused OD-5 vocabulary in `lib/domain/agency.ts` | Cosmetic | **No.** Pre-existing dead code; delete it when convenient (§3) |
 
 **No security defect, no RLS weakening and no financial-control weakening was found.**
 Every control I tried to get past refused me: self-approval (SD001), a Manager at a
@@ -216,7 +225,81 @@ zero.
 
 ---
 
-## 7. Software readiness is not deployment readiness
+## 7. QA-D7 — the browser gate at `9f3e9f2`, read and reproduced
+
+CI run **47910749842**, job *browser E2E (production build, fresh seed)*: **1,555
+passed, 2 failed, 194 skipped, 41.3 minutes**. I read the job log and reproduced both
+on the same commit rather than reporting the summary.
+
+**1. `[FM-2] a fee deducted from the payout posts one cash movement`** —
+`tests/e2e/specs/withdrawal-fee-mode.write.spec.ts:391`, Track B's own spec.
+
+The whole of the failure is one field of one leg:
+
+```
+- Expected  "code": "1320.DEMO_MTN.BR2601"
++ Received  "code": "1320.DEMO_MTN.BR2601.T7"
+            "credit": 0, "debit": 47300, "memo": "Received into float"
+```
+
+Every other leg matched, the debit matched, and **one cash movement for the net is
+exactly what posted**. The float leg went to the **till's own** ledger account because
+by that point in a full run the demonstration provider has tills, and a till's float is
+its own account — which is the per-line segregation §7 requires and that **P7X-06**,
+**P7X-12** and **P7X-13** assert in the other direction. The expectation is stale: it
+hardcodes the provider-level account and so can only hold while the provider has no
+till. **The requirement FM-2 states is met.**
+
+It is worth saying where this should have been caught: Track B's own CI run for
+`d05539f` (**47899674416**) has been **queued since 19:13 and has never executed**, so
+the integration run was the first time this spec ran in a full suite at all.
+
+**2. `the operating branch … is named by a Head Office officer, fixed for a branch
+one, and never guessed`** — `tests/e2e/specs/agency-money.write.spec.ts:1328`. The
+file is **byte-identical** between the certified Phase 7 head and the integration head,
+and it carries a known flake history (`1fcf069`, *"the second-branch fixture collided
+with itself about 3% of runs"*).
+
+The scenario sets the Branch `<select>`'s `value` directly through `evaluate`, past the
+screen, so that the branch and the till disagree, and then expects a refusal naming a
+*different branch*. **Reproduced locally on `9f3e9f2`, on a fresh stack.** What the
+database holds afterwards is the answer:
+
+```
+provider_reference  status  branch   amount  journal entry
+BRMHN49B06          draft   ZHN49B1  10,000  none
+```
+
+The row is a **draft at branch B with branch B's own till** — coherent, not
+cross-branch — and **no journal was written**. Setting a controlled `<select>`'s value
+in the DOM does not tell React, and the control re-renders to its own state before the
+submission, so the mismatch the scenario describes is never constructed. The assertion
+therefore **cannot fail for the reason it was written**, which is the QA-D6 class of
+defect in another track's spec. **No money moved and no cross-branch record exists.**
+
+**The control it was written to prove is still proven, elsewhere and on this commit.**
+`tests/db/agency-transaction-engine.test.ts:2241` — *"refuses a till that belongs to a
+different branch than the one named"* — asserts the refusal and that no row survives,
+and `agency-foundation.test.ts` asserts the same message twice more. Those run in the
+`agency-engine` and `agency` projects inside `npm run test:db`, and the **database gate
+is green at `9f3e9f2`**. So the branch control holds; what has lapsed is the browser
+evidence for it.
+
+**What I recommend.** Both fixes belong to Track B and the coordinator, not to QA, and
+neither touches the application:
+
+1. FM-2 should read the float account from the till it actually chose, as the P7X
+   scenarios do, rather than naming `1320.DEMO_MTN.BR2601`.
+2. The branch-mismatch scenario should drive the mismatch where it can still happen —
+   the server action or the function — or set the select through a real change event.
+   Until then it should not be read as evidence that the control works.
+
+**I have changed neither.** §6 of my order forbids modifying another track's branch,
+and a QA finding is not worth less for being reported instead of patched.
+
+---
+
+## 8. Software readiness is not deployment readiness
 
 These are two different questions and the second is not a harder version of the first.
 
@@ -239,7 +322,7 @@ other track's branch was modified.
 
 ---
 
-## 8. What I recommend be offered on Wednesday
+## 9. What I recommend be offered on Wednesday
 
 1. **A demonstration of the integrated system on the test harness**, driven by the
    acceptance suites — the §7 scenarios and the five OD-5 counter scenarios in under
@@ -249,9 +332,11 @@ other track's branch was modified.
    `PRODUCTION-RELEASE-PLAN.md` approval, and **a recovery point**.
 3. **A read of production**, so condition 9's assumption becomes a fact. It is
    read-only and it gates everything else.
-4. **Confirmation of the fourth gate** on `9f3e9f2` before anyone signs. Three are
-   green; the browser gate was still running when this was written.
-5. **A dated release once conditions 9, 11 and 12 are closed.** The software side is
-   ready to be released on a date the client's own procedures permit.
+4. **The fourth gate made green** on whatever commit is signed. It is red today on
+   two test defects, diagnosed in §7, both of which are an hour's work for the track
+   that owns them. Nobody should sign condition 5 on three gates and an explanation —
+   least of all on mine.
+5. **A dated release once conditions 5, 9, 11 and 12 are closed.** The application
+   side is ready to be released on a date the client's own procedures permit.
 
 **No production readiness is declared on an uninspected production system.**

@@ -278,6 +278,49 @@ exactly where they were.
 tariff, and its body records the original wording, this deferral and the reason, so
 the history is in the test as well as in this report.
 
+### QA-D7 — the release candidate's browser gate is red on two **test** defects · **CONFIRMED and reproduced, 7 December 2026** · blocks condition 5, not the application
+
+CI run **47910749842** on `polytos-integration` `9f3e9f2`, job *browser E2E (production
+build, fresh seed)*: **1,555 passed, 2 failed, 41.3 minutes**. Checks, database and the
+security release rehearsal are green on the same commit. I read the job log and
+reproduced both failures on that commit rather than reporting the summary.
+
+**1. `[FM-2] a fee deducted from the payout posts one cash movement`** —
+`tests/e2e/specs/withdrawal-fee-mode.write.spec.ts:391`, Track B's own spec. The entire
+failure is one field of one leg: the float went to `1320.DEMO_MTN.BR2601.T7` where the
+test names `1320.DEMO_MTN.BR2601`. Same debit, same memo, every other leg identical,
+and **one cash movement for the net is what posted**. In a full run the demonstration
+provider has tills by then, and a till's float is its own ledger account — the per-line
+segregation §7 requires and **P7X-06**, **P7X-12** and **P7X-13** assert. The
+expectation holds only while the provider has no till. **The requirement is met; the
+test names an account that per-line segregation has superseded.** Track B's own CI run
+for `d05539f` (**47899674416**) has been queued since 19:13 and **never executed**, so
+this was the spec's first run in a full suite.
+
+**2. `the operating branch … never guessed`** — `tests/e2e/specs/agency-money.write.spec.ts:1328`.
+The file is **byte-identical** between `3d0e2c8` and `9f3e9f2` and carries a known flake
+history (`1fcf069`). The scenario sets the Branch `<select>`'s value through `evaluate`,
+past the screen, so branch and till disagree, then expects a refusal naming a *different
+branch*. **Reproduced locally on a fresh stack at `9f3e9f2`.** What the database holds
+afterwards settles it: `BRMHN49B06`, **draft**, branch **ZHN49B1**, 10,000, **no journal
+entry** — a coherent record at branch B with branch B's own till. Setting a controlled
+`<select>`'s value in the DOM does not tell React, which re-renders to its own state
+before the submission, so the mismatch is never constructed. The assertion **cannot fail
+for the reason it was written** — the QA-D6 class, in another track's spec. **No money
+moved and no cross-branch record exists.**
+
+**The control is still proven on this commit, elsewhere.**
+`tests/db/agency-transaction-engine.test.ts:2241` — *"refuses a till that belongs to a
+different branch than the one named"* — asserts both the refusal and that no row
+survives; `agency-foundation.test.ts` asserts the same message at :512 and :609. They
+run in the `agency-engine` and `agency` projects inside `npm run test:db`, and the
+**database gate is green at `9f3e9f2`**. The branch control holds; the browser evidence
+for it has lapsed.
+
+**Owner: Track B for FM-2, the integration coordinator for the branch scenario.
+Neither was changed by me** — §6 of the QA order forbids modifying another track's
+branch. **Condition 5 of the release checklist is not met until this gate is green.**
+
 ### QA-D4 — a **silent** merge conflict that only `typecheck` catches · **CORRECTED in `2d951dc`, verified 7 December 2026** · blocked the final integration, not the application
 
 > **Correction verified on the release candidate.** `app/(portal)/portal/membership/page.tsx` now reads `getPaymentChannels()` and passes `paymentMethodLabels(channels)` into `PortalMembershipPanel`, which renders the fee receipt's method with `paymentMethodLabel(feeReceipt.paymentMethod, methodLabels)`. The label map is built from the register itself, retired channels included, and the historical names remain only as the fallback for a code recorded before the register existed — which is §8's requirement that an old receipt keeps reading correctly. This is the fix recommended below, not the lossy `paymentMethodLabel(code)` one. **The finding is kept, with its original wording, because the class of defect it describes — a merge that compiles on both parents and not on the merge — is the one a future integration is most likely to repeat.**
