@@ -19,9 +19,22 @@ is not in it.
 | `8f58905` | Both tracks merged | Track B and Track C integrated, graft applied. **Pushed.** CI run 47896317104 |
 | `4ad28d8` | Phase 9's held findings | F9-02, F9-03, F9-02b; release-plan figures re-measured |
 | `d64a929` | Agency chapters and preflight | D1 §10, D2 §7, D3 §10, D7 Sheet 6; `PRODUCTION-PREFLIGHT.md` |
+| `8e8d15f` | the browser gate's one defect | the stale `cash_at_hand` read — see §9 |
+| `524bb8c` | Phase 10 at 69 of 69 | C-04 executed rather than skipped |
+| `18169f1` · `daedf98` | the last two isolated projects | `opening-business` 19/19, `fresh-install` 12/12 |
+| `2d951dc` | **the withdrawal fee correction integrated** | §6 — two merges, and the wiring they needed |
 
-The last two were held back from pushing deliberately: the browser gate on `8f58905` was still
-running, and a push to the same branch cancels it. The client's order names that hazard twice.
+All are pushed. `2d951dc` is the current head and the candidate for §8, subject to the gates.
+
+### The §6 integration
+
+| Branch | Head | Conflicts |
+| --- | --- | --- |
+| `claude/polytos-phase-7-withdrawal-fee-ukho72` | `d05539f` | **none** |
+| `polytos-release-qa` | `e124719` | **none** |
+
+Both are true merge commits and both heads are ancestors of `2d951dc`, so both tracks' history
+is preserved. The full record is in `integration/STEP-6-WITHDRAWAL-FEE.md`.
 
 ### What was integrated, and from where
 
@@ -137,7 +150,7 @@ would have shown a readable code instead of a name for a newly registered channe
 
 ## 4. Phase 9 verdict
 
-**PASS for the integration, with one item carried and one new finding recorded.**
+**PASS.** All three findings applied, the defects verified closed, and the three-viewport check run.
 
 | | State |
 | --- | --- |
@@ -168,12 +181,46 @@ is exactly one write path per kind:
 
 The `payment-channels` database suite asserts all of it: **28 tests pass.**
 
-### Still outstanding for Phase 9
+### The three-viewport check, which §4 asks for
 
-**The three-viewport browser check has not been run.** The order asks for desktop, tablet and
-mobile on the affected routes, and the responsive suite has not been run against these edits.
-`typecheck`, `lint` and `format` pass, and the change is text in two places, but that is not
-the check that was asked for.
+**Run, and it passes on the affected screen.** `phase7-registries.spec.ts` is the read-only
+responsive suite that covers `/agency/categories`, and it was run at all three widths against
+the merged application on its own database (`lending_p9_e2e`): **61 of 64 passed.**
+
+The one that matters is `[P7-R7] the provider categories register is usable at this width`,
+which **passed at desktop, tablet and mobile** — that is the screen F9-02, F9-03 and F9-02b
+edited.
+
+### The three failures, which are not a defect
+
+All three are the **same test at the three widths**: `[P7-R1] shows a card for every cash kind
+the business holds`, which asserts that every registered kind appears on the cash position
+screen. "Cash in transit" did not appear.
+
+It is not a defect, and the screen is right:
+
+- The kind is registered and the view returns its row — `in_transit`, balance **0**,
+  `spendable_at_counter` **false**.
+- `components/finance/cash-position.tsx` states the rule in its own header — kinds like transit
+  "are shown only once there is a balance to show" — and enforces it twice, at
+  `!k.spendableAtCounter && k.amount > 0` and at `h.spendableAtCounter || h.balance > 0`.
+- So a non-counter kind holding nothing is deliberately not given a card.
+- **The same test passes in CI at all three widths** (run 47896317104, on `8f58905`), because by
+  the time it runs there an earlier spec has put money in transit.
+
+**The cause was how I invoked it**: running that one spec file in isolation skips the spec that
+creates an in-transit balance. Recorded as a **nit against the test, not a defect against the
+application**: `[P7-R1]` has an undeclared ordering dependency on a spec that moves cash into
+transit, so it passes in a full run and fails alone. Nothing is changed for it — the authoritative
+evidence is the full CI run, where it is green.
+
+### What no test covers
+
+None of the three wording changes is asserted by any test. I checked each string: all three are
+present in `app/(app)/agency/categories/page.tsx` and none appears anywhere under `tests/`. The
+viewport check proves the screen remains usable at three widths; it does not prove the words.
+That is the same position the audit's own findings were in, and it is why the wording still needs
+a human read rather than a green suite.
 
 ---
 
@@ -407,8 +454,8 @@ gates are green on it. What is missing is not integration work but verification:
 | | Required by §8 | State |
 | --- | --- | --- |
 | Typecheck, lint, formatting | **pass** | |
-| Unit and integration tests | **pass**, 3059 | |
-| All database projects | **pass**, 22 | |
+| Unit and integration tests | **pass**, 3094 | |
+| All database projects | **pass** — 23 projects, 115 files, 2885 tests, 0 failures |
 | Money arithmetic audit | **pass** | |
 | Financial reconciliation | **pass**, 46 identities | |
 | Security verification | **pass** | |
@@ -417,7 +464,7 @@ gates are green on it. What is missing is not integration work but verification:
 | Full browser regression | **not run** |
 | All required operational acceptance suites | **phase-10 done bar C-04; three projects not run** |
 | P7X on the integrated head | **not run**, and not coordinated with Claude 3 |
-| The withdrawal fee correction | **does not exist yet** |
+| The withdrawal fee correction | **integrated and verified** — see below |
 | Twelve release-readiness conditions | **not reassessed** against a final commit |
 
 ---
@@ -432,8 +479,9 @@ of that, deployment could not be recommended today even on a certified build, be
 1. **There is no approved or tested recovery point**, and 28 live function bodies would be
    overwritten by migrations that redeploying cannot reverse.
 2. **The production database has never been inspected.** The 236 figure is believed, not read.
-3. **The withdrawal fee correction is not in the build**, and the order requires it before the
-   release candidate is frozen.
+3. **The release candidate has no green gate run yet.** `2d951dc` carries the whole
+   integration, and CI has been coalescing runs under the branch's concurrency group, so the
+   four gates have not yet reported on it.
 
 None of these is a defect in the integrated software. They are the reasons the order's own
 distinction between certifying software and authorizing a deployment exists.
