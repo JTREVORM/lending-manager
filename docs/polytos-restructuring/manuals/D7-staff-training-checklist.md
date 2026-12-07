@@ -206,12 +206,53 @@ outcomes**, because the damage usually comes from somebody trying to fix a mista
 
 ## Sheet 6 — Agent Banking and Mobile Money
 
-> **Not written yet, and deliberately.** This part of the system is still changing — how
-> providers, categories and payment methods are set up is being rebuilt. A training sheet
-> written now would teach buttons that will move.
->
-> **Do not train staff on the agency screens from the current manuals.** When the work lands,
-> this sheet is written, the screenshots are taken, and the pack is reissued.
+About two and a half hours, and it is three sheets in one: the parts marked **O** are for the
+Owner or Administrator, **M** for the Manager, and **C** for whoever works the counter. Do the
+**C** rows with every counter clerk; do the **O** rows once, with the Owner.
+
+Manuals: [**Owner and Administrator**](D1-owner-administrator.md) §10,
+[**Manager**](D2-manager.md) §7, [**At the counter**](D3-counter.md) §10.
+
+The rebuild this sheet was waiting for has landed. Every row below was exercised in a browser
+against the integrated system before it was written here, so nothing on it teaches a button
+that is not there.
+
+| | They do | Trainer | Date |
+| --- | --- | --- | --- |
+| 6.1 **C** | Opens **Agency**, then **Record Transaction**, and records a deposit for a walk-in customer | | |
+| 6.2 **C** | **Can say which two things that deposit moved** — the electronic float goes down, the cash in the drawer goes up — and finds both on the screen | | |
+| 6.3 **C** | Records a withdrawal, and can say that this moves the same two figures the other way | | |
+| 6.4 **C** | **Tries a withdrawal larger than the float holds, and is refused.** Can say what to do next, which is ask for the float to be topped up | | |
+| 6.5 **C** | **Tries an amount above the limit set for that service, and is refused with the limit named.** Can say who may raise it | | |
+| 6.6 **C** | Finds a transaction they recorded earlier under **History**, and reads its reference | | |
+| 6.7 **C** | **Looks for a retired provider at the counter and cannot find it.** Can say that its past transactions are still in the reports | | |
+| 6.8 **M** | Reads **Float** and says, for one line, how much is on it and what the floor is | | |
+| 6.9 **M** | Tops a line up through **Replenish**, and can say that this is **not income** — the business swapped cash for electronic value and is no richer | | |
+| 6.10 **M** | Registers a new provider under **Providers** | | |
+| 6.11 **M** | **Can say why they cannot then approve it themselves**, and who must. The refusal says *you cannot approve or verify your own work* | | |
+| 6.12 **M** | Reads **Commission** and finds what the business has earned but not yet been paid | | |
+| 6.13 **M** | Records a commission settlement when the provider pays, and can say that this **does not** earn the commission a second time | | |
+| 6.14 **M** | Submits a float reconciliation against a provider statement, and can say what a variance of nil means | | |
+| 6.15 **M** | Submits a cash reconciliation after counting the drawer, and can say what happens if the count disagrees | | |
+| 6.16 **M** | **Tries to open the category register and cannot reach it.** Can say that this is the Owner's | | |
+| 6.17 **O** | Opens **Agency → Categories** and registers a category the business actually needs | | |
+| 6.18 **O** | **Can say what a category decides** — which income account commission lands in, which liability the customers' money is owed on, and which of the two modules it belongs to | | |
+| 6.19 **O** | **Tries to point a category's commission at a lending income account, and finds it is not offered at all** | | |
+| 6.20 **O** | Registers a provider under the category they just made, approves its terms, and opens a line | | |
+| 6.21 **O** | **Opens that provider's own page and sees its float and lines** — not a page that cannot be found. This is the defect the independent review caught; the row exists so a trainer confirms it on the installed system | | |
+| 6.22 **O** | Approves a provider a Manager registered, and can say why it had to be two people | | |
+| 6.23 **O** | Opens **Settings → Payment methods** and registers a cash account kind | | |
+| 6.24 **O** | Registers a payment method onto that kind, then **finds it offered on both the repayment form and the savings deposit form** | | |
+| 6.25 **O** | Sets the floor at which a kind is reported as low, and **sets a different floor for one named account** | | |
+| 6.26 **O** | Retires a payment method, then **confirms it is offered on neither form while every payment already taken through it is still there** | | |
+| 6.27 **O** | Retires a provider that is still owed money, and **reads the outstanding amount the panel states before confirming** | | |
+| 6.28 **O** | Retires a category and **confirms its providers keep trading** — the register is not a switch that turns off the past | | |
+| 6.29 **O** | Reads the agency reports and finds the provider in the category they registered | | |
+| 6.30 all | **Can say the one rule that covers all of this:** the registers decide what the business offers, and the database refuses anything that would not add up — not the screen, so it cannot be clicked around | | |
+
+> **On the two words that matter.** A **line** is one agent account with one provider. A
+> **float** is the electronic value sitting on it. Money moves between the float and the
+> drawer all day; neither is income, and the commission is the only part that is.
 
 ---
 

@@ -280,6 +280,8 @@ Seven of the register's entries were **not** captured this way, and three could 
 | K-82 | Commission daily run | Owner | the same |
 | K-83 | Settlement | Owner | the same |
 | K-84 | Agency reports, scoped | Owner | the same |
+| **K-85** | **Payment method register** (`Settings → Payment methods`) | Owner | **Added 7 December 2026 at integration.** F17 made the payment methods and cash account kinds a register with a screen of its own. This list was written before that screen existed, so the held range is **K-70 to K-86**, not K-70 to K-84. Referenced by D1 §10 |
+| **K-86** | **Float reconciliation** | Manager | **Added at integration**, for the same reason. Referenced by D2 §7 |
 
 ### 9.3 HOLD — anything showing a payment method, until F17
 

@@ -8,28 +8,28 @@
   },
   "borrower": "+256772110008",
   "clients": {
-    "arrears": "c4cf37d8-bf78-492a-be72-874c1f2155b4",
-    "current": "6de64a4f-842a-4a12-980e-d1a55b6b8de1"
+    "arrears": "c6889520-97ad-43f1-9f2f-023d91a04c79",
+    "current": "552101ca-edc6-4f6c-a13e-dbaab8f0be3f"
   },
   "loans": {
-    "current": "1700fe5d-b67e-4066-ad88-458fa87c53e4",
-    "arrears": "191d5e0f-2aa1-41ee-a39c-083d03d58541",
-    "charged": "98958c6f-5cd9-4c15-9082-b3403e67974e",
-    "grace": "cfed29ea-d524-4941-abb8-fc4b4111f16e",
-    "pending": "85854090-057d-4fb5-ad3d-ac528baaeb04",
-    "draft": "7482c7a1-29b6-457e-9715-71bc24b01ae8",
-    "approvedNotDisbursed": "fe252900-b92d-4fb8-b99f-dc634c9fddc0"
+    "current": "8e5aa5d9-f7a5-4fee-adde-8e1d02d2b3de",
+    "arrears": "057b395a-5871-430c-ac8d-5796667718d2",
+    "charged": "f284fa2d-891c-42f8-a8a4-01c903bb586e",
+    "grace": "7ad9cb94-5946-4233-a0ef-4a0bf11548e9",
+    "pending": "7189684d-3dcd-4498-a57e-dcc261572d32",
+    "draft": "d894f94c-cce2-4cb0-842f-695729dafcbe",
+    "approvedNotDisbursed": "e4b43f8b-c260-432b-8237-1b71d5b78172"
   },
   "memberships": {
-    "qualified": "2aab6345-9ba6-4fa0-9771-a4cf32b2202f",
-    "gapped": "a0e75a4c-84e9-4984-bf89-97f550759596",
-    "saving": "a7a8c1b9-7fcd-4d0a-a354-804c0f53d0c9",
-    "withdrawn": "0841210d-d7e4-4733-ad26-5363284de42d",
-    "pendingConsent": "3a0bfd79-a42f-4719-be03-69f30fb92192",
-    "borrowing": "9f1b9e21-2bbe-4f32-9599-bdf0f8d74c99",
-    "applying": "12e4b229-3200-4a00-a2c8-135a57316b93",
-    "approving": "5883e261-e0f4-4fbe-bb1c-b4776bb19659",
-    "preparing": "3936721d-e452-4b91-ac30-631e257f7bdf"
+    "qualified": "7eb4addc-8cea-41cb-aee6-d215c7b50881",
+    "gapped": "261a9194-c13e-448e-a86d-d4298dd6e565",
+    "saving": "7ab82447-441e-4456-b857-0ad462d12def",
+    "withdrawn": "976a1bab-86dd-4c48-a466-bc33b7044e80",
+    "pendingConsent": "808ebf90-de40-4af0-a9e9-d8a5fe049e84",
+    "borrowing": "e77e7337-1c09-4e14-a42c-f1a6c43f6195",
+    "applying": "28a16cd1-436c-4d1d-ab13-fb7d5deb03ea",
+    "approving": "8057b1e2-8b08-469e-b716-28814c0d1cf1",
+    "preparing": "442627bc-efb5-442c-8c6e-5dae3ffc35cf"
   },
   "membershipNumbers": {
     "qualified": "MB260001",
@@ -37,28 +37,28 @@
     "borrowing": "MB260006"
   },
   "savings": {
-    "qualified": "345fb7be-07f8-4ce6-a36b-3ec0b92b8120",
-    "gapped": "27160440-c3a4-4f0d-8670-5ec089040b56",
-    "saving": "9c2ff9a3-50ca-4971-b467-4b57d8e1c90f",
-    "withdrawn": "c704d0cf-c19c-45e4-bfdc-6fa1692420ea",
-    "borrowing": "b44913f6-1e93-486d-b006-9657d439a9dd"
+    "qualified": "4d429560-0b4d-4dca-ab55-eb6179bbe5d3",
+    "gapped": "7d9279db-3bf8-4b00-9f3b-f8528c99a819",
+    "saving": "7da8439c-9089-4d70-afea-2da2e9653fcd",
+    "withdrawn": "7f2e9237-756c-492d-ab35-acc30fa653fe",
+    "borrowing": "099f3db8-5ae8-46c3-983d-fb928061deb0"
   },
   "savingsAccountNumbers": {
     "qualified": "SA260001",
     "withdrawn": "SA260004"
   },
   "memberClients": {
-    "borrowing": "77c83c80-d841-4ce5-adb2-55cda163ba2b",
-    "applying": "1b36d5d8-80c9-4889-80d2-18e0e61ed808",
-    "approving": "fc2fb52b-73be-43ab-beb9-9c936fc4dd88",
-    "preparing": "28e048c0-91f5-427f-8fc4-40f6cdc27c67"
+    "borrowing": "d245cb12-061c-4b2b-9a2c-0ce8aac5c960",
+    "applying": "5f48a1e1-709f-46da-ac7a-5ba8f5ee5fa0",
+    "approving": "6185176a-9ed9-4745-adc6-b0087565da1c",
+    "preparing": "2cfad24d-941f-49b7-af86-ac0a07980b74"
   },
   "memberLoans": {
-    "active": "70ddc21e-7c03-45b4-bf71-7211aa993d2f",
+    "active": "d197de41-1783-4b05-bf54-efe892613d26",
     "activeNumber": "LN260016",
-    "draft": "0f8d8fab-d107-4f34-bba9-cc20b7ffa8df",
+    "draft": "c2261fba-28e4-421c-acb6-6ff974da8fd9",
     "draftNumber": "LN260017",
-    "toApprove": "0062cea4-cd5d-4e0d-978d-434d2257111a",
+    "toApprove": "c140324a-ab0c-4915-bffd-c9eaff377482",
     "toApproveNumber": "LN260018",
     "toApprovePrincipal": 250000,
     "principal": 300000,
@@ -74,8 +74,8 @@
     "maxTermMonths": 5
   },
   "withdrawals": {
-    "paid": "6da27057-0103-4032-9aaf-a0dbeef5e649",
-    "pending": "aeae5c54-2f6e-45f4-b794-f905d49db92d"
+    "paid": "f81ca2ed-2b3b-4444-8094-b8426559949a",
+    "pending": "145471f7-03e7-4060-8180-12af9044b1f8"
   },
   "policy": {
     "version": "998.2",
@@ -84,30 +84,30 @@
     "activitiesClosed": 1
   },
   "beneficiaries": {
-    "verified": "93366c7c-fd9a-4b48-9377-b45d4d2a77b8",
-    "pending": "b0efd14a-17a5-4c17-8cf6-e75a0ffb2d16"
+    "verified": "9bc03eea-1b7a-4efc-be11-12f3a3e27a58",
+    "pending": "4579af57-3b6e-4e14-b358-ea73dbfc1a37"
   },
   "fines": {
-    "unpaid": "e6146588-6b46-45de-8925-524d1840a429"
+    "unpaid": "87b4ced6-89f8-43ae-8ee5-266bb733ec53"
   },
   "benefitClaims": {
-    "paid": "8ec138dc-1447-4b93-ac3a-89084005b9e2",
+    "paid": "822019d2-b271-419f-b862-5a03a7f61636",
     "paidNumber": "BC2600001",
     "paidAmount": 20000,
-    "toApprove": "6fc06472-24f3-4ecc-a59b-a7526f830288",
+    "toApprove": "c3341e6e-c21b-4714-bc73-0bcdca3e963b",
     "toApproveNumber": "BC2600002",
     "toApproveAmount": 13000,
-    "awaiting": "c16c09fc-bfc3-4a4f-ae6a-bcf2a4bc92e3",
+    "awaiting": "65fa9591-b54c-48ff-af42-b9ff6e1d0bdb",
     "awaitingNumber": "BC2600003",
-    "held": "34aa0cbe-30e3-4aee-8204-420b85bb7f07",
+    "held": "7ebacbf3-b871-4dc7-9118-094efba1545a",
     "heldNumber": "BC2600004"
   },
   "meetings": {
-    "held": "2069bcb4-605d-45c8-adae-176b4a403784",
+    "held": "ae24815a-51a3-4c62-81df-0e6503940042",
     "heldNumber": "MM260001",
-    "upcoming": "780d37c1-fc20-43df-b85e-cf1c77821d6d",
+    "upcoming": "cf4fadfb-80b1-4183-b455-fb19eb26f7a1",
     "upcomingNumber": "MM260002",
-    "toWorkOn": "902cfdb1-a366-4d38-8a12-4cb08ef26df7",
+    "toWorkOn": "9151b55c-79cf-41f0-b984-ba646de9c0b4",
     "toWorkOnNumber": "MM260003"
   },
   "benefitPolicy": {
@@ -118,47 +118,47 @@
   },
   "agency": {
     "providers": {
-      "mtn": "fc6a5f4d-f041-49a3-80af-af1534db53c7",
-      "airtel": "9c8b3093-33f0-4c43-b686-2a737f245871",
-      "nwsc": "d3e42c68-befc-4687-9496-065d7989ea46"
+      "mtn": "6306ca4d-d0bd-4679-947e-d7b478e971ce",
+      "airtel": "8d39d76f-7cd1-4a7d-8fa9-c0e0fce47cbf",
+      "nwsc": "8abea54f-192d-4b98-83fc-2d28c33284cb"
     },
     "types": {
-      "mtnDeposit": "0fc31be9-d1cc-451c-8fe6-9d7477350394",
-      "mtnWithdrawal": "8be4a84d-f82a-4e36-bbb4-7c4e1517dcd4",
-      "waterBill": "31f38597-7d16-43fe-8626-922c9248e90e"
+      "mtnDeposit": "380cfe39-2684-4143-bed6-69945370e5df",
+      "mtnWithdrawal": "74687160-3476-442d-8042-7534d6f960a2",
+      "waterBill": "45cedf92-8e61-44f5-9643-5b000f11cb75"
     },
     "tills": {
-      "mtn": "1c114d0e-815c-4711-88c5-1dd9268d889a",
-      "airtel": "597f59a8-4d1f-480d-8c10-99c8fe89b31f"
+      "mtn": "b0018b59-ed05-4f88-8a6c-331f26779929",
+      "airtel": "b938d806-783c-4173-8b19-8d34b310cc62"
     },
     "transactions": {
-      "awaitingVerification": "1ca14f42-a751-47b8-b4cf-31cdb9c3ac14",
-      "draft": "facf2f8f-e036-4a56-aee5-bfb86210f704",
-      "reversed": "f7449578-0e23-4926-a9b1-30ce069881e3",
-      "commissionException": "a47be6b9-bb3b-42d6-9fae-6d1185d832de"
+      "awaitingVerification": "e262837f-0f79-4891-bfa6-84ba01403630",
+      "draft": "6ffdc6b5-5766-4a31-adbc-b988ae256155",
+      "reversed": "828c86b4-fbd8-40a1-bf13-e871a895fbf7",
+      "commissionException": "7409e76c-9a01-49c5-8d8c-8971ddf3e71c"
     },
     "settlements": {
-      "commission": "c0d6751a-7de4-4214-814b-2354b2d2737d",
-      "payable": "2d25ff03-24ba-4e30-94bc-8b6b8f3fe32a"
+      "commission": "c46f37b7-777a-4174-808a-a49afd645bdc",
+      "payable": "dee77539-e6f1-4c8b-9049-8e238dfde59d"
     },
     "reconciliations": {
-      "certifiedCashCount": "e92ea3a9-68c6-49cd-9653-228922d4e73c",
-      "openFloatStatement": "01273a9a-ae67-4f94-87f1-91120e151d4e"
+      "certifiedCashCount": "ed5f4c93-4c4c-4a90-952d-9162fff1b3f7",
+      "openFloatStatement": "90ce8742-9397-44d0-b11c-ff10b01f2c9c"
     }
   },
   "portalCustomers": {
-    "noLoginClientId": "a356155f-fdd3-4f64-9a4a-4d53a1ed7eca",
+    "noLoginClientId": "63055c04-a00d-4a33-ae9a-534a1e108efc",
     "noLoginClientNumber": "CL26018",
     "noLoginName": "Ssempijja Robert Kayongo",
     "noLoginPhone": "+256772110041",
-    "secondClientId": "89970951-a7f7-4d71-91ff-6593201320ce",
+    "secondClientId": "66922a2c-da4b-4d27-ae44-a1f0b45ef770",
     "secondClientNumber": "CL26019",
     "secondPhone": "+256772110043",
-    "secondLoanId": "57a9ddbd-6ab0-4d9a-820f-d516d688f2a2",
+    "secondLoanId": "7b579be7-e4a4-45c4-890a-5b318ccbd4d9",
     "secondLoanNumber": "LN260014",
-    "deactivatedClientId": "a85351e8-f302-44dc-ad8b-2bb485804a19",
+    "deactivatedClientId": "a55fef6d-6554-4c9d-be75-08930c767a89",
     "deactivatedClientNumber": "CL26020",
     "deactivatedPhone": "+256772110045",
-    "deactivatedProfileId": "4d088ac7-16f5-4765-a8cb-7a9eac4eba11"
+    "deactivatedProfileId": "a92b20b3-749f-4dea-9c19-9cc2d7b12f9e"
   }
 }

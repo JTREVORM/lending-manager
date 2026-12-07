@@ -247,6 +247,86 @@ receipt number will.
 
 ---
 
+## 10. Agent Banking and Mobile Money
+
+This is the part of the counter that is not lending. A customer comes in to pay a bill, send
+money, withdraw from their wallet or deposit to their bank, and the business takes a small fee
+and earns a commission. The money is not the business's, and that is the whole reason the
+screens are shaped the way they are.
+
+### The two words you need
+
+A **line** is one agent account with one provider — one wallet, or one bank's agent account.
+The **float** is the electronic value sitting on that line.
+
+> **Every transaction moves two things in opposite directions.** A customer deposits cash with
+> you: your **drawer goes up** and the **float goes down**, because you have sent their money
+> electronically. A customer withdraws: the **float goes up** and the **drawer goes down**.
+> Neither is income. The business earns only the commission.
+
+### Recording one
+
+![Agent Banking: record a transaction](../evidence/manuals/K-77-agent-banking-record.png)
+
+**Agency → Record Transaction.**
+
+1. Choose the **provider** and the **service** — the business only offers what has been
+   registered, so if something is missing it has not been set up rather than hidden from you.
+2. Enter the **amount**, and the customer's details the service asks for.
+3. Enter the **fee** you are charging the customer, if the service takes one.
+4. **Read the confirmation screen.** It states the amount, the provider and the fee.
+5. Confirm.
+
+![Mobile Money: record a transaction](../evidence/manuals/K-78-mobile-money-record.png)
+
+Mobile Money works the same way. The screen names the provider the business registered, not a
+network somebody typed into the system years ago.
+
+### The three refusals you will meet
+
+| The screen says | What it means | What to do |
+| --- | --- | --- |
+| The amount is above the limit for that service | Each service has its own ceiling | Ask your Manager or Owner. Do not split it into two transactions to get under the limit |
+| There is not enough float on the line | You cannot send what the line does not hold | Ask for the line to be topped up. The Manager does this under **Float → Replenish** |
+| There is not enough cash in the drawer | A withdrawal pays the customer from your drawer | Bank less, or ask for cash. Do not promise the customer and record it later |
+
+> **None of these is you doing something wrong.** They are the system refusing to let the
+> books disagree with the drawer. Say so to the customer plainly: *"I cannot do that amount
+> right now"* is the whole answer.
+
+### A float trade
+
+![Float trade](../evidence/manuals/K-80-float-trade.png)
+
+When you hand cash over to buy electronic value, or sell value back for cash, record it as a
+**float trade** rather than as a customer transaction. **It is not income** — the business has
+the same amount of money before and after, in a different form.
+
+### Banking the cash
+
+![Cash banking](../evidence/manuals/K-81-cash-banking.png)
+
+At the end of the day the cash the agency business took is banked. Record what you actually
+handed over, and keep the deposit slip — somebody verifies it against the bank, and that
+person is not you.
+
+### What you cannot do, and should not try
+
+- **Register a provider, a category or a payment method.** Those are the Owner's, and the
+  screens are not there for you. If the business starts using a new network, the Owner adds it.
+- **Approve your own work.** If you register something that needs approving, somebody else
+  approves it.
+- **Delete a transaction.** A wrong one is reversed by somebody with the authority, and both
+  the original and the reversal stay visible. Tell your Manager what happened.
+
+### At the end of your shift
+
+Count the drawer. Read the float. If either disagrees with the screen, **say so before you go
+home** — a variance found the same day is a question, and one found a week later is an
+investigation.
+
+---
+
 ## When the system refuses you
 
 ![A refusal](../evidence/manuals/K-50-no-access-refusal.png)

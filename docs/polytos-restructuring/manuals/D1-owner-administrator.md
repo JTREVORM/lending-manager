@@ -20,6 +20,10 @@ Setting the business up for the first time is a separate document:
 | Approve and pay a benefit claim | **Member Benefits → Approvals**, **Payments** |
 | Reverse a payment | **Collections → Payments** |
 | Read the audit trail | **Audit** |
+| Register the provider categories the agency business uses | **Agency → Categories** |
+| Register the payment methods and cash account kinds the business accepts | **Settings → Payment methods** |
+| Approve a provider somebody else registered | **Agency → Providers** |
+| Adjust a reconciliation variance, or allow a commission exception | the reconciliation screens |
 
 ---
 
@@ -186,3 +190,99 @@ A payment can be reversed, the same way a repayment can.
 - [ ] Every reversal in the month has a reason you know.
 - [ ] No capital entry is still waiting for a verifier.
 - [ ] Every receipt number is accounted for, with no gaps.
+- [ ] Every agency float line reconciles against its provider's statement.
+- [ ] The agency payable — customers' money the business is holding — agrees with the ledger.
+- [ ] Commission earned and commission settled agree, and no settlement earned income twice.
+
+---
+
+## 10. Agent Banking and Mobile Money
+
+The agency business is the one part of the system where **most of the money is not yours.** A
+customer's deposit is their money, in transit. The business's own income is the commission and
+nothing else. Everything below exists to keep that distinction from blurring.
+
+### What you set up, and nobody else can
+
+![Provider category register](../evidence/manuals/K-71-category-register.png)
+
+**Agency → Categories** is the register of the *kinds* of agency business the business does.
+This used to be a fixed list that only a developer could change; now you add to it yourself.
+
+![Register a category](../evidence/manuals/K-72-register-a-category.png)
+
+A category decides three things, and they are accounting decisions rather than labels:
+
+1. **Which income account** commission earned on its providers is recognised in.
+2. **Which liability account** the customers' money is owed on.
+3. **Which of the two modules** it belongs to — Agent Banking or Mobile Money.
+
+> **You can only point a category at accounts the business already has**, and a lending income
+> account is **not offered at all** — not refused after you choose it, simply absent. Commission
+> is not interest, and the books should never have to be untangled later to say so.
+
+### Providers, and why two people are needed
+
+![Provider approval](../evidence/manuals/K-75-provider-approval.png)
+
+A Manager registers a provider; it lands **provisional and inactive**. You approve it, and
+**you cannot approve one you registered yourself** — the system refuses with *you cannot
+approve or verify your own work*.
+
+A provider is **retired, not deleted**, when the business stops using it. It vanishes from the
+counter and remains in every report covering the period it traded in. Retiring one that is
+still owed money shows you the outstanding amount first; **read that figure before you
+confirm.** Retiring a *category* does not stop its providers trading — the register is not a
+switch that turns off the past.
+
+### The payment methods the business accepts
+
+![Payment method register](../evidence/manuals/K-85-payment-method-register.png)
+
+**Settings → Payment methods** is the other register that is yours alone. Two things live here:
+
+- **Cash account kinds** — the sorts of place money sits. Registering one creates the branch
+  cash account to go with it.
+- **Payment methods** — how the business takes money, and which kind each settles into.
+
+A method you register appears **on every form that takes money** — a loan repayment and a
+savings deposit both — because a method offered on one and not the other is half a
+registration. Retire one and it is offered on neither, while every payment already taken
+through it keeps its name and stays reportable.
+
+> **This is the register that replaced two hard-coded network names.** If the business changes
+> network, you change it here, the same morning, without anybody deploying anything.
+
+### Low balance floors
+
+The floor is the point at which a cash position is reported as low. Set it **per kind** on the
+finance settings screen, which stays the one place a kind's floor is set, and **per named
+account** on the payment register when one line needs a different figure from the rest of its
+kind. The two cannot disagree: setting the kind's floor updates the register with it.
+
+### Reading the agency position
+
+![Agency reports](../evidence/manuals/K-70-agency-rail.png)
+
+| Question | Where |
+| --- | --- |
+| What is on each line, and is any near its floor | **Agency → Float** |
+| What has the business earned but not been paid | **Agency → Commission** |
+| Whose money is the business holding | **Agency → Payables** |
+| What needs somebody's decision | **Agency → Pending** |
+| What went wrong today | **Agency → Exceptions** |
+| Everything, by provider and period | **Agency → Reports** |
+
+![Settlement](../evidence/manuals/K-83-settlement.png)
+
+A commission settlement clears what the provider owed. **It must not increase income** — the
+income was recognised when the commission was earned. If a settlement moves an income figure,
+that is a finding, not a rounding difference.
+
+### What should make you stop
+
+- A float line that has been topped up more often than the trading explains.
+- A reconciliation variance that somebody adjusted rather than explained.
+- A provider trading in a category you do not remember registering.
+- Commission income that moved on a day with no transactions.
+- A payment method retired and still appearing on a form, or the reverse.
