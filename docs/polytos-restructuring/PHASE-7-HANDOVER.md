@@ -5,18 +5,17 @@
 commit.
 **Architecture record** [`PHASE-7-ARCHITECTURE.md`](./PHASE-7-ARCHITECTURE.md), committed
 before implementation began, as §2 of the authorization requires.
-**Date** 6 December 2026.
+**Date** 6 December 2026; completed 7 December 2026.
 
 This is the implementation record. It assumes the architecture record has been read: that
 document says what the baseline contained, what shape the registries therefore had to
 take, and where its own first design was revised during implementation. None of that is
 repeated here.
 
-> **Status: in progress.** Sections 1–6 are complete and each claim in them is backed by
-> a gate named beside it. Section 7 (browser acceptance) and section 8 (the full gate
-> run) are explicitly marked with what has and has not been executed. Nothing in this
-> document claims a pass that has not been produced, and §14's verdict is not given until
-> section 9.
+> **Status: complete, stopped for integration approval.** Every claim in this document is
+> backed by a gate named beside it. §8 is the thirty-two-scenario browser acceptance, §10
+> the gate results, and §9 the one item left open by decision. Nothing here claims a pass
+> that has not been produced.
 
 ---
 
@@ -55,9 +54,10 @@ restrictions. Both are observed:
 | §9 | Phase 6 authorization architecture and SD001 preserved at every layer | Preserved. §5 below. |
 | §10 | Reports dynamically reflect configured providers, methods and accounts; no fixed MTN/Airtel columns | Done. `20261204180000`. §2 below. |
 | §12 | Track A inspected read-only, interface documented, changes narrow, nothing overwritten | Done. The shared-file manifest is in the architecture record, §6. |
-| §13 | Migrations within `20261204160000`–`20261204235959`, forward-only, clean-slate updated | Done. Three migrations. §7 below. |
-| §14 | Every verification gate | Section 8. |
-| §15 | Handover maintained, every verified milestone committed and pushed | This document, and two commits so far. |
+| §11 | All thirty-two acceptance scenarios, through authenticated browser sessions, at three widths, with no SQL or RPC substitution | Done. §8 below carries one row per scenario with the specs that prove it and the widths it was observed at. |
+| §13 | Migrations within `20261204160000`–`20261204235959`, forward-only, clean-slate updated | Done. Seven migrations, `20261204160000`–`20261204220000`. §7 below. No historical migration was modified. |
+| §14 | Every verification gate, and a comprehensive static hardcoding audit | Done. §10 below for the gates, §4 for the audit. No test was weakened and no accounting constraint relaxed. |
+| §15 | Handover maintained, every verified milestone committed and pushed | This document and `FINANCE-AGENCY-HANDOVER.md`, with every independently verified correction committed and pushed as it was verified. |
 
 ---
 
@@ -198,8 +198,14 @@ Every location §4 names, and what was found at each.
 ### What is deliberately left naming a code, and why
 
 §14 asks the audit to distinguish legitimate historical migrations, reference fixtures and
-compatibility mappings from active runtime hardcoding. Four categories remain, and each is
-one of those:
+compatibility mappings from active runtime hardcoding. Six categories remain, and each is
+one of those. All six were re-swept at the end of the phase, over `app`, `components` and `lib`:
+
+- `mtn_mobile_money` / `airtel_money` — nothing outside the six above.
+- `stanbic`, `yaka`, `nwsc`, `gotv`, `dstv`, `lycamobile`, `uedcl` as string literals —
+  **no hits at all.** No runtime value in the application names a provider.
+- `'agency_banking'` — eight hits, every one of them inside a comment explaining what the
+  code used to do. No runtime expression compares against it.
 
 1. **Historical migrations.** Every migration before `20261204170000` names the four
    codes, because that is what the business had when it was written. §16 forbids
@@ -211,7 +217,15 @@ one of those:
    the movement of notes and coin to the bank. That is an accounting rule about what the
    operation means, which §5 protects, and `cash_at_hand` and `bank` are system cash kinds
    rather than providers. Recorded as decision **D9**.
-4. **Prose.** Roughly thirty comments and doc paragraphs explain a design decision by
+4. **`ICONS` in `components/finance/cash-position.tsx`.** A glyph per kind, keyed by
+   `string` with a wallet as the fallback, because a kind the Owner registers later has a
+   name and a floor but no icon anybody chose for it. It decides no behaviour, no label
+   and no figure, and an unknown code renders rather than breaking.
+5. **The five Phase 8 low-balance columns**, read in `lib/data/finance.ts` and written in
+   `lib/settings/actions.ts`. §12 forbids rewriting approved Phase 8 settings work; the
+   columns are mirrored one-directionally into the register, which is the single read
+   path. §9 item 2.
+6. **Prose.** Roughly thirty comments and doc paragraphs explain a design decision by
    naming MTN or Airtel as the example the business actually has. Nothing reads them.
 
 ### What remains, and is recorded rather than claimed as done
@@ -363,8 +377,9 @@ Track B's range is `20261204120000`–`20261204235959`. Phase 5 used `…120000`
 | `20261204190000` | §11.21 for a payment channel. A retired channel refuses a new payment at the five tables that cite it, while every historical row keeps its code and stays reportable. Found by browser acceptance, not by a test. |
 | `20261204200000` | §5 and §8. `agency_provider_services`, its revision history, and `register`/`revise`/`retire` as `agency:providers` functions — a provider's transaction types become rows the Owner writes, with per-service required fields, ceilings and charges, and a retired service that refuses a new transaction while its posted ones stand. |
 | `20261204210000` | §8 and §11.20. `rename_agency_provider` — the one thing the Owner could not do to a provider at all. The name is the only field it writes; the code, the category, the float model and the commission terms are refused, so a rename cannot smuggle a re-identification, and both names go to the audit log. |
+| `20261204220000` | §11.15. One `update`: the bank payment channel's display name back to `Bank Transfer`, the spelling every screen had carried since Phase 4. F17 seeded it as `Bank transfer`; once the register is the single source of the label, the register is what was wrong. Found by `payment.write`, in a browser. |
 
-No historical migration is modified. Each of the six ends in an in-transaction
+No historical migration is modified. Each of the seven ends in an in-transaction
 assertion block, so a database that applied one cannot be in a state where its own
 invariants fail — including a `prosrc` static audit in `…170000` that fails the migration
 if any function still names one of the four codes, and one in `…210000` that fails it if

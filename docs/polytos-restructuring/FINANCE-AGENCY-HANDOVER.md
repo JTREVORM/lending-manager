@@ -10,7 +10,7 @@
 7 (dynamic providers and service configuration).
 **Reserved migration range** `20261204120000` – `20261204235959`. Track A holds
 `20261204010000` – `20261204095959`; nothing is written into it from here.
-**Last updated** 6 December 2026
+**Last updated** 7 December 2026
 
 ---
 
@@ -29,12 +29,18 @@ Per-phase acceptance detail lives in the phase reports beside it
 
 ## 1. Authorized scope right now
 
-**Phase 6, and nothing beyond it.** Phase 5 is complete, verified and approved. Phase 6
-is **delivered and awaiting the client's approval** — the phase report is
-`PHASE-6-HANDOVER.md`, the architecture inspection that preceded it is
-`PHASE-6-ARCHITECTURE.md`, and the forty-four browser scenarios are in
-`ACCEPTANCE-TEST-MATRIX.md` §1B. **Phase 7 is not started and is not authorized**: the
-client's Phase 6 authorization ends "Stop for my approval before beginning Phase 7".
+**Phase 7, and nothing beyond it.** Phase 5 is complete, verified and approved. Phase 6
+is delivered and accepted — the phase report is `PHASE-6-HANDOVER.md`, the architecture
+inspection that preceded it is `PHASE-6-ARCHITECTURE.md`, and its forty-four browser
+scenarios are in `ACCEPTANCE-TEST-MATRIX.md` §1B.
+
+**Phase 7 — dynamic providers and services — is authorized and is built.** The
+authorization is "Track B Phase 6 Acceptance and Phase 7 Authorization", sixteen sections;
+the phase report, including all thirty-two §11 acceptance scenarios and the complete §4
+hardcoding audit, is `PHASE-7-HANDOVER.md`. Its §16 ends "Complete Phase 7 only. Report
+PASS, PARTIAL or FAIL and stop for my approval before integration", so nothing is merged
+into `polytos-integration` or `main` and nothing is deployed. Phase 8 settings work is
+Track A's and approved; §12 makes it read-only from here.
 
 ---
 
@@ -138,6 +144,7 @@ made to cover both. See `PHASE-5-HANDOVER.md`.
 | `20261204190000` | `retired_channel_refuses_new_payments.sql` | Phase 7, §11.21 for a channel. A retired payment channel refuses a new payment at the five tables that cite it, while every historical row keeps its code and stays reportable. Found in a browser, not by a test. | 7 | Applies clean from empty; §14's fresh-install and forward-only upgrade runs are in `PHASE-7-HANDOVER.md` §10 |
 | `20261204200000` | `agency_service_registry.sql` | Phase 7, §5 and §8. `agency_provider_services` and its revision history, with `register` / `revise` / `retire` as `agency:providers` functions: a provider's transaction types become rows the Owner writes, carrying required fields, ceilings and charges, and a retired service refuses a new transaction while its posted ones stand. Closes the finding that `agency_transaction_types` had no write path anywhere in the application. | 7 | Applies clean from empty; §14's fresh-install and forward-only upgrade runs are in `PHASE-7-HANDOVER.md` §10 |
 | `20261204210000` | `agency_provider_rename.sql` | Phase 7, §8 and §11.20. `rename_agency_provider` — the name, and nothing else. Decision D10. Ends in an assertion block that fails the migration if the function is ever edited to assign `code`, `category`, `float_model`, `commission_rate_bps` or `is_active`. | 7 | Applies clean from empty; §14's fresh-install and forward-only upgrade runs are in `PHASE-7-HANDOVER.md` §10 |
+| `20261204220000` | `restore_bank_transfer_label.sql` | Phase 7, §11.15. One `update`: the bank payment channel's display name back to `Bank Transfer`, the spelling every screen had carried since Phase 4. F17 reseeded it as `Bank transfer`, and once the register is the single source of the label the register is what was wrong. Found by `payment.write`, in a browser. | 7 | Applies clean from empty; §14's fresh-install and forward-only upgrade runs are in `PHASE-7-HANDOVER.md` §10 |
 
 **Objects modified:** `public.capital_fundings` (two CHECK constraints replaced, one
 added, one partial unique index added), `public.reference_formats` (one row),
@@ -299,7 +306,7 @@ relaxing, and none was relaxed.
 
 ---
 
-## 5. Phase 6 as built, and Phase 7 — read, understood, not started
+## 5. Phase 6 as built, and the Phase 7 design it was built to
 
 Recorded first because the client required Phase 7's architecture to be designed before
 Phase 6 was built, so the agency interfaces would not be built twice. Phase 6 is now
@@ -337,7 +344,7 @@ partition is disjoint and total; scenario P6-19 asserts it against the live regi
 is one function, `categoriesForModule` in `lib/agency/modules.ts`, if the split ever
 needs to move.
 
-### Phase 7 constraints that bind Phase 6's design
+### Phase 7 constraints that bound Phase 6's design — and how each was met
 
 - Every provider and service is configurable through the interface. Nothing hardcoded:
   not MTN, Airtel, Stanbic, any other bank, Yaka, NWSC, GOtv, DStv or school fees.
@@ -347,15 +354,25 @@ needs to move.
   (Decision C). It must gain one during Phases 6–7, and a revision must not retroactively
   alter commission already earned on a posted transaction.
 
-**Known blocker carried forward:** Decision D4 (the Manager may register agency
-providers; the Owner alone may approve them) is recorded as approved in
-`DECISION-LOG.md`, but `PROGRESS-TRACKER.md` §7 lists its confirmation as open question
-**Q1**, and the Manager `agency:providers` grant is blocked on it. Phase 6 cannot produce
-a live provider until the client confirms.
+All four are met. Phase 7 replaced the seven-value `provider_category` CHECK with
+`agency_provider_categories` (F16) and the four payment-method codes and six cash kinds
+with `payment_channels` and `cash_account_kinds` (F17); `agency_transaction_types` gained
+the write path it never had; the provider's name became renamable without touching its
+code; and the revision form reached the screen with `[P7-C19]` asserting that nothing
+posted moves when the terms change. `PHASE-7-HANDOVER.md` §4 is the location-by-location
+record, and its §8 is the thirty-two-scenario acceptance.
 
-**Already known of the agency module, from the Phase 1 audit:** the nine seeded providers
-are all provisional and inactive, so the module is unusable out of the box. That is Phase
-7's to close, not a defect of its own.
+**Decision D4, resolved.** It is in `20261204140000`: `agency:provider_registration` is a
+capability of its own, granted to `manager` and `owner_admin`, and the four approval and
+activation functions still require `agency:providers`, which stays the Owner's. Nobody who
+could call those functions before lost the right, and SD001 still refuses a registrant
+approving their own provider.
+
+**The nine seeded providers**, which the Phase 1 audit found provisional and inactive, are
+still provisional and inactive. §6 of the Phase 7 authorization requires exactly that:
+editable, never auto-activated, never destructively deleted. The Owner brings one live
+through the same two-account path a new provider takes, which `[P7-C1]` and `[P7-C14]`
+exercise.
 
 ---
 
@@ -370,7 +387,26 @@ is merged to `main` or to `polytos-integration`, and nothing is deployed to Verc
 
 ## 7. Status
 
-**Phase 6 — delivered and verified, awaiting the client's approval.** The phase report is
+**Phase 7 — built and verified. Stopped for the client's integration approval**, as its
+§16 requires. The phase report is `PHASE-7-HANDOVER.md`: §4 is the complete hardcoding
+audit, §8 is the thirty-two §11 browser acceptance scenarios with the widths each was
+observed at, §9 is what is left open and why, and §10 is the gate results. Six migrations,
+`20261204160000` to `20261204220000`. Six product defects were found, every one of them by
+a browser scenario and none of them reachable by a SQL or RPC test: a retired payment
+channel still accepted payments, `agency_transaction_types` had no write path at all, the
+Agent Banking registration form could not supply the bank account number its own RPC
+requires, `getAgencyAccountRosters()` filtered on two literal category codes so a line
+under an Owner-made category could never be staffed, a provider's name could not be
+changed anywhere, and the counter ignored the three required-field asks the database
+enforces. Each is fixed with a regression that fails against the defect.
+
+The one that matters for the next phase is the fourth. A two-element list of category
+codes reads as a module filter and is one — until the set of categories opens. That is the
+shape §4 forbids, and it had survived every earlier gate, which is why the static audit
+was widened from provider names to the six seeded category codes and found four more of
+it.
+
+**Phase 6 — delivered and verified.** The phase report is
 `PHASE-6-HANDOVER.md`; the forty-four browser scenarios and their outcomes are in
 `ACCEPTANCE-TEST-MATRIX.md` §1B. Two migrations, `20261204140000` and `20261204150000`.
 Three defects were found during the phase, all in work it touched, each fixed with a
@@ -394,12 +430,18 @@ figures and the full analysis of the database-gate failure.
 
 ### Where to resume
 
-**Phase 7 is not started and is not authorized.** The client's Phase 6 authorization ends
-"Stop for my approval before beginning Phase 7". §5 above records what Phase 7 requires;
-the real gaps are F16 (`provider_category` is a `CHECK`, so a new *category* needs a
-migration — a new *provider* does not) and F17 (`mtn_mobile_money` and `airtel_money`
-hardcoded in `lib/domain/payment.ts`, in the low-balance settings and as fixed columns).
-`PHASE-6-ARCHITECTURE.md` §7 names both with their call sites.
+**Phase 7 is built and stopped for integration approval.** F16 and F17 are both closed;
+`PHASE-7-HANDOVER.md` §3 explains why they became three registries rather than one, and
+§9 lists the single item left open by decision — one column,
+`settles_agency_transactions` on `cash_account_kinds`, which would widen what an agency
+settlement may draw on and is therefore the Owner's call. Nothing else is outstanding and
+nothing is in flight in the working tree.
+
+Phase 7's own §9 also carries the four things to read *before* investigating a failing
+browser scenario. The first of them is the one that will otherwise cost a day: a
+configuration scenario that times out with no assertion error is the `agency.configure`
+rate limiter, twenty writes per three hundred seconds, failing closed. It is correct. The
+fix is `resetRateLimits()` in a `beforeEach`, never a change to the limiter.
 
 For another account picking this track up:
 
@@ -410,8 +452,8 @@ For another account picking this track up:
 - Reserved migration range `20261204120000`–`20261204235959`, of which
   `20261204120000`, `20261204130000`, `20261204140000`, `20261204150000`,
   `20261204160000`, `20261204170000`, `20261204180000`, `20261204190000`,
-  `20261204200000` and `20261204210000` are used. The next Track B migration takes
-  `20261204220000` or later.
+  `20261204200000`, `20261204210000` and `20261204220000` are used. The next Track B
+  migration takes `20261204230000` or later.
 - **The agency module boundary lives in `lib/agency/modules.ts`** — the rail, the
   sections, the labels and the `provider_category` sets, all in one declaration, read by
   the screens and by the parity tests. Phase 7 changes the category split there, once.
@@ -424,7 +466,27 @@ For another account picking this track up:
   `tests/unit/clean-slate-coverage.test.ts` now catches it, but the decision — reset or
   preserve — is still a judgement about whether the table it numbers is emptied.
 - **Verify with `npm run test:db`, never with a single project.** §4a explains why. The
-  full chain is eighteen projects, 2,754 cases at this commit.
+  full chain is twenty-one projects at this commit, and Phase 7 added three of them.
+- **A db suite that commits a registry row needs a vitest project of its own.** The
+  registers refuse every DELETE — that is §8 behaving correctly — and
+  `agency_provider_categories.created_by`, `cash_account_kinds.created_by` and their
+  siblings are `on delete restrict`, so a committed row pins the test profile that wrote
+  it and the next file in the same project to call `deleteTestUsers()` is refused the
+  profile delete. That is what made thirty-seven `db` suites fail in CI on a run that
+  passed locally: `agency-service-registry.test.ts` registers categories to hang its
+  services off, and it is now the `agency-services` project. `agency-provider-categories`
+  and `payment-channels` already were, for the same reason.
+- **`tests/db/security.test.ts` holds four exhaustive lists and one count**, and a new
+  view, privilege or `SECURITY DEFINER` function has to be added to each with a stated
+  reason. That is the database gate's most common failure and it is not a defect: the
+  lists are the control. Extend them; never loosen the assertion.
+- **A new definer function needs `revoke all … from public, anon` and then
+  `grant execute … to authenticated`**, and a trigger function is revoked from
+  `authenticated` too. `scripts/check-database-security.mjs` is what refuses the omission.
+- **`scripts/verify-membership-upgrade.mjs` seeds on the released migrations before
+  applying this phase's**, so the seeder must not assume any object this phase adds.
+  `tests/e2e/harness/seed.mjs` asks `pg_catalog.to_regclass` before reading
+  `dashboard_collection_by_method` for exactly that reason.
 - **A browser test that fails on a field set earlier in the test is probably the
   hydration race, not a defect.** Read §4b. If the page is one the spec opened for itself
   with `browser.newContext()`, replace that navigation with `visit` from
