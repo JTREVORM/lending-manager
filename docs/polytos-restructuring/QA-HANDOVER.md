@@ -195,28 +195,6 @@ should decide which: a per-service tariff is a schema change plus a counter chan
 screen tweak, and two days before delivery is not when to make it. **Recorded, not recommended
 for correction before release. Owner: the client, then Track B.**
 
-### QA-D5 — the lines screen words a Mobile Money line by the same category literal · **CONFIRMED, reproduced in a browser** · low: wording and accessibility
-
-Found by the §6 literal sweep, confirmed by QA-S1. `app/(app)/agency/lines/page.tsx:208` builds
-the card's accessible name as
-`` `Agent ${l.providerCategory === 'mobile_money' ? 'line' : 'account'} …` ``, and `:268` words
-the suspend button the same way — both comparing the provider's **category code** against the
-literal, exactly as QA-D1 does. So on the Mobile Money lines screen itself, a line in an
-Owner-registered category is addressed as **"Agent account Kira head office line"**, and its
-button offers to suspend an "agent account".
-
-This is not financial and it is not a 404. It is the same mistake in a second place, which is
-the useful part: **QA-D1 is a pattern, not a single call site.** The correction is the same —
-read `agency_module`, or resolve through `getCategoriesForModule()`. Both lines already have
-the module available on the page (`agencyModule` at `:40` and `:145`). **Owner: Track B.**
-
-**What the sweep cleared.** Of the 41 remaining `'mobile_money'` literals in `app/` and `lib/`,
-all but these compare an **`agencyModule`** — a two-value enum — which is correct and is not a
-category code. `lib/data/agency.ts:1294` and `:2153` fall back to `'mobile_money'` only when
-`isAgencyProviderCategoryCode()` rejects the value, and that guard accepts any registry-shaped
-code (`lib/domain/agency.ts:848-852`), so the fallback fires on malformed data alone. **No
-other category-code literal was found in the agency or settlement paths.**
-
 ### QA-D4 — a **silent** merge conflict that only `typecheck` catches · **CONFIRMED** · blocks the final integration, not the application
 
 Track B replaced `PAYMENT_METHOD_LABELS` in `lib/domain/payment.ts` with
@@ -239,9 +217,34 @@ exists to prevent. Pass the channel register down to the panel and use
 `paymentMethodLabels(channels)`. **Owner: Claude 1, at integration.** `FINAL-INTEGRATION-RUNBOOK.md`
 §2 lists ten conflicts; this is an eleventh that git does not report.
 
+### QA-D5 — the lines screen words a Mobile Money line by the same category literal · **CONFIRMED, reproduced in a browser** · low: wording and accessibility
+
+Found by the §6 literal sweep, confirmed by QA-S1. `app/(app)/agency/lines/page.tsx:208` builds
+the card's accessible name as
+`` `Agent ${l.providerCategory === 'mobile_money' ? 'line' : 'account'} …` ``, and `:268` words
+the suspend button the same way — both comparing the provider's **category code** against the
+literal, exactly as QA-D1 does. So on the Mobile Money lines screen itself, a line in an
+Owner-registered category is addressed as **"Agent account Kira head office line"**, and its
+button offers to suspend an "agent account".
+
+This is not financial and it is not a 404. It is the same mistake in a second place, which is
+the useful part: **QA-D1 is a pattern, not a single call site.** The correction is the same —
+read `agency_module`, or resolve through `getCategoriesForModule()`. Both lines already have
+the module available on the page (`agencyModule` at `:40` and `:145`). **Owner: Track B.**
+
+**What the sweep cleared.** Of the 41 remaining `'mobile_money'` literals in `app/` and `lib/`,
+all but these compare an **`agencyModule`** — a two-value enum — which is correct and is not a
+category code. `lib/data/agency.ts:1294` and `:2153` fall back to `'mobile_money'` only when
+`isAgencyProviderCategoryCode()` rejects the value, and that guard accepts any registry-shaped
+code (`lib/domain/agency.ts:848-852`), so the fallback fires on malformed data alone. **No
+other category-code literal was found in the agency or settlement paths.**
+
 ---
 
-## 6. Hypotheses, held open — explicitly **not** confirmed defects
+## 6. The §6 inspections — what is closed, and what is still a hypothesis
+
+Nothing in this section is a confirmed defect unless it says so. The distinction is the point:
+§6 of the order asks for it.
 
 | | Status |
 | --- | --- |
