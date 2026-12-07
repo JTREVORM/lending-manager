@@ -612,9 +612,62 @@ the deadline. What the 11 failures each compute, and which expression in each is
 yet established; I know only that they are time-dependent, which is not enough to change a
 balance calculation on.
 
-**Recommended:** treat this as a blocking defect of its own, fix it deliberately with a full
-four-gate run plus `certify:financial` **started before 21:00 UTC and repeated after 21:00
-UTC**, so the fix is proven in the window where the defect lives.
+### The footprint, measured — and it is small
+
+I counted it rather than guessing, and the result changes how big this is. The schema
+overwhelmingly already does the right thing:
+
+| | Uses `business_date()` | Uses UTC `CURRENT_DATE` |
+| --- | --- | --- |
+| Functions | **94** | **2** — `guarantor_candidates`, `loan_guarantors_check_eligibility` |
+| Views | **14** | **2** — `loan_recovery_register`, `loan_recovery_status` |
+| CHECK constraints | 0 | **4** — the table above |
+
+**Eight objects out of more than a hundred.** This is not a design that got the timezone wrong;
+it is a design that got it right and left eight stragglers behind. That also explains the
+browser failures exactly: three are recovery actions (the constraint and the two views) and the
+fourth is *"a Manager is offered the control"* for releasing a guarantor — which is
+`loan_guarantors_check_eligibility`, one of the two functions.
+
+### There is a second mechanism, and it is in the tests
+
+The eight objects do **not** explain the 11 database failures, because `cash-sufficiency` is not
+among them. That suite does something different:
+
+| Line | What it does |
+| --- | --- |
+| 115, 134, 281, 298, 676 | **writes** journal entries and transfers stamped `current_date` |
+| 487, 532 | **asserts** against `public.business_date()` |
+
+So the test stamps a row 7 December and then asks the question as of 8 December. Inside the
+window the two disagree and the arithmetic appears wrong when it is not. Line 446 even carries a
+comment distinguishing the two dates, so the distinction was understood in one place and not
+carried through the rest of the file.
+
+**This half is a test defect, not a product defect.** The schema's own as-of queries run on the
+business date — 94 functions of them — so a test that writes with `current_date` is the thing
+out of step.
+
+### What this means, and what I want before changing it
+
+Two separate, narrow pieces of work:
+
+1. **Eight schema objects** moved from `CURRENT_DATE` to `public.business_date()`. One
+   migration. Postgres accepts the function in a CHECK constraint (tested in a rolled-back
+   transaction). This is the real product defect and it is release-critical.
+2. **The database tests that stamp rows with `current_date`** changed to the business date. This
+   is what turns the `database` gate green honestly rather than by waiting for midnight UTC.
+
+**I have not done either, and the second is why.** Changing tests so that a red money gate goes
+green is exactly the move that deserves scrutiny: if the direction is backwards, it masks a real
+arithmetic bug instead of fixing a clock bug. The evidence says the business date is
+authoritative, but "the evidence says" is not the same as having proved it for each of the 11,
+and I will not adjust cash-sufficiency assertions on an inference at 23:00.
+
+**Recommended, and the timing is unusually favourable:** fix both, then verify with a full
+four-gate run plus `certify:financial` **inside 21:00–24:00 UTC**, which is the window where the
+defect lives. Most verification has to wait for a defect to recur; this one recurs nightly and
+on a known schedule.
 
 ---
 
