@@ -254,23 +254,32 @@ Seven of the register's entries were **not** captured this way, and three could 
 
 ### 9.2 HOLD — Agency, until Phase 6 is approved
 
+> **Renumbered 7 December 2026, because these numbers had been taken.** This list was written
+> as K-47 to K-61 while K-47 to K-53 were *already delivered* and committed —
+> `K-47-audit-trail.png`, `K-48-withdrawal-queue.png`, `K-49-membership-register.png`,
+> `K-50-no-access-refusal.png`, `K-51-portal-statements.png`, `K-52-portal-my-profile.png`,
+> `K-53-portal-my-benefits.png`. Whoever captured the held screens next would have overwritten
+> seven approved screenshots, and the manuals referencing them would have silently started
+> showing the wrong picture. The held captures are therefore **K-70 to K-84**, which is clear
+> of everything delivered.
+
 | # | Screen | As | Held because |
 | --- | --- | --- | --- |
-| K-47 | Agency rail, two modules | Owner | Phase 6 is delivered and **not yet approved**; the rail's shape may change |
-| K-48 | Provider category register | Owner | the same |
-| K-49 | Register a category | Owner | the same |
-| K-50 | Provider register | Owner | the same |
-| K-51 | Register a provider | Manager | the same |
-| K-52 | Provider approval | Owner | the same |
-| K-53 | Agent account detail with float | Owner | the same |
-| K-54 | Agent Banking: record a transaction | Secretary | the same |
-| K-55 | Mobile Money: record a transaction | Secretary | the same |
-| K-56 | Mobile Money: register a line | Owner | the same |
-| K-57 | Float trade | Secretary | the same |
-| K-58 | Cash banking | Secretary | the same |
-| K-59 | Commission daily run | Owner | the same |
-| K-60 | Settlement | Owner | the same |
-| K-61 | Agency reports, scoped | Owner | the same |
+| K-70 | Agency rail, two modules | Owner | Phase 6 is delivered and **not yet approved**; the rail's shape may change |
+| K-71 | Provider category register | Owner | the same |
+| K-72 | Register a category | Owner | the same |
+| K-73 | Provider register | Owner | the same |
+| K-74 | Register a provider | Manager | the same |
+| K-75 | Provider approval | Owner | the same |
+| K-76 | Agent account detail with float | Owner | the same |
+| K-77 | Agent Banking: record a transaction | Secretary | the same |
+| K-78 | Mobile Money: record a transaction | Secretary | the same |
+| K-79 | Mobile Money: register a line | Owner | the same |
+| K-80 | Float trade | Secretary | the same |
+| K-81 | Cash banking | Secretary | the same |
+| K-82 | Commission daily run | Owner | the same |
+| K-83 | Settlement | Owner | the same |
+| K-84 | Agency reports, scoped | Owner | the same |
 
 ### 9.3 HOLD — anything showing a payment method, until F17
 
@@ -279,7 +288,7 @@ Seven of the register's entries were **not** captured this way, and three could 
 | K-28, K-30, K-31 | Repayment, deposit, withdrawal | the method list is hardcoded to MTN and Airtel today; F17 replaces it. A manual printed now would name two networks the business may not use |
 | K-22 | Fee receipt | the same |
 | K-33 | Benefit payment | the same |
-| K-54, K-55 | Agency transactions | the same |
+| K-77, K-78 | Agency transactions | the same |
 
 **This is the largest single reason the manuals cannot be finished today**, and it is worth
 saying plainly to the client: eight of the most-used screens in the counter's manual show a

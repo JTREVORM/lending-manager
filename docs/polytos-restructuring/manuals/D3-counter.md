@@ -119,8 +119,35 @@ remember what comes next.
 
 ### Guarantors
 
-Use **Capture a new guarantor** for somebody not already on the books, or pick an existing one,
-then **Add this guarantor** and **Record the undertaking**.
+Use **Capture a new guarantor** for somebody not already on the books, or **Search existing
+clients** to pick one who is already registered. A guarantor you capture here appears on the
+guarantor register straight away — you do not have to register them first.
+
+Those two buttons replace each other: pressing one opens its panel and the other disappears.
+If you chose the wrong one, press **Close** at the top of the panel and both come back.
+
+Then **Add this guarantor**, then **Record the undertaking**.
+
+**Fill in the identification number.** A guarantor with no identification number stops the
+loan being approved — the approval screen will say *"A guarantor is missing required
+information"*, and whoever is approving has to come back to you. It is quicker to ask the
+guarantor for it while they are in front of you.
+
+### The undertaking, and the one box that matters
+
+The undertaking is what makes a guarantee enforceable: the guarantor was shown the terms, the
+terms had a version, and they signed in front of a witness.
+
+**Read it to them.** Then tick the box confirming they agree — and tick it only when they
+actually have. **Never tick it on somebody's behalf.** A signature recorded against terms
+nobody accepted is evidence of something that did not happen, and it is worse than having no
+guarantor at all.
+
+The system will refuse to record the undertaking if that box is not ticked:
+*"The guarantor must accept the undertaking before it can be recorded."*
+
+Once recorded, a signed undertaking cannot be edited. A correction means removing that
+guarantor and taking a fresh consent — which is what happens on paper too.
 
 If a guarantor is already standing behind too much borrowing, the system refuses to add them
 **and tells you the ceiling and where they stand against it**. Find another guarantor; do not

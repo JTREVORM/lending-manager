@@ -180,6 +180,34 @@ for use rather than explaining a refusal.
 
 ---
 
+## 6a. Put the member loan on offer
+
+**One more step, and it is easy to miss.** Membership being open is not the same as the member
+loan being available.
+
+Open **Settings → Loan Products** and find **Member Loans**. It arrives marked as not offered.
+Change **Offered** to *Active*, and save.
+
+**Why it arrives switched off.** A member loan's interest does not come from the product — it
+comes from the membership terms you have just answered. Until those answers exist, the member
+loan has no price. If it could be offered before then, somebody could write a member loan on
+terms nobody had chosen.
+
+So the order is: answer the membership decisions first, then put the product on offer. It is
+the last step of setting membership up, not the first.
+
+**How you will know if you forget.** The member loan application screen says so plainly:
+*"The member loan product is still inactive, so it cannot be applied for — activating it on
+the Loan Products screen is the last step."* Every other condition can be in order — the
+member enrolled, the fee paid, the savings saved, every policy decision made — and nothing
+can still be borrowed.
+
+> This step was found by the acceptance testing rather than by writing the manual: the test
+> that prepares a member loan failed on a correctly configured installation until the product
+> was put on offer. It is recorded as Scenario A-16.
+
+---
+
 ## 7. Check the configuration history
 
 Open **Membership → Policies**. Every version of the terms is here, with the exact period it
@@ -212,4 +240,5 @@ for yourself.
 - [ ] All five membership sections saved
 - [ ] The monthly repayment convention chosen, with the worked examples read first
 - [ ] Membership shows as available, and the enrolment screen opens
+- [ ] **Member Loans** changed from not offered to *Active* on the Loan Products screen
 - [ ] The policy history shows version 1 as in force
