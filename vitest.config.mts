@@ -106,6 +106,14 @@ export default defineConfig({
             'tests/db/agency-banking-float.test.ts',
             'tests/db/agency-commission-daily.test.ts',
             'tests/db/agency-provider-provisioning.test.ts',
+            // Integration, authorization §6. Track C's withdrawal fee mode
+            // acceptance suite, which commits providers, agent lines and
+            // posted transactions and then reverses one. It shipped with a
+            // standalone config to keep it out of this project; that config
+            // kept nothing out, because this project's glob is
+            // `tests/db/**/*.test.ts` and exceptions are named here. Without
+            // this line both run it and 37 unrelated suites fail.
+            'tests/db/withdrawal-fee-modes.acceptance.test.ts',
             // Phase 7, F16. Its own project for the same reason as the
             // provisioning suite: it commits categories and the providers
             // registered into them, and a committed category cannot be
@@ -116,6 +124,20 @@ export default defineConfig({
             // ordering, and it consumed reference numbers the client-number
             // assertions measure.
             'tests/db/agency-provider-categories.test.ts',
+            // Phase 7, F17. Its own project for the same reasons, and a
+            // stronger version of them: it commits cash kinds and payment
+            // channels, neither of which can be cleaned up afterwards — a
+            // BEFORE DELETE trigger refuses every delete on both registers,
+            // which is the schema behaving correctly. The payment vocabulary
+            // is global, so the exhaustive security and schema inventories in
+            // this project would pass or fail on file ordering if a suite
+            // registering channels shared their database.
+            'tests/db/payment-channels.test.ts',
+            // Phase 7, §5. Its own project for the same reason again: it
+            // registers categories to hang its services off, and a category
+            // cannot be deleted, so its `created_by` pinned the test profile
+            // and refused `deleteTestUsers()` for every file after it.
+            'tests/db/agency-service-registry.test.ts',
             'tests/db/capital-funding.test.ts',
             'tests/db/membership-settings.test.ts',
           ],
@@ -318,6 +340,49 @@ export default defineConfig({
       {
         extends: true,
         test: {
+          name: 'agency-services',
+          environment: 'node',
+          include: ['tests/db/agency-service-registry.test.ts'],
+          // Phase 7, §5 and §11.8. Its own database, for exactly the reason
+          // the two registry suites above have theirs, and the CI failure
+          // that proved it: this suite registers provider categories to hang
+          // its services off, and a committed category cannot be cleaned up —
+          // a trigger refuses every DELETE on `agency_provider_categories`,
+          // which is §8 behaving correctly. `agency_provider_categories
+          // .created_by` is `on delete restrict`, so the category also pins
+          // the test profile that wrote it, and the next file in the `db`
+          // project to call `deleteTestUsers()` was refused the profile
+          // delete. That left an active membership policy version behind as
+          // well, and thirty-seven suites failed on the consequence rather
+          // than on anything of their own. Isolated here, it pins only its
+          // own database.
+          globalSetup: ['./tests/helpers/db-global-setup.ts'],
+          fileParallelism: false,
+          testTimeout: 120_000,
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'payment-channels',
+          environment: 'node',
+          include: ['tests/db/payment-channels.test.ts'],
+          // Its own database, for the reason above: this suite registers cash
+          // account kinds and payment channels and retires them, and both are
+          // global configuration — every payment form, every posting function
+          // and `payment_method_cash_kind()` read them. A suite asserting
+          // that the four baseline channels are the four would pass or fail
+          // on file ordering if it shared a database with this one. It also
+          // mints ledger accounts under new prefixes, which the trial-balance
+          // and cash-position assertions elsewhere measure.
+          globalSetup: ['./tests/helpers/db-global-setup.ts'],
+          fileParallelism: false,
+          testTimeout: 120_000,
+        },
+      },
+      {
+        extends: true,
+        test: {
           name: 'capital-funding',
           environment: 'node',
           include: ['tests/db/capital-funding.test.ts'],
@@ -438,6 +503,25 @@ export default defineConfig({
           // `clean-slate` have projects of their own. A suite running beside
           // it would find its policy version retired mid-test.
           testTimeout: 180_000,
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'withdrawal-fee-modes',
+          environment: 'node',
+          include: ['tests/db/withdrawal-fee-modes.acceptance.test.ts'],
+          globalSetup: ['./tests/helpers/db-global-setup.ts'],
+          fileParallelism: false,
+          // Integration, authorization §6. Decision OD-5's independent
+          // acceptance, written by Track C against the correction Track B
+          // made. Its own database and its own project for the same reason as
+          // the provisioning and category suites: it commits providers, agent
+          // lines and posted transactions and then reverses one, which is
+          // global state no suite that counts providers or reads
+          // `branch_cash_position` can tolerate.
+          testTimeout: 180_000,
+          hookTimeout: 180_000,
         },
       },
       {

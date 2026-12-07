@@ -524,7 +524,7 @@ describeDb('withdrawal fee modes — independent acceptance (OD-5)', () => {
     // separately collected fee in the database and cannot record one at the
     // counter.
     const { readFileSync, readdirSync, statSync } = await import('node:fs');
-    const { join } = await import('node:path');
+    const path = await import('node:path');
 
     const roots = ['app', 'components', 'lib/data', 'lib/agency'];
     const hits: string[] = [];
@@ -536,7 +536,7 @@ describeDb('withdrawal fee modes — independent acceptance (OD-5)', () => {
         return;
       }
       for (const name of entries) {
-        const full = join(dir, name);
+        const full = path.join(dir, name);
         if (statSync(full).isDirectory()) {
           walk(full);
         } else if (/\.tsx?$/.test(name)) {
