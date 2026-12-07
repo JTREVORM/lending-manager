@@ -1,4 +1,4 @@
-import type { Browser, Page } from '@playwright/test';
+import type { Browser, Locator, Page } from '@playwright/test';
 
 import {
   expect,
@@ -143,6 +143,44 @@ async function snapshot(): Promise<Record<string, number>> {
 }
 
 /**
+ * Choose the **main** float till, by name — never whichever option comes first.
+ *
+ * Every account-code assertion in this file names `1320.DEMO_MTN.BR2601`, and
+ * that is the main till's float account:
+ * `open_agency_provider_float_account` leaves the first till of a
+ * provider-and-branch pair unsuffixed and gives every later one a `.T<n>`.
+ *
+ * Taking the first option gave the same answer only while DEMO_MTN had one
+ * till at BR2601 — true when this suite ran on its own, and false in the full
+ * browser run, where the Agency specs open six more before this file is
+ * reached. The postings were never wrong; the expectations were reading a
+ * different till's account. The gate caught it as `.T7` on the withdrawal and
+ * `.T2` on the deposit, which had its own copy of the same two lines.
+ *
+ * It fails loudly rather than falling back, because a fallback is what hid
+ * this: if the main till is not offered, the codes this file asserts are not
+ * the ones it posts to, and that is worth stopping for.
+ */
+async function chooseMainTill(form: Locator): Promise<void> {
+  const till = form.getByLabel(/^Float till$/i);
+  if ((await till.count()) === 0) return;
+
+  const mainTill = await till.evaluate((element) => {
+    const select = element as HTMLSelectElement;
+    // Options read "<till name> — <branch code> (holds N)".
+    const option = [...select.options].find((o) => /^main\s+—/.test(o.text));
+    return option?.value ?? null;
+  });
+
+  expect(
+    mainTill,
+    'the main DEMO_MTN till at BR2601 is not offered, so the account codes this suite asserts are not the ones it posts to',
+  ).not.toBeNull();
+
+  await till.selectOption(mainTill ?? '');
+}
+
+/**
  * Record one withdrawal at the counter, choosing how the fee crossed it.
  *
  * `feeMode` is the thing under test, so it is chosen through the select rather
@@ -167,30 +205,7 @@ async function recordWithdrawal(
   if ((await branch.count()) > 0) await choose(form, /^Branch$/i, BRANCH);
   await choose(form, /^Service$/i, options.service);
 
-  const till = form.getByLabel(/^Float till$/i);
-  if ((await till.count()) > 0) {
-    // The *main* till, by name — not whichever option happens to come first.
-    //
-    // Every assertion in this suite names `1320.DEMO_MTN.BR2601`, and that is
-    // the main till's float account: `open_agency_provider_float_account`
-    // leaves the first till's code unsuffixed and gives every later one a
-    // `.T<n>`. Taking the first option was the same answer only while this
-    // provider had one till at this branch — true when this suite ran on its
-    // own, and false in the full browser run, where the Agency specs open six
-    // more at DEMO_MTN/BR2601 before this file is reached. The posting was
-    // never wrong; the expectation was reading a different till's account.
-    const mainTill = await till.evaluate((element) => {
-      const select = element as HTMLSelectElement;
-      // Options read "<till name> — <branch code> (holds N)".
-      const option = [...select.options].find((o) => /^main\s+—/.test(o.text));
-      return option?.value ?? null;
-    });
-    expect(
-      mainTill,
-      'the main DEMO_MTN till at BR2601 is not offered, so the account codes this suite asserts cannot be the ones it posts to',
-    ).not.toBeNull();
-    await till.selectOption(mainTill ?? '');
-  }
+  await chooseMainTill(form);
 
   await form.getByLabel(/^Amount \(UGX\)/i).fill(String(options.principal));
 
@@ -697,11 +712,7 @@ test.describe.serial('OD-5 — a withdrawal fee, deducted and collected', () => 
       const form = formWithButton(page, /^record transaction$/i);
       await choose(form, /^Branch$/i, BRANCH);
       await choose(form, /^Service$/i, DEPOSIT_SERVICE);
-      const till = form.getByLabel(/^Float till$/i);
-      if ((await till.count()) > 0) {
-        const first = await till.locator('option').first().getAttribute('value');
-        await till.selectOption(first ?? '');
-      }
+      await chooseMainTill(form);
       await form.getByLabel(/^Amount \(UGX\)/i).fill(String(DEPOSIT.principal));
       await form.getByLabel(/^Customer fee \(UGX\)/i).fill(String(DEPOSIT.fee));
       await form.getByLabel(/^Customer identifier/i).fill('+256770004321');
