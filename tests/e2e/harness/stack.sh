@@ -87,6 +87,60 @@ SECRET_KEY="sb_secret_harness_only_key"
 
 mkdir -p "${RUN_DIR}"
 
+# ---------------------------------------------------------------------------
+# What this stack was actually brought up against
+#
+# `up` honours E2E_PG_DB, E2E_STORAGE and E2E_OPENING_BUSINESS, and the three
+# isolated projects each need their own. `env` used to re-resolve them from
+# its own environment, so a caller who ran
+#
+#     E2E_PG_DB=lending_int_e2e stack.sh up
+#     eval "$(stack.sh env)"            # <- no E2E_PG_DB in scope
+#
+# got an environment naming `lending_e2e` while the application and PostgREST
+# were serving `lending_int_e2e`. Nothing failed loudly. The specs' own
+# `queryHarness` wrote to one database and the pages they then read were
+# served from another, so every assertion about something the test had just
+# created failed — on a screen that was working perfectly — and the failures
+# read exactly like product defects. Preliminary integration lost twelve tests
+# to this before the cause was found.
+#
+# So `up` records what it chose and `env` reads it back. The variable still
+# wins if it is set, which keeps `E2E_PG_DB=… stack.sh env` working for anyone
+# who passes it deliberately; the recorded value is the fallback, and the
+# hard-coded default is the last resort.
+# ---------------------------------------------------------------------------
+STATE_FILE="${RUN_DIR}/stack-state.env"
+
+# Only `env` reads it back. `up` must start from what its own caller asked
+# for, or a stale file from the last run would quietly redirect a plain
+# `stack.sh up` to somebody else's database — the same class of defect in the
+# other direction.
+if [[ "${1:-up}" == "env" && -f "${STATE_FILE}" ]]; then
+  # shellcheck disable=SC1090
+  . "${STATE_FILE}"
+  PG_DB="${E2E_PG_DB:-${STATE_PG_DB:-${PG_DB}}}"
+  PG_PORT="${E2E_PG_PORT:-${STATE_PG_PORT:-${PG_PORT}}}"
+  PG_USER="${E2E_PG_USER:-${STATE_PG_USER:-${PG_USER}}}"
+  STORAGE="${E2E_STORAGE:-${STATE_STORAGE:-${STORAGE}}}"
+  STORAGE_PORT="${E2E_STORAGE_PORT:-${STATE_STORAGE_PORT:-${STORAGE_PORT}}}"
+  OPENING="${E2E_OPENING_BUSINESS:-${STATE_OPENING:-${OPENING}}}"
+fi
+
+write_state() {
+  cat > "${STATE_FILE}" <<STATE
+# Written by stack.sh up. Read by stack.sh env and stack.sh down, so that a
+# stack brought up against a database other than the default is reported
+# correctly to a client that was not told its name. Do not edit by hand.
+STATE_PG_DB="${PG_DB}"
+STATE_PG_PORT="${PG_PORT}"
+STATE_PG_USER="${PG_USER}"
+STATE_STORAGE="${STORAGE}"
+STATE_STORAGE_PORT="${STORAGE_PORT}"
+STATE_OPENING="${OPENING}"
+STATE
+}
+
 log() { printf '  %s\n' "$*"; }
 
 # Kill the processes matching a pattern whose working directory is this
@@ -238,6 +292,11 @@ start() {
   # Empty unless storage mode is on, in which case the shim proxies
   # `/storage/v1` to it. Empty means the shim answers 503 there with the
   # reason, which a suite can tell apart from a refusal.
+  #
+  # It is passed below even when empty, so the shim must read it with `||`
+  # rather than `??`. It did not, once, and an ordinary stack's first signed
+  # URL killed the shim rather than being refused. Both halves are now
+  # written to tolerate the other; do not tighten either back.
   local storage_url=""
   if [[ "${STORAGE}" == "1" ]]; then
     storage_url="http://127.0.0.1:${STORAGE_PORT}"
@@ -322,7 +381,8 @@ start() {
         exit 1
       fi
       fi
-      log "ready on http://127.0.0.1:${APP_PORT}"
+      write_state
+      log "ready on http://127.0.0.1:${APP_PORT} (database ${PG_DB})"
       return 0
     fi
     sleep 1
@@ -367,6 +427,9 @@ stop() {
     E2E_RUN_DIR="${RUN_DIR}" "${HARNESS_DIR}/storage.sh" down >/dev/null 2>&1 || true
   fi
 
+  # The stack is gone, so the record of what it was must go too: an `env`
+  # after a `down` should describe nothing rather than the last stack.
+  rm -f "${STATE_FILE}"
   log "stopped"
 }
 
