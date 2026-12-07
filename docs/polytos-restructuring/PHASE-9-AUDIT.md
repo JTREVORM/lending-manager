@@ -140,8 +140,21 @@ third person ("What the Owner chooses here") while they are the one reading it.
 §7 names "unnecessary technical terminology" as one of the things to review, and this is the
 clearest instance of it in the merged application.
 
-**Not corrected here**, because the page is Track B's Phase 7 work and is still being
-certified. Raised for Phase 9, or for Claude 2 to take with F16.
+**Held, not corrected.** §4 of the acceptance order puts confusing developer terminology in
+scope; §5 excludes provider category configuration by name, and this is that page. §5 wins, and
+says what to do instead: document it here for correction after final Phase 7 integration.
+
+So that the correction is a one-line edit when the time comes, here is the replacement wording.
+It keeps the promise the sentence is making — that nobody has to deploy anything — and makes it
+to the person reading the screen:
+
+```diff
+-          description="No migration, and no developer. What the Owner chooses here is constrained to the chart of accounts the business already has."
++          description="Add a category yourself, at any time. You can only point it at accounts that are already in the business's chart of accounts."
+```
+
+The second finding on this page, F9-03, is the same one-line shape, and the two are best taken
+together — or taken by Claude 2 with F16, where the sentence was written.
 
 ---
 
@@ -160,7 +173,13 @@ right idea — the column must say *something*, and leaving it blank would read 
 but "schema" tells the Owner nothing. "Supplied with the system" says the same thing in words
 they have.
 
-**Not corrected here**, for the same reason as F9-02.
+**Held**, for the same reason as F9-02: the same excluded page. Suggested replacement, for
+after Phase 7 lands:
+
+```diff
+-                        {revision.changedByName ?? 'Installed with the schema'}
++                        {revision.changedByName ?? 'Set up when the system was installed'}
+```
 
 ---
 
@@ -422,9 +441,17 @@ label for an action no map could list, because two migrations build action names
 
 | # | Outstanding | Why it is not done |
 | --- | --- | --- |
-| 1 | **F9-02** — *"No migration, and no developer"* addressed to a developer | Logged, not yet corrected. The copy sits on a Membership Settings panel; §4 puts it in scope and it is next |
-| 2 | **F9-03** — *"Installed with the schema"* in the category revision history | On `/agency/categories`, which is **provider category configuration** — §5's exclusion list by name. Held for after final Phase 7 integration |
+| 1 | **F9-02** — *"No migration, and no developer"* addressed to a developer | `app/(app)/agency/categories/page.tsx:344`. **Held.** §4 puts confusing developer terminology in scope, but §5 excludes **provider category configuration** by name, and this is that page. Correcting the copy here would put a change of mine into a file Claude 2 is restructuring under F16 |
+| 2 | **F9-03** — *"Installed with the schema"* in the category revision history | `app/(app)/agency/categories/page.tsx:644`. **Held**, for the same reason: the same excluded page |
 | 3 | **The tab title of an in-application 404** | §7.1, Outstanding |
+
+**Both copy findings are on one page, and that page is excluded.** This is worth being explicit
+about, because §4 and §5 of the acceptance order pull in opposite directions here and §5 wins:
+*"If an issue falls within these areas, document it in PHASE-9-AUDIT.md for correction after
+final Phase 7 integration. Do not build competing implementations."* The two sentences are
+recorded above with their exact locations and suggested wording, so that the correction is a
+five-minute edit once Phase 7 lands — or Claude 2's to take with F16, which is where it most
+naturally belongs.
 
 Nothing in this list is a blocker for the isolated verification or for Phase 10 preparation.
 

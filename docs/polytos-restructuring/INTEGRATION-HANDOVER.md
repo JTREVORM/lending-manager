@@ -265,7 +265,7 @@ authorizes correcting are corrected:
 | **F9-05** raw machine identifiers in the audit trail's Action column and filter | HIGH | **corrected** under §7 of the earlier order; a genuine integration defect |
 | **F9-06** the audit trail's before-and-after rendered as raw JSON | MEDIUM | **corrected** — field-by-field rows; 0 braces, 0 bare nulls, 0 quoted keys left on the page |
 | **F9-04** a route constant pointing at no page | LOW | **corrected**, with a guard test over all 84 static constants |
-| **F9-02** copy addressed to a developer | MEDIUM | logged; next |
+| **F9-02** copy addressed to a developer | MEDIUM | **held** — it is on the same provider-category page as F9-03, which §5 excludes. Replacement wording is written down, ready to apply |
 | **F9-03** "Installed with the schema" in the category revision history | LOW | **held** — it is on provider category configuration, which §5 excludes until Phase 7 lands |
 
 **No capability, role, permission, financial rule or migration was touched by any of it**, and

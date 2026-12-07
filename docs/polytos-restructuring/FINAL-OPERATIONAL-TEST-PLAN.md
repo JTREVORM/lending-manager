@@ -285,6 +285,11 @@ per-track suite has ever run the sequence.
 C = ordinary client, R = registered member. Where two letters appear the stage needs two
 different people, which is the control being tested, not a convenience.
 
+**§9 is this section made executable.** Each stage below says what it proves; §9 says what to
+do, on which screen, with which words on which control, and what must be on the screen
+afterwards. Twelve of the fourteen stages are written out there; Stages 5 and 11 are not,
+because they depend on unfinished Phase 7 — §9.13 says exactly why.
+
 ### Stage 1 — The business opens (O)
 
 | # | Step | Who | Status |
@@ -467,3 +472,205 @@ Recorded here so Phase 10 does not discover it on its first day. None of this is
 | A decision on **members accepting changed terms** | It changes whether Stage 4 and Stage 9 need a sixteenth stage | **Q7**, the client |
 | **Phase 7 complete** | Stages 5 and 11 test half a module until F17 lands | Track B |
 | **Phase 9 done** | Stage 14 will find usability defects that Phase 9 owns; running it first wastes both | Phase 9 |
+
+---
+
+## 9. Executable scenarios
+
+§7 says what each stage proves. This section says **what to do**, in the order to do it, on
+which screen, with which words on which control, and what must be on the screen afterwards.
+It is written so that somebody who has not read the rest of this document can run it.
+
+§8 of the acceptance order: *"expand FINAL-OPERATIONAL-TEST-PLAN.md into executable business
+lifecycle scenarios; prepare all scenarios not dependent on unfinished Phase 7"*, and *"every
+final acceptance scenario must be reverified against the final integrated release. Do not mark
+Phase 10 as complete based on preliminary integration tests."* Both halves hold here. **Nothing
+below has been run for acceptance.** Every step is `NOT VERIFIED` and stays so until it is run
+on the final integrated release, by a person, in order, on one database.
+
+### 9.0 How to run it
+
+| | |
+| --- | --- |
+| **Where** | An isolated installation. Never production, never the old testing database |
+| **Data** | Synthetic throughout. The names below are examples; use any, but use the *same* ones all the way through, because later stages depend on earlier state |
+| **Reset** | **Do not reset between stages.** One database, one continuous life. A plan that reseeds between stages tests the stages and not the business |
+| **Roles** | Five sign-ins, each a different person: **O** Owner/Administrator, **M** Manager, **S** Secretary/Treasurer, **C** an ordinary client, **R** a registered member |
+| **Evidence** | A screenshot of the stated screen for each step, filed under `evidence/phase-10/<stage>/`, and the step's row marked PASS or FAIL with what was seen |
+| **A failure** | Stop the stage, record exactly what the screen said, and carry on with the next stage if it does not depend on the failed step. Do not retry a financial action to make it pass |
+
+**Two conventions that will otherwise waste an hour.** Sign-in is rate-limited to **8 attempts
+per 300 seconds, per address and per phone number**, so a run that fumbles passwords will be
+told to wait and that is the limiter working. And every register in this application renders
+**twice** — cards below 768 px, a table above — so at a middle width you may see both; read the
+one that is visible.
+
+### 9.1 Stage 1 executable — the business opens (O)
+
+| Step | Where | Do this | You should see | Capture |
+| --- | --- | --- | --- | --- |
+| L1.1 | a terminal | Apply the migrations to an empty database, then run the bootstrap once. Run it a **second** time | The second run refuses and says the business already has an Owner. **No second Owner is created** | the refusal |
+| L1.2 | `/login` | Sign in as the bootstrap Owner | You are sent to the change-password screen, not to the dashboard. Fill **Current password**, **New password**, **Confirm new password**, press **Change password** | the forced change |
+| L1.3 | `/` | Look at the dashboard of a business with no book in it | The heading **Business summary**. Figures at zero or empty states that say so in words — not "0 undefined", not a blank panel | the empty dashboard |
+| L1.4 | `/settings` | In the company section fill **Trading name** (*Bugolobi Savings and Credit*), **Registered name**, **Phone**, and press **Save company details** | A confirmation, and the trading name then appears in the shell's header on the next page you open | the shell showing the name |
+| L1.5 | `/finance/trial-balance` | Open the trial balance before any money has moved | It opens, it balances, and it says it is empty rather than showing a table of zeros with no explanation | the opening trial balance |
+| L1.6 | `/settings` | Confirm the business time zone | It reads **Africa/Kampala**. Every date you see from here on is that day in Kampala, not UTC | — |
+
+### 9.2 Stage 2 executable — the staff exist (O → M, S)
+
+| Step | Where | Do this | You should see | Capture |
+| --- | --- | --- | --- | --- |
+| L2.1 | `/users/new` | **Full name**, **Phone number**, **Role** = Manager, **Temporary password**, then **Create staff account** | The Manager appears on `/users` as Active and **owing a password change** | the user register |
+| L2.2 | `/users/new` | The same for **Role** = Secretary / Treasurer | Both appear | — |
+| L2.3 | `/login` | Sign in as the Manager, change the password when told to | You reach the dashboard. The rail holds what a Manager may do and nothing else | the Manager's rail |
+| L2.4 | `/login` | The same as the Secretary/Treasurer | The same | the Secretary's rail |
+| L2.5 | each rail | As each of the three, open **every** entry on your own rail | Every one opens. None answers "You do not have access to that" — a rail that offers a refusal is the defect | — |
+| L2.6 | `/users/new`, `/audit`, `/settings/products/new` | As the **Manager**, type each address | Each lands on **You do not have access to that**, which names who may. Not a 500, not a blank page | one refusal |
+| L2.7 | `/users` | As the **Manager**, open the user register | It opens, lists the accounts, offers **no** control that would change one, and says so: *"You can see staff accounts but not change them."* | the read-only register |
+
+### 9.3 Stage 3 executable — the books open (O + M + S)
+
+Maker ≠ checker is the control under test in this stage. **It must not be worked around.**
+
+| Step | Where | Do this | You should see | Capture |
+| --- | --- | --- | --- | --- |
+| L3.1 | `/finance/capital` | As **O**, record owner's equity: amount, source, the evidence the form asks for, then **Record capital** | It appears in the register as recorded and **awaiting verification** | the register |
+| L3.2 | `/finance/capital` | As **M**, record borrowed capital with its interest rate | The same, and the rate is shown with it | — |
+| L3.3 | `/finance/capital` | As **S**, record a cash contribution against an **internal voucher**, with the description the form insists on | Accepted. Try it without the description: refused, in words that say what is missing | the refusal |
+| L3.4 | `/finance/capital` | As **O**, try to verify the contribution **O** recorded at L3.1 | **Refused.** The person who recorded it may not verify it | **the maker ≠ checker refusal** |
+| L3.5 | `/finance/capital` | As **M**, press **Verify and post** on L3.1's entry | Posted. Note the amount | — |
+| L3.6 | `/finance/ledger` and `/finance/trial-balance` | Open both | Both have moved, **by the same amount**, and the trial balance still balances | both screens |
+| L3.7 | `/finance/capital` | Read the register | It names **who recorded** and **who verified** each entry — two different people on every posted row | the register |
+
+### 9.4 Stage 4 executable — membership is configured (O)
+
+| Step | Where | Do this | You should see | Capture |
+| --- | --- | --- | --- | --- |
+| L4.1 | `/membership/settings` | Open it on a business that has answered nothing | Every undecided question offers **"Not chosen yet"** and **nothing is pre-selected**. A default silently chosen for the business is the defect | the unanswered screen |
+| L4.2 | `/membership/settings` | **Programme name**, **Registration fee (UGX)** = 30000, then **Save general membership settings** | Saved. This is what opens enrolment | — |
+| L4.3 | `/membership/settings` | Savings: **Must qualifying months run consecutively?**, **Withdrawing savings while a member loan is outstanding**, then **Save savings settings** | Saved | — |
+| L4.4 | `/membership/settings` | Lending: **How often the rate is charged**, **What the rate is charged on**, **How much a member may borrow against their savings (times)**, **Monthly repayment date convention**, then **Save member lending settings** | Saved, and **every worked example is on the screen before you answer the convention** | **the worked examples** |
+| L4.5 | `/membership/settings` | Try to answer the monthly convention a **second** time | **Refused, and it says why.** The answer is written once, because every schedule already computed depends on it | **the second-answer refusal** |
+| L4.6 | `/membership/settings` | Benefits: **Yearly ceiling on the medical benefit**, **Medical claims a year**, **Which year the ceiling is measured over**, **Confirmations of a death**, **How a member qualifies**, then **Save benefit settings** | Saved | — |
+| L4.7 | `/membership` | Read the readiness panel | Membership is **available**, and intake is open for enrolment, savings, lending and benefits | the readiness panel |
+| L4.8 | `/membership/enrol` | Open enrolment | The screen is **open for use**, not explaining a refusal | the open enrolment screen |
+| L4.9 | `/membership/policies` | Open the configuration history | Every version is there with the interval it was in force for and who approved it. The superseded one is **intact and not editable** | the history |
+
+### 9.5 Stage 6 executable — the first customer (S + C)
+
+| Step | Where | Do this | You should see | Capture |
+| --- | --- | --- | --- | --- |
+| L6.1 | `/clients/new` | As **S**: **Full name**, **Sex**, **Date of birth**, **Phone number**, **Occupation**, **Village or area**, **District**; tick **Create online account for this customer**; **Phone number for signing in**, **Temporary password**; then **Register client** | The client record opens with a client number | the new record |
+| L6.2 | the client record | Upload a supporting document, then retrieve it | It uploads, it is listed, and clicking it opens the file. Then try an unauthorized file type: **refused, in words** | the refusal |
+| L6.3 | `/clients/new` | Register a **second** client **without** ticking the online account | Registered, with no login. Then create a login for them from their record afterwards | — |
+| L6.4 | `/login` | As **C**, sign in with the temporary password | You are sent to change it, and only then to `/portal` | the forced change |
+| L6.5 | `/clients`, `/users`, `/audit`, `/finance`, `/agency` | As **C**, type each | Each returns you **to your own account**, not to an explanation page. You are never shown a staff screen | — |
+| L6.6 | the second client's URL | As **C**, open the other customer's record by its address, then call PostgREST directly with your own token | Refused both times. **The interface and the database both say no** | the API refusal |
+| L6.7 | `/portal/membership`, `/portal/savings` | As **C**, who is not a member | A heading and a sentence: *"You are not a member"*, *"You do not have a savings account with us"* — and nobody else's figures | both empty states |
+
+### 9.6 Stage 7 executable — the first member (S + R)
+
+| Step | Where | Do this | You should see | Capture |
+| --- | --- | --- | --- | --- |
+| L7.1 | `/membership/enrol?clientId=…` | As **S**, fill the enrolment, including **the name the member signed as**, press **Continue**, read the confirmation, then **Enrol and collect** | The fee is taken, a **numbered receipt** is issued, and a savings account is opened | the confirmation and the receipt |
+| L7.2 | the enrolment form | Offer a witness | You can name one **without opening the staff directory** | — |
+| L7.3 | `/membership` | Find the new member | A membership number is allocated and the card is issuable | the membership record |
+| L7.4 | `/login` → `/portal` | As **R**, sign in and change the temporary password | The rail now offers **My Savings**, **Membership** and **Benefits**, which a non-member is not offered | the member's portal rail |
+| L7.5 | `/portal/membership`, `/portal/savings` | As **R**, open both | Your own membership and your own savings — the fee you paid, the account that was opened | both screens |
+| L7.6 | any staff route | As **R**, try one | Returned to `/portal` | — |
+
+### 9.7 Stage 8 executable — ordinary lending, end to end (S → M → O, then C)
+
+This is the stage the business lives on, and the two separations of duty in it are the whole
+point. **Neither may be worked around to finish the run.**
+
+| Step | Where | Do this | You should see | Capture |
+| --- | --- | --- | --- | --- |
+| L8.1 | `/loans/new` | As **S**, **Start application** for the registered client | A draft, with **all seven** actions on the screen | the draft |
+| L8.2 | the application | **Capture a new guarantor**, then **Add this guarantor**, then **Record the undertaking** | Attached. Then attach enough exposure to cross the concentration ceiling: **refused, with the ceiling stated** | **the ceiling refusal** |
+| L8.3 | the application | Attach supporting documents; retrieve one; then try an unauthorized type | Retrievable; the wrong type refused in words | — |
+| L8.4 | the application | **Submit for approval** | **All fourteen required facts are on the screen** before you submit | **the fourteen facts** |
+| L8.5 | the application | As **S**, try to approve it | **Refused.** The counter does not decide | **the refusal** |
+| L8.6 | the application | As **M**, **Approve**, then **Yes, approve this loan** | Approved. The rate, the term and every due date are now **fixed to this loan** | the approval |
+| L8.7 | the application | As **M**, try to disburse | **Refused.** The approver does not hand over money | **the refusal** |
+| L8.8 | the application | As **O**, **Disburse**, then **The money has been handed over** | Disbursed. Cash at hand falls by the amount | the disbursement, and `/finance/ledger` |
+| L8.9 | `/payments` | As **S**, record a repayment: **Continue**, read what you are about to do, then **Record UGX …** | A numbered receipt. The schedule and the balance both move, and the amounts agree | the receipt and the schedule |
+| L8.10 | `/payments` | As **O**, **Reverse…** the second repayment | The reversal **mirrors the original leg for leg** — same accounts, opposite signs, nothing netted away. The original stays visible | **both journal entries** |
+| L8.11 | `/portal` | As **C** | Your loan, your schedule, your history and your receipts. The figures match what the staff screens showed | the customer's view |
+| L8.12 | `/overdue`, `/portal/notifications` | Let an installment fall overdue, then look | It is on the overdue report for staff **and** in the customer's own notifications | both |
+
+### 9.8 Stage 9 executable — member lending and savings (S → M → O, R)
+
+| Step | Where | Do this | You should see | Capture |
+| --- | --- | --- | --- | --- |
+| L9.1 | `/savings` | As **S**, record a deposit: **Continue**, then **Record UGX …** | Recorded, receipted, and the member's **qualifying months advance by one** | the savings statement |
+| L9.2 | `/member-loans` | As **S**, read the member's eligibility panel | The ceiling is **computed from their own savings** and the multiplier is stated, not implied | **the stated ceiling** |
+| L9.3 | `/member-loans/new` | As **S**, **Open the application**, then **Submit for approval**; as **M**, **Approve** → **Yes, approve this loan**; as **O**, **Disburse** | Each step by a different person; each refusal in between as in Stage 8 | the three refusals |
+| L9.4 | `/savings/withdrawals` | As **R**, request a withdrawal while the member loan is outstanding; as **M**, **Approve UGX …** or **Reject this withdrawal** | The outcome is **what the recorded terms say**, and the screen says which term it is applying | the decision screen |
+| L9.5 | `/membership/settings` | As **O**, change the member lending settings **after** the loan was approved. Then reopen the loan | **The approved loan keeps its own rate, its own term and every one of its due dates.** Nothing it owns has moved | **the loan, before and after** |
+| L9.6 | `/savings` | Change the savings minimum, then look at a month already saved | That month is still judged against the minimum **in force that month** | the statement |
+
+### 9.9 Stage 10 executable — benefits (S → M → O, R)
+
+| Step | Where | Do this | You should see | Capture |
+| --- | --- | --- | --- | --- |
+| L10.1 | `/benefits/claims/new` | As **S**, open a medical claim with its documents, **Record it** | The claim is open, with the documents attached | the claim |
+| L10.2 | `/benefits/approvals` | As **M**, assess it, then **Approve the assessed amount** | It is assessed under **the terms it was made under**, and the screen names the version | **the version named** |
+| L10.3 | `/benefits/claims/new` | Open a second medical claim that would exceed the yearly ceiling | Measured against **what is left**, and refused or reduced with the arithmetic shown | the ceiling |
+| L10.4 | `/benefits/claims/new` | A bereavement claim | It asks for exactly the number of **Confirmations of a death** the terms name, and refuses with fewer | the refusal |
+| L10.5 | `/benefits/payments` | As **O** — a **third** person — **Record the payment**; then reverse it | Paid by somebody who neither opened nor approved it, and reversible leg for leg | both entries |
+| L10.6 | `/portal/benefits` | As **R** | The claim and its outcome, in words a member understands | the member's view |
+
+### 9.10 Stage 12 executable — the books close (O + M)
+
+| Step | Where | Do this | You should see | Capture |
+| --- | --- | --- | --- | --- |
+| L12.1 | `/finance/trial-balance` | Open it with everything on the book | **It balances**, with membership, lending, savings, benefits and capital all on it | **the trial balance** |
+| L12.2 | `/finance/ledger` | Page through **every** entry | Every `source_type` has a readable label. **No raw enum, no snake_case, no UUID standing on its own** | the ledger |
+| L12.3 | `/finance/reconciliation` | Reconcile cash at hand | It agrees with the movements of every stage above | the reconciliation |
+| L12.4 | `/payments/summary`, `/overdue`, `/loans` | Compare the three with the ledger | They agree. A report that disagrees with the ledger is a CRITICAL finding | the three reports |
+| L12.5 | a terminal | `scripts/certify-financial-reconciliation.mjs` | It certifies **on this book**, and reports no vacuous identity — a check that passes because it compared nothing has proved nothing | the output |
+| L12.6 | `/finance/ledger` | For each money movement in stages 3–10, find its journal entry | Every movement has one, and every entry balances | — |
+| L12.7 | `/finance/receipts` | List every receipt and statement issued | All retrievable, numbered **without a gap** | the register |
+
+### 9.11 Stage 13 executable — the boundaries hold (all five roles)
+
+| Step | Where | Do this | You should see | Capture |
+| --- | --- | --- | --- | --- |
+| L13.1 | every route | As each of the five, type every route the role may not reach | Every one refused, each with an explanation. **Never a 500, never a blank page, never somebody else's data** | one refusal per role |
+| L13.2 | PostgREST | As each role, call the API directly, bypassing the interface | RLS refuses. The interface is not the only thing saying no | the API refusals |
+| L13.3 | a terminal | Compare the capabilities on the integrated build against each track's | **No capability exists that neither track granted.** A capability that appeared at the merge is a CRITICAL finding | the comparison |
+| L13.4 | a terminal | `npm run check:security` | Clean, and every SECURITY DEFINER function accounted for in the baseline | the output |
+| L13.5 | `/login` | Suspend a customer login and try it; reset another and try it | The suspended one cannot sign in; the reset one must change its password first | both |
+
+### 9.12 Stage 14 executable — on a phone and a tablet
+
+| Step | Where | Do this | You should see | Capture |
+| --- | --- | --- | --- | --- |
+| L14.1 | 390×844 | Walk stages 6 to 10 again on a phone | Every step completable. **No sideways scroll on any screen.** No figure cut off with no way to reach it | each stage's key screen |
+| L14.2 | 390×844 | Use the bottom bar | It reaches **every** destination of both rails | the bar, and the drawer |
+| L14.3 | 768 and up | Open the registers | The **table** rendering, not the card rendering, and every figure readable | one register at each width |
+| L14.4 | 390×844 | As **C** and as **R**, open every portal section | All of them reachable and legible. A member sees three sections a client does not | the portal on a phone |
+
+### 9.13 The two stages that are **not** prepared, and why
+
+| Stage | Why it is not written out here |
+| --- | --- |
+| **Stage 5 — Agency is configured** | L5.1 registers a provider **category** through the interface, which is F16, and L5.2–L5.7 depend on it. Provider category configuration is on §5's exclusion list, Claude 2 is restructuring it, and a scenario written against it today would be written against code that is being replaced |
+| **Stage 11 — Agency operations** | Twelve steps, most of which go through payment channels, payment-method validation and cash account kinds — all on §5's exclusion list. L11.3 in particular takes a bill payment as a `cash_payable` provider, which is exactly what F17 changes |
+
+Both stages stay in §7 in outline, with their steps and their controls named, so that nothing
+is lost. **They are written out as executable scenarios once Phase 7 is integrated and
+certified** — which is the right order anyway, because a scenario written against unfinished
+code has to be rewritten.
+
+### 9.14 What §9 does not claim
+
+- **That any of it has been run.** None of it has. Every row is `NOT VERIFIED`.
+- **That running it on the preliminary integration would count.** It would not. §8 of the
+  acceptance order is explicit, and so is this section: acceptance is run on the final
+  integrated release or it is not acceptance.
+- **That the labels quoted are frozen.** They are the labels the application carries today,
+  taken from the suites that assert them, so that a person running this can search for the
+  words they will actually see. Phase 7 and Phase 9 may change some. A label that has moved is
+  not a failure of the step; it is a line in this document to correct.

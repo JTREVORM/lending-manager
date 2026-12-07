@@ -178,10 +178,30 @@ demonstration database. Never on the live one, and never with a real customer's 
 ## 9. The screenshot register
 
 Every capture needed, with the role it must be taken as and the state the screen must be in.
-**None is taken yet.** Captures marked **HOLD** must not be taken until the phase named has
-landed, because the screen will change.
+Captures marked **HOLD** must not be taken until the phase named has landed, because the screen
+will change.
 
-### 9.1 Ready to capture once Phase 9's corrections are in
+**39 are taken.** They are in [`../evidence/manuals/`](evidence/manuals/), named `K-xx`, taken
+on 7 December 2026 from the running integrated application on an isolated installation
+(database `lending_int_e2e`) with synthetic data, at 1440×900 and — for the two phone
+captures — 390×844, all at a device scale of 2. Every one returned HTTP 200 and was taken after
+Phase 9's corrections were in, so none of them photographs a defect.
+
+The capture is read-only: it signs in, opens screens and photographs them. **It records no
+payment, posts no journal entry and changes no setting.** The two refusal screens it captures
+are refusals, which by definition write nothing.
+
+Seven of the register's entries were **not** captured this way, and three could not be:
+
+| # | Why not |
+| --- | --- |
+| K-02, K-05, K-11, K-12, K-14, K-15, K-17, K-21, K-22 | Already captured, on this same integrated application, by the `opening-business` project. They are in `../evidence/opening-business/` and need no second photograph |
+| K-13 | The monthly convention with both worked examples: `../evidence/phase-8/p8-16-monthly-conventions-side-by-side--fresh-install.png`. It can only be photographed on an installation that has not answered the question |
+| K-10 | The refusal when you try to verify your own capital entry. The seeded installation has **one** Owner, so the screen shows the earlier warning — *"Nobody could verify this entry yet"* — rather than the refusal itself. Needs a second Owner, which the Phase 10 run creates at Stage 2 |
+| K-19, K-20 | Document upload, accepted and refused: `../evidence/document-storage/`, taken against **real object storage**, which the ordinary stack does not have |
+| K-26 | An approval refused with its reason: needs an application in a state the seeded book does not hold. Phase 10 Stage 8 creates it |
+
+### 9.1 The register
 
 | # | Screen | As | State required | For |
 | --- | --- | --- | --- | --- |
@@ -280,8 +300,11 @@ payment-method list that Phase 7 is about to change.
 
 ## 10. What this plan does not claim
 
-- That any of it is written. It is an outline and a register.
-- That any screenshot has been taken. None has.
+- That the manuals are finished. **Six first drafts exist** — [`manuals/`](manuals/) — covering
+  the twelve subjects §9 of the acceptance order names. They are drafts, not approved, and the
+  Agency chapters are missing for the reason §9.2 gives.
+- That every screenshot has been taken. **39 are**, and §9 says which of the rest are not and
+  why.
 - That the Agency chapters can be written. Phase 6 is delivered and unapproved, and Phase 7 is
   in progress. §9.2 and §9.3 hold for that reason, not for lack of effort.
 - That the five pending business decisions are settled. Q7 (members accepting changed terms),
