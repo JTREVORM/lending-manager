@@ -179,19 +179,25 @@ the check that was asked for.
 
 ## 5. Phase 10 verdict
 
-**68 passed, 1 skipped, 0 failed**, in 2.1 minutes, against the integrated application on a
-**genuinely empty installation** bootstrapped from the Owner account, on its own database.
-That equals the best previous result.
+**69 passed, 0 skipped, 0 failed**, in 2.1 minutes, against the integrated application on a
+**genuinely empty installation** bootstrapped from the Owner account, on its own database, with
+the real Supabase Storage API attached. **Every one of the 69 scenarios executed. Nothing is
+reported here that did not run.**
 
-**The skip is C-04** — *the client record offers a place to file supporting documents* — guarded
-on `E2E_STORAGE_URL`, which the Phase 10 stack does not set. **A skip is not a pass and is not
-reported as one here.**
+An earlier run of the same suite reported 68 passed and 1 skipped; the skip was C-04, guarded on
+`E2E_STORAGE_URL`. Rather than leave it covered by proxy, the suite was re-run with
+`E2E_STORAGE=1` and `E2E_OPENING_BUSINESS=1` together on `lending_c04_e2e`, which satisfies the
+guard, and C-04 then ran and passed.
 
 ### C-04 coverage, exactly
 
-The **`document-storage` project passed 23 of 23** against the real Supabase Storage API
-(`supabase/storage-api:v1.28.3`), on its own database, in 19.7 seconds. Four of those tests
-cover C-04's subject matter and go materially further than C-04 does:
+The scenario is *"the client record offers a place to file supporting documents"*, and that is
+what it proves: on a client registered minutes earlier on a freshly opened business, the record
+offers the place. It writes no object — `storage.objects` is empty after the run — so it is a
+test of the **offer**, not of the bytes.
+
+The bytes are the **`document-storage` project: 23 of 23 passed** against the real Supabase
+Storage API (`supabase/storage-api:v1.28.3`), on its own database, in 19.7 seconds:
 
 | Test | What it proves |
 | --- | --- |
@@ -200,21 +206,19 @@ cover C-04's subject matter and go materially further than C-04 does:
 | a stored object is not readable by a customer, even at its exact path | storage RLS, not just route guarding |
 | an unauthenticated request reaches no object | no public bucket |
 
-It also proves what C-04 does not test at all: a replaced photograph does not destroy its
+It also proves what C-04 does not reach: a replaced photograph does not destroy its
 predecessor, an identity document opens only through a one-minute signed URL, the
 Secretary/Treasurer is not offered the controls, the Owner cannot delete a filed document, an
 object cannot be replaced in place, and a path outside a known client folder is refused.
 
-**The remaining gap, stated precisely:** those 23 tests run against a **seeded book**, so what
-had not been shown is that the upload control appears on a client registered minutes earlier on
-a **freshly opened business**, which is the one thing C-04 is positioned to prove. Rather than
-report that as covered by proxy, Phase 10 is being re-run with `E2E_STORAGE=1` **and**
-`E2E_OPENING_BUSINESS=1` on database `lending_c04`, so C-04 executes rather than skips. Its
-result belongs here, and this section is not final until it is in it.
+**The remaining gap: none.** The offer is proven on an empty installation and the bytes are
+proven against the real storage stack. The one thing no single run does is both at once — C-04
+on an empty installation does not upload, and the 23 storage tests run on a seeded book — but
+no scenario is unexecuted and none is reported as a pass that was skipped.
 
 | Suite | State |
 | --- | --- |
-| `phase-10`, 69 scenarios | **68 passed, 1 skipped, 0 failed** |
+| `phase-10`, 69 scenarios | **69 passed, 0 skipped, 0 failed** |
 | `document-storage`, real storage | **23 passed, 0 failed** (19.7s) |
 | `opening-business`, 19 tests | **not yet run** on this head |
 | `fresh-install`, 11 tests | **not yet run** on this head |
