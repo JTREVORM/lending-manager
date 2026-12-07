@@ -809,3 +809,52 @@ argument the form was failing to send.
 
 *To be completed when CI run `47899674416` finishes. It was queued behind two other refs' runs
 at the time of writing.*
+
+### 12.6 A pre-existing defect the gates will show you, and it is not the correction
+
+**Between 21:00 and 24:00 UTC the `database` gate fails on eleven tests, and the `browser`
+gate on three, whatever is committed.** It is worth knowing before you read a red run as a
+reason not to integrate.
+
+`public.business_date()` is today's date **in the business timezone** — Africa/Kampala, UTC+3 —
+and the comment on the function beside it says why: a date comparison is reduced to the
+business day it fell on, *"never in UTC"*. That is correct, and it is the product's single
+source of "today".
+
+Several tests compute their dates in UTC instead, from the session's `current_date` or from
+`new Date().getUTCDate()`. For twenty-one hours a day the two agree. For the three hours after
+21:00 UTC they do not, because Kampala is already tomorrow:
+
+```
+session_tz  session_date  business_tz     business_date  current_date + 1 > business_date()
+Etc/UTC     2026-12-07    Africa/Kampala  2026-12-08     f
+```
+
+So a test that offers `current_date + 1` as *"a date in the future"* is offering the business
+today's date, the guard correctly declines to refuse it, and the test fails for want of the
+rejection it expected. With `PGTZ=Africa/Kampala` the same expression returns `t` and the test
+passes. The failures are:
+
+| Suite | Tests |
+| --- | --- |
+| `tests/db/cash-sufficiency` | 7 |
+| `tests/db/money-movement`, `reconciliation-as-of`, `separation-of-duties`, `security-and-recovery` | 1 each |
+| `tests/e2e/specs/security-recovery.write` | 3, via `businessTomorrow()` |
+
+**How this was established, rather than assumed.** No file under `tests/db/` or `supabase/`
+differs between `3d0e2c8` and this branch — the correction contains no SQL at all — so these
+cannot be its doing. `3d0e2c8` was then checked out, the end-to-end stack rebuilt from it, and
+the three `security-recovery` tests run on the same machine inside the window: they fail
+there, identically. `tests/db/money-movement` reproduces the same way.
+
+**It is not fixed here**, and deliberately. It is six files across five suites, none of them
+touched by this phase, and the authorization permits the smallest correction to the withdrawal
+fee mode and nothing else. It is also harmless to the delivery itself, which is a Wednesday
+morning in Kampala. But it should be fixed, by giving the tests the same source of "today" the
+product uses, and until it is, **run the gates outside 21:00–24:00 UTC** — the accepted Phase 7
+run `47876804356` was green at 17:16 UTC for this reason and no other.
+
+One further thing seen once and not reproducible: `agency.spec.ts:484` on the mobile project
+(*"is told that writing a difference off is the Owner's"*) failed in one run and passed in the
+run before it, and passes in isolation on both this branch and `3d0e2c8`. Treat it as a flake
+until it recurs.
