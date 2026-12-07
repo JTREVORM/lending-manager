@@ -307,3 +307,89 @@ before a whole P7X run.
 - **The three generated artefacts in §2 are placeholders** and must be regenerated.
 - **Phase 7 is not certified**, so `FINAL-INTEGRATION-RUNBOOK.md` §0 still holds and the
   release recommendation is unchanged.
+
+---
+
+## 7. Addendum, same day — both tracks moved, and the picture improved
+
+Written after §1–§6. Both other tracks pushed while this was being measured, so everything
+above was re-measured against their new heads rather than left describing a snapshot.
+
+| | Was | Now |
+| --- | --- | --- |
+| Track B | `3907cd1` | **`5fbf740`** — eight new commits |
+| Track C | `1db10e8` | **`21cea1d`** — two new commits |
+| Integration | `9c9bd366` | `517064b` (this document) |
+
+### 7.1 Track B has closed all three defects it owned
+
+| | What Track B did | Verified in the merged tree |
+| --- | --- | --- |
+| **QA-D1** | `7cfbfe1` *"Decide Mobile Money membership by the module, not by a category's code"*, accepted in a browser by `d8524ac` | **Fixed at all four call sites.** `agency/money/page.tsx` resolves through `categoriesForModule(…, registry.rows)`; the provider page, its commission page and its statements page each take `getModuleCategoryCodes('mobile_money')`; the provider predicate is now `p.agencyModule === 'mobile_money'`. The surviving `'mobile_money'` literals are **module names**, not category codes — which is correct, and is exactly what `QA-HANDOVER.md` §5 recommended. Track B did **not** add the new code to a literal list, which is the trap that section warned about |
+| **QA-D2** | `5fbf740` *"Let the Owner set a low-balance floor for one account"* | Present: `lib/data/finance.ts` +67, `lib/validation/payment-registry.ts` +16, and the `p7-w9-floor-set` evidence re-captured |
+| **QA-D5** | the same change | **Fixed.** `agency/lines/page.tsx` now compares `agencyModule` at `:44` and `:184`, and carries a comment recording that `providerCategory === 'mobile_money'` *"was the same answer only while `mobile_money` was both a module and the single category in it"* |
+
+`bf65c01` *"Fall back to a viewport screenshot when a full page will not render"* addresses the
+harness defect that `PHASE-7-INDEPENDENT-REVIEW.md` §13 identified as the cause of the three
+browser-gate failures at `3907cd1`. **Track B's CI on `5fbf740` was still in progress when this
+was written**, so Phase 7's gate is not yet known to be green and **certification remains Track
+B's to declare, and the client's to confirm.**
+
+### 7.2 The ten resolutions are unchanged, and re-verified
+
+Track B's eight commits touch **none** of the ten conflicted files, so §2's resolutions carry
+over without a decision being re-made. Re-measured on `517064b` + `5fbf740`:
+
+- **111 conflicts, not 10** — the ten code files from §2, plus **101 binary evidence PNGs**
+  (48 phase-2, 18 phase-5, 35 phase-6) that both tracks re-captured. These are new, and they
+  come from `bf65c01` changing the capture helper and Track B re-running its suites.
+- **Resolved to Track B's re-captures**, because they were taken with the corrected helper and
+  because the acceptance evidence is regenerated during final certification in any case.
+- **No delivered client capture is in conflict.** Checked explicitly: nothing under `manuals/`
+  and no `K-`numbered file appears in the conflict set. The 101 are all `evidence/phase-N/`.
+
+**`npm run verify` passes on the re-measured merge, exit 0** — and the unit and integration
+suites are now **108 files and 3,065 tests, all passing with nothing skipped**, where the same
+suites on `3907cd1` were 3,059 passing with 6 skipped. Track B's new work enabled the skips.
+
+The QA-D4 and F17 patch in this directory **applies cleanly to the new merge** and typecheck is
+clean after it, so §3's correction is unaffected by Track B's movement.
+
+### 7.3 Track C's suite still compiles, at its new head
+
+`21cea1d` adds 153 lines to the suite and a second instance of the module defect (**QA-D5**,
+above). The branch is **still `docs/` and `tests/` only** — no application file touched.
+
+The spec at its new head is **2,827 lines and typechecks clean against the re-measured merge**.
+That is the fact worth having: Track C's suite, written against a trial merge of its own, and
+Track B's newest application code both compile together.
+
+### 7.4 What this changes about the release decision, and what it does not
+
+**Changed.** Of the five defects Track C recorded, **three are now fixed by their owner and one
+by this branch**:
+
+| | Owner | State |
+| --- | --- | --- |
+| QA-D1 | Track B | **fixed**, four call sites, verified by reading the merged tree |
+| QA-D2 | Track B | **fixed** |
+| QA-D5 | Track B | **fixed** |
+| QA-D4 | Claude 1 | **fixed**, four sites, verified by typecheck and `phase3-portal` 22/22 |
+| QA-D3 | the client, then Track B | **open, and correctly so** — a per-service tariff is a schema plus counter change, recorded and not recommended before release |
+
+**Not changed.** The release recommendation. `QA-RELEASE-REVIEW.md` §8's grounds 2, 4 and 5 are
+untouched by any of this:
+
+- **There is still no final release commit**, so nothing can be certified against one.
+- **Production has still never been read.** "Production is at migration 236" remains an
+  assumption and there is **no approved recovery point**. That alone forbids a Wednesday
+  deployment whatever the test results say, and nothing in this document touches it.
+- **No suite has yet run against a final integrated release.** Everything above is a disposable
+  trial merge.
+- **Phase 7 is not certified.** Its gate at `5fbf740` was in flight when this was written, and
+  the declaration is Track B's and the client's, not this branch's.
+
+So the honest statement is that the *integration* risk has fallen a long way — the merge is
+measured, the conflicts are resolved and replayable, the defect that blocked it is fixed, the
+acceptance suite compiles, and the harness blocker is cleared — while the *release* conditions
+that were never about integration are exactly where `RELEASE-READINESS-CHECKLIST.md` left them.
