@@ -91,6 +91,25 @@ const owner = await createStaff(
   '+256772100101',
   'sarah@kyanja.invalid',
 );
+/**
+ * A second Owner/Administrator.
+ *
+ * Every two-officer control in the Agency module needs one: approving a
+ * provider's commercial terms, approving its float facility and authorizing
+ * it to go live each refuse the officer who registered the provider, which is
+ * SD001 and not an inconvenience. With one Owner seeded, a browser could
+ * reach a newly configured provider's registration and no further, so Phase
+ * 7's §11.10–§11.12 — the Secretary records a transaction through a provider
+ * the system has never seen — could not be accepted through the screens at
+ * all. This account is what makes the whole chain reachable.
+ */
+const secondOwner = await createStaff(
+  'owner_admin',
+  'Ssemakula Joseph Mukasa',
+  '+256772100106',
+  'joseph@kyanja.invalid',
+);
+
 const manager = await createStaff(
   'manager',
   'Okello Daniel Omara',
@@ -3074,6 +3093,7 @@ const agency = agencyPresent.present
   const manifest = {
     staff: {
       owner: '+256772100101',
+      secondOwner: '+256772100106',
       manager: '+256772100102',
       secretary: '+256772100103',
       temporaryPassword: '+256772100104',
@@ -3128,13 +3148,45 @@ const summary = await one(
 );
 const today = await one(
   `select expected_today::text, collected_today::text, remaining_today::text,
-          loans_due_today::text, cash_received::text, mtn_received::text,
-          airtel_received::text
+          loans_due_today::text
      from public.dashboard_collection_summary`,
 );
+// Phase 7 §10: the per-method figures are no longer four columns on the
+// summary. They are rows of `dashboard_collection_by_method`, one per channel
+// that took money today, so this print shows whatever is registered rather
+// than the four the view used to name. A day with nothing received prints no
+// methods, which is correct: the rows are receipts, not balances.
+//
+// Asked of the catalogue rather than assumed, for the same reason the
+// membership and agency blocks are: this seeder also runs against the
+// pre-Polytos schema, inside scripts/verify-membership-upgrade.mjs, which
+// seeds a book on the released migrations alone and only then applies the
+// phase ones. On that schema the view does not exist yet, and a summary
+// print must not be what fails an upgrade check.
+const byMethodPresent = await one(
+  `select pg_catalog.to_regclass('public.dashboard_collection_by_method')
+            is not null as present`,
+);
+const byMethod = byMethodPresent.present
+  ? await q(
+      `select method_name, amount::text, payments::int
+         from public.dashboard_collection_by_method
+        order by sort_order, method_name`,
+    )
+  : [];
 
 console.log('\nportfolio:', summary);
 console.log('today:', today);
+console.log(
+  'by method:',
+  !byMethodPresent.present
+    ? '(the channel register is not present on this schema)'
+    : byMethod.length === 0
+      ? '(nothing received today)'
+      : byMethod
+          .map((r) => `${r.method_name}=${r.amount}/${String(r.payments)}`)
+          .join(' '),
+);
 
 const states = await q(
   `select delinquency_state, count(*)::int as n from public.loan_delinquency

@@ -142,6 +142,10 @@ describeDb('row level security', () => {
       // fails. SELECT-only: it decides nothing.
       'agency_provider_readiness:SELECT',
       'agency_service_providers:SELECT',
+      // Phase 7 §5. The service register, read-only like every other view:
+      // it decides nothing, and `security_invoker` leaves the decision to
+      // `agency_services`' own policy.
+      'agency_service_register:SELECT',
       'agency_transaction_audit_log:SELECT',
       'agency_transaction_history:SELECT',
       'agency_transaction_types:SELECT',
@@ -185,6 +189,7 @@ describeDb('row level security', () => {
       'benefit_payment_register:SELECT',
       'benefit_payments:SELECT',
       'branch_cash_position:SELECT',
+      'branch_liquidity:SELECT',
       'branches:SELECT',
       'business_settings:SELECT',
       'business_settings:UPDATE',
@@ -199,6 +204,8 @@ describeDb('row level security', () => {
       // DELETE still appears nowhere but `user_roles`: a client is archived,
       // never deleted, and the privilege simply is not there to be misused.
       'cash_account_availability:SELECT',
+      'cash_account_kind_register:SELECT',
+      'cash_account_kinds:SELECT',
       'cash_receipt_confirmations:SELECT',
       'client_guarantors:INSERT',
       'client_guarantors:SELECT',
@@ -222,10 +229,12 @@ describeDb('row level security', () => {
       'company_identity:SELECT',
       'company_settings:SELECT',
       'company_settings:UPDATE',
+      'dashboard_collection_by_method:SELECT',
       'dashboard_collection_summary:SELECT',
       'dashboard_portfolio_summary:SELECT',
       'expense_register:SELECT',
       'expenses:SELECT',
+      'finance_low_balance_thresholds:SELECT',
       'finance_settings:SELECT',
       'finance_settings:UPDATE',
       'general_ledger:SELECT',
@@ -422,8 +431,12 @@ describeDb('row level security', () => {
       // reverse_payment are the only writers, and they run as the table owner.
       'other_income:SELECT',
       'payment_allocations:SELECT',
+      'payment_channel_register:SELECT',
+      'payment_channels:SELECT',
       'payment_collection_totals:SELECT',
       'payment_register:SELECT',
+      'payment_registry_history:SELECT',
+      'payment_registry_revisions:SELECT',
       'permissions:SELECT',
       // Phase 14. The PAR aggregate, SELECT only.
       'portfolio_at_risk:SELECT',
@@ -535,6 +548,7 @@ describeDb('row level security', () => {
       // branch, with the branch rule restated inline so PostgreSQL can hoist
       // it — the form `rls-hoisting.test.ts` enforces.
       'capital_fundings:SELECT',
+      'cash_account_kinds:SELECT',
       'cash_receipt_confirmations:SELECT',
       'client_guarantors:INSERT',
       'client_guarantors:SELECT',
@@ -550,6 +564,7 @@ describeDb('row level security', () => {
       'company_settings:SELECT',
       'company_settings:UPDATE',
       'expenses:SELECT',
+      'finance_low_balance_thresholds:SELECT',
       'finance_settings:SELECT',
       'finance_settings:UPDATE',
       'guarantor_consent_terms:INSERT',
@@ -673,6 +688,8 @@ describeDb('row level security', () => {
       'notifications:SELECT',
       'other_income:SELECT',
       'payment_allocations:SELECT',
+      'payment_channels:SELECT',
+      'payment_registry_revisions:SELECT',
       'permissions:SELECT',
       'profiles:INSERT',
       'profiles:SELECT',
@@ -749,7 +766,24 @@ describeDb('row level security', () => {
       // table discloses no entitlement either.
       'beneficiary_relationships',
       'benefit_document_kinds',
+      // Polytos Phase 7, F17. The two payment registers, and they belong
+      // here for the reason the vocabularies do. `payment_channels` *is* the
+      // payment-method dropdown and `cash_account_kinds` *is* the word on
+      // the face of every cash account, so a capability on either would hide
+      // a channel's name from a cashier entitled to take money through it —
+      // and from the member reading their own receipt in the portal, who
+      // holds a borrower's login and nothing more.
+      //
+      // What they carry is a code, a display name, a description, which cash
+      // kind the money lands in, and booleans about how an account of that
+      // kind is opened. The figures that *are* sensitive were deliberately
+      // kept out: the floors live in `finance_low_balance_thresholds` behind
+      // `settings:view`, and the change history in
+      // `payment_registry_revisions` behind `finance:settings`. Splitting
+      // them is what lets these two be open.
+      'cash_account_kinds',
       'guarantor_consent_terms',
+      'payment_channels',
       'permissions',
       'role_permissions',
       'roles',
@@ -764,10 +798,26 @@ describeDb('row level security', () => {
           and table_name in (
             'guarantor_consent_terms',
             'beneficiary_relationships',
-            'benefit_document_kinds')`,
+            'benefit_document_kinds',
+            'cash_account_kinds',
+            'payment_channels')`,
     );
 
+    /**
+     * Where the published wording lives in a column called `name`.
+     *
+     * Phase 7, F17. On the four vocabularies it is `label`, which the pattern
+     * below does not match, so nothing had to be excepted. The two payment
+     * registers call it `name`, because that is what it is: the Owner's word
+     * for a channel or a cash kind, as a dropdown shows it. Excepted by table
+     * *and* column rather than by loosening the pattern, so a `client_name`
+     * appearing on either of these tables later would still fail.
+     */
+    const PUBLISHED_NAME = new Set(['cash_account_kinds.name', 'payment_channels.name']);
+
     for (const { table_name, column_name } of columns) {
+      if (PUBLISHED_NAME.has(`${table_name}.${column_name}`)) continue;
+
       // `label` is permitted: on all three it is the published wording, not
       // anybody's name. The pattern below matches `name$`, which `label`
       // is not, so nothing has to be excepted.
@@ -791,7 +841,12 @@ describeDb('row level security', () => {
               ('permissions', 'role_permissions', 'roles', 'guarantor_consent_terms',
                -- Polytos Phase 4. Two more published vocabularies, read
                -- without qualification for the reason the other four are.
-               'beneficiary_relationships', 'benefit_document_kinds')`,
+               'beneficiary_relationships', 'benefit_document_kinds',
+               -- Polytos Phase 7, F17. The two payment registers, read
+               -- without qualification for the same reason: each *is* the
+               -- wording a screen shows, and neither carries a figure. The
+               -- test above states the whole argument.
+               'cash_account_kinds', 'payment_channels')`,
     );
 
     expect(rows.length).toBeGreaterThan(0);
@@ -1060,12 +1115,20 @@ describeDb('views', () => {
         // Operational task 5. Each activation precondition answered
         // separately. `security_invoker` over the provider registry.
         'agency_provider_readiness',
+        // Phase 7 §5. The service register: what each provider actually
+        // offers, with its own ceiling and its commission. `security_invoker`,
+        // so `agency_services`' own select policy decides the rows rather
+        // than the view's owner.
+        'agency_service_register',
         'agency_transaction_history',
         'agency_variance_report',
         'benefit_claim_portal_view',
         'benefit_claim_register',
         'benefit_payment_register',
         'branch_cash_position',
+        // Phase 7 §10. The per-branch total, split out of branch_cash_position
+        // when that view went long so it cannot be double-counted.
+        'branch_liquidity',
         // Operational task 3. Capital introduced, with its kind, its
         // evidence, both ledger accounts and the whole maker-checker
         // trail. `security_invoker` over `capital_fundings`, whose own
@@ -1075,11 +1138,15 @@ describeDb('views', () => {
         // account. One row per account and no aggregate column, because a
         // branch total is never a funding source.
         'cash_account_availability',
+        'cash_account_kind_register',
         'collections_today',
         // Phase 9. The company's own identity, readable by every signed-in
         // user including borrowers. The only SECURITY DEFINER view in the
         // schema, and the test above says why.
         'company_identity',
+        // Phase 7 §10. Today's receipts, a row per payment channel. The four
+        // columns it replaces named four channels.
+        'dashboard_collection_by_method',
         'dashboard_collection_summary',
         'dashboard_portfolio_summary',
         'expense_register',
@@ -1144,10 +1211,12 @@ describeDb('views', () => {
         // has read it, and the one-row count the bell shows.
         'notification_feed',
         'notification_summary',
+        'payment_channel_register',
         'payment_collection_totals',
         'payment_register',
         // Phase 14. PAR1/7/30/60/90 and the aging buckets, for the whole
         // active book and sliced by branch and by product.
+        'payment_registry_history',
         'portfolio_at_risk',
         'reconciliation_register',
         'savings_account_register',
@@ -1234,7 +1303,15 @@ describeDb('views', () => {
     // And two from Phase 7 F16: the category register and its audit history,
     // both security_invoker, so the register table's own select policy
     // decides what either returns.
-    expect(rows.filter((row) => row.grantee === 'authenticated')).toHaveLength(75);
+    // And three from Phase 7 F17: the cash-kind register, the payment-channel
+    // register and the payment registries' shared audit history. All three
+    // security_invoker, which is what lets the first two be read by every
+    // signed-in caller while the floors each carries come back NULL for a
+    // reader without `settings:view`, and the history not at all for one
+    // without `finance:settings`.
+    // And one from Phase 7 §5: `agency_service_register`, also
+    // security_invoker, over the services an Owner has configured.
+    expect(rows.filter((row) => row.grantee === 'authenticated')).toHaveLength(81);
   });
 });
 
@@ -1378,11 +1455,23 @@ describeDb('privileged functions', () => {
       'approve_transfer',
       'assert_agency_account_operator',
       'assert_agency_float_available',
+      // Phase 7 §11.21. A row trigger on `agency_transactions`: it refuses a
+      // new transaction through a retired service and lets a reversal of an
+      // old one through. DEFINER so the trigger can read `agency_services`
+      // whatever the posting session may select, and granted to nobody —
+      // revoked from public, anon and authenticated alike, because a trigger
+      // function has no caller to check.
+      'assert_agency_service_offered',
       'assert_agency_settlement_account',
       'assert_cash_account',
       'assert_cash_available',
       'assert_cash_funds_available',
       'assert_owner_admin_remains',
+      // Phase 7 §11.21. The same rule for a retired payment channel, on each
+      // table that records a payment method. Historical rows are never
+      // revalidated, so retiring a channel cannot invalidate what is already
+      // posted. DEFINER and granted to nobody, for the same reason.
+      'assert_payment_channel_offered',
       'assert_postable_account',
       // Polytos Phase 3. The member-loan eligibility assessment a screen
       // reads. DEFINER because it checks `member_loans:view_eligibility` on
@@ -1548,6 +1637,7 @@ describeDb('privileged functions', () => {
       'disburse_loan',
       'enrol_member',
       'ensure_agency_float_account',
+      'ensure_branch_cash_account',
       'ensure_branch_transit_account',
       'ensure_penalty_applied',
       'finalise_meeting_minutes',
@@ -1572,6 +1662,7 @@ describeDb('privileged functions', () => {
       'ledger_account_balance',
       'ledger_account_balance_as_of',
       'ledger_account_by_code',
+      'ledger_account_one_per_kind',
       'link_client_profile',
       'loan_application_details_guard',
       'loan_application_details_stamp_actor',
@@ -1628,6 +1719,7 @@ describeDb('privileged functions', () => {
       // written out at two call sites, because an advisory lock written twice
       // drifts onto two keys and then fails silently by never blocking.
       'lock_savings_capacity',
+      'low_balance_threshold_guard',
       'mark_meeting_attendance',
       'mark_notifications_read',
       // Polytos Phase 3. The member-loan machinery.
@@ -1735,6 +1827,7 @@ describeDb('privileged functions', () => {
       'memberships_guard_transition',
       'memberships_record_status',
       'memberships_stamp_provenance',
+      'mirror_low_balance_settings',
       'next_membership_policy_version',
       'next_reference',
       'notify_absence_notice_pending',
@@ -1757,6 +1850,11 @@ describeDb('privileged functions', () => {
       'open_benefit_claim',
       'open_deposit_investigation',
       'open_savings_account',
+      'payment_channel_cash_kind_guard',
+      'payment_reference_matches_channel',
+      'payment_registry_code_is_stable',
+      'payment_registry_is_never_deleted',
+      'payment_registry_revisions_append_only',
       // Polytos Phase 8. Whether a policy version's terms are complete
       // enough to permit an activity; see the note in the grant list below.
       'policy_terms_permit',
@@ -1820,7 +1918,16 @@ describeDb('privileged functions', () => {
       // they may write a table the Data API is granted select on and nothing
       // more; each refuses a caller without agency:providers first.
       'register_agency_provider_category',
+      // Phase 7 §5. The three service-registry RPCs. A service is a provider,
+      // a direction its category permits, a ceiling and a commission — never
+      // a journal formula and never an account mapping, which is what keeps
+      // the ledger out of a configuration screen's reach. DEFINER for the
+      // same narrow reason as the category RPCs, each refusing a caller
+      // without agency:providers first.
+      'register_agency_transaction_type',
+      'register_cash_account_kind',
       'register_member_beneficiary',
+      'register_payment_channel',
       'register_receipt_restrictions',
       'reject_agency_cash_banking',
       'reject_agency_float_trade',
@@ -1835,6 +1942,11 @@ describeDb('privileged functions', () => {
       // the loan keeps the number of guarantors its product requires.
       'release_loan_guarantor',
       'release_or_assert_receipt_reversal',
+      // Phase 7 §8 and §11.20. Changes a provider's display name only. The
+      // code every posting and report resolves it by is unique, immutable by
+      // CHECK and untouched, so no history is rewritten. DEFINER to write a
+      // table the Data API may only select from; needs agency:providers.
+      'rename_agency_provider',
       'repayment_frequencies_guard_identity',
       'request_benefit_information',
       'request_savings_withdrawal',
@@ -1877,6 +1989,9 @@ describeDb('privileged functions', () => {
       // Operational task 1. Corrects proposed terms nobody has approved yet.
       'revise_agency_provider_category',
       'revise_agency_provider_terms',
+      'revise_agency_transaction_type',
+      'revise_cash_account_kind',
+      'revise_payment_channel',
       'revoke_agency_account_staff',
       'revoke_member_beneficiary',
       'save_member_lending_settings',
@@ -1921,14 +2036,18 @@ describeDb('privileged functions', () => {
       'set_agency_service_limit',
       // Operational task 5. Sets the amount above which only the Owner may verify a service’s transactions.
       'set_agency_service_threshold',
+      'set_agency_transaction_type_active',
       // Polytos Phase 3. Moves a customer's portal profile between `active`
       // and `inactive`. Definer because it writes `profiles`, which a counter
       // session may not; it checks `clients:manage_login` and
       // `is_customer_login_profile()`, and only those two statuses are
       // writable, so it is no route to a staff suspension. Its only statement
       // is an UPDATE on `profiles`, so it touches no financial record.
+      'set_cash_account_kind_active',
       'set_client_portal_access',
+      'set_low_balance_threshold',
       'set_monthly_repayment_convention',
+      'set_payment_channel_active',
       'settings_reference_sequences',
       'submit_agency_cash_reconciliation',
       'submit_agency_commission_reconciliation',
@@ -2241,6 +2360,7 @@ describeDb('privileged functions', () => {
       'enforce_password_change',
       'enrol_member',
       'ensure_agency_float_account',
+      'ensure_branch_cash_account',
       'finalise_meeting_minutes',
       'guarantor_candidates',
       // Phase 6. SECURITY INVOKER, so a session reading a balance sees only
@@ -2371,7 +2491,13 @@ describeDb('privileged functions', () => {
       // Phase 7, F16. The three category-register RPCs, each refusing a
       // caller without agency:providers before it reads an argument.
       'register_agency_provider_category',
+      // Phase 7 §5. The three service-registry RPCs, granted for the same
+      // reason as the category ones: the capability check is inside, and the
+      // grant alone decides nothing.
+      'register_agency_transaction_type',
+      'register_cash_account_kind',
       'register_member_beneficiary',
+      'register_payment_channel',
       'reject_agency_cash_banking',
       'reject_agency_float_trade',
       'reject_benefit_claim',
@@ -2381,6 +2507,9 @@ describeDb('privileged functions', () => {
       'reject_reconciliation',
       'reject_transfer',
       'release_loan_guarantor',
+      // Phase 7 §8. Renaming a partner: granted to `authenticated`, refused
+      // inside without agency:providers, and it moves no figure.
+      'rename_agency_provider',
       'request_benefit_information',
       'request_savings_withdrawal',
       'require_client_portal_password_change',
@@ -2411,6 +2540,9 @@ describeDb('privileged functions', () => {
       'review_meeting_absence_notice',
       'revise_agency_provider_category',
       'revise_agency_provider_terms',
+      'revise_agency_transaction_type',
+      'revise_cash_account_kind',
+      'revise_payment_channel',
       'revoke_agency_account_staff',
       'revoke_member_beneficiary',
       'save_member_lending_settings',
@@ -2440,8 +2572,12 @@ describeDb('privileged functions', () => {
       'set_agency_provider_float_model',
       'set_agency_service_limit',
       'set_agency_service_threshold',
+      'set_agency_transaction_type_active',
+      'set_cash_account_kind_active',
       'set_client_portal_access',
+      'set_low_balance_threshold',
       'set_monthly_repayment_convention',
+      'set_payment_channel_active',
       'settings_reference_sequences',
       'storage_path_claim_id',
       'storage_path_client_id',

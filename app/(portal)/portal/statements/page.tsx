@@ -12,6 +12,8 @@ import { getPortalBranding } from '@/lib/data/company';
 import { listClientPayments } from '@/lib/data/payments';
 import { getPortalFeatures } from '@/lib/data/portal';
 import { listClientLoans } from '@/lib/data/reports';
+import { getPaymentChannels } from '@/lib/data/finance';
+import { paymentMethodLabels } from '@/lib/domain/payment';
 import { DateValue } from '@/components/ui/data-value';
 import { Money } from '@/components/ui/money';
 
@@ -50,12 +52,17 @@ export default async function PortalStatementsPage() {
   await guardPermission(ROUTES.portalStatements, 'portal:view');
   const features = await getPortalFeatures();
 
-  const [loans, payments, branding] = await Promise.all([
+  const [loans, payments, branding, channels] = await Promise.all([
     features.clientId === null ? Promise.resolve([]) : listClientLoans(features.clientId),
     features.clientId === null
       ? Promise.resolve([])
       : listClientPayments(features.clientId),
     getPortalBranding(),
+    // Phase 7, F17. The channel register, so a payment reads as the name
+    // the business registered rather than a readable code. Any signed-in
+    // reader may select it (payment_channels_select_signed_in), this
+    // member included, and the row says nothing confidential.
+    getPaymentChannels(),
   ]);
 
   // Statements exist for loans that were paid out. A draft or a cancelled
@@ -141,7 +148,11 @@ export default async function PortalStatementsPage() {
           />
         ) : (
           <>
-            <PortalPaymentHistory payments={payments} timeZone={branding.timezone} />
+            <PortalPaymentHistory
+              payments={payments}
+              timeZone={branding.timezone}
+              methodLabels={paymentMethodLabels(channels)}
+            />
             <p className="text-text-muted text-sm">
               Quote the receipt number whenever you ask us about a payment. If you hold a
               paper receipt that is not listed here, please bring it in and we will check

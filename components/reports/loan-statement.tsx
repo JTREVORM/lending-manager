@@ -9,7 +9,7 @@ import { Money } from '@/components/ui/money';
 import { ROUTES } from '@/config/app';
 import { formatInstant } from '@/lib/domain/datetime';
 import { formatUgx } from '@/lib/domain/money';
-import { PAYMENT_METHOD_LABELS } from '@/lib/domain/payment';
+import { paymentMethodLabel, type PaymentMethodLabels } from '@/lib/domain/payment';
 import { formatBps, toBps } from '@/lib/domain/rate';
 import type { DocumentBranding } from '@/lib/data/company';
 import type {
@@ -66,6 +66,7 @@ export function LoanStatementView({
   branding,
   businessDate,
   timeZone,
+  methodLabels,
 }: {
   readonly statement: LoanStatement;
   readonly audience: 'staff' | 'client';
@@ -77,6 +78,14 @@ export function LoanStatementView({
   readonly branding: DocumentBranding;
   readonly businessDate: string;
   readonly timeZone: string;
+  /**
+   * Display names for the payment channels, from the register. Phase 7, F17:
+   * a method is a code whose name is data, so a screen that named it from a
+   * map compiled into this file would show a code for a channel registered
+   * after the release. Optional, because `paymentMethodLabel` falls back to
+   * the four historical names and then to the code made readable.
+   */
+  readonly methodLabels?: PaymentMethodLabels;
 }) {
   const { loan, schedule, payments, penalty } = statement;
   const forClient = audience === 'client';
@@ -150,7 +159,7 @@ export function LoanStatementView({
     {
       key: 'method',
       header: 'Paid by',
-      cell: (row) => PAYMENT_METHOD_LABELS[row.paymentMethod],
+      cell: (row) => paymentMethodLabel(row.paymentMethod, methodLabels),
     },
     {
       key: 'towards',

@@ -8,6 +8,8 @@ import { PageHeader } from '@/components/ui/page-header';
 import { ROUTES } from '@/config/app';
 import { guardPermission } from '@/lib/auth/guard';
 import { getDocumentBranding } from '@/lib/data/company';
+import { getPaymentChannels } from '@/lib/data/finance';
+import { paymentMethodLabels } from '@/lib/domain/payment';
 import { getLoanStatement } from '@/lib/data/reports';
 import { businessToday } from '@/lib/domain/datetime';
 
@@ -38,9 +40,10 @@ export default async function LoanStatementPage({
 
   await guardPermission(`${ROUTES.loans}/${loanId}/statement`, 'loans:view');
 
-  const [statement, branding] = await Promise.all([
+  const [statement, branding, channels] = await Promise.all([
     getLoanStatement(loanId),
     getDocumentBranding(),
+    getPaymentChannels(),
   ]);
 
   if (statement === null) notFound();
@@ -60,6 +63,9 @@ export default async function LoanStatementPage({
         statement={statement}
         audience="staff"
         branding={branding}
+        /* The register's names for the payment channels. Phase 7, F17:
+             a method is a code whose name is data. */
+        methodLabels={paymentMethodLabels(channels)}
         businessDate={businessToday(new Date(), branding.timezone)}
         timeZone={branding.timezone}
       />

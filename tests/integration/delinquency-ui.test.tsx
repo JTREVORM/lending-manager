@@ -13,6 +13,7 @@ import { toUgx } from '@/lib/domain/money';
 import { DELINQUENCY_STATES } from '@/lib/domain/delinquency';
 import type { LoanDelinquency, DelinquentLoanRow } from '@/lib/data/delinquency';
 import type { PaymentObligation } from '@/lib/domain/payment';
+import { TEST_CHANNELS } from '../helpers/channels';
 import { getByCompositeText } from '../helpers/text';
 
 /**
@@ -997,6 +998,8 @@ describe('the payment form, with delinquency', () => {
     unpaidDue: 8_000,
     minimumPayment: 4_000,
     idempotencyKey: '99999999-8888-4777-8666-555555555555',
+    /* The channel register, as the page reads it. Phase 7, F17. */
+    channels: TEST_CHANNELS,
   } as const;
 
   it('itemises what is due at the counter', () => {

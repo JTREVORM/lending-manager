@@ -214,9 +214,18 @@ test.describe('§6.1 — the navigation structure', () => {
   });
 
   test('[P6-04] both counters open and offer only their own module', async ({ page }) => {
-    const live = await queryHarness<{ name: string; category: string }>(
-      `select name, category from public.agency_service_providers
-        where is_active and not is_provisional`,
+    // The module comes from the category register, not from the category's
+    // code. Before Phase 7 the rule here was `category === 'mobile_money'`,
+    // with everything else taken for Agent Banking's — which F16 removed:
+    // a category is a row now, and the module is a column on it. A provider
+    // under a category an Owner registered this morning is Mobile Money's
+    // because its category says so, and this test called it foreign and
+    // failed on the wallet that [P7-C8] had just brought live.
+    const live = await queryHarness<{ name: string; module: string }>(
+      `select p.name, c.agency_module as module
+         from public.agency_service_providers p
+         join public.agency_provider_categories c on c.code = p.category
+        where p.is_active and not p.is_provisional`,
     );
     expect(live.length, 'the seed has no live provider').toBeGreaterThan(0);
 
@@ -230,11 +239,7 @@ test.describe('§6.1 — the navigation structure', () => {
 
       const body = (await page.locator('main').textContent()) ?? '';
       for (const provider of live) {
-        const mine =
-          id === 'mobile_money'
-            ? provider.category === 'mobile_money'
-            : provider.category !== 'mobile_money';
-        if (!mine) {
+        if (provider.module !== id) {
           expect(
             body.includes(provider.name),
             `${provider.name} is not ${group}'s and appeared on its counter`,
@@ -421,12 +426,31 @@ test.describe('§6.1 — the fold-in', () => {
 test.describe('§6 / §9 — the module boundary in the reports', () => {
   test.use({ storageState: stateFile('owner') });
 
-  /** Every provider of the other module, read from the register. */
+  /**
+   * Every provider of the *other* module, read from the category register.
+   *
+   * This asked the question Phase 6's way — `category = 'mobile_money'` for
+   * one module and `category <> 'mobile_money'` for the other — which was the
+   * rule F16 replaced: "Mobile Money is `mobile_money`, Agent Banking is
+   * everything else". It was true while the seven categories were a CHECK and
+   * silently wrong afterwards. A provider the Owner registers under a *new*
+   * Mobile Money category is Mobile Money's, and this helper filed it under
+   * Agent Banking, then found it in a Mobile Money report and reported a
+   * boundary breach that was the registry working correctly.
+   *
+   * That is what failed CI run 47758533223: the Phase 7 write scenarios
+   * register such a provider on the desktop project, and these five
+   * assertions then ran against it on tablet and mobile. So the module comes
+   * from `agency_provider_categories.agency_module`, which is what every
+   * screen under test reads.
+   */
   async function foreignNames(module: 'banking' | 'mobile_money'): Promise<string[]> {
     const rows = await queryHarness<{ name: string }>(
-      module === 'banking'
-        ? `select name from public.agency_service_providers where category = 'mobile_money'`
-        : `select name from public.agency_service_providers where category <> 'mobile_money'`,
+      `select p.name
+         from public.agency_service_providers p
+         join public.agency_provider_categories c on c.code = p.category
+        where c.agency_module <> $1`,
+      [module],
     );
     return rows.map((row) => row.name);
   }
@@ -608,8 +632,13 @@ test.describe('§6 / §9 — the module boundary in the reports', () => {
       /Banks & agent accounts/i,
     );
     body = (await page.locator('main').textContent()) ?? '';
+    // The same correction: whose providers these are is the register's answer,
+    // not a comparison against one category code.
     const money = await queryHarness<{ name: string }>(
-      `select name from public.agency_service_providers where category = 'mobile_money'`,
+      `select p.name
+         from public.agency_service_providers p
+         join public.agency_provider_categories c on c.code = p.category
+        where c.agency_module = 'mobile_money'`,
     );
     for (const row of money) {
       expect(body.includes(row.name), `${row.name} appeared in the bank register`).toBe(
@@ -896,14 +925,24 @@ test.describe('§6 — every width', () => {
     await expect(sectionsOf(page, 'Agent Banking')).toHaveCount(0);
     await expect(sectionsOf(page, 'Mobile Money')).toHaveCount(0);
 
+    // Every live provider that has a service the counter can offer. The
+    // qualification is Phase 7's: a service is a row now, so a live partner
+    // can have none active — [P7-C5] retires one and §11.22 requires its
+    // history to stay in the reports regardless — and the counter is a list
+    // of services, not of partners. Asking for every live partner here
+    // reported a product failure for a provider the Owner had deliberately
+    // taken off the counter.
     const live = await queryHarness<{ name: string }>(
-      `select name from public.agency_service_providers
-        where is_active and not is_provisional`,
+      `select p.name from public.agency_service_providers p
+        where p.is_active and not p.is_provisional
+          and exists (select 1 from public.agency_transaction_types t
+                       where t.provider_id = p.id and t.is_active)`,
+    );
+    expect(live.length, 'the seed has no live provider with a service').toBeGreaterThan(
+      0,
     );
     const body = (await page.locator('main').textContent()) ?? '';
-    const shown = live.filter((row) => body.includes(row.name));
-    expect(shown.length, 'an unscoped counter showed fewer providers than are live').toBe(
-      live.length,
-    );
+    const missing = live.filter((row) => !body.includes(row.name)).map((r) => r.name);
+    expect(missing, `an unscoped counter left out ${missing.join(', ')}`).toEqual([]);
   });
 });

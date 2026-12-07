@@ -16,6 +16,7 @@ import {
   getAgencyAgentAccounts,
   getAgencyCashBankings,
   getAgencyProvidersByCategory,
+  getCategoriesForModule,
 } from '@/lib/data/agency';
 import { toUgx } from '@/lib/domain/money';
 
@@ -51,9 +52,22 @@ export const metadata = { title: 'Agent Banking' };
 export default async function AgentBankingPage() {
   await guardPermission(ROUTES.agencyBanking, 'agency:reports');
 
+  // Phase 7, F16. This screen used to ask for the `agency_banking` category
+  // by name, which made it a screen about one of the seven codes the old
+  // CHECK enumerated rather than about the module: a bank the Owner
+  // registered under a category they had created — "SACCO agency", "forex
+  // agency" — was absent from Agent Banking's own overview, and so were its
+  // accounts, its float and its commission. The module's categories are the
+  // registry's answer, read once here.
+  //
+  // `null` means the registry could not be read, and then nothing is
+  // narrowed: a reader seeing both modules' banks is visibly wrong, where an
+  // empty screen would look like a business with no banks configured.
+  const categories = await getCategoriesForModule('banking');
+
   const [banks, accounts, bankings] = await Promise.all([
-    getAgencyProvidersByCategory(['agency_banking']),
-    getAgencyAgentAccounts({ categories: ['agency_banking'] }),
+    getAgencyProvidersByCategory(categories),
+    getAgencyAgentAccounts(categories === null ? {} : { categories }),
     getAgencyCashBankings({ statuses: ['pending'], limit: 50 }),
   ]);
 

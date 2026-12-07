@@ -27,16 +27,20 @@ import {
   deriveLoanBalance,
   describePaymentFailure,
   inAllocationOrder,
-  isMobileMoney,
   requiresExternalReference,
+  channelLabel,
+  findPaymentChannel,
   isPaymentMethod,
   isPaymentStatus,
   minimumAcceptablePayment,
-  MOBILE_MONEY_METHODS,
   outstandingFrom,
+  paymentMethodLabel,
+  paymentMethodLabels,
+  paymentMethodOptions,
+  referenceRule,
   PAYMENT_FAILURE_CODES,
-  PAYMENT_METHOD_LABELS,
-  PAYMENT_METHODS,
+  HISTORICAL_PAYMENT_METHOD_LABELS,
+  PAYMENT_METHOD_CODE,
   PAYMENT_STATUS_LABELS,
   PAYMENT_STATUSES,
   PaymentAllocationError,
@@ -46,6 +50,7 @@ import {
   unpaidScheduledDue,
   validatePaymentAmount,
   type PaymentObligation,
+  type PaymentChannel,
 } from '@/lib/domain/payment';
 import { generateRepaymentSchedule } from '@/lib/domain/repayment-schedule';
 
@@ -153,48 +158,120 @@ function contractObligations(
 // The vocabulary
 // ---------------------------------------------------------------------------
 
+/**
+ * A channel row, as `payment_channel_register` returns one.
+ *
+ * Phase 7, F17: these tests used to enumerate four methods and assert the
+ * rules over them. There is no list to enumerate now — a channel is a row —
+ * so they assert the rules *over a register*, with a register a business
+ * might plausibly have: the four seeded channels plus one the Owner added.
+ */
+function channel(
+  code: string,
+  name: string,
+  cashKind: string,
+  requiresExternalReference: boolean,
+  sortOrder: number,
+): PaymentChannel {
+  return {
+    code,
+    name,
+    description: null,
+    cashKind,
+    cashKindName: name,
+    requiresExternalReference,
+    isActive: true,
+    sortOrder,
+  };
+}
+
+const REGISTER: readonly PaymentChannel[] = [
+  channel('cash', 'Cash', 'cash_at_hand', false, 10),
+  channel('mtn_mobile_money', 'MTN Mobile Money', 'mtn_mobile_money', true, 20),
+  channel('airtel_money', 'Airtel Money', 'airtel_money', true, 30),
+  channel('bank', 'Bank transfer', 'bank', true, 40),
+  // The one this phase exists for: registered by the Owner, through the
+  // settings screen, with no migration and no release.
+  channel('sacco_counter', 'Sacco counter', 'cash_at_hand', false, 50),
+];
+
 describe('the payment vocabulary', () => {
-  it('names exactly the four confirmed methods', () => {
-    expect([...PAYMENT_METHODS]).toEqual([
-      'cash',
-      'mtn_mobile_money',
-      'airtel_money',
-      'bank',
-    ]);
-  });
-
-  it('labels every method', () => {
-    for (const method of PAYMENT_METHODS) {
-      expect(PAYMENT_METHOD_LABELS[method]).toBeTruthy();
+  it('accepts any code a channel may be registered under', () => {
+    // Phase 7, F17. The shape is the whole rule at this layer: whether the
+    // code names a live channel is the register's answer, enforced by the
+    // foreign key that replaced `loan_payments_method_valid`. A test that
+    // still demanded one of four codes would be asserting the defect.
+    for (const value of ['cash', 'bank_transfer', 'sacco_counter', 'yaka_till_2']) {
+      expect(isPaymentMethod(value), value).toBe(true);
+      expect(PAYMENT_METHOD_CODE.test(value), value).toBe(true);
     }
-    expect(PAYMENT_METHOD_LABELS.mtn_mobile_money).toBe('MTN Mobile Money');
-    expect(PAYMENT_METHOD_LABELS.bank).toBe('Bank Transfer');
   });
 
-  it('rejects a free-text method', () => {
-    for (const value of ['MTN Momo', 'momo', 'Cash', '', 'bank_transfer', null, 7]) {
+  it('still rejects anything that is not a code', () => {
+    // Narrower than before where it matters: a display name, an empty string
+    // and a non-string are all refused, so a free-text method cannot reach a
+    // posting function and be stored as a method nobody registered.
+    for (const value of ['MTN Momo', 'Cash', 'CASH', '', ' cash', 'x', null, 7, '1up']) {
       expect(isPaymentMethod(value), String(value)).toBe(false);
     }
   });
 
-  it('knows which methods came through a mobile network', () => {
-    expect([...MOBILE_MONEY_METHODS]).toEqual(['mtn_mobile_money', 'airtel_money']);
-    expect(isMobileMoney('cash')).toBe(false);
-    expect(isMobileMoney('mtn_mobile_money')).toBe(true);
-    expect(isMobileMoney('airtel_money')).toBe(true);
-    // A bank transfer is not Mobile Money, and the two questions are kept
-    // apart: this one decides the wording on the form, the next one decides
-    // whether the reference is demanded at all.
-    expect(isMobileMoney('bank')).toBe(false);
+  it('labels a channel from the register, not from this file', () => {
+    const labels = paymentMethodLabels(REGISTER);
+
+    expect(labels.sacco_counter).toBe('Sacco counter');
+    expect(paymentMethodLabel('sacco_counter', labels)).toBe('Sacco counter');
+    expect(channelLabel(REGISTER, 'mtn_mobile_money')).toBe('MTN Mobile Money');
+    expect(findPaymentChannel(REGISTER, 'bank')?.cashKind).toBe('bank');
+    expect(findPaymentChannel(REGISTER, 'never_registered')).toBeUndefined();
   });
 
-  it("demands the other side's reference for everything but cash", () => {
-    // The same rule `post_payment` applies, stated as "not cash" on both
-    // sides rather than as two lists that have to be kept in step.
-    expect(requiresExternalReference('cash')).toBe(false);
-    for (const method of PAYMENT_METHODS.filter((candidate) => candidate !== 'cash')) {
-      expect(requiresExternalReference(method), method).toBe(true);
+  it('names a historical method whose channel is no longer in the register', () => {
+    // §8. A payment recorded through a channel since retired, read with no
+    // register to hand, must still be named on its own receipt rather than
+    // printed as a bare code.
+    expect(paymentMethodLabel('mtn_mobile_money')).toBe('MTN Mobile Money');
+    // "Bank Transfer", as every screen that took a bank payment has called
+    // it since Phase 4. F17 seeded the register with "Bank transfer", which
+    // was a gratuitous rename; migration 20261204220000 put the register
+    // back, and this fallback has to agree with it — a receipt read with no
+    // register to hand must not spell the method differently from one read
+    // with it.
+    expect(HISTORICAL_PAYMENT_METHOD_LABELS.bank).toBe('Bank Transfer');
+
+    // And one nobody has a name for reads as words, not as a code: a figure
+    // beside "Sacco counter" is a figure a cashier can act on.
+    expect(paymentMethodLabel('sacco_counter')).toBe('Sacco counter');
+    expect(paymentMethodLabel('yaka_till_2')).toBe('Yaka till 2');
+  });
+
+  it('offers the register in its own order', () => {
+    expect(
+      paymentMethodOptions(paymentMethodLabels(REGISTER)).map((o) => o.value),
+    ).toEqual(['cash', 'mtn_mobile_money', 'airtel_money', 'bank', 'sacco_counter']);
+  });
+
+  it("demands the other side's reference where the channel says so", () => {
+    // The same rule `post_payment` applies, and from the same place: the
+    // channel's own `requires_external_reference`. Stated as "not cash"
+    // before, which made a second cash channel impossible.
+    const rule = referenceRule(REGISTER);
+
+    expect(rule.cash).toBe(false);
+    expect(rule.sacco_counter).toBe(false);
+    expect(rule.mtn_mobile_money).toBe(true);
+    expect(rule.bank).toBe(true);
+
+    for (const candidate of REGISTER) {
+      expect(requiresExternalReference(candidate), candidate.code).toBe(
+        candidate.requiresExternalReference,
+      );
     }
+
+    // An unknown channel is not silently treated as needing none: this layer
+    // has no rule for it, and the posting function refuses the payment.
+    expect(rule.never_registered).toBeUndefined();
+    expect(requiresExternalReference(undefined)).toBe(false);
   });
 
   it('declares only the two statuses this phase can reach', () => {

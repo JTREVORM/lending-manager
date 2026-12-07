@@ -1290,6 +1290,19 @@ export const NAV_MODULES: readonly NavModule[] = [
         phase: 3,
       },
       {
+        // Phase 7, F17. Its own destination rather than a section of the
+        // settings page, for the reason Loan Products has one: a list, three
+        // forms and an audit trail is not a section. And guarded on
+        // `finance:settings` rather than `settings:view`, because that is
+        // what the seven database functions behind it require — a reader who
+        // could open it on `settings:view` alone would meet a refusal on
+        // every form.
+        href: ROUTES.paymentRegistries,
+        label: 'Payment Methods',
+        permission: 'finance:settings',
+        phase: 7,
+      },
+      {
         href: ROUTES.audit,
         label: 'Audit Trail',
         permission: 'audit:view',

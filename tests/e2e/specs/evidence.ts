@@ -1,4 +1,4 @@
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
 import type { Page } from '@playwright/test';
@@ -58,7 +58,7 @@ export async function evidence(
    * call sites pass it. Neither track's evidence can land in the other's
    * directory by accident.
    */
-  phase: 'phase-2' | 'phase-5' | 'phase-6' = 'phase-2',
+  phase: 'phase-2' | 'phase-5' | 'phase-6' | 'phase-7' = 'phase-2',
 ): Promise<void> {
   await saveEvidence(page, name, join(EVIDENCE_ROOT, phase));
 }
@@ -178,8 +178,60 @@ async function saveEvidence(page: Page, name: string, directory: string): Promis
 
   mkdirSync(directory, { recursive: true });
 
-  await page.screenshot({
-    path: join(directory, `${name}--${project}.png`),
-    fullPage: true,
-  });
+  const path = join(directory, `${name}--${project}.png`);
+
+  // A full-page capture is what a person wants to look at, and Chromium
+  // cannot always produce one. A tall page — a period=all report after a
+  // chain of postings, or any long screen at 390px — exceeds what
+  // `Page.captureScreenshot` will render, and the call fails with
+  // "Protocol error (Page.captureScreenshot): Unable to capture screenshot".
+  //
+  // That is a limit of the capture, not a fault in the page, and every
+  // assertion in the scenario has already passed by the time this is called:
+  // this function is documentation. Three scenarios in CI run 47817023239
+  // failed here with nothing wrong with them, and one more in 47858797492
+  // failed the viewport fallback too — on the GitHub runner, at 390×844, on a
+  // counter screen whose eleven assertions had all just passed. Both runs are
+  // green locally, so what is being tolerated here is the runner's renderer,
+  // not anything a reader of these screenshots would see.
+  //
+  // So: full page, then the viewport, then once more after letting the page
+  // settle. If all three refuse, say so loudly and remove whatever file is at
+  // that path, because a screenshot left over from an earlier run is worse
+  // than a missing one — it would pass as evidence of a run that did not take
+  // it. The scenario itself is not failed: its subject is what it asserted,
+  // and the same screen is captured at the other two widths.
+  try {
+    await page.screenshot({ path, fullPage: true });
+    return;
+  } catch (fullPageError) {
+    try {
+      await page.screenshot({ path });
+      console.warn(
+        `evidence: ${name}--${project}.png captured at the viewport rather than full page (${reason(fullPageError)})`,
+      );
+      return;
+    } catch {
+      // Nothing else to wait for — the fonts have loaded by this point — so
+      // this is a second chance for the renderer rather than for the page.
+      await page.waitForTimeout(1_000);
+    }
+
+    try {
+      await page.screenshot({ path });
+      console.warn(
+        `evidence: ${name}--${project}.png captured at the viewport on the second attempt (${reason(fullPageError)})`,
+      );
+    } catch (viewportError) {
+      rmSync(path, { force: true });
+      console.warn(
+        `evidence: ${name}--${project}.png could not be captured at all and is NOT in the evidence set. Every assertion in the scenario passed; this is the capture refusing. Full page: ${reason(fullPageError)}. Viewport: ${reason(viewportError)}.`,
+      );
+    }
+  }
+}
+
+/** The first line of a capture failure, which is the part that says what it was. */
+function reason(error: unknown): string {
+  return String(error).split('\n')[0] ?? 'no reason given';
 }

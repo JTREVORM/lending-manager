@@ -18,6 +18,7 @@ import {
   getAgencyFloatTrades,
   getAgencyMoneyDashboard,
   getAgencyProviders,
+  getModuleCategoryCodes,
 } from '@/lib/data/agency';
 import { getLedgerAccounts } from '@/lib/data/finance';
 import { toUgx } from '@/lib/domain/money';
@@ -51,9 +52,16 @@ export default async function AgencyMoneyProviderPage({
   const { providerCode } = await params;
   const context = await guardPermission(ROUTES.agencyMoney, 'agency:reports');
 
+  // Phase 7, QA-D1. This screen's scope was the literal `['mobile_money']`,
+  // the code of one category rather than the module, so the dashboard read
+  // nothing at all for a provider under a category the Owner registered.
+  const moduleCategories = await getModuleCategoryCodes('mobile_money');
+
   const [providers, lines, trades, accounts] = await Promise.all([
     getAgencyProviders(),
-    getAgencyMoneyDashboard({ providerCode, categories: ['mobile_money'] }),
+    moduleCategories.ok
+      ? getAgencyMoneyDashboard({ providerCode, categories: moduleCategories.rows })
+      : Promise.resolve(moduleCategories),
     getAgencyFloatTrades({ providerCode, limit: 100 }),
     getLedgerAccounts({ cashOnly: true, activeOnly: true }),
   ]);
@@ -64,20 +72,29 @@ export default async function AgencyMoneyProviderPage({
   // A code that belongs to a *bank* is a 404 here too, and that is not
   // pedantry. Since the Owner's decision 1 a bank can advance electronic
   // float, which puts it in the dashboard view this page reads; without the
-  // category test, `/agency/money/<a bank's code>` would render that bank's
+  // module test, `/agency/money/<a bank's code>` would render that bank's
   // agent accounts under a heading reading "Mobile Money", with a back link
   // into the wrong module. The Agent Banking module has its own route for
   // them.
-  if (
-    providers.ok &&
-    !providers.rows.some((p) => p.code === providerCode && p.category === 'mobile_money')
-  ) {
+  //
+  // Phase 7, QA-D1. The test was `p.category === 'mobile_money'`, which was
+  // the same answer only while that was the one category in the module. A
+  // category an Owner registers has a code of its own, so a fully
+  // provisioned Mobile Money provider answered 404 at its own URL while
+  // `/agency/lines?module=mobile_money` listed it: the operator could
+  // configure something the application then refused to show them. The
+  // module now travels with the provider row, read from the register, so this
+  // asks the question F16 made answerable.
+  const inThisModule = (p: {
+    readonly code: string;
+    readonly agencyModule: string | null;
+  }) => p.code === providerCode && p.agencyModule === 'mobile_money';
+
+  if (providers.ok && !providers.rows.some(inThisModule)) {
     notFound();
   }
 
-  const provider = providers.ok
-    ? providers.rows.find((p) => p.code === providerCode && p.category === 'mobile_money')
-    : undefined;
+  const provider = providers.ok ? providers.rows.find(inThisModule) : undefined;
   const providerName = provider?.name ?? providerCode;
 
   const header = (

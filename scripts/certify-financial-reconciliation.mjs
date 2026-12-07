@@ -341,62 +341,90 @@ async function accountingEquation() {
 async function cash() {
   const g = 'cash';
 
-  const rows = await many(
+  // Phase 7 §10: one identity per (branch, cash kind) rather than one for
+  // cash at hand and one for the bank. The view is a row per kind now, so the
+  // certificate walks whatever is registered — a kind added on the settings
+  // screen is certified without this script changing — and it checks every
+  // kind instead of the two that used to have columns of their own.
+  const perKind = await many(
     `select p.branch_code,
-            p.cash_at_hand::text     as screen_hand,
-            p.cash_at_bank::text     as screen_bank,
-            p.mtn_mobile_money::text as screen_mtn,
-            p.airtel_money::text     as screen_airtel,
-            p.agency_float::text     as screen_float,
-            p.total_liquidity::text  as screen_total,
+            p.cash_kind,
+            p.cash_kind_name,
+            p.balance::text as screen,
             coalesce((select sum(b.balance) from public.ledger_account_balances b
-                       where b.branch_id = p.branch_id and b.cash_kind = 'cash_at_hand'), 0)::text as gl_hand,
-            coalesce((select sum(b.balance) from public.ledger_account_balances b
-                       where b.branch_id = p.branch_id and b.cash_kind = 'bank'), 0)::text as gl_bank,
-            coalesce((select sum(b.balance) from public.ledger_account_balances b
-                       where b.branch_id = p.branch_id and b.cash_kind is not null), 0)::text as gl_all
+                       where b.branch_id = p.branch_id
+                         and b.cash_kind = p.cash_kind), 0)::text as gl
        from public.branch_cash_position p
-      order by p.branch_code`,
+      order by p.branch_code, p.sort_order, p.cash_kind`,
   );
 
-  for (const r of rows) {
+  for (const r of perKind) {
     identity(
       g,
-      `cash at hand agrees with the GL (${r.branch_code})`,
-      r.screen_hand,
-      r.gl_hand,
-      'branch_cash_position.cash_at_hand',
-      'GL cash_at_hand accounts',
+      `${r.cash_kind_name} agrees with the GL (${r.branch_code})`,
+      r.screen,
+      r.gl,
+      `branch_cash_position.balance where cash_kind = '${r.cash_kind}'`,
+      `GL ${r.cash_kind} accounts`,
     );
-    identity(
-      g,
-      `cash at bank agrees with the GL (${r.branch_code})`,
-      r.screen_bank,
-      r.gl_bank,
-      'branch_cash_position.cash_at_bank',
-      'GL bank accounts',
-    );
+  }
+
+  const perBranch = await many(
+    `select l.branch_code,
+            l.total_liquidity::text as screen_total,
+            coalesce((select sum(p.balance) from public.branch_cash_position p
+                       where p.branch_id = l.branch_id), 0)::text as screen_parts,
+            coalesce((select sum(b.balance) from public.ledger_account_balances b
+                       where b.branch_id = l.branch_id
+                         and b.cash_kind is not null), 0)::text as gl_all
+       from public.branch_liquidity l
+      order by l.branch_code`,
+  );
+
+  for (const r of perBranch) {
     identity(
       g,
       `total liquidity is the sum of its parts (${r.branch_code})`,
-      big(r.screen_hand) +
-        big(r.screen_bank) +
-        big(r.screen_mtn) +
-        big(r.screen_airtel) +
-        big(r.screen_float),
+      r.screen_parts,
       r.screen_total,
-      'hand + bank + mtn + airtel + agency float',
-      'branch_cash_position.total_liquidity',
+      'sum of every branch_cash_position row',
+      'branch_liquidity.total_liquidity',
     );
     identity(
       g,
       `total liquidity agrees with every cash GL account (${r.branch_code})`,
       r.screen_total,
       r.gl_all,
-      'branch_cash_position.total_liquidity',
+      'branch_liquidity.total_liquidity',
       'GL accounts with a cash_kind',
     );
   }
+
+  // The identity above compares two sums, and two sums can agree while a kind
+  // is missing from both — if a held kind were dropped from the view it would
+  // fall out of `screen_parts` and would still have to show up in `gl_all`,
+  // so this is already caught; but a kind held at *no* branch total, under a
+  // null branch_id, would be invisible to both. This asks the question
+  // directly instead: is there money booked under a (branch, kind) pair that
+  // the position screen does not show at all?
+  const missing = await many(
+    `select b.branch_id::text, b.cash_kind
+       from (select distinct branch_id, cash_kind
+               from public.ledger_account_balances
+              where cash_kind is not null and branch_id is not null) b
+      where not exists (
+        select 1 from public.branch_cash_position p
+         where p.branch_id = b.branch_id and p.cash_kind = b.cash_kind)`,
+  );
+
+  identity(
+    g,
+    'every cash kind a branch holds appears on the position screen',
+    String(missing.length),
+    '0',
+    'held (branch, cash kind) pairs missing from branch_cash_position',
+    'none',
+  );
 }
 
 // ===========================================================================

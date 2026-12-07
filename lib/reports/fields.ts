@@ -41,7 +41,7 @@
 import { DELINQUENCY_STATE_LABELS } from '@/lib/domain/delinquency';
 import { accountTypeLabel } from '@/lib/domain/trial-balance';
 import type { TrialBalanceLine } from '@/lib/domain/trial-balance';
-import { PAYMENT_METHOD_LABELS } from '@/lib/domain/payment';
+import { paymentMethodLabel, type PaymentMethodLabels } from '@/lib/domain/payment';
 import { AGING_BUCKET_LABELS } from '@/lib/domain/risk';
 import {
   COLLATERAL_ITEM_TYPE_LABELS,
@@ -77,6 +77,7 @@ import {
 
 export function collectionFields(
   timeZone: string,
+  options?: { readonly methodLabels?: PaymentMethodLabels },
 ): readonly ReportField<CollectionRow>[] {
   return [
     textField('Payment number', (row) => row.paymentNumber, { weight: 1.2 }),
@@ -89,9 +90,14 @@ export function collectionFields(
     textField('Loan number', (row) => row.loanNumber, { weight: 1.1 }),
     moneyField('Amount', (row) => row.amount),
     moneyField('Effective amount', (row) => row.effectiveAmount),
-    textField('Method', (row) => PAYMENT_METHOD_LABELS[row.paymentMethod], {
-      weight: 1,
-    }),
+    // Phase 7, F17. The channel register's own name, so a column that used to
+    // print a code for anything outside four literals now prints the name the
+    // Owner gave the channel.
+    textField(
+      'Method',
+      (row) => paymentMethodLabel(row.paymentMethod, options?.methodLabels),
+      { weight: 1 },
+    ),
     textField('Status', (row) => row.status, { weight: 0.9 }),
     textField('Recorded by', (row) => row.recordedByLabel, { weight: 1.6 }),
     textField('Reference', (row) => row.externalReference, { weight: 1.2 }),

@@ -686,6 +686,106 @@ reach a profile which is not a customer login.
 
 ---
 
+## D9 — `branch_cash_position` is replaced, not supplemented
+
+**Decided** 6 December 2026 by the implementation. **Phase** 7. **Status** In force.
+
+`PHASE-7-ARCHITECTURE.md` first planned a second view, `branch_cash_position_by_kind`,
+with the existing `branch_cash_position` keeping its fixed `cash_at_hand` /
+`mtn_mobile_money` / `airtel_money` / `cash_at_bank` / `agency_float` / `in_transit`
+columns "for the historical compatibility §8 requires", and nothing reading it. On
+implementing §10 that reasoning did not survive examination, so `20261204180000` replaces
+the view instead.
+
+§8's requirement is about **data**: a rename, a revision or a deactivation must not rewrite
+history, and a kind with financial history must keep reporting. The long view meets that
+on its own terms — it admits an inactive kind at any branch still holding a balance under
+it, so a retired kind keeps reporting and the components keep summing to the total. No
+historical row is touched either way, so freezing a view's column list buys nothing.
+
+And §10 says *eliminate*. A view whose named components stop summing to its own
+`total_liquidity` the moment a seventh kind is registered is the defect, not a
+compatibility surface; leaving it in place for a later reader to pick up would be leaving
+F17 in the database and merely declining to look at it.
+
+The per-branch total moves to `branch_liquidity` rather than repeating on every row of the
+long view, because a total repeated per row is the ordinary way to double-count — which
+§10 names in terms. The side effect is a better certificate: the two views are independent
+arithmetic over the same ledger, so comparing them proves something, and
+`scripts/certify-financial-reconciliation.mjs` now walks an identity per cash kind rather
+than only for the two that happened to have columns.
+
+The same judgement applies to `dashboard_collection_summary`, whose four `*_received`
+columns are removed in favour of `dashboard_collection_by_method`.
+
+What is **not** changed by this decision: the `cash_at_hand` → `bank` rule in
+`assert_cash_banking_accounts`. Banking physical cash *is* the movement of notes and coin
+to the bank; that is an accounting rule about what the operation means, which §5 protects,
+not a provider name.
+
+---
+
+## D10 — A provider may be renamed, and only renamed
+
+**Decided** 7 December 2026 by the implementation. **Phase** 7. **Status** In force.
+
+§11.20 asks that renaming a provider not break historical references. Phase 7 browser
+acceptance found there was nothing to test: a provider's name is written once by
+`register_agency_provider` and `revise_agency_provider_terms` does not take it, so in the
+whole system — screen, action, RPC — the Owner could not correct a misspelt bank.
+
+The obvious fix, adding `p_name` to the terms revision, was rejected. A terms revision is
+approved by a second officer under SD001 because it changes money; a spelling correction
+is not that, and routing it through the terms workflow would either make a typo wait for
+an approval or make the approval mean less than it does.
+
+So `rename_agency_provider` (`20261204210000`) writes the name and nothing else. It is
+guarded by `agency:providers`, refuses a no-op, and records the old name, the new name,
+the unchanged code and the reason to the audit log. The migration ends in an assertion
+block that fails it if the function's body is ever edited to assign `code`, `category`,
+`float_model`, `commission_rate_bps` or `is_active` — because what makes a rename safe for
+history is precisely that the provider's *identity* is the code, which no caller can
+touch. Every posted transaction continues to resolve to the same row; what changes is the
+word a reader sees.
+
+The screen says so in the words the Owner reads: *"Provider renamed. Every transaction
+already posted still resolves to it."*
+
+---
+
+## D11 — Module membership is read from the registry at every point of use
+
+**Decided** 7 December 2026 by the implementation. **Phase** 7. **Status** In force.
+
+F16 made the provider categories rows, each carrying its own `agency_module`. §3 is
+explicit that module membership must then be an assignment rather than a rule. Phase 7
+found five places that had kept the rule in a smaller form — two pages filtering on
+`['agency_banking']` or `['agency_banking', 'mobile_money']`, two report columns reading
+`providerCategory === 'agency_banking' ? 'Agent Banking' : 'Mobile Money'`, and one form
+defaulting to `'agency_banking'` — and in each the else-branch swallowed every category
+the Owner had created.
+
+Two consequences, both in force:
+
+1. **One function answers "which module is this category in", for a reader.**
+   `agencyModuleLabel(code, registry)` in `lib/agency/modules.ts`, used by the hub's
+   commission section and by the commission export, so the screen and the printout cannot
+   disagree. An unassigned or unreadable category prints its own code: a code in a cell is
+   visibly a fallback, where the wrong module name is not.
+2. **A category filter in the data layer has three cases, and a screen must state
+   which.** Omitted or `null` narrows nothing; an empty list narrows to nothing; a list
+   narrows to it. Both `getAgencyProvidersByCategory` and `getAgencyAgentAccounts` apply
+   them identically. The distinction is not pedantry: "the registry could not be read" and
+   "this module has no category" are different facts, and collapsing them shows a reader
+   either the other module's accounts under their own heading or an empty screen that
+   looks like an unconfigured business.
+
+`tests/integration/hardcoding-audit.test.ts` now scans for the six seeded category codes
+as well as the provider names and the payment-method codes, so the next instance is a
+failing gate rather than a defect found in a browser.
+
+---
+
 ## Standing production and safety decisions
 
 **In force since Phase 1. Reaffirmed 3 December 2026.** These are not negotiable per-phase

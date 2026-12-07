@@ -10,10 +10,13 @@ import { Field } from '@/components/ui/field';
 import { Money } from '@/components/ui/money';
 import { ROUTES } from '@/config/app';
 import {
-  PAYMENT_METHODS,
-  PAYMENT_METHOD_LABELS,
-  isMobileMoney,
+  channelLabel,
+  EXTERNAL_REFERENCE_LABEL,
+  externalReferenceHint,
+  findPaymentChannel,
+  offeredChannels,
   requiresExternalReference,
+  type PaymentChannel,
   type PaymentMethod,
 } from '@/lib/domain/payment';
 import { formatUgx, toUgx } from '@/lib/domain/money';
@@ -62,6 +65,7 @@ export function WithdrawalDecisionPanel({
   canPost,
   canCancel,
   idempotencyKey,
+  channels,
 }: {
   readonly requestId: string;
   readonly requestNumber: string;
@@ -75,6 +79,12 @@ export function WithdrawalDecisionPanel({
   readonly canPost: boolean;
   readonly canCancel: boolean;
   readonly idempotencyKey: string;
+  /**
+   * The payment channels in use, from the register. Phase 7, F17: the
+   * business's own list, not four literals compiled into this file, so a
+   * channel the Owner registers appears here without a release.
+   */
+  readonly channels: readonly PaymentChannel[];
 }) {
   const router = useRouter();
 
@@ -101,7 +111,11 @@ export function WithdrawalDecisionPanel({
     return next;
   }, undefined);
 
-  const [method, setMethod] = useState<PaymentMethod>('cash');
+  const [method, setMethod] = useState<PaymentMethod>(channels[0]?.code ?? '');
+
+  // The channel's own row decides whether a reference is required and what
+  // the field says. Phase 7, F17.
+  const channel = findPaymentChannel(channels, method);
   const [reference, setReference] = useState('');
   const [rejectionNotes, setRejectionNotes] = useState('');
   const [cancelReason, setCancelReason] = useState('');
@@ -109,7 +123,7 @@ export function WithdrawalDecisionPanel({
   const [cancelling, setCancelling] = useState(false);
 
   const shortOfBalance = balanceNow < amount;
-  const referenceMissing = requiresExternalReference(method) && reference.trim() === '';
+  const referenceMissing = requiresExternalReference(channel) && reference.trim() === '';
 
   if (status === 'rejected' || status === 'cancelled' || status === 'paid') {
     // Nothing left to do. The detail page states what happened and when; this
@@ -236,11 +250,11 @@ export function WithdrawalDecisionPanel({
                 How is it being paid?
               </legend>
               <div className="flex min-w-0 flex-wrap gap-2">
-                {PAYMENT_METHODS.map((candidate) => (
+                {offeredChannels(channels).map((candidate) => (
                   <label
-                    key={candidate}
+                    key={candidate.code}
                     className={`focus-within:outline-accent inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 text-sm focus-within:outline-2 focus-within:outline-offset-2 ${
-                      method === candidate
+                      method === candidate.code
                         ? 'border-accent bg-accent-surface text-accent'
                         : 'border-border text-text'
                     }`}
@@ -248,24 +262,22 @@ export function WithdrawalDecisionPanel({
                     <input
                       type="radio"
                       name="paymentMethod"
-                      value={candidate}
-                      checked={method === candidate}
+                      value={candidate.code}
+                      checked={method === candidate.code}
                       onChange={() => {
-                        setMethod(candidate);
+                        setMethod(candidate.code);
                       }}
                       className="sr-only"
                     />
-                    {PAYMENT_METHOD_LABELS[candidate]}
+                    {candidate.name}
                   </label>
                 ))}
               </div>
             </fieldset>
 
-            {requiresExternalReference(method) ? (
+            {requiresExternalReference(channel) ? (
               <Field
-                label={
-                  isMobileMoney(method) ? 'Transaction reference' : 'Transfer reference'
-                }
+                label={EXTERNAL_REFERENCE_LABEL}
                 name="externalReference"
                 type="text"
                 autoComplete="off"
@@ -276,12 +288,12 @@ export function WithdrawalDecisionPanel({
                   setReference(event.target.value);
                 }}
                 error={result?.fieldErrors?.externalReference?.[0]}
-                hint="What makes this payment findable when the account is reconciled."
+                hint={externalReferenceHint(channel)}
               />
             ) : (
               <p className="text-text-muted text-sm">
-                A cash payment has no network reference. Its transaction number is its
-                reference.
+                {channelLabel(channels, method)} payments carry no external reference. The
+                transaction number is the reference.
               </p>
             )}
 

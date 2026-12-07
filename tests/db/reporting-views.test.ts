@@ -51,6 +51,11 @@ if (!hasDatabase) {
 
 const REPORTING_VIEWS = [
   'collections_today',
+  // Phase 7 §10. The split that used to be four columns of the summary. It
+  // belongs in this list for the same reasons the summary does: it is read by
+  // the dashboard through the Data API, so its privileges, its comment and
+  // its security_invoker setting are all asserted below.
+  'dashboard_collection_by_method',
   'dashboard_collection_summary',
   'dashboard_portfolio_summary',
   'loan_portfolio_report',
@@ -212,8 +217,6 @@ describeDb('the reporting views', () => {
 
       const today = await queryOne<Record<string, string>>(
         `select expected_today::text, collected_today::text, remaining_today::text,
-                cash_received::text, mtn_received::text, airtel_received::text,
-                bank_received::text,
                 loans_due_today::text, clients_due_today::text
            from public.dashboard_collection_summary`,
       );
@@ -221,6 +224,15 @@ describeDb('the reporting views', () => {
       for (const [column, value] of Object.entries(today)) {
         expect(value, column).toBe('0');
       }
+
+      // Phase 7 §10: the split is rows now, and an empty database has none.
+      // That is the right answer rather than a row of zeroes — the dashboard
+      // renders a tile per row, and four tiles reading nought would be four
+      // claims about channels nobody used.
+      expect(
+        await query(`select 1 from public.dashboard_collection_by_method`),
+        'dashboard_collection_by_method on an empty database',
+      ).toHaveLength(0);
     });
 
     it('returns exactly one row from each summary, always', async () => {
@@ -474,8 +486,9 @@ describeDb('the reporting views', () => {
       const { summary, register } = await atClock(at, async (exec) => {
         const summaryRows = await exec(
           `select collected_today::text, payments_today::text,
-                  mtn_received::text, cash_received::text, airtel_received::text,
-                  bank_received::text
+                  coalesce((select sum(amount)
+                              from public.dashboard_collection_by_method), 0)::text
+                    as split
              from public.dashboard_collection_summary`,
         );
         const registerRows = await exec(
@@ -490,17 +503,14 @@ describeDb('the reporting views', () => {
       expect(summary?.collected_today).toBe(register?.effective);
       expect(summary?.payments_today).toBe(register?.effective_rows);
 
-      // And the method figures add up to the collected total, because every
-      // payment has exactly one method. Phase 10 added a fourth — `bank` —
+      // And the channel figures add up to the collected total, because every
+      // payment has exactly one channel. Phase 10 added a fourth — `bank` —
       // and this sum is what would have caught its omission: before
       // 20261010000400 the view split three ways, so a bank transfer counted
-      // in `collected_today` and in none of the method columns.
-      const methods =
-        Number(summary?.cash_received) +
-        Number(summary?.mtn_received) +
-        Number(summary?.airtel_received) +
-        Number(summary?.bank_received);
-      expect(methods).toBe(Number(summary?.collected_today));
+      // in `collected_today` and in none of the method columns. Phase 7 §10
+      // made the split a `group by` over the register, which is why it can no
+      // longer be out of step: there is no list of channels to leave one off.
+      expect(Number(summary?.split)).toBe(Number(summary?.collected_today));
     });
 
     it('reports a reversal on the day of the reversal, not of the payment', async () => {

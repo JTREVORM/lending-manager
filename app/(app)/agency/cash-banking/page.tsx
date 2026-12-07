@@ -86,10 +86,19 @@ export default async function CashBankingPage() {
   // `getCashPositions` returns an array and logs its own failure, so there is
   // no `ok` to check: an empty list and a failed read are the same answer to
   // this form, which is "no figure to quote".
+  //
+  // Phase 7 §10: read off the branch's holdings by cash kind rather than off a
+  // `cashAtHand` column that no longer exists. The kind is named here because
+  // it is what this operation *is* — `assert_cash_banking_accounts` requires
+  // the source to be `cash_at_hand` and the destination `bank`, since banking
+  // physical cash is the movement of notes and coin to the bank and nothing
+  // else. That is an accounting rule, not a provider, and §5 protects it.
   const cashOnHand =
     ownBranch === null
       ? null
-      : (cash.find((r) => r.branchId === ownBranch.id)?.cashAtHand ?? null);
+      : (cash
+          .find((r) => r.branchId === ownBranch.id)
+          ?.holdings.find((h) => h.cashKind === 'cash_at_hand')?.balance ?? null);
 
   const pending = bankings.ok ? bankings.rows.filter((r) => r.status === 'pending') : [];
   const bankedToday = bankings.ok

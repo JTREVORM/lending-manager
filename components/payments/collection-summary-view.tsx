@@ -11,7 +11,11 @@ import {
   TableRow,
 } from '@/components/ui/data-table';
 import { Money } from '@/components/ui/money';
-import { PAYMENT_METHOD_LABELS, isPaymentMethod } from '@/lib/domain/payment';
+import {
+  isPaymentMethod,
+  paymentMethodLabel,
+  type PaymentMethodLabels,
+} from '@/lib/domain/payment';
 import type { CollectionSlice, CollectionSummary } from '@/lib/data/collections';
 
 /**
@@ -41,8 +45,17 @@ import type { CollectionSlice, CollectionSummary } from '@/lib/data/collections'
  */
 export function CollectionSummaryView({
   summary,
+  methodLabels,
 }: {
   readonly summary: CollectionSummary;
+  /**
+   * Display names for the payment channels, from the register. Phase 7, F17:
+   * a method is a code whose name is data, so a screen that named it from a
+   * map compiled into this file would show a code for a channel registered
+   * after the release. Optional, because `paymentMethodLabel` falls back to
+   * the four historical names and then to the code made readable.
+   */
+  readonly methodLabels?: PaymentMethodLabels;
 }) {
   return (
     <div className="min-w-0 space-y-6">
@@ -106,7 +119,9 @@ export function CollectionSummaryView({
         caption="Collections by payment method: receipts, reversals and the allocation split"
         slices={summary.byMethod}
         nameOf={(slice) =>
-          isPaymentMethod(slice.key) ? PAYMENT_METHOD_LABELS[slice.key] : slice.label
+          isPaymentMethod(slice.key)
+            ? paymentMethodLabel(slice.key, methodLabels)
+            : slice.label
         }
         chartTitle="Collected by method"
         chartCaption="Amount collected through each payment method over the period."

@@ -12,6 +12,8 @@ import { guardPermission } from '@/lib/auth/guard';
 import { listPortalClaims } from '@/lib/data/benefits';
 import { getMembership } from '@/lib/data/membership';
 import { getPortalFeatures } from '@/lib/data/portal';
+import { getPaymentChannels } from '@/lib/data/finance';
+import { paymentMethodLabels } from '@/lib/domain/payment';
 
 export const metadata = { title: 'Benefits' };
 
@@ -68,9 +70,14 @@ export default async function PortalBenefitsPage() {
     );
   }
 
-  const [membership, claims] = await Promise.all([
+  const [membership, claims, channels] = await Promise.all([
     getMembership(features.membershipId),
     listPortalClaims(),
+    // Phase 7, F17. The channel register, so a payment reads as the name
+    // the business registered rather than a readable code. Any signed-in
+    // reader may select it (payment_channels_select_signed_in), this
+    // member included, and the row says nothing confidential.
+    getPaymentChannels(),
   ]);
 
   return (
@@ -139,7 +146,7 @@ export default async function PortalBenefitsPage() {
           />
         </section>
       ) : (
-        <PortalClaimsPanel claims={claims} />
+        <PortalClaimsPanel claims={claims} methodLabels={paymentMethodLabels(channels)} />
       )}
     </div>
   );

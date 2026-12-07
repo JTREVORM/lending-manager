@@ -65,10 +65,7 @@ metric in the code appears here, so the two cannot drift.
 | `collected_today` | Collected today | Posted payments received today in the business timezone, reversals excluded. Includes money applied to arrears or to future collections. | `dashboard_collection_summary.collected_today` |
 | `remaining_today` | Still due today | The uncovered part of today's scheduled collections, right now. Not expected minus collected: a payment today may settle an older collection instead. | `loan_delinquency.due_today_amount` |
 | `clients_due_today` | Clients due today | Distinct borrowers with a collection due today that was not already covered before today. | `collections_today` |
-| `cash_received` | Cash received | Cash payments posted today. Money received by that method — not the Cash at Hand balance, which branch_cash_position answers. | `payment_register where payment_method = 'cash'` |
-| `mtn_received` | MTN received | MTN Mobile Money payments posted today. Not a wallet balance. | `payment_register where payment_method = 'mtn_mobile_money'` |
-| `airtel_received` | Airtel received | Airtel Money payments posted today. Not a wallet balance. | `payment_register where payment_method = 'airtel_money'` |
-| `bank_received` | Bank received | Bank transfers posted today. Not the Cash at Bank balance, which branch_cash_position answers. | `payment_register where payment_method = 'bank'` |
+| `received_by_method` | Received by method | Money received today, split by the payment channel it came in through. Receipt figures, never balances: what the business now holds is the cash position in Finance, which branch_cash_position answers. The parts sum to collected today, whatever channels are registered. | `dashboard_collection_by_method` |
 | `reversed_today_amount` | Reversed today | Payments withdrawn today, by the date of the reversal rather than of the payment. Excluded from every collection total. | `payment_register where status = reversed` |
 
 ### Three further definitions the screens rely on
@@ -104,18 +101,28 @@ profit would be an accounting claim it cannot support. The executive summary
 says so out loud: *"Neither is profit — this system records no costs, so it
 cannot tell you what the business earned."*
 
-**Cash at hand.** `cash_received` is cash that came in today, and it is still
-not a position. What changed in Phase 10 is that the position now exists:
-`branch_cash_position` reports Cash at Hand, the two wallets and the bank per
-branch, from a double-entry ledger. So the labels still say *received*, and the
-definitions still open with *not the Cash at Hand balance* — they simply now
-finish the sentence by naming where that balance is, instead of claiming it is
-not tracked.
+**Cash at hand.** Money received through a channel is not a position. What
+changed in Phase 10 is that the position now exists: `branch_cash_position`
+reports what each branch holds, from a double-entry ledger. So every receipt
+label still says *received*, and the definition still says *never balances* —
+it simply now finishes the sentence by naming where the balance is, instead of
+claiming it is not tracked.
 
-**Wallet balance.** Likewise for the mobile money figures: MTN received and
-Airtel received are payments, not balances. Bank received, added with the
-ledger in Phase 10, is the same: a day's transfers in, not the account
-balance.
+**Wallet balance.** Likewise for a mobile money figure: money received through
+the business MTN line today is a day's receipts, not the line's balance. The
+same for the bank.
+
+**One definition, not one per channel.** Until Phase 7 there were four
+entries here — `cash_received`, `mtn_received`, `airtel_received` and
+`bank_received` — one per payment channel, and that was the problem Phase 7
+§10 removes. A channel is a row in `payment_channels` now, so a fifth one
+registered on the settings screen would have had receipts counted in
+`collected_today` and in none of the four, and the four would have quietly
+stopped summing to the whole. The split is `dashboard_collection_by_method`, a
+`group by` over today's payments, which cannot leave a channel out because
+there is no list to leave it off. The dashboard renders a tile per row and
+generates each tile's definition from the channel's registered name, with the
+same warning in it: a receipt figure, not a balance.
 
 And one distinction that is not a word but a column: **assessed is not
 collected.** `penalty_assessed` is a charge raised against a borrower;

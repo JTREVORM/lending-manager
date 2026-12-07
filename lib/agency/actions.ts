@@ -78,6 +78,10 @@ import {
   cashBankingSchema,
   cashBankingVerificationSchema,
   serviceLimitSchema,
+  serviceRegistrationSchema,
+  serviceRevisionSchema,
+  providerRenameSchema,
+  serviceStateSchema,
   serviceThresholdSchema,
   settlementReversalSchema,
 } from '@/lib/validation/agency';
@@ -1165,6 +1169,7 @@ export async function registerAgentLineAction(
     label: formData.get('label') ?? null,
     lineMsisdn: formData.get('lineMsisdn') ?? null,
     agentCode: formData.get('agentCode') ?? null,
+    bankAccountNumber: formData.get('bankAccountNumber') ?? null,
     openedOn: formData.get('openedOn') ?? null,
     notes: formData.get('notes') ?? null,
   });
@@ -1187,6 +1192,7 @@ export async function registerAgentLineAction(
     p_agent_code: input.agentCode ?? null,
     p_opened_on: input.openedOn ?? null,
     p_notes: input.notes ?? null,
+    p_bank_account_number: input.bankAccountNumber ?? null,
   });
   return settle(
     error,
@@ -1294,6 +1300,206 @@ export async function closeAgentLineAction(
     p_closed_on: input.closedOn ?? null,
   });
   return settle(error, 'Closing an agent line', 'Agent line closed.');
+}
+
+/**
+ * Register a service a provider offers — Phase 7, §5 and §11.8.
+ *
+ * Behind `agency:providers`, the same capability the two service-limit
+ * functions require and deliberately not a new one: deciding what a provider
+ * offers and deciding how much of it may pass in one transaction are the same
+ * class of decision, and §9 asks that the Phase 6 authorization architecture
+ * be preserved rather than extended.
+ */
+export async function registerServiceAction(
+  _previous: AgencyActionResult | undefined,
+  formData: FormData,
+): Promise<AgencyActionResult> {
+  const allowed = await authorize('agency:providers', 'agency.configure');
+  if (!allowed.ok) return { ok: false, message: allowed.message };
+
+  const parsed = parseSafely(serviceRegistrationSchema, {
+    providerId: formData.get('providerId'),
+    code: formData.get('code'),
+    name: formData.get('name'),
+    direction: formData.get('direction'),
+    // One checkbox group sharing a name, which is the control the shared
+    // register form renders. `getAll` because a repeated name is a list.
+    requiresMeterNumber: formData.getAll('serviceAsks').includes('meterNumber'),
+    requiresAccountNumber: formData.getAll('serviceAsks').includes('accountNumber'),
+    requiresCustomerName: formData.getAll('serviceAsks').includes('customerName'),
+    maxSingleTransaction: formData.get('maxSingleTransaction') ?? null,
+    reason: formData.get('reason') ?? null,
+  });
+  if (!parsed.success) {
+    return {
+      ok: false,
+      message: describeFieldErrors(parsed.error.fieldErrors, INVALID),
+      fieldErrors: parsed.error.fieldErrors,
+    };
+  }
+
+  const input = parsed.data;
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.rpc('register_agency_transaction_type', {
+    p_provider_id: input.providerId,
+    p_code: input.code,
+    p_name: input.name,
+    p_direction: input.direction,
+    p_requires_meter_number: input.requiresMeterNumber,
+    p_requires_account_number: input.requiresAccountNumber,
+    p_requires_customer_name: input.requiresCustomerName,
+    p_max_single_transaction: input.maxSingleTransaction ?? null,
+    p_reason: input.reason ?? null,
+  });
+  return settle(
+    error,
+    'Registering a service',
+    'Service registered. The counter offers it from now on, and no migration was needed.',
+    data,
+  );
+}
+
+/**
+ * Revise one: its name and what the cashier is asked for.
+ *
+ * Not its code and not its direction. Every transaction recorded through the
+ * service cites the code, and the direction decides the journal those
+ * transactions were posted by — changing it would make the history say a
+ * payment had been a withdrawal. A different direction is a different service.
+ */
+export async function reviseServiceAction(
+  _previous: AgencyActionResult | undefined,
+  formData: FormData,
+): Promise<AgencyActionResult> {
+  const allowed = await authorize('agency:providers', 'agency.configure');
+  if (!allowed.ok) return { ok: false, message: allowed.message };
+
+  const parsed = parseSafely(serviceRevisionSchema, {
+    transactionTypeId: formData.get('transactionTypeId'),
+    name: formData.get('name') ?? null,
+    requiresMeterNumber: serviceTriState(formData, 'requiresMeterNumber'),
+    requiresAccountNumber: serviceTriState(formData, 'requiresAccountNumber'),
+    requiresCustomerName: serviceTriState(formData, 'requiresCustomerName'),
+    reason: formData.get('reason') ?? null,
+  });
+  if (!parsed.success) {
+    return {
+      ok: false,
+      message: describeFieldErrors(parsed.error.fieldErrors, INVALID),
+      fieldErrors: parsed.error.fieldErrors,
+    };
+  }
+
+  const input = parsed.data;
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.rpc('revise_agency_transaction_type', {
+    p_transaction_type_id: input.transactionTypeId,
+    p_name: input.name ?? null,
+    p_requires_meter_number: input.requiresMeterNumber ?? null,
+    p_requires_account_number: input.requiresAccountNumber ?? null,
+    p_requires_customer_name: input.requiresCustomerName ?? null,
+    p_reason: input.reason ?? null,
+  });
+  return settle(
+    error,
+    'Revising a service',
+    'Service revised. Every transaction already recorded through it is unchanged — only its name, and what the cashier is asked for next.',
+    data,
+  );
+}
+
+/**
+ * Retire a service, or bring one back — §11.21 and §8.
+ *
+ * Retiring stops new transactions: `assert_agency_service_offered` refuses
+ * them at the table, so the rule holds whether or not the screen is used. It
+ * changes nothing already recorded, and a reversal of an old transaction
+ * through a retired service is still allowed, because retiring stops new
+ * business rather than trapping a mistake.
+ */
+export async function setServiceActiveAction(
+  _previous: AgencyActionResult | undefined,
+  formData: FormData,
+): Promise<AgencyActionResult> {
+  const allowed = await authorize('agency:providers', 'agency.configure');
+  if (!allowed.ok) return { ok: false, message: allowed.message };
+
+  const parsed = parseSafely(serviceStateSchema, {
+    transactionTypeId: formData.get('transactionTypeId'),
+    isActive: formData.get('isActive'),
+    reason: formData.get('reason'),
+  });
+  if (!parsed.success) {
+    return {
+      ok: false,
+      message: describeFieldErrors(parsed.error.fieldErrors, INVALID),
+      fieldErrors: parsed.error.fieldErrors,
+    };
+  }
+
+  const input = parsed.data;
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.rpc('set_agency_transaction_type_active', {
+    p_transaction_type_id: input.transactionTypeId,
+    p_is_active: input.isActive,
+    p_reason: input.reason,
+  });
+  return settle(
+    error,
+    input.isActive ? 'Reinstating a service' : 'Retiring a service',
+    input.isActive
+      ? 'Service reinstated. The counter offers it again.'
+      : 'Service retired. It takes no new transactions, and every one already recorded through it keeps its place in the reports.',
+    data,
+  );
+}
+
+/**
+ * A revision form's three-state answer for a service: yes, no, or leave it.
+ *
+ * The same reasoning as the payment registers' `registryTriState`, kept local
+ * because the two files share no helper module and a boolean read from a
+ * select is three lines.
+ */
+function serviceTriState(formData: FormData, name: string): boolean | null {
+  const raw = formData.get(name);
+  if (typeof raw !== 'string' || raw === '') return null;
+  return raw === 'true';
+}
+
+export async function renameAgencyProviderAction(
+  _previous: AgencyActionResult | undefined,
+  formData: FormData,
+): Promise<AgencyActionResult> {
+  const allowed = await authorize('agency:providers', 'agency.configure');
+  if (!allowed.ok) return { ok: false, message: allowed.message };
+
+  const parsed = parseSafely(providerRenameSchema, {
+    providerId: formData.get('providerId'),
+    name: formData.get('name'),
+    reason: formData.get('reason') ?? null,
+  });
+  if (!parsed.success) {
+    return {
+      ok: false,
+      message: describeFieldErrors(parsed.error.fieldErrors, INVALID),
+      fieldErrors: parsed.error.fieldErrors,
+    };
+  }
+
+  const input = parsed.data;
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase.rpc('rename_agency_provider', {
+    p_provider_id: input.providerId,
+    p_name: input.name,
+    p_reason: input.reason ?? null,
+  });
+  return settle(
+    error,
+    'Renaming a provider',
+    'Provider renamed. Every transaction already posted still resolves to it.',
+  );
 }
 
 export async function setServiceLimitAction(

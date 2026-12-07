@@ -226,11 +226,19 @@ test.describe('recording a payment', () => {
     await page.getByText('Bank Transfer', { exact: true }).click();
     await page.getByLabel('Amount received').fill(await statedMinimum(page));
 
-    // Labelled for where the number comes from. A bank transfer has no
-    // "transaction reference from the network", and asking for one would
-    // send a cashier looking in the wrong place.
-    const reference = page.getByLabel('Transfer reference');
+    // One label for every channel that carries a reference, with the
+    // channel's own name in the hint beside it. Before Phase 7 this field was
+    // called "Transfer reference" for a bank and "Transaction reference" for a
+    // wallet, from a list of the two wallet codes compiled into five
+    // components — and an Owner who registers a third channel on the register
+    // screen cannot add a label to that list. The distinction the two words
+    // drew is not one the register records or the business acts on, so the
+    // specificity moved to the hint, which is read from the channel's row.
+    const reference = page.getByLabel('Transaction reference');
     await expect(reference).toBeVisible();
+    await expect(
+      page.getByText(/The reference Bank Transfer issued for this payment/i),
+    ).toBeVisible();
     await expect(page.getByRole('button', { name: /^continue$/i })).toBeDisabled();
 
     await reference.fill(`FT${String(Date.now()).slice(-9)}`);

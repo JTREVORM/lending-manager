@@ -10,6 +10,8 @@ import { PolicyAmount } from '@/components/policy-update/amount';
 import { OperationForm } from '@/components/policy-update/operation-form';
 import { contextCan } from '@/lib/auth/context';
 import { guardPermission } from '@/lib/auth/guard';
+import { getPaymentChannels } from '@/lib/data/finance';
+import { paymentMethodLabel, paymentMethodLabels } from '@/lib/domain/payment';
 import { mapDatabaseError } from '@/lib/db-errors';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 
@@ -23,14 +25,21 @@ export default async function FinePage({
   const context = await guardPermission('/meetings/fines', 'fines:view');
   const { fineId } = await params;
   const db = await createSupabaseServerClient();
-  const [fine, receipts] = await Promise.all([
+  const [fine, receipts, channels] = await Promise.all([
     db.from('meeting_fine_register').select('*').eq('id', fineId).maybeSingle(),
     db
       .from('meeting_fine_payments')
       .select('*')
       .eq('fine_id', fineId)
       .order('created_at', { ascending: false }),
+    // Phase 7, F17: the channel register. A fine was the one payment screen
+    // with its own four-literal dropdown, so a business that registered a
+    // fifth channel could take a repayment through it and not a fine.
+    getPaymentChannels(),
   ]);
+
+  const methodLabels = paymentMethodLabels(channels);
+  const live = channels.filter((channel) => channel.isActive);
   if (fine.error) throw mapDatabaseError(fine.error);
   if (receipts.error) throw mapDatabaseError(receipts.error);
   if (!fine.data?.id) notFound();
@@ -89,17 +98,19 @@ export default async function FinePage({
                 name: 'method',
                 label: 'Payment method',
                 required: true,
-                options: [
-                  { value: 'cash', label: 'Cash' },
-                  { value: 'mtn_mobile_money', label: 'MTN Mobile Money' },
-                  { value: 'airtel_money', label: 'Airtel Money' },
-                  { value: 'bank', label: 'Bank' },
-                ],
+                options: live.map((channel) => ({
+                  value: channel.code,
+                  label: channel.name,
+                })),
               },
               {
                 name: 'reference',
                 label: 'Network or bank reference',
-                hint: 'Leave blank for cash.',
+                /* Which channels need one is the register's answer, not this
+                   file's. `post_meeting_fine_payment` refuses a reference on
+                   a channel that carries none and demands one where it does,
+                   so this hint only has to name them. */
+                hint: referenceHint(live),
               },
             ]}
           />
@@ -112,7 +123,7 @@ export default async function FinePage({
             <li key={r.id} className="space-y-2 py-3">
               <p>
                 {r.payment_number} · <PolicyAmount value={r.amount} /> ·{' '}
-                {r.payment_method} · {r.status}
+                {paymentMethodLabel(r.payment_method, methodLabels)} · {r.status}
               </p>
               <p>
                 Received by {r.received_by_label} on <DateValue value={r.value_date} />.
@@ -151,4 +162,33 @@ export default async function FinePage({
       ) : null}
     </div>
   );
+}
+
+/**
+ * "Needed for MTN Mobile Money and Bank transfer; leave blank for Cash."
+ *
+ * Phase 7, F17: built from the register, so a channel the Owner adds appears
+ * on whichever side of the sentence its own `requires_external_reference`
+ * puts it.
+ */
+function referenceHint(
+  channels: readonly {
+    readonly name: string;
+    readonly requiresExternalReference: boolean;
+  }[],
+): string {
+  const needed = channels.filter((c) => c.requiresExternalReference).map((c) => c.name);
+  const not = channels.filter((c) => !c.requiresExternalReference).map((c) => c.name);
+
+  const list = (names: readonly string[]): string => {
+    const rest = [...names];
+    const last = rest.pop();
+    if (last === undefined) return '';
+    return rest.length === 0 ? last : `${rest.join(', ')} and ${last}`;
+  };
+
+  if (needed.length === 0) return 'No channel in use carries a reference.';
+  if (not.length === 0) return `Needed for ${list(needed)}.`;
+
+  return `Needed for ${list(needed)}; leave blank for ${list(not)}.`;
 }

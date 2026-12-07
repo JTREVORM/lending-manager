@@ -6,6 +6,7 @@ import { Alert } from '@/components/ui/alert';
 import { PageHeader } from '@/components/ui/page-header';
 import { ROUTES } from '@/config/app';
 import { guardPermission } from '@/lib/auth/guard';
+import { getPaymentChannels } from '@/lib/data/finance';
 import { getActiveMembershipPolicy } from '@/lib/data/membership';
 import { getMembershipAvailability } from '@/lib/data/membership-settings';
 import { getSavingsAccount, listContributionMonths } from '@/lib/data/savings';
@@ -51,13 +52,17 @@ export default async function DepositPage({
     'savings:deposit',
   );
 
-  const [account, months, idempotencyKey, policy, availability] = await Promise.all([
-    getSavingsAccount(savingsAccountId),
-    listContributionMonths(savingsAccountId),
-    mintSavingsKey(),
-    getActiveMembershipPolicy(),
-    getMembershipAvailability(),
-  ]);
+  const [account, months, idempotencyKey, policy, availability, channels] =
+    await Promise.all([
+      getSavingsAccount(savingsAccountId),
+      listContributionMonths(savingsAccountId),
+      mintSavingsKey(),
+      getActiveMembershipPolicy(),
+      getMembershipAvailability(),
+      // Phase 7, F17: the channels the business actually uses, so the deposit
+      // form offers the register's list rather than a compiled-in one.
+      getPaymentChannels(),
+    ]);
 
   // A missing account and an unauthorised one look the same, deliberately:
   // distinguishing them would confirm a member exists to somebody who may not
@@ -152,6 +157,11 @@ export default async function DepositPage({
         monthlyMinimum={account.monthlySavingsMinimum}
         contributedThisMonth={contributedThisMonth}
         idempotencyKey={idempotencyKey}
+        /* The payment channels in use, from the register. Phase 7, F17: the
+           business's own list rather than four literals compiled into the
+           form, so a channel the Owner registers appears here without a
+           release. */
+        channels={channels}
       />
     </div>
   );

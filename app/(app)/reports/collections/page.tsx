@@ -13,7 +13,6 @@ import { REPORTS, reportHref } from '@/lib/reports/registry';
 import { getCompanyBranding } from '@/lib/data/company';
 import { getCollectionReport } from '@/lib/data/reports';
 import { formatBusinessDate } from '@/lib/domain/datetime';
-import { PAYMENT_METHODS, PAYMENT_METHOD_LABELS } from '@/lib/domain/payment';
 import { describeRange } from '@/lib/domain/reporting';
 import {
   exportQuery,
@@ -114,9 +113,14 @@ export default async function CollectionReportPage({
             kind: 'select',
             name: 'method',
             label: 'Method',
-            options: PAYMENT_METHODS.map((method) => ({
-              value: method,
-              label: PAYMENT_METHOD_LABELS[method],
+            /* Phase 7, F17: the report's own method list — the register's
+               active channels, plus any retired channel this range still
+               contains. Four literals compiled in here could not offer a
+               newly registered channel, and offered two that a business
+               using neither MTN nor Airtel never needed. */
+            options: report.methods.map((method) => ({
+              value: method.code,
+              label: method.name,
             })),
           },
           {
@@ -129,7 +133,17 @@ export default async function CollectionReportPage({
         resultSummary={`${String(report.matchedRows)} ${report.matchedRows === 1 ? 'payment' : 'payments'} in ${rangeLabel}`}
       />
 
-      <CollectionReportView report={report} timeZone={branding.timezone} />
+      <CollectionReportView
+        report={report}
+        timeZone={branding.timezone}
+        /* The register's names, so the Method column and the per-channel
+           tiles read as the business's own words. `report.methods` carries
+           them for the channels this range touches; this map covers the rows
+           as well. */
+        methodLabels={Object.fromEntries(
+          report.methods.map((method) => [method.code, method.name]),
+        )}
+      />
 
       <ReportPagination
         page={report.page.page}

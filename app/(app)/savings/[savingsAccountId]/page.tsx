@@ -24,7 +24,9 @@ import {
   getSavingsStatement,
   listContributionMonths,
 } from '@/lib/data/savings';
+import { getPaymentChannels } from '@/lib/data/finance';
 import { getActiveMembershipPolicy } from '@/lib/data/membership';
+import { paymentMethodLabels } from '@/lib/domain/payment';
 import { isSavingsAccountStatus, withdrawalBlockedReason } from '@/lib/domain/savings';
 import { toUgx } from '@/lib/domain/money';
 import { uuidSchema } from '@/lib/validation/common';
@@ -70,15 +72,24 @@ export default async function SavingsAccountPage({
   const account = await getSavingsAccount(savingsAccountId);
   if (account === null) notFound();
 
-  const [qualification, months, statement, liveWithdrawal, hasLiveLoan, policy] =
-    await Promise.all([
-      getSavingsQualification(savingsAccountId),
-      listContributionMonths(savingsAccountId),
-      getSavingsStatement({ savingsAccountId, from: '', to: '' }),
-      getLiveWithdrawal(savingsAccountId),
-      clientHasLiveLoan(account.clientId),
-      getActiveMembershipPolicy(),
-    ]);
+  const [
+    qualification,
+    months,
+    statement,
+    liveWithdrawal,
+    hasLiveLoan,
+    policy,
+    channels,
+  ] = await Promise.all([
+    getSavingsQualification(savingsAccountId),
+    listContributionMonths(savingsAccountId),
+    getSavingsStatement({ savingsAccountId, from: '', to: '' }),
+    getLiveWithdrawal(savingsAccountId),
+    clientHasLiveLoan(account.clientId),
+    getActiveMembershipPolicy(),
+    // Phase 7, F17: the register names the method on each statement line.
+    getPaymentChannels(),
+  ]);
 
   const canDeposit = contextCan(context, 'savings:deposit');
   const canRequest = contextCan(context, 'savings:request_withdrawal');
@@ -259,7 +270,11 @@ export default async function SavingsAccountPage({
             Statement for a period
           </RowLink>
         </div>
-        <SavingsStatementTable lines={statement} accountNumber={account.accountNumber} />
+        <SavingsStatementTable
+          lines={statement}
+          accountNumber={account.accountNumber}
+          methodLabels={paymentMethodLabels(channels)}
+        />
       </div>
 
       {/* The balance restated under the statement, so a printed page carries

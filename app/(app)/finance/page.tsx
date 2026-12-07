@@ -8,10 +8,14 @@ import { SectionTabs } from '@/components/ui/section-tabs';
 import { ROUTES } from '@/config/app';
 import { contextCan } from '@/lib/auth/context';
 import { guardPermission } from '@/lib/auth/guard';
-import { getCashPositions, getFinanceSettings } from '@/lib/data/finance';
-import { CASH_KIND_LABELS } from '@/lib/domain/finance';
+import {
+  getCashAccountKinds,
+  getCashPositions,
+  getFinanceSettings,
+  getLowBalanceThresholds,
+} from '@/lib/data/finance';
+import { cashKindLabels } from '@/lib/domain/finance';
 import { toUgx } from '@/lib/domain/money';
-import type { CashKind } from '@/lib/domain/finance';
 import type { UgxAmount } from '@/lib/domain/money';
 
 export const metadata = { title: 'Finance' };
@@ -49,20 +53,22 @@ export default async function FinancePage({
   const rawSection = Array.isArray(params.section) ? params.section[0] : params.section;
   const openAt = rawSection === undefined ? undefined : SECTION_HEADINGS[rawSection];
 
-  const [positions, settings] = await Promise.all([
+  const [positions, settings, kinds, floors] = await Promise.all([
     getCashPositions(),
     getFinanceSettings(),
+    // Phase 7, F17: the kind register names the cards, and its floors drive
+    // the warnings. Four `settings` columns read directly would say nothing
+    // about a kind the Owner registered afterwards.
+    getCashAccountKinds(),
+    getLowBalanceThresholds(),
   ]);
 
-  const lowBalances: Readonly<Record<CashKind, UgxAmount>> | undefined =
-    settings === null
+  const kindLabels = cashKindLabels(kinds);
+
+  const lowBalances: Readonly<Record<string, UgxAmount>> | undefined =
+    floors.length === 0
       ? undefined
-      : {
-          cash_at_hand: settings.lowBalanceCashAtHand,
-          mtn_mobile_money: settings.lowBalanceMtn,
-          airtel_money: settings.lowBalanceAirtel,
-          bank: settings.lowBalanceBank,
-        };
+      : Object.fromEntries(floors.map((floor) => [floor.code, floor.threshold]));
 
   const destinations = [
     {
@@ -123,7 +129,11 @@ export default async function FinancePage({
 
       <section aria-labelledby="cash-position-heading" className="min-w-0 space-y-3">
         <SectionHeader id="cash-position-heading" title="Cash position" />
-        <CashPosition positions={positions} lowBalances={lowBalances} />
+        <CashPosition
+          positions={positions}
+          lowBalances={lowBalances}
+          kindLabels={kindLabels}
+        />
         <p className="text-text-muted text-xs">
           Read from the ledger. Every figure is the sum of its account’s postings, so it
           agrees with the trial balance by construction.
@@ -181,21 +191,17 @@ export default async function FinancePage({
                 value={settings.reconciliationRequiresReview ? 'Yes' : 'No'}
               />
             </dl>
+            {/* Phase 7, F17: every floor the register holds, named by the
+                register. The four `settings` columns are still where the five
+                seeded floors are *set* — Phase 8's screen, untouched — but
+                this line reads the floors themselves, so a kind registered
+                later is listed here as soon as it has one. */}
             <p className="text-text-muted mt-3 text-xs">
-              Low-float warnings:{' '}
-              {(
-                [
-                  ['cash_at_hand', settings.lowBalanceCashAtHand],
-                  ['mtn_mobile_money', settings.lowBalanceMtn],
-                  ['airtel_money', settings.lowBalanceAirtel],
-                  ['bank', settings.lowBalanceBank],
-                ] as const
-              )
-                .map(
-                  ([kind, amount]) =>
-                    `${CASH_KIND_LABELS[kind]} ${formatThreshold(amount)}`,
-                )
-                .join(' · ')}
+              {floors.length === 0
+                ? 'No low-float warnings are set.'
+                : `Low-float warnings: ${floors
+                    .map((floor) => `${floor.name} ${formatThreshold(floor.threshold)}`)
+                    .join(' · ')}`}
             </p>
           </Card>
         </section>

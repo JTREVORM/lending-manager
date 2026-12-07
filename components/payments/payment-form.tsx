@@ -20,12 +20,15 @@ import { ROUTES } from '@/config/app';
 import { recordPaymentAction } from '@/lib/payments/actions';
 import {
   allocatePayment,
+  channelLabel,
   describePaymentFailure,
-  isMobileMoney,
-  PAYMENT_METHOD_LABELS,
-  PAYMENT_METHODS,
+  EXTERNAL_REFERENCE_LABEL,
+  externalReferenceHint,
+  findPaymentChannel,
+  offeredChannels,
   requiresExternalReference,
   validatePaymentAmount,
+  type PaymentChannel,
   type PaymentObligation,
   type PaymentMethod,
 } from '@/lib/domain/payment';
@@ -81,6 +84,7 @@ export function PaymentForm({
   idempotencyKey,
   delinquency,
   onPosted,
+  channels,
 }: {
   readonly loanId: string;
   readonly loanNumber: string;
@@ -107,6 +111,12 @@ export function PaymentForm({
     readonly penaltyProjectedAmount: number;
     readonly state: DelinquencyState;
   };
+  /**
+   * The payment channels in use, from the register. Phase 7, F17: the
+   * business's own list, not four literals compiled into this file, so a
+   * channel the Owner registers appears here without a release.
+   */
+  readonly channels: readonly PaymentChannel[];
   readonly onPosted?: (paymentId: string) => void;
 }) {
   const router = useRouter();
@@ -141,7 +151,10 @@ export function PaymentForm({
   const suggested = unpaidDue > 0 ? unpaidDue : (minimumPayment ?? 0);
 
   const [amountText, setAmountText] = useState(suggested > 0 ? String(suggested) : '');
-  const [method, setMethod] = useState<PaymentMethod>('cash');
+  // The first channel the register offers, which is Cash while Cash sorts
+  // first. Not the literal `'cash'`: a business that has retired Cash would
+  // otherwise open this form on a channel the database refuses.
+  const [method, setMethod] = useState<PaymentMethod>(channels[0]?.code ?? '');
   const [reference, setReference] = useState('');
   const [notes, setNotes] = useState('');
   const [confirming, setConfirming] = useState(false);
@@ -170,7 +183,10 @@ export function PaymentForm({
         })()
       : null;
 
-  // Anything but cash is incomplete without the other side's reference.
+  const channel = findPaymentChannel(channels, method);
+
+  // A channel that carries somebody else's reference is incomplete without
+  // it.
   //
   // The field is `required` and `post_payment` refuses without it, but
   // `Continue` is a `type="button"`, so the browser's own validation never
@@ -178,7 +194,7 @@ export function PaymentForm({
   // the whole allocation, press "Record UGX …" and only then be told the
   // reference was missing. The reference is also what stops the same transfer
   // being recorded twice, so it is not a detail to collect late.
-  const referenceMissing = requiresExternalReference(method) && reference.trim() === '';
+  const referenceMissing = requiresExternalReference(channel) && reference.trim() === '';
 
   const canContinue =
     parsedAmount !== null && failure === null && plan !== null && !referenceMissing;
@@ -295,11 +311,11 @@ export function PaymentForm({
                 How was it received?
               </legend>
               <div className="flex min-w-0 flex-wrap gap-2">
-                {PAYMENT_METHODS.map((candidate) => (
+                {offeredChannels(channels).map((candidate) => (
                   <label
-                    key={candidate}
+                    key={candidate.code}
                     className={`focus-within:outline-accent inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 text-sm focus-within:outline-2 focus-within:outline-offset-2 ${
-                      method === candidate
+                      method === candidate.code
                         ? 'border-accent bg-accent-surface text-accent'
                         : 'border-border text-text'
                     }`}
@@ -307,24 +323,22 @@ export function PaymentForm({
                     <input
                       type="radio"
                       name="paymentMethod"
-                      value={candidate}
-                      checked={method === candidate}
+                      value={candidate.code}
+                      checked={method === candidate.code}
                       onChange={() => {
-                        setMethod(candidate);
+                        setMethod(candidate.code);
                       }}
                       className="sr-only"
                     />
-                    {PAYMENT_METHOD_LABELS[candidate]}
+                    {candidate.name}
                   </label>
                 ))}
               </div>
             </fieldset>
 
-            {requiresExternalReference(method) ? (
+            {requiresExternalReference(channel) ? (
               <Field
-                label={
-                  isMobileMoney(method) ? 'Transaction reference' : 'Transfer reference'
-                }
+                label={EXTERNAL_REFERENCE_LABEL}
                 name="externalReference"
                 type="text"
                 autoComplete="off"
@@ -335,19 +349,16 @@ export function PaymentForm({
                   setReference(event.target.value);
                 }}
                 error={result?.fieldErrors?.externalReference?.[0]}
-                hint={
-                  isMobileMoney(method)
-                    ? 'From the Mobile Money message. It is what stops the same payment being recorded twice.'
-                    : 'From the bank statement or deposit slip. It is what makes this posting reconcilable, and what stops the same transfer being recorded twice.'
-                }
+                hint={externalReferenceHint(channel)}
               />
             ) : (
-              // Not rendered at all for cash, rather than rendered and
-              // ignored: the database refuses a reference on a cash payment,
-              // so offering the field would invite a refusal.
+              // Not rendered at all for a channel that carries no reference,
+              // rather than rendered and ignored: the database refuses a
+              // reference on one, so offering the field would invite a
+              // refusal.
               <p className="text-text-muted text-sm">
-                A cash payment has no network reference. Its payment number is its
-                reference.
+                {channelLabel(channels, method)} payments carry no external reference. The
+                payment number is the reference.
               </p>
             )}
 
@@ -421,7 +432,7 @@ export function PaymentForm({
               two steps cannot disagree. */}
           <input type="hidden" name="amount" value={amountText} />
           <input type="hidden" name="paymentMethod" value={method} />
-          {requiresExternalReference(method) ? (
+          {requiresExternalReference(channel) ? (
             <input type="hidden" name="externalReference" value={reference} />
           ) : null}
           <input type="hidden" name="notes" value={notes} />
@@ -446,7 +457,7 @@ export function PaymentForm({
                 <Money amount={plan.amount} />
               </span>
             </Confirm>
-            <Confirm label="Method">{PAYMENT_METHOD_LABELS[method]}</Confirm>
+            <Confirm label="Method">{channelLabel(channels, method)}</Confirm>
             <Confirm label="Balance before">
               <span className="tabular-nums">
                 <Money amount={plan.outstandingBefore} />

@@ -7,7 +7,7 @@ import {
   SavingsAccountStatusBadge,
 } from '@/components/savings/savings-badges';
 import { ROUTES } from '@/config/app';
-import { PAYMENT_METHOD_LABELS } from '@/lib/domain/payment';
+import { paymentMethodLabel, type PaymentMethodLabels } from '@/lib/domain/payment';
 import {
   CONSENT_METHOD_LABELS,
   MEMBERSHIP_FEE_STATUS_LABELS,
@@ -57,6 +57,7 @@ export function MembershipMoneyPanel({
   policyVersion,
   membershipStatus,
   registrationFee,
+  methodLabels,
 }: {
   readonly receipt: FeeReceiptSummary | null;
   readonly consent: readonly ConsentRecord[];
@@ -64,6 +65,14 @@ export function MembershipMoneyPanel({
   readonly policyVersion: string;
   readonly membershipStatus: string;
   readonly registrationFee: number;
+  /**
+   * Display names for the payment channels, from the register. Phase 7, F17:
+   * a method is a code whose name is data, so a screen that named it from a
+   * map compiled into this file would show a code for a channel registered
+   * after the release. Optional, because `paymentMethodLabel` falls back to
+   * the four historical names and then to the code made readable.
+   */
+  readonly methodLabels?: PaymentMethodLabels;
 }) {
   // The acceptance that counts is the one for the version this member is held
   // to, and only if the database verified it. An acceptance of an earlier
@@ -142,7 +151,7 @@ export function MembershipMoneyPanel({
             <Figure label="Received">
               <DateValue value={receipt.businessDate} />
               <span className="text-text-muted block text-xs">
-                {PAYMENT_METHOD_LABELS[receipt.paymentMethod]}
+                {paymentMethodLabel(receipt.paymentMethod, methodLabels)}
                 {receipt.externalReference === null
                   ? ''
                   : ` · ${receipt.externalReference}`}

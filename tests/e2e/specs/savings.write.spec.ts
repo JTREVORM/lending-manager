@@ -79,7 +79,16 @@ test.describe('recording a deposit', () => {
 
     // Cash, which is the default and which must *not* carry a reference. The
     // database refuses one, so the form does not offer the field.
-    await expect(page.getByText(/A cash deposit has no network reference/)).toBeVisible();
+    //
+    // The sentence names the method the cashier chose, rather than saying
+    // "cash": Phase 7's F17 made the methods rows, so whether one carries a
+    // reference is `payment_channels.requires_external_reference` and an Owner
+    // may register a second method that carries none. This expectation used to
+    // be the old hard-coded wording, which is why it failed once the form
+    // started reading the register.
+    await expect(
+      page.getByText(/Cash deposits carry no external reference/),
+    ).toBeVisible();
 
     await page.getByRole('button', { name: 'Continue' }).click();
 

@@ -1077,7 +1077,7 @@ function toPayment(row: PaymentRow): BenefitPaymentSummary {
     recipientKind: row.recipient_kind as BenefitRecipientKind,
     recipientName: row.recipient_name,
     recipientBeneficiaryNumber: row.recipient_beneficiary_number,
-    paymentMethod: row.payment_method as PaymentMethod,
+    paymentMethod: row.payment_method,
     externalReference: row.external_reference,
     expenseAccountCode: row.expense_account_code,
     expenseAccountName: row.expense_account_name,

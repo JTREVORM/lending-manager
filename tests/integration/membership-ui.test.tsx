@@ -25,6 +25,8 @@ import type {
   MembershipSummary,
 } from '@/lib/data/membership';
 
+import { TEST_CHANNELS } from '../helpers/channels';
+
 /**
  * The Polytos Phase 1 membership screens.
  *
@@ -488,6 +490,8 @@ describe('the online account at enrolment', () => {
     monthlySavingsMinimum: toUgx(10_000),
     witnesses: [{ profileId: 'w1', fullName: 'Opio James' }],
     idempotencyKey: '33333333-2222-4333-8444-555555555555',
+    /* The channel register, as the page reads it. Phase 7, F17. */
+    channels: TEST_CHANNELS,
   };
 
   it('offers an account to a client who has none', () => {

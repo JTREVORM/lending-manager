@@ -225,7 +225,7 @@ export async function getAgencyTransactions(options?: {
   if (options?.providerCode !== undefined) {
     query = query.eq('provider_code', options.providerCode);
   }
-  if (options?.categories !== undefined && options.categories.length > 0) {
+  if (options?.categories !== undefined) {
     query = query.in('provider_category', [...options.categories]);
   }
   if (options?.floatAccountId !== undefined) {
@@ -517,33 +517,51 @@ export async function getAgencyExceptions(): Promise<AgencyRows<AgencyExceptionR
 // Configuration: providers and the services they offer
 // ---------------------------------------------------------------------------
 
+/**
+ * The columns every `AgencyProviderRow` is built from.
+ *
+ * Phase 7, QA-D1. The embedded `agency_provider_categories(agency_module)` is
+ * why this is one constant rather than a string in each reader: two readers
+ * returned the same row type from two select lists, and when the module was
+ * added to one of them the other kept answering the pre-F16 question. The
+ * embedding travels over `agency_providers_category_registered`, the one
+ * foreign key between these two tables, so it is unambiguous.
+ */
+const PROVIDER_SELECT =
+  'id, code, name, category, float_model, commission_model, commission_rate_bps, commission_fixed, is_active, is_provisional, agency_provider_categories(agency_module)';
+
+/** One provider row, from `PROVIDER_SELECT`. */
+function mapProviderRow(r: Record<string, unknown>): AgencyProviderRow {
+  const registered = r.agency_provider_categories as { agency_module?: unknown } | null;
+
+  return {
+    id: str(r.id),
+    code: str(r.code),
+    name: str(r.name),
+    category: str(r.category),
+    // Never guessed. A category whose row could not be read has no module,
+    // and the screens say so rather than assuming one.
+    agencyModule:
+      typeof registered?.agency_module === 'string' ? registered.agency_module : null,
+    floatModel: r.float_model === 'cash_payable' ? 'cash_payable' : 'provider_float',
+    commissionModel: r.commission_model === 'immediate' ? 'immediate' : 'deferred',
+    commissionRateBps: intOrNull(r.commission_rate_bps),
+    commissionFixed: ugxOrNull(r.commission_fixed),
+    isActive: r.is_active === true,
+    isProvisional: r.is_provisional === true,
+  };
+}
+
 export async function getAgencyProviders(): Promise<AgencyRows<AgencyProviderRow>> {
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase
     .from('agency_service_providers')
-    .select(
-      'id, code, name, category, float_model, commission_model, commission_rate_bps, commission_fixed, is_active, is_provisional',
-    )
+    .select(PROVIDER_SELECT)
     .order('name');
 
   if (error !== null || data === null) return failed('the registered providers', error);
 
-  return {
-    ok: true,
-    rows: data.map((r) => ({
-      id: str(r.id),
-      code: str(r.code),
-      name: str(r.name),
-      category: str(r.category),
-      floatModel: r.float_model === 'cash_payable' ? 'cash_payable' : 'provider_float',
-      commissionModel: r.commission_model === 'immediate' ? 'immediate' : 'deferred',
-      commissionRateBps:
-        typeof r.commission_rate_bps === 'number' ? r.commission_rate_bps : null,
-      commissionFixed: ugxOrNull(r.commission_fixed),
-      isActive: r.is_active === true,
-      isProvisional: r.is_provisional === true,
-    })),
-  };
+  return { ok: true, rows: data.map(mapProviderRow) };
 }
 
 /**
@@ -749,6 +767,29 @@ export async function getCategoriesForModule(
   return categoriesForModule(agencyModule, registry.rows);
 }
 
+/**
+ * The category codes of one module, or the reason they could not be read.
+ *
+ * Phase 7, QA-D1. `getCategoriesForModule` answers `null` for both "no module
+ * was asked for" and "the register could not be read", which is right for a
+ * screen that narrows an optional filter and wrong for one whose whole
+ * identity is a module. The four Mobile Money money routes are the second
+ * kind: on an unreadable register, treating `null` as "no narrowing" would
+ * list the banks under a Mobile Money heading and render a bank's agent
+ * accounts at a Mobile Money URL. So this distinguishes the two, and the
+ * caller shows a read failure instead of guessing.
+ *
+ * An empty list is a real answer, not a failure: a module the Owner has
+ * assigned no category to has nothing on its dashboard.
+ */
+export async function getModuleCategoryCodes(
+  agencyModule: AgencyModule,
+): Promise<AgencyRows<AgencyProviderCategory>> {
+  const registry = await getAgencyCategoryModules();
+  if (!registry.ok) return registry;
+  return { ok: true, rows: categoriesForModule(agencyModule, registry.rows) };
+}
+
 /** One category's audit history — §3's "Audit history", on the screen. */
 export async function getAgencyProviderCategoryRevisions(options?: {
   /** One category's history. Omitted, the whole register's, newest first. */
@@ -877,7 +918,7 @@ export async function getAgencyServiceTypes(options?: {
   let query = supabase
     .from('agency_transaction_types')
     .select(
-      'id, provider_id, code, name, direction, max_single_transaction, requires_approval_above, is_active, agency_service_providers(name)',
+      'id, provider_id, code, name, direction, max_single_transaction, requires_approval_above, is_active, requires_meter_number, requires_account_number, requires_customer_name, agency_service_providers(name)',
     )
     .order('code');
 
@@ -902,6 +943,11 @@ export async function getAgencyServiceTypes(options?: {
         maxSingleTransaction: ugxOrNull(r.max_single_transaction),
         requiresApprovalAbove: ugxOrNull(r.requires_approval_above),
         isActive: r.is_active === true,
+        // §11.9. What the counter asks for is the Owner's configuration,
+        // read here rather than decided by the screen.
+        requiresMeterNumber: r.requires_meter_number === true,
+        requiresAccountNumber: r.requires_account_number === true,
+        requiresCustomerName: r.requires_customer_name === true,
       };
     }),
   };
@@ -1284,9 +1330,14 @@ export async function getAgencyMoneyConsolidated(options?: {
       providerId: str(r.provider_id),
       providerCode: str(r.provider_code),
       providerName: str(r.provider_name),
+      // `'other'` rather than `'mobile_money'`, as every other mapper in this
+      // file falls back: the column is NOT NULL and carries a registered
+      // code, so this is unreachable — but naming a module here would have
+      // filed an unreadable category under Mobile Money in a report, which is
+      // exactly the guess QA-D1 found on the screens.
       providerCategory: isAgencyProviderCategoryCode(r.provider_category)
         ? r.provider_category
-        : 'mobile_money',
+        : 'other',
       branchId: str(r.branch_id),
       branchCode: str(r.branch_code),
       agentLines: num(r.agent_lines),
@@ -1599,9 +1650,16 @@ function mapAgentAccount(r: Record<string, unknown>): AgencyAgentAccountRow {
  * that would drift. The module is expressed as a filter, not as a second
  * query.
  *
- * `categories` is how Agent Banking asks for banks and Mobile Money asks for
- * MTN and Airtel. `providerCode` narrows to one provider for its own screen.
- * `floatAccountId` narrows to one account for its own page.
+ * `categories` is how a module asks for its own accounts: the codes come from
+ * `getCategoriesForModule`, never from a list in the caller. Omitted, no
+ * narrowing — every account the reader may see. Given and *empty*, nothing: a
+ * module to which the Owner has assigned no category has an empty register,
+ * which is true, where treating that as no narrowing would show it the other
+ * module's accounts under its own heading. `/agency/banking/accounts` already
+ * said so in a comment and was getting the other answer.
+ *
+ * `providerCode` narrows to one provider for its own screen. `floatAccountId`
+ * narrows to one account for its own page.
  */
 export async function getAgencyAgentAccounts(options?: {
   readonly categories?: readonly AgencyProviderCategory[];
@@ -1617,7 +1675,7 @@ export async function getAgencyAgentAccounts(options?: {
     .order('branch_code')
     .order('till_name');
 
-  if (options?.categories !== undefined && options.categories.length > 0) {
+  if (options?.categories !== undefined) {
     query = query.in('provider_category', [...options.categories]);
   }
   if (options?.providerCode !== undefined) {
@@ -1654,37 +1712,37 @@ export async function getAgencyAgentAccount(
 
 /**
  * The providers in one or more categories, so a module can list its banks or
- * its Mobile Money networks without naming a single code.
+ * its wallets without naming a single code.
+ *
+ * The codes are the registry's — from `getCategoriesForModule` or a report's
+ * own scope — and never a list in the caller. The three cases are the same
+ * three every other category filter in this file applies: omitted or `null`
+ * is no narrowing, an empty list narrows to nothing, and a list narrows to
+ * it. Phase 7 found the two callers that could not express the first of those
+ * and named codes instead: the Agent Banking overview passed
+ * `['agency_banking']` and the transfers screen passed
+ * `['agency_banking', 'mobile_money']`, so a provider the Owner registered
+ * under a category they had created appeared on neither — and the transfers
+ * screen could not trade its float however the Owner configured it.
  */
 export async function getAgencyProvidersByCategory(
-  categories: readonly AgencyProviderCategory[],
+  categories?: readonly AgencyProviderCategory[] | null,
 ): Promise<AgencyRows<AgencyProviderRow>> {
   const supabase = await createSupabaseServerClient();
-  const { data, error } = await supabase
+  let query = supabase
     .from('agency_service_providers')
-    .select(
-      'id, code, name, category, float_model, commission_model, commission_rate_bps, commission_fixed, is_active, is_provisional',
-    )
-    .in('category', [...categories])
+    .select(PROVIDER_SELECT)
     .order('name', { ascending: true });
+
+  if (categories !== undefined && categories !== null) {
+    query = query.in('category', [...categories]);
+  }
+
+  const { data, error } = await query;
 
   if (error !== null || data === null) return failed('the providers', error);
 
-  return {
-    ok: true,
-    rows: data.map((r) => ({
-      id: str(r.id),
-      code: str(r.code),
-      name: str(r.name),
-      category: str(r.category),
-      floatModel: r.float_model === 'cash_payable' ? 'cash_payable' : 'provider_float',
-      commissionModel: r.commission_model === 'immediate' ? 'immediate' : 'deferred',
-      commissionRateBps: intOrNull(r.commission_rate_bps),
-      commissionFixed: ugxOrNull(r.commission_fixed),
-      isActive: r.is_active === true,
-      isProvisional: r.is_provisional === true,
-    })),
-  };
+  return { ok: true, rows: data.map(mapProviderRow) };
 }
 
 // ---------------------------------------------------------------------------
@@ -1912,10 +1970,25 @@ export async function getAgencyAccountRosters(options?: {
   // cast would be hiding that rather than answering it.
   const [accountResult, providerResult, rosterResult] = await Promise.all([
     accounts,
-    supabase
-      .from('agency_service_providers')
-      .select('id, code, name, category')
-      .in('category', ['agency_banking', 'mobile_money']),
+    /*
+      Every provider, not the two whose category codes used to be written
+      here.
+
+      `.in('category', ['agency_banking', 'mobile_money'])` was Phase 6's
+      shorthand for "a provider in one of the two operational modules", and
+      F16 made it wrong: a provider under a category the Owner created today
+      is in a module like any other, and this filter dropped it. The
+      consequence was not a missing row on a report — it was that nobody
+      could ever be authorised on its accounts, because the authorisations
+      screen reads this roster and a line that is not in the roster has no
+      form. Phase 7 browser acceptance of §11.11 found it that way round:
+      the Secretary was refused at the counter, and the mandate she needed
+      could not be granted.
+
+      An account whose provider cannot be read is still dropped below, which
+      is the only honest reason to drop one.
+    */
+    supabase.from('agency_service_providers').select('id, code, name, category'),
     supabase
       .from('agency_account_operators')
       .select('*')
@@ -1976,10 +2049,10 @@ export async function getAgencyAccountRosters(options?: {
 
   return {
     ok: true,
-    // An account whose provider is not one of the two operational categories
-    // is dropped here rather than filtered in the query: a float account on a
-    // utility-payments provider is not an agent account, and the roster has
-    // nothing to say about it.
+    // An account whose provider cannot be read is dropped. That is a read
+    // failure on one row, not a classification: every float account belongs
+    // to a provider in one of the two modules §3 names, so every one of them
+    // needs a roster.
     rows: accountResult.data.flatMap((r) => {
       const provider = providers.get(str(r.provider_id));
       if (provider === undefined) return [];
@@ -2105,9 +2178,13 @@ export async function getAgencyCommissionDaily(options?: {
       providerId: str(r.provider_id),
       providerCode: str(r.provider_code),
       providerName: str(r.provider_name),
+      // `'other'`, as the rest of this file falls back. The column is NOT
+      // NULL and carries a registered code, so this is unreachable; naming a
+      // module here would have filed an unreadable category under Mobile
+      // Money in the commission breakdown. QA-D1's shape, in a mapper.
       providerCategory: isAgencyProviderCategoryCode(r.provider_category)
         ? r.provider_category
-        : 'mobile_money',
+        : 'other',
       branchId: str(r.branch_id),
       branchCode: str(r.branch_code),
       branchName: str(r.branch_name),

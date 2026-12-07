@@ -5,6 +5,7 @@ import { join } from 'node:path';
 
 import { contextCan } from '@/lib/auth/context';
 import { getDocumentBranding } from '@/lib/data/company';
+import { getPaymentChannels } from '@/lib/data/finance';
 import {
   getArrearsReport,
   getClientReport,
@@ -24,6 +25,7 @@ import {
   getGuarantorExposureExport,
   getRecoveryExport,
 } from '@/lib/data/security';
+import { paymentMethodLabels } from '@/lib/domain/payment';
 import { AGING_BUCKET_LABELS } from '@/lib/domain/risk';
 import {
   COLLATERAL_STATUS_LABELS,
@@ -584,8 +586,12 @@ export function reportExportRoute<Id extends ReportId>(id: Id) {
       canReadRemarks: contextCan(guard.context, 'clients:remarks_view'),
     });
 
+    // Phase 7, F17. The channel register, so an export names a channel the
+    // Owner registered rather than printing its code. One query, on a path
+    // that already reads the branding row and the rows themselves.
     const fields = definition.fields(branding.timezone, {
       withRemarks: loaded.withRemarks,
+      methodLabels: paymentMethodLabels(await getPaymentChannels()),
     });
 
     if (format === 'csv') {

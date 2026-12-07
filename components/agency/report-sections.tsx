@@ -12,6 +12,7 @@ import { Money, MoneyStat } from '@/components/ui/money';
 import { EmptyTableRow } from '@/components/ui/states';
 import { ROUTES } from '@/config/app';
 import { toUgx } from '@/lib/domain/money';
+import { agencyModuleLabel, type AgencyCategoryModule } from '@/lib/agency/modules';
 import {
   AGENCY_REPORT_SECTIONS,
   AGENCY_REPORT_SECTION_META,
@@ -80,6 +81,17 @@ export interface AgencyReportData {
    * line earn last Tuesday" had no answer anywhere in the product.
    */
   readonly commissionDaily: AgencyRows<AgencyCommissionDailyRow>;
+  /**
+   * The category registry's module assignments, for the two Module columns.
+   *
+   * Phase 7, F16. Both of them used to read
+   * `providerCategory === 'agency_banking' ? 'Agent Banking' : 'Mobile Money'`
+   * — see `agencyModuleLabel`, which is now the single answer to that
+   * question and which the commission export uses as well. The rows are read
+   * once by the page, as everything else here is: a cell that performed its
+   * own read would perform one per row.
+   */
+  readonly categoryModules: readonly AgencyCategoryModule[];
 }
 
 /** The period and scope a report covers, stated above every one of them. */
@@ -415,9 +427,7 @@ function CashAndFloat({ data }: { readonly data: AgencyReportData }) {
                     <TableRow key={`${row.providerId}-${row.branchId}`}>
                       <TableCell>{row.providerName}</TableCell>
                       <TableCell>
-                        {row.providerCategory === 'agency_banking'
-                          ? 'Agent Banking'
-                          : 'Mobile Money'}
+                        {agencyModuleLabel(row.providerCategory, data.categoryModules)}
                       </TableCell>
                       <TableCell>{row.branchCode}</TableCell>
                       <TableCell align="numeric">{row.activeLines}</TableCell>
@@ -745,9 +755,7 @@ function Commission({ data }: { readonly data: AgencyReportData }) {
                       </TableCell>
                       <TableCell>{row.providerName}</TableCell>
                       <TableCell>
-                        {row.providerCategory === 'agency_banking'
-                          ? 'Agent Banking'
-                          : 'Mobile Money'}
+                        {agencyModuleLabel(row.providerCategory, data.categoryModules)}
                       </TableCell>
                       <TableCell>{row.label ?? row.agentCode ?? row.tillName}</TableCell>
                       <TableCell>{row.branchCode}</TableCell>

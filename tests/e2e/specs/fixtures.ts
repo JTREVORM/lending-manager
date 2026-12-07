@@ -17,6 +17,8 @@ import { assertTestDatabaseUrl } from '../../helpers/test-targets';
 export interface Fixtures {
   readonly staff: {
     readonly owner: string;
+    /** The second Owner/Administrator every two-officer control needs. */
+    readonly secondOwner: string;
     readonly manager: string;
     readonly secretary: string;
     readonly temporaryPassword: string;
@@ -316,7 +318,7 @@ export const fixtures: Fixtures = JSON.parse(
 /** The one password every seeded account holds. Synthetic; local only. */
 export const PASSWORD = process.env.HARNESS_PASSWORD ?? 'Screenshot#Demo2026';
 
-export type Who = 'owner' | 'manager' | 'secretary' | 'borrower';
+export type Who = 'owner' | 'owner2' | 'manager' | 'secretary' | 'borrower';
 
 /** Where `auth.setup.ts` leaves each role's signed-in browser storage. */
 export function stateFile(who: Who): string {
@@ -460,7 +462,12 @@ export async function queryHarnessOne<Row extends Record<string, unknown>>(
 }
 
 export async function signIn(page: Page, who: Who): Promise<void> {
-  const phone = who === 'borrower' ? fixtures.borrower : fixtures.staff[who];
+  const phone =
+    who === 'borrower'
+      ? fixtures.borrower
+      : who === 'owner2'
+        ? fixtures.staff.secondOwner
+        : fixtures.staff[who];
 
   await page.goto('/login');
   await page.getByLabel('Phone number').fill(phone);

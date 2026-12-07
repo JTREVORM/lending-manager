@@ -5,7 +5,7 @@ import { Card } from '@/components/ui/card';
 import { ReportEmpty } from '@/components/reports/report-empty';
 import { Money } from '@/components/ui/money';
 import { ROUTES } from '@/config/app';
-import { PAYMENT_METHOD_LABELS } from '@/lib/domain/payment';
+import { paymentMethodLabel, type PaymentMethodLabels } from '@/lib/domain/payment';
 import type { RecentPayment } from '@/lib/data/dashboard';
 import { DateValue } from '@/components/ui/data-value';
 
@@ -20,9 +20,18 @@ import { DateValue } from '@/components/ui/data-value';
 export function RecentPayments({
   payments,
   timeZone,
+  methodLabels,
 }: {
   readonly payments: readonly RecentPayment[];
   readonly timeZone: string;
+  /**
+   * Display names for the payment channels, from the register. Phase 7, F17:
+   * a method is a code whose name is data, so a screen that named it from a
+   * map compiled into this file would show a code for a channel registered
+   * after the release. Optional, because `paymentMethodLabel` falls back to
+   * the four historical names and then to the code made readable.
+   */
+  readonly methodLabels?: PaymentMethodLabels;
 }) {
   if (payments.length === 0) {
     return (
@@ -58,7 +67,7 @@ export function RecentPayments({
                   variant="datetime"
                   timeZone={timeZone}
                 />{' '}
-                · {PAYMENT_METHOD_LABELS[payment.paymentMethod]} ·{' '}
+                · {paymentMethodLabel(payment.paymentMethod, methodLabels)} ·{' '}
                 {payment.recordedByLabel}
               </p>
             </div>

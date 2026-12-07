@@ -3,7 +3,11 @@ import { DocumentLetterhead } from '@/components/brand/document-letterhead';
 import { Card } from '@/components/ui/card';
 import { Money } from '@/components/ui/money';
 import { formatUgx, toUgx } from '@/lib/domain/money';
-import { PAYMENT_METHOD_LABELS, type PaymentMethod } from '@/lib/domain/payment';
+import {
+  paymentMethodLabel,
+  type PaymentMethod,
+  type PaymentMethodLabels,
+} from '@/lib/domain/payment';
 import { DateValue } from '@/components/ui/data-value';
 import type { DocumentBranding } from '@/lib/data/company';
 
@@ -69,6 +73,7 @@ export function PaymentReceipt({
   reversedAt,
   reversalReason,
   allocations,
+  methodLabels,
 }: {
   readonly branding: DocumentBranding;
   readonly paymentNumber: string;
@@ -96,6 +101,14 @@ export function PaymentReceipt({
     readonly allocatedInterest: number;
     readonly allocatedPenalty?: number;
   }[];
+  /**
+   * Display names for the payment channels, from the register. Phase 7, F17:
+   * a method is a code whose name is data, so a screen that named it from a
+   * map compiled into this file would show a code for a channel registered
+   * after the release. Optional, because `paymentMethodLabel` falls back to
+   * the four historical names and then to the code made readable.
+   */
+  readonly methodLabels?: PaymentMethodLabels;
 }) {
   const isReversed = reversedAt !== null;
 
@@ -141,7 +154,7 @@ export function PaymentReceipt({
           <Line label="Loan number">
             <span className="font-mono">{loanNumber}</span>
           </Line>
-          <Line label="Method">{PAYMENT_METHOD_LABELS[paymentMethod]}</Line>
+          <Line label="Method">{paymentMethodLabel(paymentMethod, methodLabels)}</Line>
           {externalReference === null ? null : (
             <Line label="Transaction reference">
               <span className="font-mono break-all">{externalReference}</span>

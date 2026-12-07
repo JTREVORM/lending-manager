@@ -16,10 +16,13 @@ import {
 import type { BenefitClaimSummary, BenefitPaymentSummary } from '@/lib/data/benefits';
 import type { UgxAmount } from '@/lib/domain/money';
 import {
-  PAYMENT_METHODS,
-  PAYMENT_METHOD_LABELS,
-  isMobileMoney,
+  channelLabel,
+  EXTERNAL_REFERENCE_LABEL,
+  externalReferenceHint,
+  findPaymentChannel,
+  offeredChannels,
   requiresExternalReference,
+  type PaymentChannel,
   type PaymentMethod,
 } from '@/lib/domain/payment';
 import { BENEFIT_RECIPIENT_KIND_LABELS } from '@/lib/domain/benefits';
@@ -65,6 +68,7 @@ export function BenefitPaymentPanel({
   canReverse,
   recipientName,
   recipientKindLabel,
+  channels,
 }: {
   readonly claim: BenefitClaimSummary;
   readonly payment: BenefitPaymentSummary | null;
@@ -74,9 +78,15 @@ export function BenefitPaymentPanel({
   /** From the assessment snapshot, or `null` when the reader may not see it. */
   readonly recipientName: string | null;
   readonly recipientKindLabel: string | null;
+  /**
+   * The payment channels in use, from the register. Phase 7, F17: the
+   * business's own list, not four literals compiled into this file, so a
+   * channel the Owner registers appears here without a release.
+   */
+  readonly channels: readonly PaymentChannel[];
 }) {
   if (payment !== null) {
-    return <PaidPanel payment={payment} canReverse={canReverse} />;
+    return <PaidPanel payment={payment} canReverse={canReverse} channels={channels} />;
   }
 
   if (!canPay || claim.status !== 'approved' || claim.approvedAmount === null) {
@@ -90,6 +100,7 @@ export function BenefitPaymentPanel({
       idempotencyKey={idempotencyKey}
       recipientName={recipientName}
       recipientKindLabel={recipientKindLabel}
+      channels={channels}
     />
   );
 }
@@ -100,22 +111,33 @@ function PayForm({
   idempotencyKey,
   recipientName,
   recipientKindLabel,
+  channels,
 }: {
   readonly claimId: string;
   readonly amount: UgxAmount;
   readonly idempotencyKey: string;
   readonly recipientName: string | null;
   readonly recipientKindLabel: string | null;
+  /**
+   * The payment channels in use, from the register. Phase 7, F17: the
+   * business's own list, not four literals compiled into this file, so a
+   * channel the Owner registers appears here without a release.
+   */
+  readonly channels: readonly PaymentChannel[];
 }) {
   const [result, submit, pending] = useActionState<
     BenefitActionResult | undefined,
     FormData
   >(payBenefitAction, undefined);
 
-  const [method, setMethod] = useState<PaymentMethod>('cash');
+  const [method, setMethod] = useState<PaymentMethod>(channels[0]?.code ?? '');
+
+  // The channel's own row decides whether a reference is required and what
+  // the field says. Phase 7, F17.
+  const channel = findPaymentChannel(channels, method);
   const [reference, setReference] = useState('');
 
-  const referenceMissing = requiresExternalReference(method) && reference.trim() === '';
+  const referenceMissing = requiresExternalReference(channel) && reference.trim() === '';
 
   return (
     <Card>
@@ -155,11 +177,11 @@ function PayForm({
         <fieldset className="min-w-0">
           <legend className="text-text mb-2 text-sm font-medium">How was it paid?</legend>
           <div className="flex min-w-0 flex-wrap gap-2">
-            {PAYMENT_METHODS.map((candidate) => (
+            {offeredChannels(channels).map((candidate) => (
               <label
-                key={candidate}
+                key={candidate.code}
                 className={`focus-within:outline-accent inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 text-sm focus-within:outline-2 focus-within:outline-offset-2 ${
-                  method === candidate
+                  method === candidate.code
                     ? 'border-accent bg-accent-surface text-accent'
                     : 'border-border text-text'
                 }`}
@@ -167,22 +189,22 @@ function PayForm({
                 <input
                   type="radio"
                   name="paymentMethod"
-                  value={candidate}
-                  checked={method === candidate}
+                  value={candidate.code}
+                  checked={method === candidate.code}
                   onChange={() => {
-                    setMethod(candidate);
+                    setMethod(candidate.code);
                   }}
                   className="sr-only"
                 />
-                {PAYMENT_METHOD_LABELS[candidate]}
+                {candidate.name}
               </label>
             ))}
           </div>
         </fieldset>
 
-        {requiresExternalReference(method) ? (
+        {requiresExternalReference(channel) ? (
           <Field
-            label={isMobileMoney(method) ? 'Transaction reference' : 'Transfer reference'}
+            label={EXTERNAL_REFERENCE_LABEL}
             name="externalReference"
             type="text"
             autoComplete="off"
@@ -193,17 +215,14 @@ function PayForm({
               setReference(event.target.value);
             }}
             error={result?.fieldErrors?.externalReference?.[0]}
-            hint={
-              isMobileMoney(method)
-                ? 'From the Mobile Money message. It is what makes the line findable when the account is reconciled.'
-                : 'From the bank statement or the payment slip.'
-            }
+            hint={externalReferenceHint(channel)}
           />
         ) : (
           // Not rendered for cash rather than rendered and ignored: the
           // database refuses a reference on a cash payment.
           <p className="text-text-muted text-sm">
-            A cash payment has no network reference. Its payment number is its reference.
+            {channelLabel(channels, method)} payments carry no external reference. The
+            payment number is the reference.
           </p>
         )}
 
@@ -218,9 +237,16 @@ function PayForm({
 function PaidPanel({
   payment,
   canReverse,
+  channels,
 }: {
   readonly payment: BenefitPaymentSummary;
   readonly canReverse: boolean;
+  /**
+   * The payment channels in use, from the register. Phase 7, F17: the
+   * business's own list, not four literals compiled into this file, so a
+   * channel the Owner registers appears here without a release.
+   */
+  readonly channels: readonly PaymentChannel[];
 }) {
   const [result, submit, pending] = useActionState<
     BenefitActionResult | undefined,
@@ -252,7 +278,7 @@ function PaidPanel({
           </span>
         </Line>
         <Line label="Method">
-          {PAYMENT_METHOD_LABELS[payment.paymentMethod]}
+          {channelLabel(channels, payment.paymentMethod)}
           {payment.externalReference === null ? null : (
             <span className="text-text-muted block font-mono text-xs">
               {payment.externalReference}

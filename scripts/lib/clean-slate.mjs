@@ -90,6 +90,32 @@ export const PRESERVE_WHOLE = [
   // data was still taken.
   'agency_provider_categories',
   'agency_provider_category_revisions',
+  // Phase 7, F17. The two payment registers, the per-kind floors and the
+  // audit history of all three.
+  //
+  // The registers are the same kind of configuration as the category one, and
+  // for the same reasons. `cash_account_kinds.code` is a RESTRICT foreign key
+  // target for `ledger_accounts.cash_kind`, and `ledger_accounts` is kept, so
+  // emptying the kinds would be refused while a single preserved account
+  // cites one. `payment_channels.code` is the RESTRICT target of the six
+  // payment-method foreign keys, so emptying the channels would leave the
+  // system unable to take a payment at all — a clean slate is a database the
+  // client starts on, and a database that cannot accept cash is not that.
+  //
+  // `finance_low_balance_thresholds` holds a floor per cash kind, and the
+  // floors are a control the business set, not a transaction it recorded. The
+  // same judgement already keeps `finance_settings`, whose five low-balance
+  // columns these mirror.
+  //
+  // `payment_registry_revisions` is preserved for the stronger reason: a
+  // BEFORE DELETE trigger refuses every delete on it, because it is the audit
+  // record of who changed a payment channel's cash mapping or a kind's floor
+  // and when. Putting it in TRUNCATE_TABLES would make a clean slate fail
+  // rather than clean.
+  'cash_account_kinds',
+  'payment_channels',
+  'finance_low_balance_thresholds',
+  'payment_registry_revisions',
   // The four settings singletons.
   'company_settings',
   'business_settings',

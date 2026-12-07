@@ -75,6 +75,7 @@ import {
   portfolioFields,
   recoveryFields,
 } from './fields';
+import type { PaymentMethodLabels } from '@/lib/domain/payment';
 
 export const REPORT_GROUPS = ['money-in', 'behind', 'book', 'security'] as const;
 export type ReportGroup = (typeof REPORT_GROUPS)[number];
@@ -146,7 +147,7 @@ export interface ReportDefinition<Row> {
   /** The columns, which drive the CSV, the PDF and the screen alike. */
   readonly fields: (
     timeZone: string,
-    options: { readonly withRemarks: boolean },
+    options: ReportFieldOptions,
   ) => readonly ReportField<Row>[];
   /** Forced orientation, where the width heuristic would get it wrong. */
   readonly orientation?: 'portrait' | 'landscape';
@@ -162,6 +163,22 @@ export interface ReportDefinition<Row> {
    * somebody to work out which of two similar screens they wanted.
    */
   readonly actOn?: { readonly href: string; readonly label: string };
+}
+
+/**
+ * What a column set needs besides the rows.
+ *
+ * `methodLabels` is Phase 7, F17. A payment method is a code whose display
+ * name lives in `payment_channels`, so an export that named it from a map
+ * compiled into the application would print a code for a channel registered
+ * after the release — which is exactly what §18 asks be made to work. The
+ * caller reads the register and passes it; with none, `paymentMethodLabel`
+ * falls back to the four historical names and then to the code made
+ * readable, so a unit test and the module-load audit below need no database.
+ */
+export interface ReportFieldOptions {
+  readonly withRemarks: boolean;
+  readonly methodLabels?: PaymentMethodLabels;
 }
 
 function define<Row>(definition: ReportDefinition<Row>): ReportDefinition<Row> {
@@ -184,7 +201,7 @@ export const REPORTS = {
     needs: ['reports:view_operational', 'payments:view'],
     filterKeys: ['period', 'from', 'to', 'method', 'clientId', 'loanId', 'query'],
     defaultPeriod: 'today',
-    fields: (timeZone) => collectionFields(timeZone),
+    fields: (timeZone, options) => collectionFields(timeZone, options),
     fileStem: 'collections',
     actOn: { href: ROUTES.payments, label: 'the payment register' },
   }),

@@ -71,7 +71,14 @@ export default async function AgencyTransfersPage({
   const requested = readProvider(await searchParams);
 
   const [providers, trades, accounts] = await Promise.all([
-    getAgencyProvidersByCategory(['agency_banking', 'mobile_money']),
+    // Every provider, not one category per module. This screen belongs to no
+    // module — a transfer is an operation on a named pair of accounts, and
+    // `agencyModuleSections` is explicit that the `?module=` it carries is
+    // there for the section list and narrows nothing. Naming the two
+    // categories was how it said "both modules" before F16 made the set of
+    // categories open; after F16 it meant "two of them", and a provider under
+    // a category the Owner created could not have its float traded at all.
+    getAgencyProvidersByCategory(),
     getAgencyFloatTrades({ limit: 100 }),
     getLedgerAccounts({ cashOnly: true, activeOnly: true }),
   ]);

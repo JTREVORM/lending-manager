@@ -44,65 +44,243 @@ import { sumUgx, toUgx, type UgxAmount } from '@/lib/domain/money';
 /**
  * How a payment reached the business.
  *
- * A closed vocabulary, mirrored by a CHECK constraint on
- * `loan_payments.payment_method`. Free text would let a typo —
- * `'MTN Momo'`, `'mtn momo'`, `'momo'` — fracture the collection totals that
- * the business reconciles its cash against.
+ * ## An open vocabulary, as of Phase 7 (F17)
  *
- * Phase 6 records these manually. No MTN or Airtel API is called.
+ * This was four string literals and a `CHECK` constraint on five tables. The
+ * Phase 6 audit recorded the consequence as F17: an additional way for a
+ * customer to pay the business — a second bank, a third network, a counter
+ * service — needed a migration, a new enum member, edits to six posting
+ * functions and a release. The authorization's §4 is explicit that the fix is
+ * not a longer list: "Do not replace the existing hardcoded list with another
+ * hardcoded list."
  *
- * Phase 10 adds `bank`. It arrived with the ledger rather than with
- * Collections because the ledger needed a fourth cash account — Cash at
- * Bank — and an account money can reach is an account a payment can land in.
+ * So the vocabulary now lives in `public.payment_channels`, a register the
+ * Owner writes through `register_payment_channel`, and a code is a `string`
+ * here. What makes that safe is not a type: it is a `RESTRICT` foreign key
+ * from each of the five payment tables to that register, which no form and no
+ * action can route around.
+ *
+ * ## A channel is not an agency provider
+ *
+ * §4: "Avoid making an ordinary customer Mobile Money repayment behave like an
+ * agency cash-in or cash-out transaction. These are financially distinct
+ * operations." A channel says how the business was paid and which of its own
+ * cash accounts the money landed in. An agency provider says whose money the
+ * business is holding as an agent. `payment_channels` carries no provider
+ * reference and the agency posting engine never reads it, so no configuration
+ * anybody can enter joins the two.
+ *
+ * ## What is left of the old literals
+ *
+ * `HISTORICAL_PAYMENT_METHOD_LABELS` — four display names, used only when a
+ * caller has no register to hand. §8 requires historical payment-method
+ * identifiers to keep reading correctly, and §14 asks that a compatibility
+ * mapping be distinguished from active runtime hardcoding. This is the
+ * former: nothing decides anything from it, no form offers what is in it, and
+ * a channel registered tomorrow is labelled from its own row.
  */
-export const PAYMENT_METHODS = [
-  'cash',
-  'mtn_mobile_money',
-  'airtel_money',
-  'bank',
-] as const;
 
-export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+/**
+ * A payment channel's code, as the register stores it.
+ *
+ * `string`, deliberately. A union type here would be a second copy of the
+ * register that only a release could change, which is the defect.
+ */
+export type PaymentMethod = string;
 
+/** The shape of a code: lower-case, as `payment_channels_code_shape` states it. */
+export const PAYMENT_METHOD_CODE = /^[a-z][a-z0-9_]{1,31}$/;
+
+/**
+ * Whether this is a well-formed channel code.
+ *
+ * A shape test, not an existence test. Whether a code names a channel that is
+ * registered and in use is a question for the database, which answers it
+ * inside the transaction that records the money; a check here would be a
+ * check against a list read when the page rendered.
+ */
 export function isPaymentMethod(value: unknown): value is PaymentMethod {
-  return (
-    typeof value === 'string' && (PAYMENT_METHODS as readonly string[]).includes(value)
-  );
+  return typeof value === 'string' && PAYMENT_METHOD_CODE.test(value);
 }
 
-export const PAYMENT_METHOD_LABELS: Readonly<Record<PaymentMethod, string>> = {
+/** One row of the payment-channel register. */
+export interface PaymentChannel {
+  readonly code: PaymentMethod;
+  readonly name: string;
+  readonly description: string | null;
+  /** Which kind of cash account money through this channel lands in. */
+  readonly cashKind: string;
+  readonly cashKindName: string;
+  /** Whether the channel carries somebody else's reference. */
+  readonly requiresExternalReference: boolean;
+  readonly isActive: boolean;
+  readonly sortOrder: number;
+}
+
+/**
+ * A code-to-display-name map, built once from the register.
+ *
+ * Threaded to the components that render a stored method rather than imported
+ * by them, because a stored method's name is data as of Phase 7 and a
+ * component that imported a map would be reading a copy.
+ */
+export type PaymentMethodLabels = Readonly<Record<string, string>>;
+
+/**
+ * Display names for the four codes that predate Phase 7.
+ *
+ * A fallback, for a caller with no register to hand — a receipt rendered from
+ * a stored row, a unit test, a historical export. Not a vocabulary: nothing
+ * is offered from it and nothing is decided by it.
+ */
+export const HISTORICAL_PAYMENT_METHOD_LABELS: PaymentMethodLabels = {
   cash: 'Cash',
   mtn_mobile_money: 'MTN Mobile Money',
   airtel_money: 'Airtel Money',
   bank: 'Bank Transfer',
 };
 
-/** Methods that arrive with a transaction reference from the network. */
-export const MOBILE_MONEY_METHODS: readonly PaymentMethod[] = [
-  'mtn_mobile_money',
-  'airtel_money',
-];
-
-export function isMobileMoney(method: PaymentMethod): boolean {
-  return MOBILE_MONEY_METHODS.includes(method);
+/**
+ * A readable name for a code nothing knows about.
+ *
+ * `sacco_counter` becomes "Sacco counter". Used only when a code is neither in
+ * the register passed in nor one of the four above, which in practice means a
+ * channel renamed between a page rendering and a row being read. Better than
+ * the raw code, and it never invents a different channel's name.
+ */
+function readableCode(code: string): string {
+  const words = code.replace(/_/g, ' ').trim();
+  return words === '' ? code : words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 /**
- * Whether this method arrives with somebody else's reference on it.
+ * What to call a payment method on screen.
  *
- * Everything but cash does: a network transaction id, or the reference on a
- * bank statement. Without it a posting cannot be matched back to the other
- * side's record, which is the whole of reconciliation — so `post_payment`
- * refuses the payment, and the form asks for it before the staff member can
- * submit.
- *
- * Stated as "not cash" rather than as a list, because that is how the
- * database states it and a second list would be a second rule to keep in
- * step. `isMobileMoney` remains separate: it answers a different question —
- * which methods came through a mobile network — and a bank transfer did not.
+ * The register's name if the caller has the register, then the historical
+ * name, then the code made readable. A retired channel still has a row, so a
+ * payment recorded ten years ago is still named rather than shown as a code —
+ * which is what §8 asks for.
  */
-export function requiresExternalReference(method: PaymentMethod): boolean {
-  return method !== 'cash';
+export function paymentMethodLabel(code: string, labels?: PaymentMethodLabels): string {
+  return labels?.[code] ?? HISTORICAL_PAYMENT_METHOD_LABELS[code] ?? readableCode(code);
+}
+
+/** The label map for a set of channels, retired ones included. */
+export function paymentMethodLabels(
+  channels: readonly PaymentChannel[],
+): PaymentMethodLabels {
+  return Object.fromEntries(channels.map((channel) => [channel.code, channel.name]));
+}
+
+/**
+ * The entries of a label map, in register order, for a filter dropdown.
+ *
+ * Retired channels included, deliberately: a filter runs over rows already
+ * recorded, and §8 requires a payment made through a channel since retired to
+ * stay findable and reportable. The forms use the register itself, filtered to
+ * the active channels, because they are recording something new.
+ */
+export function paymentMethodOptions(
+  labels?: PaymentMethodLabels,
+): readonly { readonly value: string; readonly label: string }[] {
+  const source = labels ?? HISTORICAL_PAYMENT_METHOD_LABELS;
+  return Object.entries(source).map(([value, label]) => ({ value, label }));
+}
+
+/** The channel with this code, or `undefined`. */
+export function findPaymentChannel(
+  channels: readonly PaymentChannel[],
+  code: string | null | undefined,
+): PaymentChannel | undefined {
+  if (code === null || code === undefined) return undefined;
+  return channels.find((channel) => channel.code === code);
+}
+
+/** What to call a code, given the channels a screen is holding. */
+export function channelLabel(channels: readonly PaymentChannel[], code: string): string {
+  return findPaymentChannel(channels, code)?.name ?? paymentMethodLabel(code);
+}
+
+/**
+ * Whether this channel arrives with somebody else's reference on it.
+ *
+ * A column on the channel's row, not a comparison against a code. Without a
+ * reference a posting cannot be matched back to the other side's record,
+ * which is the whole of reconciliation — so the posting functions refuse the
+ * payment and the form asks for it before the staff member can submit.
+ *
+ * An unknown channel answers `false`, so a form does not demand a reference
+ * it cannot justify; the database still refuses the posting, with a sentence
+ * that names the channels in use.
+ */
+export function requiresExternalReference(channel: PaymentChannel | undefined): boolean {
+  return channel?.requiresExternalReference ?? false;
+}
+
+/**
+ * The channels a form may offer, out of everything the register holds.
+ *
+ * §11.21 of Phase 7: *"deactivation prevents new transactions"*. §8: inactive
+ * providers *"remain in historical reports"*, and a receipt already written
+ * keeps naming the method that took the money. Both at once is why
+ * `getPaymentChannels` returns retired channels flagged rather than dropping
+ * them, and why the filtering belongs here: a screen needs every channel to
+ * *label* what it shows, and only the offered ones to *choose* from.
+ *
+ * Applied by the five components that draw a method chooser, rather than by
+ * their callers. Seventeen pages read the register and six of them feed a
+ * chooser; when this rule lived in the pages, five of those six forgot it and
+ * a retired method stayed selectable at the counter. A component that renders
+ * the control is the one place that cannot forget.
+ *
+ * The database refuses the posting too — `assert_payment_channel_offered`, on
+ * all five payment tables — because a form is not a control. This is so the
+ * cashier never reaches the refusal.
+ */
+export function offeredChannels(
+  channels: readonly PaymentChannel[],
+): readonly PaymentChannel[] {
+  return channels.filter((channel) => channel.isActive);
+}
+
+/**
+ * Which channels carry somebody else's reference, by code.
+ *
+ * A validation schema cannot read the register: it is a module-level constant,
+ * evaluated once, and the register is a table. So the rule is passed in. A
+ * code absent from the map is one this process has no opinion about, and the
+ * cross-field check is skipped rather than guessed — the posting functions
+ * refuse it, with a sentence that names the channels in use.
+ *
+ * Before Phase 7 the rule was `value.paymentMethod === 'cash'`, in four
+ * schemas.
+ */
+export type ReferenceRule = Readonly<Record<string, boolean>>;
+
+/** The rule for a set of channels. */
+export function referenceRule(channels: readonly PaymentChannel[]): ReferenceRule {
+  return Object.fromEntries(
+    channels.map((channel) => [channel.code, channel.requiresExternalReference]),
+  );
+}
+
+/**
+ * What to call the reference field for this channel.
+ *
+ * Was `isMobileMoney(method) ? 'Transaction reference' : 'Transfer reference'`,
+ * in five components, each importing a list of the two wallet codes. The
+ * distinction it drew — a network's transaction id against a bank's transfer
+ * reference — is not one the register records and not one the business acts
+ * on differently, so it is one label now and the channel's own name carries
+ * the specificity, in the hint beside it.
+ */
+export const EXTERNAL_REFERENCE_LABEL = 'Transaction reference';
+
+/** The hint beside that field: what to type, and where it came from. */
+export function externalReferenceHint(channel: PaymentChannel | undefined): string {
+  return channel === undefined
+    ? 'The reference from the other side of the payment.'
+    : `The reference ${channel.name} issued for this payment. It is what makes the posting reconcilable and a duplicate detectable.`;
 }
 
 /**

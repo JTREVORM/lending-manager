@@ -110,163 +110,169 @@
     "20261204130000_capital_register_names_its_officers.sql",
     "20261204140000_agency_provider_registration_capability.sql",
     "20261204150000_agency_report_views_provider_category.sql",
-    "20261204160000_agency_provider_category_registry.sql"
+    "20261204160000_agency_provider_category_registry.sql",
+    "20261204170000_payment_channel_registry.sql",
+    "20261204180000_dynamic_cash_and_collection_views.sql",
+    "20261204190000_retired_channel_refuses_new_payments.sql",
+    "20261204200000_agency_service_registry.sql",
+    "20261204210000_agency_provider_rename.sql",
+    "20261204220000_restore_bank_transfer_label.sql"
   ],
   "comparisons": [
     {
       "table": "clients",
-      "before": "aae82f2d08f6037d97be574f77586f1d1b2192d979d743774c4077fc8bd1f587",
-      "after": "aae82f2d08f6037d97be574f77586f1d1b2192d979d743774c4077fc8bd1f587",
+      "before": "5da2d6d9ece2dea55eadf752ef340063a7071c637ab9661a7aa14f20a0d3ca0a",
+      "after": "5da2d6d9ece2dea55eadf752ef340063a7071c637ab9661a7aa14f20a0d3ca0a",
       "matches": true
     },
     {
       "table": "client_identities",
-      "before": "2ce22adc76871f4e5723ce346a342a57441138f8243f82602f197a6a5e4a33c6",
-      "after": "2ce22adc76871f4e5723ce346a342a57441138f8243f82602f197a6a5e4a33c6",
+      "before": "b5525a39cdf437d47e6f842bccec31fc105699728bfad51f7c274297ec2ebded",
+      "after": "b5525a39cdf437d47e6f842bccec31fc105699728bfad51f7c274297ec2ebded",
       "matches": true
     },
     {
       "table": "memberships",
-      "before": "81a9537fa9351d0e4880b7dfb373281a7766cca52572658499dcedf13c48bca9",
-      "after": "81a9537fa9351d0e4880b7dfb373281a7766cca52572658499dcedf13c48bca9",
+      "before": "f6fbe282cb457ca06c1b265b027206e09f59913dc56dec822e055c8c49c772c7",
+      "after": "f6fbe282cb457ca06c1b265b027206e09f59913dc56dec822e055c8c49c772c7",
       "matches": true
     },
     {
       "table": "membership_terms_acceptances",
-      "before": "a2de08e42fdaa291f2fdb8b285369249ad8a2f574f8817126324d02034617820",
-      "after": "a2de08e42fdaa291f2fdb8b285369249ad8a2f574f8817126324d02034617820",
+      "before": "c59dc09cb9741d432e0b59789ac0759411eea2bf0710ebbd7ec30108e1b2d06d",
+      "after": "c59dc09cb9741d432e0b59789ac0759411eea2bf0710ebbd7ec30108e1b2d06d",
       "matches": true
     },
     {
       "table": "membership_fee_receipts",
-      "before": "4dfbab2b0166e8e8f264c745be10262a94181bade228b3fd292e18c9ec459893",
-      "after": "4dfbab2b0166e8e8f264c745be10262a94181bade228b3fd292e18c9ec459893",
+      "before": "79b4f33fdd44fb8b11cf8473b19dc7dd7029f8592e21e85c14d72edfa5f886de",
+      "after": "79b4f33fdd44fb8b11cf8473b19dc7dd7029f8592e21e85c14d72edfa5f886de",
       "matches": true
     },
     {
       "table": "membership_cards",
-      "before": "8c57c38099c4d1f4cb9a4059f2ab1b04b798d6ca0d1639cf3303095adaad9cfa",
-      "after": "8c57c38099c4d1f4cb9a4059f2ab1b04b798d6ca0d1639cf3303095adaad9cfa",
+      "before": "9070d1b7c05a4439ef00c25927dfbbf6bb159362cfaea122e24f4eccd11cfcb7",
+      "after": "9070d1b7c05a4439ef00c25927dfbbf6bb159362cfaea122e24f4eccd11cfcb7",
       "matches": true
     },
     {
       "table": "savings_accounts",
-      "before": "ee5dab561b0d4ac9880ac8cf77c993bfd83b1840669b9e0a42c1b41dbf750040",
-      "after": "ee5dab561b0d4ac9880ac8cf77c993bfd83b1840669b9e0a42c1b41dbf750040",
+      "before": "d716c5a058325c587a318c39086d103277f3a444fa011cbf3718fa4e4c42bbdf",
+      "after": "d716c5a058325c587a318c39086d103277f3a444fa011cbf3718fa4e4c42bbdf",
       "matches": true
     },
     {
       "table": "savings_transactions",
-      "before": "c881e4c7c4cdc988b8a096f6b5df630de72a69eee1016c77a363a4a73c65606f",
-      "after": "c881e4c7c4cdc988b8a096f6b5df630de72a69eee1016c77a363a4a73c65606f",
+      "before": "da6b096dda9b9790fe2bcce7872ed43e50f63f79e3234c01ff43943fd4f59c7b",
+      "after": "da6b096dda9b9790fe2bcce7872ed43e50f63f79e3234c01ff43943fd4f59c7b",
       "matches": true
     },
     {
       "table": "savings_withdrawal_requests",
-      "before": "292159a4c4a6e9b44bf7d17f9422feb01ba91d5d9f1b01276933dd823e04c8b9",
-      "after": "292159a4c4a6e9b44bf7d17f9422feb01ba91d5d9f1b01276933dd823e04c8b9",
+      "before": "bab312d51293711d4ae4d3aef9816a55233833b033eb840a76c3d7a1a7354327",
+      "after": "bab312d51293711d4ae4d3aef9816a55233833b033eb840a76c3d7a1a7354327",
       "matches": true
     },
     {
       "table": "loans",
-      "before": "ac599ade25bf2d6ed7e455080da1f55d640bb54044d3e256e3a681bd65a50d01",
-      "after": "ac599ade25bf2d6ed7e455080da1f55d640bb54044d3e256e3a681bd65a50d01",
+      "before": "6a7f01f5301feab2d6d595ecc2f53401279f0eb05e7b99029b9f5db0fa46ac99",
+      "after": "6a7f01f5301feab2d6d595ecc2f53401279f0eb05e7b99029b9f5db0fa46ac99",
       "matches": true
     },
     {
       "table": "loan_periods",
-      "before": "7e5bb11e433468d110a9af1a920a70ea38968666c7fbd334ad00b6b944a00311",
-      "after": "7e5bb11e433468d110a9af1a920a70ea38968666c7fbd334ad00b6b944a00311",
+      "before": "af1217201dee3e3e5f81bc90e54f7572eeda9c422c438dce16eac4757dd98d2b",
+      "after": "af1217201dee3e3e5f81bc90e54f7572eeda9c422c438dce16eac4757dd98d2b",
       "matches": true
     },
     {
       "table": "loan_schedules",
-      "before": "4c1edf1d186e07499bc79ec00a00ff1129d50ec939d78863e9a0f20b264f86a4",
-      "after": "4c1edf1d186e07499bc79ec00a00ff1129d50ec939d78863e9a0f20b264f86a4",
+      "before": "05db05c7611738d70ef7a80e2ab06dcd1a91144868c9174f513f12999ab5a24a",
+      "after": "05db05c7611738d70ef7a80e2ab06dcd1a91144868c9174f513f12999ab5a24a",
       "matches": true
     },
     {
       "table": "loan_installments",
-      "before": "b840be97d417d8d2f18789da4f5727c51a267fe30bec686edcbe1a421ec1edf1",
-      "after": "b840be97d417d8d2f18789da4f5727c51a267fe30bec686edcbe1a421ec1edf1",
+      "before": "7667919dcee86658787f5456599da3398be4fdfccd84bcbe106dcee8125d5961",
+      "after": "7667919dcee86658787f5456599da3398be4fdfccd84bcbe106dcee8125d5961",
       "matches": true
     },
     {
       "table": "loan_payments",
-      "before": "d1a7d95691540555ce0240ad5c32d29e01bad29a853d0f99e89cf80aba540e54",
-      "after": "d1a7d95691540555ce0240ad5c32d29e01bad29a853d0f99e89cf80aba540e54",
+      "before": "e6d20bdb87f3d4d5a1bf062ac28a47c7608c89bf8b5610aa60509c03b42d2a08",
+      "after": "e6d20bdb87f3d4d5a1bf062ac28a47c7608c89bf8b5610aa60509c03b42d2a08",
       "matches": true
     },
     {
       "table": "payment_allocations",
-      "before": "436a60380df60ee4ac86a02ba7d053e16c7fcc8d5a0c6913b6d1888413028261",
-      "after": "436a60380df60ee4ac86a02ba7d053e16c7fcc8d5a0c6913b6d1888413028261",
+      "before": "d60267d2039c113344e4bf6976e010dc91f381db6c8cb0cf0ac72e6bb2fda711",
+      "after": "d60267d2039c113344e4bf6976e010dc91f381db6c8cb0cf0ac72e6bb2fda711",
       "matches": true
     },
     {
       "table": "loan_penalties",
-      "before": "599911d0377f7dab5e87c4a45acefae95ac33e0e2d3a08c05edf0a7560a5efd5",
-      "after": "599911d0377f7dab5e87c4a45acefae95ac33e0e2d3a08c05edf0a7560a5efd5",
+      "before": "2de7557445bc0880efeae31aaa3e8685fa9f660297fd587dc89ec6bd55cc9f1f",
+      "after": "2de7557445bc0880efeae31aaa3e8685fa9f660297fd587dc89ec6bd55cc9f1f",
       "matches": true
     },
     {
       "table": "member_loan_eligibility_snapshots",
-      "before": "39400af5663bc9abdca12e921ea36b242933773e258d6fd97e85cd7e0c1fefe8",
-      "after": "39400af5663bc9abdca12e921ea36b242933773e258d6fd97e85cd7e0c1fefe8",
+      "before": "13c590fcb83c59e106197da0293d5941911401eb5d850876ae7f5d14a053f659",
+      "after": "13c590fcb83c59e106197da0293d5941911401eb5d850876ae7f5d14a053f659",
       "matches": true
     },
     {
       "table": "member_loan_savings_pledges",
-      "before": "6296524c46b48d17078a7ec6ad0f256fea38972cd8bd7d7db6c9067f3df70a66",
-      "after": "6296524c46b48d17078a7ec6ad0f256fea38972cd8bd7d7db6c9067f3df70a66",
+      "before": "93884e3776efd61654b530306ef8d5805c5e896a213eaf6f46d2130b32a4c219",
+      "after": "93884e3776efd61654b530306ef8d5805c5e896a213eaf6f46d2130b32a4c219",
       "matches": true
     },
     {
       "table": "member_beneficiaries",
-      "before": "1a221f038f7ccdaf0ee60ff5971020a8968f84d4abedfb1a392111d7866d1a88",
-      "after": "1a221f038f7ccdaf0ee60ff5971020a8968f84d4abedfb1a392111d7866d1a88",
+      "before": "6202d5ee6d1e2faa953b0fe0e8daa9fd049ad2d070a1cf8d036bf75f29f9052d",
+      "after": "6202d5ee6d1e2faa953b0fe0e8daa9fd049ad2d070a1cf8d036bf75f29f9052d",
       "matches": true
     },
     {
       "table": "benefit_claims",
-      "before": "af6efb18c1f4c0d3050c0c6e71258e8cfbd9de50ad6aca70767b0fd6fab4679c",
-      "after": "af6efb18c1f4c0d3050c0c6e71258e8cfbd9de50ad6aca70767b0fd6fab4679c",
+      "before": "62137e83aa34c7809db98c31aa02de9e1ccbd8461db2c66269fb47ddb7bb0835",
+      "after": "62137e83aa34c7809db98c31aa02de9e1ccbd8461db2c66269fb47ddb7bb0835",
       "matches": true
     },
     {
       "table": "benefit_claim_documents",
-      "before": "1048d6054adf706b8b923d9089794c28047137f0f86be5a19d17ecd3a93c7d35",
-      "after": "1048d6054adf706b8b923d9089794c28047137f0f86be5a19d17ecd3a93c7d35",
+      "before": "c9a9fe2527afba72cde62015d079ee0b0972673ef55b4d74ae1068afd6292a31",
+      "after": "c9a9fe2527afba72cde62015d079ee0b0972673ef55b4d74ae1068afd6292a31",
       "matches": true
     },
     {
       "table": "benefit_assessment_snapshots",
-      "before": "90aa90699430a6e9165e42dc5327d301b31e221e7bed19a55431142a4dd7288a",
-      "after": "90aa90699430a6e9165e42dc5327d301b31e221e7bed19a55431142a4dd7288a",
+      "before": "bd2403165f44e15ed9d348b1ae5509cb44f8472c410332d73e7f1309522af7f9",
+      "after": "bd2403165f44e15ed9d348b1ae5509cb44f8472c410332d73e7f1309522af7f9",
       "matches": true
     },
     {
       "table": "benefit_payments",
-      "before": "0e5683d4c040cf62402c02090affed89f54e3963f5e08efa211474547ca12e1f",
-      "after": "0e5683d4c040cf62402c02090affed89f54e3963f5e08efa211474547ca12e1f",
+      "before": "0600af6719040a73bd50a7dfaf1627c6da3132b5e11a9d20445d1b30f96ce083",
+      "after": "0600af6719040a73bd50a7dfaf1627c6da3132b5e11a9d20445d1b30f96ce083",
       "matches": true
     },
     {
       "table": "journal_entries",
-      "before": "cbe2427eb7a2cc0569d411137610a7395e0334593b2b2666198441b8ed1f95f3",
-      "after": "cbe2427eb7a2cc0569d411137610a7395e0334593b2b2666198441b8ed1f95f3",
+      "before": "8bc6233915e7e58cb99986c8d10272fcc8f7b03458834d031955dc6e3e324408",
+      "after": "8bc6233915e7e58cb99986c8d10272fcc8f7b03458834d031955dc6e3e324408",
       "matches": true
     },
     {
       "table": "journal_lines",
-      "before": "83cd22fe30d1bcd88ba8358c5903612e069051c71afd01484034b69c6f38e8ef",
-      "after": "83cd22fe30d1bcd88ba8358c5903612e069051c71afd01484034b69c6f38e8ef",
+      "before": "d7c8223b4e613a9d19efa2302a4a1f187dda1f23d10119f38744a59b5837e264",
+      "after": "d7c8223b4e613a9d19efa2302a4a1f187dda1f23d10119f38744a59b5837e264",
       "matches": true
     },
     {
       "table": "reference_sequences",
-      "before": "17b021e6d7f443b11cb9c76d34690238489d671453fedcf498f17fe5da214dba",
-      "after": "17b021e6d7f443b11cb9c76d34690238489d671453fedcf498f17fe5da214dba",
+      "before": "a500fb926f8e444e242fa99b80153c5d1d7acf7912ebbfdc64bba4f0bd9da0fe",
+      "after": "a500fb926f8e444e242fa99b80153c5d1d7acf7912ebbfdc64bba4f0bd9da0fe",
       "matches": true
     }
   ],

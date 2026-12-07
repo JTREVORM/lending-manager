@@ -6,7 +6,7 @@ import {
   BENEFIT_CLAIM_STATUS_DESCRIPTIONS,
   BENEFIT_CLAIM_TYPE_LABELS,
 } from '@/lib/domain/benefits';
-import { PAYMENT_METHOD_LABELS } from '@/lib/domain/payment';
+import { paymentMethodLabel, type PaymentMethodLabels } from '@/lib/domain/payment';
 import { BenefitClaimStatusBadge } from './benefit-badges';
 
 /**
@@ -32,8 +32,17 @@ import { BenefitClaimStatusBadge } from './benefit-badges';
  */
 export function PortalClaimsPanel({
   claims,
+  methodLabels,
 }: {
   readonly claims: readonly PortalClaim[];
+  /**
+   * Display names for the payment channels, from the register. Phase 7, F17:
+   * a method is a code whose name is data, so a screen that named it from a
+   * map compiled into this file would show a code for a channel registered
+   * after the release. Optional, because `paymentMethodLabel` falls back to
+   * the four historical names and then to the code made readable.
+   */
+  readonly methodLabels?: PaymentMethodLabels;
 }) {
   if (claims.length === 0) return null;
 
@@ -99,7 +108,7 @@ export function PortalClaimsPanel({
                       )}
                       {claim.paymentMethod === null
                         ? ''
-                        : ` · ${PAYMENT_METHOD_LABELS[claim.paymentMethod]}`}
+                        : ` · ${paymentMethodLabel(claim.paymentMethod, methodLabels)}`}
                       {claim.paymentNumber === null ? '' : ` · ${claim.paymentNumber}`}
                     </span>
                   </Line>

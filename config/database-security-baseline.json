@@ -11,7 +11,7 @@
   "functions": {
     "accept_membership_policy_version(p_membership_id uuid, p_policy_version_id uuid, p_consent_method text, p_signature_name text, p_signature_path text, p_witness_profile_id uuid, p_challenge_id uuid, p_accepted_place text)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -20,7 +20,7 @@
     },
     "activate_agency_provider(p_provider_id uuid, p_authorization_reference text, p_note text)": {
       "classification": "A",
-      "reason": "Operational task 5 agency RPC. Makes a provider live. Refuses a caller without agency:provider_approval with SQLSTATE 42501 before it reads the provider, then refuses the profile that registered it with SD001, and refuses each of five preconditions separately \u2014 unapproved terms, no commission basis, no approved float facility, no active service with a ceiling, no open agent account. agency_provider_activation_guard() re-checks the four it can re-derive on the is_active transition itself, so no route may switch a provider on without them. Audited by the configuration trigger and by an explicit agency_provider.activated event naming the instrument.",
+      "reason": "Operational task 5 agency RPC. Makes a provider live. Refuses a caller without agency:provider_approval with SQLSTATE 42501 before it reads the provider, then refuses the profile that registered it with SD001, and refuses each of five preconditions separately — unapproved terms, no commission basis, no approved float facility, no active service with a ceiling, no open agent account. agency_provider_activation_guard() re-checks the four it can re-derive on the is_active transition itself, so no route may switch a provider on without them. Audited by the configuration trigger and by an explicit agency_provider.activated event naming the instrument.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -38,7 +38,7 @@
     },
     "add_meeting_action_item(p_meeting_id uuid, p_description text, p_assigned_to uuid, p_due_on date)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -47,7 +47,7 @@
     },
     "agency_agent_line_obligations(p_float_account_id uuid)": {
       "classification": "A",
-      "reason": "Phase 4E agency read, decision OD-4. Returns the reasons an agent line cannot be closed yet: float still held, commission owed either way, transactions in flight, float trades pending. Reachable by `authenticated` on purpose \u2014 the screen reads it before offering the close button, so the rule has one implementation rather than a second one in the client. It discloses figures about one line of the caller's own branches and takes no lock. No capability check: this is advisory, and the act it advises on, close_agency_agent_line(), refuses without agency:providers.",
+      "reason": "Phase 4E agency read, decision OD-4. Returns the reasons an agent line cannot be closed yet: float still held, commission owed either way, transactions in flight, float trades pending. Reachable by `authenticated` on purpose — the screen reads it before offering the close button, so the rule has one implementation rather than a second one in the client. It discloses figures about one line of the caller's own branches and takes no lock. No capability check: this is advisory, and the act it advises on, close_agency_agent_line(), refuses without agency:providers.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -83,7 +83,7 @@
     },
     "approve_benefit_claim(p_claim_id uuid, p_approved_amount bigint, p_note text)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -92,7 +92,7 @@
     },
     "approve_expense(p_expense_id uuid)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -110,7 +110,7 @@
     },
     "approve_reconciliation(p_reconciliation_id uuid, p_notes text)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -119,7 +119,7 @@
     },
     "approve_transfer(p_transfer_id uuid)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -128,7 +128,7 @@
     },
     "assess_benefit_claim(p_claim_id uuid, p_note text)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -137,7 +137,7 @@
     },
     "assess_meeting_fine(p_meeting_id uuid, p_membership_id uuid)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -146,7 +146,7 @@
     },
     "assess_meeting_fines(p_meeting_id uuid)": {
       "classification": "A",
-      "reason": "Mutating business RPC. Calls require_business_identity(), then refuses without fines:assess (42501) \u2014 a gate added by 20261103000100 and widened to empty meetings by 20261106000800, both after the original probe ran. Re-running that probe on 2026-11-29 now puts this function in REFUSED, not NO_REFUSAL. The test asserts an unrelated borrower is refused AND that the meeting_fines row count and audit trail are unchanged, because a function that refuses but still writes is not refusing. secretary_treasurer, who may collect fines but not assess them, is also refused. Re-tested 2026-11-29 with a real third-party identifier, which is the condition the PENDING-REVIEW note required: tests/db/definer-third-party-access.test.ts (22 cases, all passing) builds a real record as the owner, reads it as an unrelated linked borrower, and compares against what an authorized caller sees. The null-argument probe's NO_REFUSAL was a not-found short-circuit before the guard, not a missing guard.",
+      "reason": "Mutating business RPC. Calls require_business_identity(), then refuses without fines:assess (42501) — a gate added by 20261103000100 and widened to empty meetings by 20261106000800, both after the original probe ran. Re-running that probe on 2026-11-29 now puts this function in REFUSED, not NO_REFUSAL. The test asserts an unrelated borrower is refused AND that the meeting_fines row count and audit trail are unchanged, because a function that refuses but still writes is not refusing. secretary_treasurer, who may collect fines but not assess them, is also refused. Re-tested 2026-11-29 with a real third-party identifier, which is the condition the PENDING-REVIEW note required: tests/db/definer-third-party-access.test.ts (22 cases, all passing) builds a real record as the owner, reads it as an unrelated linked borrower, and compares against what an authorized caller sees. The null-argument probe's NO_REFUSAL was a not-found short-circuit before the guard, not a missing guard.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -155,7 +155,7 @@
     },
     "assess_member_loan_eligibility(p_client_id uuid, p_amount bigint, p_term_months smallint, p_repayment_frequency text, p_as_of date)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -164,7 +164,7 @@
     },
     "assign_agency_account_staff(p_float_account_id uuid, p_profile_id uuid, p_notes text)": {
       "classification": "A",
-      "reason": "Agency redesign RPC, client Rule 6. Puts a staff member on an agent account's roster, which is what decides who may record or post against it. Refuses a borrower session with SQLSTATE 42501 and the message \u201cNot authorized to assign staff to an agent account. An Owner or a Manager does that.\u201d before touching its arguments \u2014 measured by the behavioural probe. Needs agency:providers or agency:settlements. Also refuses an account the caller's branch cannot see (42501), a closed account, an inactive profile, a profile holding only the client role, and an officer belonging to another branch. Idempotent on an existing active assignment.",
+      "reason": "Agency redesign RPC, client Rule 6. Puts a staff member on an agent account's roster, which is what decides who may record or post against it. Refuses a borrower session with SQLSTATE 42501 and the message “Not authorized to assign staff to an agent account. An Owner or a Manager does that.” before touching its arguments — measured by the behavioural probe. Needs agency:providers or agency:settlements. Also refuses an account the caller's branch cannot see (42501), a closed account, an inactive profile, a profile holding only the client role, and an officer belonging to another branch. Idempotent on an existing active assignment.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -173,7 +173,7 @@
     },
     "attach_benefit_document(p_claim_id uuid, p_beneficiary_id uuid, p_kind text, p_object_path text, p_content_type text, p_byte_size bigint, p_label text)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -191,7 +191,7 @@
     },
     "begin_benefit_verification(p_claim_id uuid)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -200,7 +200,7 @@
     },
     "begin_membership_policy_transition(p_to_version_id uuid, p_effective_on date, p_note text)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -218,7 +218,7 @@
     },
     "benefit_expense_by_type(p_from date, p_to date)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -236,7 +236,7 @@
     },
     "benefit_summary(p_from date, p_to date)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -272,7 +272,7 @@
     },
     "cancel_benefit_claim(p_claim_id uuid, p_reason text)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -290,7 +290,7 @@
     },
     "cancel_meeting_fine(p_fine_id uuid, p_reason text)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -299,7 +299,7 @@
     },
     "cancel_membership_meeting(p_meeting_id uuid, p_reason text)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -308,7 +308,7 @@
     },
     "cancel_savings_withdrawal(p_request_id uuid, p_reason text)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -317,7 +317,7 @@
     },
     "carry_forward_unpaid_installments(p_loan_id uuid, p_as_of date, p_reason text)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -344,7 +344,7 @@
     },
     "client_has_live_loan(p_client_id uuid)": {
       "classification": "A",
-      "reason": "Was a REAL DISCLOSURE, not a false alarm: with require_business_identity() as its only gate, every ordinary borrower passed, and the function then read public.loans as the definer, bypassing RLS \u2014 so anyone holding a client's UUID learned whether that named person carries a live loan (docs/POLYTOS-SECURITY-RISK-INVENTORY.md). Fixed by 20261106000700, which is the definition live in the database: it now also requires loans:view or savings:view, or the client's own linked session, raising 42501 otherwise, with the clients.profile_id is not null test preventing a NULL-equality match from an unlinked session. The trusted no-JWT maintenance and seed path keeps its bypass, and anon holds no EXECUTE (verified 2026-11-29). Re-running the behavioural probe on 2026-11-29 now places this function in REFUSED rather than NO_REFUSAL. Re-tested 2026-11-29 with a real third-party identifier, which is the condition the PENDING-REVIEW note required: tests/db/definer-third-party-access.test.ts asserts an unrelated borrower learns nothing about another client's loan, that all three staff roles get the correct answer rather than merely access, and that the trusted no-JWT internal path still answers.",
+      "reason": "Was a REAL DISCLOSURE, not a false alarm: with require_business_identity() as its only gate, every ordinary borrower passed, and the function then read public.loans as the definer, bypassing RLS — so anyone holding a client's UUID learned whether that named person carries a live loan (docs/POLYTOS-SECURITY-RISK-INVENTORY.md). Fixed by 20261106000700, which is the definition live in the database: it now also requires loans:view or savings:view, or the client's own linked session, raising 42501 otherwise, with the clients.profile_id is not null test preventing a NULL-equality match from an unlinked session. The trusted no-JWT maintenance and seed path keeps its bypass, and anon holds no EXECUTE (verified 2026-11-29). Re-running the behavioural probe on 2026-11-29 now places this function in REFUSED rather than NO_REFUSAL. Re-tested 2026-11-29 with a real third-party identifier, which is the condition the PENDING-REVIEW note required: tests/db/definer-third-party-access.test.ts asserts an unrelated borrower learns nothing about another client's loan, that all three staff roles get the correct answer rather than merely access, and that the trusted no-JWT internal path still answers.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -362,7 +362,7 @@
     },
     "close_agency_agent_line(p_float_account_id uuid, p_reason text, p_closed_on date)": {
       "classification": "A",
-      "reason": "Phase 4E agency RPC, decision OD-4. Closes an agent line. Refuses a caller without agency:providers with 42501, a line the caller's branch cannot see, one already closed, a blank reason, and any line that still holds float, is owed commission, owes commission back, has transactions in flight or float trades pending \u2014 naming each in the refusal.",
+      "reason": "Phase 4E agency RPC, decision OD-4. Closes an agent line. Refuses a caller without agency:providers with 42501, a line the caller's branch cannot see, one already closed, a blank reason, and any line that still holds float, is owed commission, owes commission back, has transactions in flight or float trades pending — naming each in the refusal.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -371,7 +371,7 @@
     },
     "complete_membership_policy_transition(p_transition_id uuid)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -506,7 +506,7 @@
     },
     "decide_savings_withdrawal(p_request_id uuid, p_approve boolean, p_notes text)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -524,7 +524,7 @@
     },
     "enrol_member(p_client_id uuid, p_payment_method text, p_fee_reference text, p_consent_method text, p_signature_name text, p_fee_idempotency_key uuid, p_signature_path text, p_witness_profile_id uuid, p_challenge_id uuid, p_initial_deposit bigint, p_deposit_reference text, p_deposit_idempotency_key uuid, p_notes text)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -540,9 +540,18 @@
         "public_default_acl": false
       }
     },
+    "ensure_branch_cash_account(p_branch_id uuid, p_cash_kind text)": {
+      "classification": "A",
+      "reason": "Phase 7 F17. Opens the branch's ledger account for a registered cash kind, under the chart prefix that kind carries — `ensure_branch_transit_account()` with the kind as a parameter, which is what lets a kind registered on the settings screen have accounts without a migration. Refuses a caller without finance:settings before it reads anything, with SQLSTATE P0001 and a message naming the capability. It then refuses a kind that is not in the register, one that is retired, one that is not provisioned per branch, and a branch that does not exist, each separately. It mints nothing outside the prefix the register holds, and `ledger_accounts` CHECKs that prefix independently, so a caller cannot choose where in the chart the account lands. Serialised on (branch, kind) by an advisory transaction lock, the same lock the provisioning trigger takes, so two operators produce one account.",
+      "surface": {
+        "anon": false,
+        "authenticated": true,
+        "public_default_acl": false
+      }
+    },
     "finalise_meeting_minutes(p_meeting_id uuid)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -551,7 +560,7 @@
     },
     "issue_membership_card(p_membership_id uuid, p_reason text)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -560,7 +569,7 @@
     },
     "issue_membership_consent_code(p_membership_id uuid, p_policy_version_id uuid)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -578,7 +587,7 @@
     },
     "mark_meeting_attendance(p_meeting_id uuid, p_membership_id uuid, p_attendance text, p_absence_reason text, p_note text, p_correction_reason text)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -587,7 +596,7 @@
     },
     "mark_notifications_read(p_ids uuid[])": {
       "classification": "A",
-      "reason": "Mutating. Refuses a session with no profile, then inserts read-marks for the caller's OWN profile only \u2014 the profile id is taken from current_profile_id(), never from an argument \u2014 and only for notifications whose audience permission, audience profile and branch the caller already satisfies. p_ids is a filter, not an authorization bypass: an id the caller cannot see is skipped rather than refused, because the honest answer to 'mark this read' for something you cannot read is that there was nothing to mark. The test asserts an unrelated borrower cannot mark a staff notification read and that notification_reads gains no row, while staff can still mark one their audience covers. Re-tested 2026-11-29 with a real third-party identifier, which is the condition the PENDING-REVIEW note required: tests/db/definer-third-party-access.test.ts (22 cases, all passing) builds a real record as the owner, reads it as an unrelated linked borrower, and compares against what an authorized caller sees. The null-argument probe's NO_REFUSAL was a not-found short-circuit before the guard, not a missing guard.",
+      "reason": "Mutating. Refuses a session with no profile, then inserts read-marks for the caller's OWN profile only — the profile id is taken from current_profile_id(), never from an argument — and only for notifications whose audience permission, audience profile and branch the caller already satisfies. p_ids is a filter, not an authorization bypass: an id the caller cannot see is skipped rather than refused, because the honest answer to 'mark this read' for something you cannot read is that there was nothing to mark. The test asserts an unrelated borrower cannot mark a staff notification read and that notification_reads gains no row, while staff can still mark one their audience covers. Re-tested 2026-11-29 with a real third-party identifier, which is the condition the PENDING-REVIEW note required: tests/db/definer-third-party-access.test.ts (22 cases, all passing) builds a real record as the owner, reads it as an unrelated linked borrower, and compares against what an authorized caller sees. The null-argument probe's NO_REFUSAL was a not-found short-circuit before the guard, not a missing guard.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -596,7 +605,7 @@
     },
     "medical_benefit_consumed(p_membership_id uuid, p_period_from date, p_period_to date, p_exclude_claim_id uuid)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -614,7 +623,7 @@
     },
     "meeting_fine_summary(p_branch_id uuid, p_from date, p_to date)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -632,7 +641,7 @@
     },
     "member_loan_summary()": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -713,7 +722,7 @@
     },
     "open_benefit_claim(p_membership_id uuid, p_claim_type text, p_event_date date, p_provider_name text, p_admission_at timestamp with time zone, p_discharge_at timestamp with time zone, p_bill_amount bigint, p_deceased_name text, p_deceased_relationship text, p_beneficiary_id uuid, p_deceased_beneficiary_id uuid)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -758,7 +767,7 @@
     },
     "post_benefit_payment(p_claim_id uuid, p_payment_method text, p_external_reference text, p_idempotency_key uuid)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -776,7 +785,7 @@
     },
     "post_meeting_fine_payment(p_fine_id uuid, p_amount bigint, p_payment_method text, p_external_reference text, p_idempotency_key uuid)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -785,7 +794,7 @@
     },
     "post_payment(p_loan_id uuid, p_amount bigint, p_payment_method text, p_external_reference text, p_idempotency_key uuid, p_notes text)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -794,7 +803,7 @@
     },
     "post_savings_deposit(p_savings_account_id uuid, p_amount bigint, p_payment_method text, p_external_reference text, p_idempotency_key uuid, p_notes text)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -803,7 +812,7 @@
     },
     "post_savings_withdrawal(p_request_id uuid, p_payment_method text, p_external_reference text, p_idempotency_key uuid)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -812,7 +821,7 @@
     },
     "preview_membership_policy_transition(p_to_version_id uuid, p_effective_on date)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -821,7 +830,7 @@
     },
     "provision_client_portal_account(p_client_id uuid, p_phone text, p_full_name text, p_email text)": {
       "classification": "A",
-      "reason": "Polytos Phase 3. Creates a customer portal login. Refuses a borrower session with 'Creating an online account for a customer requires the clients:create_login capability.' before touching its arguments \u2014 measured by the behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body. Granted to authenticated deliberately rather than held to service_role: it runs as the calling officer, so audit_profile_change() names the person who created the account, which \u00a76 of the Phase 3 authorization requires. The widened power is bounded in SQL rather than by convention \u2014 the role it inserts is the literal 'client', so no argument can ask for a staff role \u2014 and tests/db/customer-online-accounts.test.ts attacks that with the announcement GUC set by hand.",
+      "reason": "Polytos Phase 3. Creates a customer portal login. Refuses a borrower session with 'Creating an online account for a customer requires the clients:create_login capability.' before touching its arguments — measured by the behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body. Granted to authenticated deliberately rather than held to service_role: it runs as the calling officer, so audit_profile_change() names the person who created the account, which §6 of the Phase 3 authorization requires. The widened power is bounded in SQL rather than by convention — the role it inserts is the literal 'client', so no argument can ask for a staff role — and tests/db/customer-online-accounts.test.ts attacks that with the announcement GUC set by hand.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -830,7 +839,7 @@
     },
     "record_agency_cash_banking(p_bank_account_id uuid, p_amount bigint, p_reference text, p_banked_by uuid, p_charge bigint, p_banking_date date, p_evidence_note text, p_notes text, p_branch_id uuid)": {
       "classification": "A",
-      "reason": "Agency redesign RPC, client Rule 5. Records an agent banking collected physical cash into a company bank account, and posts nothing. Refuses a borrower session with SQLSTATE 42501 and the message \u201cThis action requires the agency:write capability.\u201d before touching its arguments \u2014 measured by the behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body. Also refuses a branch the caller cannot see with 42501, a closed branch, a future date, a non-positive amount, a charge at or above the amount, a missing deposit reference, a duplicate reference on the same bank account, and an inactive banker. The source cash account is looked up from the branch rather than taken as an argument, so a caller cannot name another branch's till.",
+      "reason": "Agency redesign RPC, client Rule 5. Records an agent banking collected physical cash into a company bank account, and posts nothing. Refuses a borrower session with SQLSTATE 42501 and the message “This action requires the agency:write capability.” before touching its arguments — measured by the behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body. Also refuses a branch the caller cannot see with 42501, a closed branch, a future date, a non-positive amount, a charge at or above the amount, a missing deposit reference, a duplicate reference on the same bank account, and an inactive banker. The source cash account is looked up from the branch rather than taken as an argument, so a caller cannot name another branch's till.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -893,7 +902,7 @@
     },
     "record_death_confirmation(p_claim_id uuid, p_confirming_membership_id uuid, p_statement text, p_confirmation_method text, p_signature_name text, p_evidence_path text, p_relationship_note text)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -902,7 +911,7 @@
     },
     "record_draft_policy_timing(p_policy_id uuid, p_effective_from date, p_authorization_reference text)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -911,7 +920,7 @@
     },
     "record_expense(p_expense_account_id uuid, p_payment_account_id uuid, p_amount bigint, p_expense_date date, p_description text, p_payee text, p_external_reference text, p_receipt_path text)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -920,7 +929,7 @@
     },
     "record_meeting_absence_notice(p_meeting_id uuid, p_membership_id uuid, p_reason_kind text, p_reason text, p_reported_via text)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -929,7 +938,7 @@
     },
     "record_meeting_minutes(p_meeting_id uuid, p_minutes text, p_amendment_note text)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -938,7 +947,7 @@
     },
     "record_membership_fee(p_membership_id uuid, p_amount bigint, p_payment_method text, p_external_reference text, p_idempotency_key uuid, p_notes text)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -947,7 +956,7 @@
     },
     "record_other_income(p_income_account_id uuid, p_receiving_account_id uuid, p_amount bigint, p_income_date date, p_description text, p_payer text, p_client_id uuid, p_loan_id uuid, p_external_reference text)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -974,7 +983,7 @@
     },
     "record_transfer(p_from_account_id uuid, p_to_account_id uuid, p_amount bigint, p_transfer_date date, p_description text, p_external_reference text)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -1001,7 +1010,7 @@
     },
     "register_agency_provider(p_code text, p_name text, p_category text, p_float_model text, p_commission_model text, p_commission_source text, p_commission_rate_bps integer, p_commission_fixed bigint, p_terms_reference text)": {
       "classification": "A",
-      "reason": "Operational task 1 agency RPC. Registers a partner bank, operator or biller as provisional and inactive \u2014 neither flag is an argument \u2014 with its income and payable accounts derived from its category rather than chosen by the caller. Refuses a caller without agency:providers with SQLSTATE 42501 before it reads its arguments. Posts nothing and activates nothing: agency_transaction_live_readiness_guard() refuses every posting against the row until its terms are approved and it is separately made live. Audited by the configuration trigger.",
+      "reason": "Operational task 1 agency RPC. Registers a partner bank, operator or biller as provisional and inactive — neither flag is an argument — with its income and payable accounts derived from its category rather than chosen by the caller. Refuses a caller without agency:providers with SQLSTATE 42501 before it reads its arguments. Posts nothing and activates nothing: agency_transaction_live_readiness_guard() refuses every posting against the row until its terms are approved and it is separately made live. Audited by the configuration trigger.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -1010,7 +1019,25 @@
     },
     "register_agency_provider_category(p_code text, p_name text, p_agency_module text, p_income_account_code text, p_payable_account_code text, p_description text, p_allows_provider_float boolean, p_allows_cash_payable boolean, p_allowed_directions text[], p_reason text)": {
       "classification": "A",
-      "reason": "Phase 7 F16 agency RPC. Registers a provider category \u2014 the accounting classification a provider is registered into. Refuses a caller without agency:providers with SQLSTATE 42501 before it reads its arguments, deliberately not Phase 6's narrower agency:provider_registration, because a category names the income account every commission on its providers is recognised in. SECURITY DEFINER only so that it may write a table whose RLS grants the Data API select and no insert: every write to the register goes through one of these three functions. Cannot choose an arbitrary account mapping \u2014 agency_provider_category_accounts_guard() refuses an income account that is not an active, postable income account free of a cash kind and a payable that is not an active, postable liability, and the column CHECKs confine the codes to 45xx and 22xx. Cannot invent a module: agency_module is CHECKed to banking or mobile_money. Posts nothing, activates no provider, and records a revision 1 on the append-only audit history naming the actor.",
+      "reason": "Phase 7 F16 agency RPC. Registers a provider category — the accounting classification a provider is registered into. Refuses a caller without agency:providers with SQLSTATE 42501 before it reads its arguments, deliberately not Phase 6's narrower agency:provider_registration, because a category names the income account every commission on its providers is recognised in. SECURITY DEFINER only so that it may write a table whose RLS grants the Data API select and no insert: every write to the register goes through one of these three functions. Cannot choose an arbitrary account mapping — agency_provider_category_accounts_guard() refuses an income account that is not an active, postable income account free of a cash kind and a payable that is not an active, postable liability, and the column CHECKs confine the codes to 45xx and 22xx. Cannot invent a module: agency_module is CHECKed to banking or mobile_money. Posts nothing, activates no provider, and records a revision 1 on the append-only audit history naming the actor.",
+      "surface": {
+        "anon": false,
+        "authenticated": true,
+        "public_default_acl": false
+      }
+    },
+    "register_agency_transaction_type(p_provider_id uuid, p_code text, p_name text, p_direction text, p_requires_meter_number boolean, p_requires_account_number boolean, p_requires_customer_name boolean, p_max_single_transaction bigint, p_reason text)": {
+      "classification": "A",
+      "reason": "Phase 7 §5 and §11.8. Registers one of a provider's services — the row the counter screen reads to know what it may record and what to ask the cashier for. Refuses a caller without agency:providers (the Owner's) with SQLSTATE 42501 before it reads the provider; the `auth.uid() is null` arm is the seeded-install path the Phase 4 agency functions already establish, not a hole for a session. It then refuses a direction the provider's category does not allow, naming what it does allow, a direction with no ledger behaviour, a code outside the registered shape, a duplicate (provider, code), a non-positive ceiling and a retired category, each separately. It names no ledger account and writes no journal: the accounting comes from the category's registered income and payable accounts, which is why §5's ban on arbitrary journal formulas is met by what the signature omits. Audited as agency_service.registered.",
+      "surface": {
+        "anon": false,
+        "authenticated": true,
+        "public_default_acl": false
+      }
+    },
+    "register_cash_account_kind(p_code text, p_name text, p_description text, p_account_code_prefix text, p_branch_provisioned boolean, p_single_account_per_branch boolean, p_confirms_receipts boolean, p_reason text)": {
+      "classification": "A",
+      "reason": "Phase 7 F17 register write. Adds a cash kind — a column of the cash position, and a place money can sit. Refuses a caller without finance:settings (Owner-only in the role matrix) before it reads its arguments, with SQLSTATE P0001 naming the capability. The chart prefix it accepts is constrained to the 1000 asset block, so a new kind cannot map cash onto an income or liability account; `assert_cash_banking_accounts` and the ledger's own CHECKs are unchanged by it. `spendable_at_counter` is not a parameter at all: what may be paid out at a till is an accounting judgement, not configuration. Every call is written to payment_registry_revisions with its reason.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -1019,7 +1046,16 @@
     },
     "register_member_beneficiary(p_membership_id uuid, p_full_name text, p_relationship text, p_phone text, p_alternative_phone text, p_village_area text, p_district text, p_identity_document_kind text, p_identity_reference text, p_is_primary boolean, p_supersedes_id uuid)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "surface": {
+        "anon": false,
+        "authenticated": true,
+        "public_default_acl": false
+      }
+    },
+    "register_payment_channel(p_code text, p_name text, p_description text, p_cash_kind text, p_requires_external_reference boolean, p_reason text)": {
+      "classification": "A",
+      "reason": "Phase 7 F17 register write. Adds a payment method — what the counter offers for a repayment, a savings deposit, a membership fee, a benefit payment or a fine. Refuses a caller without finance:settings (Owner-only) with SQLSTATE P0001 before reading its arguments. A channel names an existing cash kind by foreign key, so it cannot invent a place for money to sit, and `requires_external_reference` is the one rule it carries: the five reference triggers read it rather than naming codes. Every call is written to payment_registry_revisions with its reason.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -1028,7 +1064,7 @@
     },
     "reject_agency_cash_banking(p_banking_id uuid, p_reason text)": {
       "classification": "A",
-      "reason": "Agency redesign RPC. Rejects a pending cash banking with a stated reason and posts nothing. Refuses a borrower session with SQLSTATE 42501 and the message \u201cThis action requires the agency:settlements capability.\u201d before touching its arguments \u2014 measured by the behavioural probe. Also refuses a banking from another branch with 42501, a row that is not pending, the person who recorded it, and an empty reason.",
+      "reason": "Agency redesign RPC. Rejects a pending cash banking with a stated reason and posts nothing. Refuses a borrower session with SQLSTATE 42501 and the message “This action requires the agency:settlements capability.” before touching its arguments — measured by the behavioural probe. Also refuses a banking from another branch with 42501, a row that is not pending, the person who recorded it, and an empty reason.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -1046,7 +1082,7 @@
     },
     "reject_benefit_claim(p_claim_id uuid, p_reason text)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -1064,7 +1100,7 @@
     },
     "reject_expense(p_expense_id uuid, p_reason text)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -1082,7 +1118,7 @@
     },
     "reject_reconciliation(p_reconciliation_id uuid, p_reason text)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -1091,7 +1127,7 @@
     },
     "reject_transfer(p_transfer_id uuid, p_reason text)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -1107,9 +1143,18 @@
         "public_default_acl": false
       }
     },
+    "rename_agency_provider(p_provider_id uuid, p_name text, p_reason text)": {
+      "classification": "A",
+      "reason": "Phase 7 §8 and §11.20, decision D10. Changes what the screens, the reports and the exports call a partner, and nothing else. Refuses a caller without agency:providers with SQLSTATE 42501 before it reads the provider, then refuses an unknown provider, a blank or over-long name and a no-op. It writes exactly one column: the migration that creates it ends in an assertion block that fails if its body ever assigns code, category, float_model, commission_rate_bps or is_active, so a rename cannot become a re-identification or a change of terms. The code is immutable and is what every posted transaction resolves the partner by, so nothing already in the ledger moves. Both names, the unchanged code and the reason go to the audit log as agency_provider.renamed.",
+      "surface": {
+        "anon": false,
+        "authenticated": true,
+        "public_default_acl": false
+      }
+    },
     "request_benefit_information(p_claim_id uuid, p_note text)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -1118,7 +1163,7 @@
     },
     "request_savings_withdrawal(p_savings_account_id uuid, p_amount bigint, p_reason text)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -1136,7 +1181,7 @@
     },
     "reschedule_membership_meeting(p_meeting_id uuid, p_scheduled_at timestamp with time zone, p_reason text, p_venue text)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -1154,7 +1199,7 @@
     },
     "reverse_agency_cash_banking(p_banking_id uuid, p_reason text)": {
       "classification": "A",
-      "reason": "Agency redesign RPC. Reverses a posted cash banking by contra entries; the original journal is never touched. Refuses a borrower session with SQLSTATE 42501 and the message \u201cThis action requires the agency:reverse capability.\u201d before touching its arguments \u2014 measured by the behavioural probe. Also refuses a banking from another branch with 42501, a row that is not posted, an empty reason, a banking dated before today without agency:reverse_cross_day (42501), and a bank account that no longer holds what was banked. Idempotent on an already-reversed row.",
+      "reason": "Agency redesign RPC. Reverses a posted cash banking by contra entries; the original journal is never touched. Refuses a borrower session with SQLSTATE 42501 and the message “This action requires the agency:reverse capability.” before touching its arguments — measured by the behavioural probe. Also refuses a banking from another branch with 42501, a row that is not posted, an empty reason, a banking dated before today without agency:reverse_cross_day (42501), and a bank account that no longer holds what was banked. Idempotent on an already-reversed row.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -1199,7 +1244,7 @@
     },
     "reverse_benefit_payment(p_payment_id uuid, p_reason text)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -1208,7 +1253,7 @@
     },
     "reverse_capital_funding(p_funding_id uuid, p_reason text)": {
       "classification": "A",
-      "reason": "Operational task 3 finance RPC. Posts the contra of a verified capital funding. Refuses a caller without capital:reverse with SQLSTATE 42501 through capital_funding_actor(), refuses the officer who verified it with SD001, requires a stated reason, and refuses unless the money is still available in the account it landed in \u2014 assert_cash_funds_available() after lock_ledger_balances(), as every other outgoing path here does.",
+      "reason": "Operational task 3 finance RPC. Posts the contra of a verified capital funding. Refuses a caller without capital:reverse with SQLSTATE 42501 through capital_funding_actor(), refuses the officer who verified it with SD001, requires a stated reason, and refuses unless the money is still available in the account it landed in — assert_cash_funds_available() after lock_ledger_balances(), as every other outgoing path here does.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -1226,7 +1271,7 @@
     },
     "reverse_expense(p_expense_id uuid, p_reason text)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -1235,7 +1280,7 @@
     },
     "reverse_meeting_fine_payment(p_payment_id uuid, p_reason text)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -1244,7 +1289,7 @@
     },
     "reverse_membership_fee(p_receipt_id uuid, p_reason text)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -1253,7 +1298,7 @@
     },
     "reverse_other_income(p_income_id uuid, p_reason text)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -1271,7 +1316,7 @@
     },
     "reverse_savings_transaction(p_transaction_id uuid, p_reason text)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -1280,7 +1325,7 @@
     },
     "reverse_transfer(p_transfer_id uuid, p_reason text)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -1289,7 +1334,7 @@
     },
     "review_meeting_absence_notice(p_notice_id uuid, p_approved boolean, p_note text)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -1298,7 +1343,7 @@
     },
     "revise_agency_provider_category(p_code text, p_name text, p_description text, p_agency_module text, p_income_account_code text, p_payable_account_code text, p_allows_provider_float boolean, p_allows_cash_payable boolean, p_allowed_directions text[], p_reason text)": {
       "classification": "A",
-      "reason": "Phase 7 F16 agency RPC. Revises a provider category's name, description, module, account mapping, money models or service directions; a null argument means leave that field alone. Refuses a caller without agency:providers with SQLSTATE 42501 before it reads its arguments. Cannot change the code \u2014 agency_provider_category_code_is_stable() refuses it, because agency_service_providers.category cites it and every historical provider row would be orphaned. Cannot widen the account mapping past the chart of accounts: the same accounts guard runs on update. Cannot withdraw a money model or a direction still in use by a provider or a service in the category. Alters no posted journal entry and no transaction: a provider keeps the category code it was registered under. Records a revision on the append-only audit history with the previous and new value of every field.",
+      "reason": "Phase 7 F16 agency RPC. Revises a provider category's name, description, module, account mapping, money models or service directions; a null argument means leave that field alone. Refuses a caller without agency:providers with SQLSTATE 42501 before it reads its arguments. Cannot change the code — agency_provider_category_code_is_stable() refuses it, because agency_service_providers.category cites it and every historical provider row would be orphaned. Cannot widen the account mapping past the chart of accounts: the same accounts guard runs on update. Cannot withdraw a money model or a direction still in use by a provider or a service in the category. Alters no posted journal entry and no transaction: a provider keeps the category code it was registered under. Records a revision on the append-only audit history with the previous and new value of every field.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -1314,9 +1359,36 @@
         "public_default_acl": false
       }
     },
+    "revise_agency_transaction_type(p_transaction_type_id uuid, p_name text, p_requires_meter_number boolean, p_requires_account_number boolean, p_requires_customer_name boolean, p_reason text)": {
+      "classification": "A",
+      "reason": "Phase 7 §5 and §8. Changes a service's name and what the cashier is asked for. Refuses a caller without agency:providers with SQLSTATE 42501 before it reads the service, then refuses an unknown service and a no-op. It cannot change the code or the direction: every transaction recorded through the service cites the code, and the direction is the accounting entry those transactions were posted by, so a different direction is a different service. Null means 'leave it'. Nothing it writes touches a posted transaction's figures. Audited as agency_service.revised, with both values.",
+      "surface": {
+        "anon": false,
+        "authenticated": true,
+        "public_default_acl": false
+      }
+    },
+    "revise_cash_account_kind(p_code text, p_name text, p_description text, p_confirms_receipts boolean, p_reason text)": {
+      "classification": "A",
+      "reason": "Phase 7 F17 register write. Changes a cash kind's name, description and whether it confirms receipts. Refuses a caller without finance:settings with SQLSTATE P0001 before reading its arguments, then refuses an unknown code and a no-op revision. It cannot change the code, the chart prefix or the provisioning rules: the code is what every historical balance, journal line and payment cites, so §8's historical integrity is a property of the function's signature rather than of its caller. Null means 'leave it'. Every call is written to payment_registry_revisions with both values and the reason.",
+      "surface": {
+        "anon": false,
+        "authenticated": true,
+        "public_default_acl": false
+      }
+    },
+    "revise_payment_channel(p_code text, p_name text, p_description text, p_cash_kind text, p_requires_external_reference boolean, p_reason text)": {
+      "classification": "A",
+      "reason": "Phase 7 F17 register write. Changes a payment method's name, description, cash kind and reference rule. Refuses a caller without finance:settings with SQLSTATE P0001 before reading its arguments, then refuses an unknown code and a no-op. The code is immutable, because it is what every payment already taken cites — §11.20 in the schema rather than in a convention. Null means 'leave it'. Every call is written to payment_registry_revisions with both values and the reason.",
+      "surface": {
+        "anon": false,
+        "authenticated": true,
+        "public_default_acl": false
+      }
+    },
     "revoke_agency_account_staff(p_float_account_id uuid, p_profile_id uuid, p_reason text)": {
       "classification": "A",
-      "reason": "Agency redesign RPC, client Rule 6. Withdraws an assignment with a stated reason, keeping the row so the roster can be read as it stood when a past transaction was posted. Refuses a borrower session with SQLSTATE 42501 and the same message as the assignment call, before touching its arguments \u2014 measured by the behavioural probe. Needs agency:providers or agency:settlements, refuses an account the caller's branch cannot see with 42501, and refuses an empty reason. Changes no transaction: a roster change is not a correction of history.",
+      "reason": "Agency redesign RPC, client Rule 6. Withdraws an assignment with a stated reason, keeping the row so the roster can be read as it stood when a past transaction was posted. Refuses a borrower session with SQLSTATE 42501 and the same message as the assignment call, before touching its arguments — measured by the behavioural probe. Needs agency:providers or agency:settlements, refuses an account the caller's branch cannot see with 42501, and refuses an empty reason. Changes no transaction: a roster change is not a correction of history.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -1325,7 +1397,7 @@
     },
     "revoke_member_beneficiary(p_beneficiary_id uuid, p_reason text)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -1406,7 +1478,7 @@
     },
     "savings_summary(p_from date, p_to date)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -1424,7 +1496,7 @@
     },
     "schedule_membership_meeting(p_branch_id uuid, p_meeting_type text, p_title text, p_venue text, p_scheduled_at timestamp with time zone, p_agenda text)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -1451,7 +1523,7 @@
     },
     "set_agency_provider_category_active(p_code text, p_active boolean, p_reason text)": {
       "classification": "A",
-      "reason": "Phase 7 F16 agency RPC. Retires a provider category or reinstates one. Refuses a caller without agency:providers with SQLSTATE 42501 before it reads its arguments. Retiring is not deletion and not a financial operation: the category's providers keep their category, their float, their commission and their transactions, every historical row stays readable in every report, and what stops is registration \u2014 register_agency_provider() refuses a retired category. Deletion is impossible by any route: agency_provider_category_is_never_deleted() refuses every DELETE on the table and the provider foreign key is ON DELETE RESTRICT behind it. Records a revision on the append-only audit history naming the actor and the reason.",
+      "reason": "Phase 7 F16 agency RPC. Retires a provider category or reinstates one. Refuses a caller without agency:providers with SQLSTATE 42501 before it reads its arguments. Retiring is not deletion and not a financial operation: the category's providers keep their category, their float, their commission and their transactions, every historical row stays readable in every report, and what stops is registration — register_agency_provider() refuses a retired category. Deletion is impossible by any route: agency_provider_category_is_never_deleted() refuses every DELETE on the table and the provider foreign key is ON DELETE RESTRICT behind it. Records a revision on the append-only audit history naming the actor and the reason.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -1469,7 +1541,7 @@
     },
     "set_agency_provider_float_model(p_provider_id uuid, p_float_model text, p_payable_account_id uuid, p_reason text)": {
       "classification": "A",
-      "reason": "Agency redesign RPC. Corrects where a *provisional* provider's money sits \u2014 provider_float or cash_payable \u2014 which the client's confirmation that banks supply electronic float required and which nothing could do before. Refuses a borrower session with SQLSTATE 42501 and the message \u201cNot authorized to configure agency providers.\u201d before touching its arguments \u2014 measured by the behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body. Also refuses a confirmed provider, a provider with posted or in-flight transactions, an outstanding payable, a non-zero float balance, an unchanged model, and a move to cash_payable with no liability account named. Changes float_model and payable_account_id in one statement because two CHECK constraints make them a single fact. Writes no provider row by itself: the migration that adds it changes no data.",
+      "reason": "Agency redesign RPC. Corrects where a *provisional* provider's money sits — provider_float or cash_payable — which the client's confirmation that banks supply electronic float required and which nothing could do before. Refuses a borrower session with SQLSTATE 42501 and the message “Not authorized to configure agency providers.” before touching its arguments — measured by the behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body. Also refuses a confirmed provider, a provider with posted or in-flight transactions, an outstanding payable, a non-zero float balance, an unchanged model, and a move to cash_payable with no liability account named. Changes float_model and payable_account_id in one statement because two CHECK constraints make them a single fact. Writes no provider row by itself: the migration that adds it changes no data.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -1494,9 +1566,36 @@
         "public_default_acl": false
       }
     },
+    "set_agency_transaction_type_active(p_transaction_type_id uuid, p_is_active boolean, p_reason text)": {
+      "classification": "A",
+      "reason": "Phase 7 §8 and §11.21. Retires a provider's service or brings it back. Refuses a caller without agency:providers with SQLSTATE 42501 before it reads the service, then refuses an unknown service and a no-op. A retired service is refused by assert_agency_service_offered() on insert into agency_transactions, so the refusal is the database's and not the screen's — and a reversal of something already posted through it is still allowed, because retiring stops new business rather than trapping a mistake. Every transaction already recorded keeps its place in the reports. Audited as agency_service.retired or .restored.",
+      "surface": {
+        "anon": false,
+        "authenticated": true,
+        "public_default_acl": false
+      }
+    },
+    "set_cash_account_kind_active(p_code text, p_active boolean, p_reason text)": {
+      "classification": "A",
+      "reason": "Phase 7 F17 register write. Retires a cash kind or brings it back. Refuses a caller without finance:settings with SQLSTATE P0001 before reading its arguments, then refuses an unknown code and a no-op. Retiring stops the kind being offered for anything new and deletes nothing: accounts under it keep their balances and stay in the cash position, which is what §8 and §11.22 require of a kind with financial history. Every call is written to payment_registry_revisions with its reason.",
+      "surface": {
+        "anon": false,
+        "authenticated": true,
+        "public_default_acl": false
+      }
+    },
     "set_client_portal_access(p_client_id uuid, p_active boolean)": {
       "classification": "A",
       "reason": "Polytos Phase 3. Turns a customer's portal access on and off. Refuses a borrower with 'Changing a customer's portal access requires the clients:manage_login capability.' before reading its arguments, by the same probe. Bounded twice: is_customer_login_profile() admits only a profile linked to a client record and holding no staff role, so clients:manage_login cannot reach a staff account; and only 'active' and 'inactive' are writable, so it is no route to a suspension or an archive. Its only statement is an UPDATE on profiles, so it touches no financial record.",
+      "surface": {
+        "anon": false,
+        "authenticated": true,
+        "public_default_acl": false
+      }
+    },
+    "set_low_balance_threshold(p_cash_kind text, p_account_id uuid, p_threshold bigint, p_note text, p_reason text)": {
+      "classification": "A",
+      "reason": "Phase 7 F17 register write. Sets the floor at which a cash kind, or one named account, is reported as low. Refuses a caller without finance:settings with SQLSTATE P0001 before reading its arguments, then refuses an unknown kind, a negative threshold and an account whose cash kind is not the one named. It writes a control figure and no money: nothing it sets can change a balance, a journal entry or what a counter may pay out. Phase 8's five finance_settings columns remain the write path for the kinds they name (§12); this is the register that covers every kind, including one added since. Every call is written to payment_registry_revisions with its reason.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -1512,9 +1611,18 @@
         "public_default_acl": false
       }
     },
+    "set_payment_channel_active(p_code text, p_active boolean, p_reason text)": {
+      "classification": "A",
+      "reason": "Phase 7 F17 register write, and §11.21. Retires a payment method or brings it back. Refuses a caller without finance:settings with SQLSTATE P0001 before reading its arguments, then refuses an unknown code and a no-op. A retired channel is refused by the posting layer at all five tables that cite it (20261204190000), not merely hidden from a dropdown, while every payment already taken through it keeps its code and stays reportable. Every call is written to payment_registry_revisions with its reason.",
+      "surface": {
+        "anon": false,
+        "authenticated": true,
+        "public_default_acl": false
+      }
+    },
     "settings_reference_sequences()": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -1559,7 +1667,7 @@
     },
     "submit_benefit_claim(p_claim_id uuid)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -1568,7 +1676,7 @@
     },
     "submit_reconciliation(p_account_id uuid, p_business_date date, p_counted_balance bigint, p_explanation text)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -1577,7 +1685,7 @@
     },
     "transition_membership_to_policy(p_transition_id uuid, p_membership_id uuid)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -1613,7 +1721,7 @@
     },
     "update_meeting_action_item(p_action_id uuid, p_status text, p_note text)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -1667,7 +1775,7 @@
     },
     "verify_agency_cash_banking(p_banking_id uuid, p_expected_revision integer)": {
       "classification": "A",
-      "reason": "Agency redesign RPC, client Rule 5. The one call that posts a cash banking: Dr the bank account for amount - charge, Dr 5080 for the charge, Cr the branch cash at hand for the full amount. Refuses a borrower session with SQLSTATE 42501 and the message \u201cThis action requires the agency:settlements capability.\u201d before touching its arguments \u2014 measured by the behavioural probe. Also refuses a banking from another branch with 42501, the person who recorded it, a stale revision and insufficient cash. Idempotent on an already-posted row. Locks both ledger balances through lock_ledger_balances(), which sorts the account ids, before any balance is read.",
+      "reason": "Agency redesign RPC, client Rule 5. The one call that posts a cash banking: Dr the bank account for amount - charge, Dr 5080 for the charge, Cr the branch cash at hand for the full amount. Refuses a borrower session with SQLSTATE 42501 and the message “This action requires the agency:settlements capability.” before touching its arguments — measured by the behavioural probe. Also refuses a banking from another branch with 42501, the person who recorded it, a stale revision and insufficient cash. Idempotent on an already-posted row. Locks both ledger balances through lock_ledger_balances(), which sorts the account ids, before any balance is read.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -1676,7 +1784,7 @@
     },
     "verify_agency_float_trade(p_trade_id uuid, p_expected_revision integer)": {
       "classification": "A",
-      "reason": "Phase 4E agency RPC, decision OD-7. The call that posts a pending float trade. Refuses a caller without agency:settlements with SQLSTATE 42501 via agency_actor(), a trade from another branch with 42501, the person who recorded it, a stale revision, and insufficient cash or float. Idempotent on an already-posted trade. Takes the provider balance lock \u2014 both branches in branch-id order on a cross-branch transfer \u2014 before the sorted account locks.",
+      "reason": "Phase 4E agency RPC, decision OD-7. The call that posts a pending float trade. Refuses a caller without agency:settlements with SQLSTATE 42501 via agency_actor(), a trade from another branch with 42501, the person who recorded it, a stale revision, and insufficient cash or float. Idempotent on an already-posted trade. Takes the provider balance lock — both branches in branch-id order on a cross-branch transfer — before the sorted account locks.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -1685,7 +1793,7 @@
     },
     "verify_agency_transaction(p_transaction_id uuid, p_expected_revision integer)": {
       "classification": "A",
-      "reason": "Phase 4B agency RPC, extended in Phase 4D. Verifies a submitted transaction and posts its journal. Refuses a caller without agency:verify with 42501, and refuses the submitter verifying their own with 42501 \u2014 which the verifier_not_submitter CHECK also refuses independently. The Phase 4D second argument is the revision the verifier reviewed: verification is refused when it is not the current one, and a call quoting no revision is refused once the figures changed after submission, so a manager cannot post a commission exception authorised behind a screen they had already loaded. Asserted in tests/db/agency-transaction-engine.test.ts and tests/db/agency-settlement.test.ts.",
+      "reason": "Phase 4B agency RPC, extended in Phase 4D. Verifies a submitted transaction and posts its journal. Refuses a caller without agency:verify with 42501, and refuses the submitter verifying their own with 42501 — which the verifier_not_submitter CHECK also refuses independently. The Phase 4D second argument is the revision the verifier reviewed: verification is refused when it is not the current one, and a call quoting no revision is refused once the figures changed after submission, so a manager cannot post a commission exception authorised behind a screen they had already loaded. Asserted in tests/db/agency-transaction-engine.test.ts and tests/db/agency-settlement.test.ts.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -1703,7 +1811,7 @@
     },
     "verify_benefit_document(p_document_id uuid, p_verified boolean, p_note text)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -1712,7 +1820,7 @@
     },
     "verify_capital_funding(p_funding_id uuid, p_note text)": {
       "classification": "A",
-      "reason": "Operational task 3 finance RPC. This is what posts a capital journal: debit where the money landed, credit equity or the borrowing it created. Refuses a caller without capital:verify with SQLSTATE 42501 through capital_funding_actor(), refuses the officer who recorded it with SD001, locks the row, and is idempotent \u2014 an already-verified funding returns its existing journal rather than posting twice. The entry is dated the business date, never the evidence date.",
+      "reason": "Operational task 3 finance RPC. This is what posts a capital journal: debit where the money landed, credit equity or the borrowing it created. Refuses a caller without capital:verify with SQLSTATE 42501 through capital_funding_actor(), refuses the officer who recorded it with SD001, locks the row, and is idempotent — an already-verified funding returns its existing journal rather than posting twice. The entry is dated the business date, never the evidence date.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -1721,7 +1829,7 @@
     },
     "verify_member_beneficiary(p_beneficiary_id uuid, p_verified boolean, p_evidence_kind text, p_evidence_path text, p_note text)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -1730,7 +1838,7 @@
     },
     "witness_candidates()": {
       "classification": "A",
-      "reason": "Polytos Phase 2. Lists the active staff who could witness a membership acceptance, as id and full name and nothing else. Refuses a session-less caller, then refuses any caller without membership:create with an explicit authorization message \u2014 which is the capability for the act the witness is being named for, so the list is no wider than the screen that needs it. It replaced a read of public.profiles whose RLS select policy requires users:view: that invariant held until this phase granted membership:create to the Secretary/Treasurer, after which RLS filtered every row and the enrolment screen told the operator there was nobody to witness, which was untrue. Granting users:view instead would have exposed the whole staff directory \u2014 phone numbers, e-mail addresses, account status \u2014 and the /users screen with it, to populate a select. anon cannot execute it; the migration that installs it asserts both that and the empty search_path.",
+      "reason": "Polytos Phase 2. Lists the active staff who could witness a membership acceptance, as id and full name and nothing else. Refuses a session-less caller, then refuses any caller without membership:create with an explicit authorization message — which is the capability for the act the witness is being named for, so the list is no wider than the screen that needs it. It replaced a read of public.profiles whose RLS select policy requires users:view: that invariant held until this phase granted membership:create to the Secretary/Treasurer, after which RLS filtered every row and the enrolment screen told the operator there was nobody to witness, which was untrue. Granting users:view instead would have exposed the whole staff directory — phone numbers, e-mail addresses, account status — and the /users screen with it, to populate a select. anon cannot execute it; the migration that installs it asserts both that and the empty search_path.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -1741,7 +1849,7 @@
   "views": {
     "company_identity": {
       "classification": "D",
-      "reason": "Reviewed exemption, 20261106000300. security_invoker = off is deliberate: company_settings requires settings:view to read, so invoker mode returns zero rows for every borrower and breaks receipts and the forced-password recovery screen \u2014 measured on a clean database, not assumed. The controls are the fourteen-column published projection (no registration or tax number) and a SELECT-only grant, both asserted in tests/db/security-definer-surface.test.ts and by this gate, because the view is auto-updatable and a write grant would bypass company_settings RLS.",
+      "reason": "Reviewed exemption, 20261106000300. security_invoker = off is deliberate: company_settings requires settings:view to read, so invoker mode returns zero rows for every borrower and breaks receipts and the forced-password recovery screen — measured on a clean database, not assumed. The controls are the fourteen-column published projection (no registration or tax number) and a SELECT-only grant, both asserted in tests/db/security-definer-surface.test.ts and by this gate, because the view is auto-updatable and a write grant would bypass company_settings RLS.",
       "surface": {
         "security_invoker": "off",
         "anon_privileges": "",

@@ -19,6 +19,8 @@ import {
 } from '@/lib/data/member-loans';
 import { getPortalFeatures } from '@/lib/data/portal';
 import { getMembershipFeeReceipt } from '@/lib/data/savings';
+import { getPaymentChannels } from '@/lib/data/finance';
+import { paymentMethodLabels } from '@/lib/domain/payment';
 
 export const metadata = { title: 'Membership' };
 
@@ -78,7 +80,7 @@ export default async function PortalMembershipPage() {
     );
   }
 
-  const [membership, feeReceipt, memberLoans, eligibility] = await Promise.all([
+  const [membership, feeReceipt, memberLoans, eligibility, channels] = await Promise.all([
     getMembership(features.membershipId),
     getMembershipFeeReceipt(features.membershipId),
     features.clientId === null
@@ -87,6 +89,11 @@ export default async function PortalMembershipPage() {
     features.clientId === null
       ? Promise.resolve(null)
       : assessMemberLoanEligibility(features.clientId),
+    // Phase 7, F17. The channel register, so a payment reads as the name
+    // the business registered rather than a readable code. Any signed-in
+    // reader may select it (payment_channels_select_signed_in), this
+    // member included, and the row says nothing confidential.
+    getPaymentChannels(),
   ]);
 
   if (membership === null) {
@@ -117,7 +124,11 @@ export default async function PortalMembershipPage() {
         description="Your membership number and standing, the fee you paid, and what your membership entitles you to."
       />
 
-      <PortalMembershipPanel membership={membership} feeReceipt={feeReceipt} />
+      <PortalMembershipPanel
+        membership={membership}
+        feeReceipt={feeReceipt}
+        methodLabels={paymentMethodLabels(channels)}
+      />
 
       <section aria-labelledby="member-lending-heading" className="min-w-0 space-y-3">
         <h2 id="member-lending-heading" className="text-base">

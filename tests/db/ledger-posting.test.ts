@@ -346,7 +346,7 @@ describeDb('Bank is a payment method', () => {
     expect(outcome.message).toMatch(/reference/i);
   });
 
-  it("reaches the dashboard's method split, which once had only three columns", async () => {
+  it("reaches the dashboard's method split, which is now a row per channel", async () => {
     // Before 20261010000400 `dashboard_collection_summary` split today's
     // receipts into cash, MTN and Airtel. A bank transfer therefore counted
     // in `collected_today` and in none of the method columns, so the split
@@ -362,25 +362,24 @@ describeDb('Bank is a payment method', () => {
       externalReference: 'FT26100800999',
     });
 
-    const summary = await queryOne<{
-      collected_today: string;
-      cash_received: string;
-      mtn_received: string;
-      airtel_received: string;
-      bank_received: string;
-    }>(
-      `select collected_today::text, cash_received::text, mtn_received::text,
-              airtel_received::text, bank_received::text
+    // Phase 7 §10: the split is `dashboard_collection_by_method`, a row per
+    // channel, so the assertion is "the bank row carries this payment" and
+    // "the rows sum to the whole" — and the second now holds for however
+    // many channels are registered, not for the four that had columns.
+    const summary = await queryOne<{ collected_today: string; split: string }>(
+      `select collected_today::text,
+              coalesce((select sum(amount) from public.dashboard_collection_by_method),
+                       0)::text as split
          from public.dashboard_collection_summary`,
     );
 
-    expect(Number(summary.bank_received)).toBeGreaterThanOrEqual(minimum);
-    expect(
-      Number(summary.cash_received) +
-        Number(summary.mtn_received) +
-        Number(summary.airtel_received) +
-        Number(summary.bank_received),
-    ).toBe(Number(summary.collected_today));
+    const bank = await queryOne<{ amount: string }>(
+      `select amount::text from public.dashboard_collection_by_method
+        where payment_method = 'bank'`,
+    );
+
+    expect(Number(bank.amount)).toBeGreaterThanOrEqual(minimum);
+    expect(Number(summary.split)).toBe(Number(summary.collected_today));
   });
 
   it('still refuses an unknown method', async () => {
@@ -472,13 +471,22 @@ describeDb('the books reconcile after a full lifecycle', () => {
     // from one row: the view carries a row per branch, and a suite running
     // before this one may have opened a second, which would make a
     // single-row read fail on the row count rather than on the identity.
-    const position = await queryOne<{ view_total: string; account_total: string }>(
-      `select (select coalesce(sum(total_liquidity),0) from public.branch_cash_position)::text
+    const position = await queryOne<{
+      view_total: string;
+      parts_total: string;
+      account_total: string;
+    }>(
+      `select (select coalesce(sum(total_liquidity),0) from public.branch_liquidity)::text
                 as view_total,
+              (select coalesce(sum(balance),0) from public.branch_cash_position)::text
+                as parts_total,
               (select coalesce(sum(balance),0) from public.ledger_account_balances
                 where cash_kind is not null)::text as account_total`,
     );
     expect(position.view_total).toBe(position.account_total);
+    // Phase 7 §10: and the per-kind rows foot to the same figure, so the
+    // long-form view has lost no component of liquidity.
+    expect(position.parts_total).toBe(position.account_total);
 
     // Loans Receivable is principal paid out less principal recovered, which
     // is exactly what the portfolio view already reports.

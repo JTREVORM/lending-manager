@@ -21,7 +21,7 @@ import { EmptyState } from '@/components/ui/states';
 import { ROUTES } from '@/config/app';
 import type { BenefitPaymentPage } from '@/lib/data/benefits';
 import { BENEFIT_CLAIM_TYPES, BENEFIT_CLAIM_TYPE_LABELS } from '@/lib/domain/benefits';
-import { PAYMENT_METHOD_LABELS } from '@/lib/domain/payment';
+import { paymentMethodLabel, type PaymentMethodLabels } from '@/lib/domain/payment';
 import { BenefitClaimTypeBadge } from './benefit-badges';
 
 /**
@@ -54,6 +54,7 @@ import { BenefitClaimTypeBadge } from './benefit-badges';
 export function BenefitPaymentRegister({
   page,
   filter,
+  methodLabels,
 }: {
   readonly page: BenefitPaymentPage;
   readonly filter: {
@@ -61,6 +62,14 @@ export function BenefitPaymentRegister({
     readonly from: string;
     readonly to: string;
   };
+  /**
+   * Display names for the payment channels, from the register. Phase 7, F17:
+   * a method is a code whose name is data, so a screen that named it from a
+   * map compiled into this file would show a code for a channel registered
+   * after the release. Optional, because `paymentMethodLabel` falls back to
+   * the four historical names and then to the code made readable.
+   */
+  readonly methodLabels?: PaymentMethodLabels;
 }) {
   const filtered = filter.type !== '' || filter.from !== '' || filter.to !== '';
 
@@ -227,7 +236,7 @@ export function BenefitPaymentRegister({
                       <DateValue value={payment.valueDate} />
                     </TableCell>
                     <TableCell width="status" hideBelow="lg">
-                      {PAYMENT_METHOD_LABELS[payment.paymentMethod]}
+                      {paymentMethodLabel(payment.paymentMethod, methodLabels)}
                       {payment.externalReference === null ? null : (
                         <span className="text-text-muted block font-mono text-[11px]">
                           {payment.externalReference}

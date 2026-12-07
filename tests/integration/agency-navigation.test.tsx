@@ -57,7 +57,26 @@ import {
   categoriesForModule,
 } from '@/lib/agency/modules';
 import { categoriesForScope } from '@/lib/agency/reporting';
-import { SEEDED_AGENCY_PROVIDER_CATEGORIES } from '@/lib/domain/agency';
+
+/**
+ * The seven categories the database is seeded with.
+ *
+ * A fixture, and declared here rather than in `lib/` deliberately: Phase 7
+ * (F16) turned the categories into rows, so a list of them in the runtime
+ * surface is the defect `tests/integration/hardcoding-audit.test.ts` scans
+ * for. This is the one thing a list of them is still legitimately for —
+ * asserting that every category the business already had still falls in a
+ * module, so no historical provider is left reportable in neither.
+ */
+const SEEDED_AGENCY_PROVIDER_CATEGORIES = [
+  'mobile_money',
+  'agency_banking',
+  'utility',
+  'school_fees',
+  'tv_subscription',
+  'airtime_data',
+  'other',
+] as const;
 
 /** The Agency module, as declared. */
 function agencyModule(): NavModule {

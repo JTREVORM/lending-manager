@@ -468,24 +468,28 @@ describe('metric definitions', () => {
   });
 
   it('says plainly that the method figures are not a balance', () => {
-    // Each of the four says what it is not, and now says where the balance
-    // *is*: before Phase 10 the answer was "this system does not track it",
-    // and `branch_cash_position` has made that false.
-    expect(METRIC_DEFINITIONS.cash_received.definition).toMatch(
-      /not the Cash at Hand balance/i,
+    // Phase 7 §10: one definition for the whole split, not one per channel.
+    // The four keys that named four channels are gone — that was exactly the
+    // hardcoding the phase removes — and this one still has to carry what
+    // they carried: that these are receipts, and where the balance *is*.
+    // Before Phase 10 the answer to the second was "this system does not
+    // track it", and `branch_cash_position` has made that false.
+    const split = METRIC_DEFINITIONS.received_by_method.definition;
+    expect(split).toMatch(/never balances/i);
+    expect(split).toMatch(/branch_cash_position answers/i);
+    // And that the parts are exhaustive however many channels there are, so a
+    // reader who adds them up and gets the whole has not found a coincidence.
+    expect(split).toMatch(/sum to collected today/i);
+  });
+
+  it('names no payment channel among the metric keys', () => {
+    // The guard behind the test above. A later change that reintroduced a
+    // `mtn_received` or an `airtel_collected` would reintroduce F17 in the
+    // one place every report reads its labels from.
+    const named = Object.keys(METRIC_DEFINITIONS).filter((key) =>
+      /^(mtn|airtel|cash|bank)_(received|collected)$/.test(key),
     );
-    expect(METRIC_DEFINITIONS.mtn_received.definition).toMatch(/not a wallet balance/i);
-    expect(METRIC_DEFINITIONS.airtel_received.definition).toMatch(
-      /not a wallet balance/i,
-    );
-    expect(METRIC_DEFINITIONS.bank_received.definition).toMatch(
-      /not the Cash at Bank balance/i,
-    );
-    for (const key of ['cash_received', 'bank_received'] as const) {
-      expect(METRIC_DEFINITIONS[key].definition, key).toMatch(
-        /branch_cash_position answers/i,
-      );
-    }
+    expect(named, 'metric keys named after a payment channel').toEqual([]);
   });
 
   it('says plainly that interest collected is not profit', () => {

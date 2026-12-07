@@ -553,6 +553,32 @@ engine read.
 
 ---
 
+## 1C. Phase 7 — mandatory acceptance scenarios
+
+The thirty-two §11 scenarios are recorded one row at a time in
+`PHASE-7-HANDOVER.md` §8, with the spec that proves each and the widths it was observed
+at, because that document also carries the three provider lifecycles they are built from
+and the defects they found. They are not copied here: two tables of the same thirty-two
+rows drift, and the one beside its own evidence is the one that stays true.
+
+What belongs here is the shape of the suite, which is the same as Phase 6's and under the
+same four rules above:
+
+| | Where | Viewports |
+| --- | --- | --- |
+| Registers, and a configured method taking a real loan repayment and a real savings deposit | `tests/e2e/specs/phase7-registries.write.spec.ts` | Desktop 1440×900 |
+| Categories, providers, services, accounts and lines | `tests/e2e/specs/phase7-providers.write.spec.ts` | Desktop 1440×900 |
+| Three complete partner lifecycles, configuration through posting to retirement | `tests/e2e/specs/phase7-counter.write.spec.ts` | Desktop 1440×900 |
+| The registers, the cash position, the collection summary, the export centre, the trial balance, and twelve working screens measured for spill | `tests/e2e/specs/phase7-registries.spec.ts` | 1440×900, 768×1024, 390×844 |
+| §11.29–§11.31 regression | Phase 5's and Phase 6's own suites, unchanged | As those suites run |
+
+The write chains run once, on desktop, and `PHASE-7-HANDOVER.md` §8 says why: a
+configuration chain executed three times would register three providers and post three
+sets of journals, and the second and third would be judging a book the first wrote. What
+is asked at every width is whether the screens those chains drive are usable at them.
+
+---
+
 ## 2. Role-permission acceptance
 
 Which roles may perform which class of act. Proven positively for the holder and negatively

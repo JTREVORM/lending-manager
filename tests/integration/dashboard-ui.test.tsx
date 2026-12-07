@@ -63,10 +63,20 @@ const collectionSummary: CollectionSummary = {
   collectedToday: toUgx(95_000),
   paymentsToday: 22,
   clientsPayingToday: 21,
-  cashReceived: toUgx(60_000),
-  mtnReceived: toUgx(25_000),
-  airtelReceived: toUgx(10_000),
-  bankReceived: toUgx(0),
+  // Phase 7 §10: the split is rows, in the register's order, and sums to
+  // `collectedToday`. `bank` is deliberately absent rather than zero — the
+  // view emits no row for a channel nobody used today, and the tiles must
+  // cope with that rather than assume four.
+  byMethod: [
+    { code: 'cash', name: 'Cash', amount: toUgx(60_000), payments: 14 },
+    {
+      code: 'mtn_mobile_money',
+      name: 'MTN Mobile Money',
+      amount: toUgx(25_000),
+      payments: 6,
+    },
+    { code: 'airtel_money', name: 'Airtel Money', amount: toUgx(10_000), payments: 2 },
+  ],
   principalCollected: toUgx(76_000),
   interestCollected: toUgx(15_000),
   penaltyCollected: toUgx(4_000),
@@ -275,15 +285,21 @@ describe("today's figures", () => {
   it('labels the method figures as received, never as a position', () => {
     render(<TodayCards summary={collectionSummary} canSeeMethods />);
 
-    expect(screen.getByText('Cash received')).toBeInTheDocument();
-    expect(screen.getByText('MTN received')).toBeInTheDocument();
-    expect(screen.getByText('Airtel received')).toBeInTheDocument();
-    expect(screen.getByText('Bank received')).toBeInTheDocument();
+    // Phase 7 §10: a tile per registered channel, labelled from the
+    // register's own name, so the labels are whatever the business configured
+    // and this test reads them off the fixture rather than naming four.
+    for (const method of collectionSummary.byMethod) {
+      expect(screen.getByText(`${method.name} received`)).toBeInTheDocument();
+    }
 
-    // The phrases a dashboard must never *assert* about these four figures.
-    // Where they appear at all they appear denied — "not the Cash at Hand
-    // balance", "not a wallet balance" — which is the honest way to head off
-    // the reading somebody would otherwise bring to a receipts figure.
+    // And a channel that took nothing today has no tile at all. `bank` is
+    // absent from the fixture for exactly this reason.
+    expect(screen.queryByText('Bank transfer received')).not.toBeInTheDocument();
+
+    // The phrases a dashboard must never *assert* about a receipts figure.
+    // Where they appear at all they appear denied — "never balances", "not
+    // the Cash at Hand balance" — which is the honest way to head off the
+    // reading somebody would otherwise bring to one.
     //
     // Phase 10 changed only what follows the denial. The balances are real
     // now, so the text names where they live rather than claiming they are

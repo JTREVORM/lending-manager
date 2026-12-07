@@ -50,7 +50,12 @@ import {
   BENEFIT_CLAIM_STATUSES,
   BENEFIT_CLAIM_TYPES,
 } from '@/lib/domain/benefits';
-import { PAYMENT_METHODS } from '@/lib/domain/payment';
+import {
+  PAYMENT_METHOD_CODE,
+  paymentMethodLabel,
+  type PaymentMethodLabels,
+  type ReferenceRule,
+} from '@/lib/domain/payment';
 import {
   businessDateSchema,
   fullNameSchema,
@@ -455,39 +460,55 @@ export const removeDocumentSchema = z.object({ documentId: uuidSchema });
  * fraud, because a payment that re-read the live beneficiary record could pay
  * somebody the approver never saw.
  */
-export const payBenefitSchema = z
-  .object({
-    claimId: uuidSchema,
-    paymentMethod: z.enum(PAYMENT_METHODS, {
-      error: 'Choose how the money was paid.',
-    }),
-    externalReference: optionalString(100),
-    idempotencyKey: uuidSchema,
-  })
-  .superRefine((value, ctx) => {
-    const isCash = value.paymentMethod === 'cash';
-    const reference = value.externalReference ?? null;
+export function payBenefitSchemaFor(
+  rule: ReferenceRule = {},
+  labels: PaymentMethodLabels = {},
+) {
+  return z
+    .object({
+      claimId: uuidSchema,
+      // A shape, not an enum. Phase 7, F17: the vocabulary is
+      // `public.payment_channels`, and `benefit_payments.payment_method` is a
+      // RESTRICT foreign key to it.
+      paymentMethod: z
+        .string({ error: 'Choose how the money was paid.' })
+        .trim()
+        .min(2, 'Choose how the money was paid.')
+        .max(32, 'Choose how the money was paid.')
+        .regex(PAYMENT_METHOD_CODE, 'Choose how the money was paid.'),
+      externalReference: optionalString(100),
+      idempotencyKey: uuidSchema,
+    })
+    .superRefine((value, ctx) => {
+      const requires = rule[value.paymentMethod];
+      if (requires === undefined) return;
 
-    if (!isCash && reference === null) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['externalReference'],
-        message:
-          'Enter the reference from the network or the bank. It is what makes the line findable when the account is reconciled.',
-      });
-    }
+      const isCash = !requires;
+      const reference = value.externalReference ?? null;
 
-    // Refused rather than ignored: silently dropping something a staff member
-    // typed loses information they believed they had recorded.
-    if (isCash && reference !== null) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['externalReference'],
-        message:
-          'A cash payment has no network reference. Its payment number is its reference.',
-      });
-    }
-  });
+      if (!isCash && reference === null) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['externalReference'],
+          message:
+            'Enter the reference from the network or the bank. It is what makes the line findable when the account is reconciled.',
+        });
+      }
+
+      // Refused rather than ignored: silently dropping something a staff member
+      // typed loses information they believed they had recorded.
+      if (isCash && reference !== null) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['externalReference'],
+          message: `${paymentMethodLabel(value.paymentMethod, labels)} payments carry no external reference. The payment number is the reference.`,
+        });
+      }
+    });
+}
+
+/** The shape alone, for a caller with no register to hand. */
+export const payBenefitSchema = payBenefitSchemaFor();
 
 export const reverseBenefitPaymentSchema = z.object({
   paymentId: uuidSchema,

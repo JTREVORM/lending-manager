@@ -11,9 +11,10 @@ import {
 import { sumUgx, toUgx, type UgxAmount } from '@/lib/domain/money';
 import {
   isPaymentMethod,
-  PAYMENT_METHODS,
+  paymentMethodLabel,
   type PaymentMethod,
 } from '@/lib/domain/payment';
+import { getPaymentChannels } from '@/lib/data/finance';
 import { isDelinquencyState, type DelinquencyState } from '@/lib/domain/delinquency';
 // The loan lifecycle vocabulary lives in the domain, declared once in Phase 4.
 // A second copy here would be a second thing to get wrong the next time the
@@ -153,8 +154,18 @@ export interface CollectionTotals {
   /** Posted, non-reversed payments only. */
   readonly collected: UgxAmount;
   readonly paymentCount: number;
-  readonly byMethod: Readonly<Record<PaymentMethod, UgxAmount>>;
-  readonly countByMethod: Readonly<Record<PaymentMethod, number>>;
+  /**
+   * Collected per payment channel, keyed by code.
+   *
+   * Phase 7, F17 and §10. This was `Record<PaymentMethod, UgxAmount>` over a
+   * four-member union, so a payment through a channel registered after the
+   * release was counted in `collected` and in none of the parts — the totals
+   * would not have added up, silently. The keys are now whatever the register
+   * holds, plus any code a row in the range actually carries, which is what
+   * keeps a retired channel's history visible (§8).
+   */
+  readonly byMethod: Readonly<Record<string, UgxAmount>>;
+  readonly countByMethod: Readonly<Record<string, number>>;
   readonly principalCollected: UgxAmount;
   readonly interestCollected: UgxAmount;
   readonly penaltyCollected: UgxAmount;
@@ -169,10 +180,16 @@ export interface DayTotals {
   readonly key: string;
   readonly collected: UgxAmount;
   readonly paymentCount: number;
-  readonly cash: UgxAmount;
-  readonly mtn: UgxAmount;
-  readonly airtel: UgxAmount;
-  readonly bank: UgxAmount;
+  /**
+   * Collected per channel in this bucket, keyed by code.
+   *
+   * §10: "Eliminate fixed MTN and Airtel columns wherever these represent
+   * provider-specific balances or collections." This was four named fields —
+   * `cash`, `mtn`, `airtel`, `bank` — so a fifth channel's money was in
+   * `collected` and in no column, and the row did not add up. The columns are
+   * built from `CollectionReport.methods`.
+   */
+  readonly byMethod: Readonly<Record<string, UgxAmount>>;
   readonly reversedAmount: UgxAmount;
   readonly reversedCount: number;
 }
@@ -183,6 +200,15 @@ export interface CollectionReport {
   readonly byDay: readonly DayTotals[];
   readonly byWeek: readonly DayTotals[];
   readonly byMonth: readonly DayTotals[];
+  /**
+   * The channels this report has columns for, in register order: every active
+   * channel, then any retired one a row in the range was recorded through.
+   *
+   * Carried with the report rather than read again by the view, so the
+   * columns and the figures are built from the same list and a column cannot
+   * appear with nothing behind it or a figure with no column to sit in.
+   */
+  readonly methods: readonly { readonly code: string; readonly name: string }[];
   /**
    * The filtered set hit the row cap, so the totals describe only part of it
    * and the caller must say so instead of showing them.
@@ -232,13 +258,9 @@ function toCollectionRow(row: Raw): CollectionRow {
 
 const ZERO = toUgx(0);
 
-function emptyTotals(): CollectionTotals {
-  const byMethod = Object.fromEntries(
-    PAYMENT_METHODS.map((method) => [method, ZERO]),
-  ) as Record<PaymentMethod, UgxAmount>;
-  const countByMethod = Object.fromEntries(
-    PAYMENT_METHODS.map((method) => [method, 0]),
-  ) as Record<PaymentMethod, number>;
+function emptyTotals(methods: readonly string[] = []): CollectionTotals {
+  const byMethod = Object.fromEntries(methods.map((method) => [method, ZERO]));
+  const countByMethod = Object.fromEntries(methods.map((method) => [method, 0]));
 
   return {
     collected: ZERO,
@@ -259,20 +281,27 @@ function emptyTotals(): CollectionTotals {
  *
  * `collected` sums `effectiveAmount`, which the view already zeroed for a
  * reversed payment — so a reversal is excluded without this function needing
- * to remember, and `cash + mtn + airtel` equals `collected` by construction
- * because every payment has exactly one method.
+ * to remember, and the per-channel figures sum to `collected` by construction
+ * because every payment has exactly one channel.
+ *
+ * `methods` seeds a zero for each channel the report has a column for, so a
+ * registered channel nobody used today shows UGX 0 rather than disappearing.
+ * A code in the rows but not in `methods` is still counted: that is a channel
+ * retired since the payment was taken, and dropping it would make the parts
+ * add up to less than the whole.
  */
-function summarise(rows: readonly CollectionRow[]): CollectionTotals {
-  const byMethod = new Map<PaymentMethod, UgxAmount[]>(
-    PAYMENT_METHODS.map((method) => [method, []]),
-  );
-  const countByMethod = new Map<PaymentMethod, number>(
-    PAYMENT_METHODS.map((method) => [method, 0]),
-  );
+function summarise(
+  rows: readonly CollectionRow[],
+  methods: readonly string[] = [],
+): CollectionTotals {
+  const byMethod = new Map<string, UgxAmount[]>(methods.map((method) => [method, []]));
+  const countByMethod = new Map<string, number>(methods.map((method) => [method, 0]));
 
   for (const row of rows) {
     if (!row.isEffective) continue;
-    byMethod.get(row.paymentMethod)?.push(row.effectiveAmount);
+    const held = byMethod.get(row.paymentMethod);
+    if (held === undefined) byMethod.set(row.paymentMethod, [row.effectiveAmount]);
+    else held.push(row.effectiveAmount);
     countByMethod.set(row.paymentMethod, (countByMethod.get(row.paymentMethod) ?? 0) + 1);
   }
 
@@ -283,11 +312,9 @@ function summarise(rows: readonly CollectionRow[]): CollectionTotals {
     collected: sumUgx(effective.map((row) => row.effectiveAmount)),
     paymentCount: effective.length,
     byMethod: Object.fromEntries(
-      PAYMENT_METHODS.map((method) => [method, sumUgx(byMethod.get(method) ?? [])]),
-    ) as Record<PaymentMethod, UgxAmount>,
-    countByMethod: Object.fromEntries(
-      PAYMENT_METHODS.map((method) => [method, countByMethod.get(method) ?? 0]),
-    ) as Record<PaymentMethod, number>,
+      [...byMethod.entries()].map(([method, amounts]) => [method, sumUgx(amounts)]),
+    ),
+    countByMethod: Object.fromEntries(countByMethod.entries()),
     principalCollected: sumUgx(effective.map((row) => row.principalCollected)),
     interestCollected: sumUgx(effective.map((row) => row.interestCollected)),
     penaltyCollected: sumUgx(effective.map((row) => row.penaltyCollected)),
@@ -300,6 +327,7 @@ function summarise(rows: readonly CollectionRow[]): CollectionTotals {
 function bucket(
   rows: readonly CollectionRow[],
   key: (row: CollectionRow) => string,
+  methods: readonly string[] = [],
 ): readonly DayTotals[] {
   const groups = new Map<string, CollectionRow[]>();
 
@@ -312,15 +340,12 @@ function bucket(
   return [...groups.entries()]
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
     .map(([bucketKey, group]) => {
-      const totals = summarise(group);
+      const totals = summarise(group, methods);
       return {
         key: bucketKey,
         collected: totals.collected,
         paymentCount: totals.paymentCount,
-        cash: totals.byMethod.cash,
-        mtn: totals.byMethod.mtn_mobile_money,
-        airtel: totals.byMethod.airtel_money,
-        bank: totals.byMethod.bank,
+        byMethod: totals.byMethod,
         reversedAmount: totals.reversedAmount,
         reversedCount: totals.reversedCount,
       };
@@ -399,6 +424,7 @@ export async function getCollectionReport(
       byDay: [],
       byWeek: [],
       byMonth: [],
+      methods: [],
       truncated: false,
       matchedRows: 0,
       exportRows: [],
@@ -409,15 +435,38 @@ export async function getCollectionReport(
   const truncated = all.length > MAX_EXPORT_ROWS;
   const rows = truncated ? all.slice(0, MAX_EXPORT_ROWS) : all;
 
+  // Phase 7, F17 and §10. The columns: every channel in use, in register
+  // order, then any retired channel a payment in this range was recorded
+  // through — in the order they appear, which is newest first and is as good
+  // an order as any for a tail of retired codes.
+  const channels = await getPaymentChannels();
+  const named = new Map(channels.map((channel) => [channel.code, channel.name]));
+  const methods: { readonly code: string; readonly name: string }[] = channels
+    .filter((channel) => channel.isActive)
+    .map((channel) => ({ code: channel.code, name: channel.name }));
+  const have = new Set(methods.map((method) => method.code));
+
+  for (const row of rows) {
+    if (have.has(row.paymentMethod)) continue;
+    have.add(row.paymentMethod);
+    methods.push({
+      code: row.paymentMethod,
+      name: paymentMethodLabel(row.paymentMethod, Object.fromEntries(named)),
+    });
+  }
+
+  const codes = methods.map((method) => method.code);
+
   const window = pageWindow(request);
   const slice = rows.slice(window.from, window.to);
 
   return {
     page: takePage(slice, request),
-    totals: summarise(rows),
-    byDay: bucket(rows, (row) => row.businessDate),
-    byWeek: bucket(rows, (row) => weekKey(row.businessDate)),
-    byMonth: bucket(rows, (row) => monthKey(row.businessDate)),
+    totals: summarise(rows, codes),
+    byDay: bucket(rows, (row) => row.businessDate, codes),
+    byWeek: bucket(rows, (row) => weekKey(row.businessDate), codes),
+    byMonth: bucket(rows, (row) => monthKey(row.businessDate), codes),
+    methods,
     truncated,
     matchedRows: rows.length,
     exportRows: rows,

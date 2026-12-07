@@ -1080,7 +1080,7 @@ describeDb('Decision A — no unfunded payouts', () => {
 
   // =========================================================================
   describe('the reporting surface still adds up', () => {
-    it('keeps the six components of branch liquidity summing to the total', async () => {
+    it('keeps every component of branch liquidity summing to the total', async () => {
       await fundBranchTill(branch, 700_000);
       await query(
         `select public.record_bank_deposit($1, $2, 200000, 'For the identity',
@@ -1088,33 +1088,28 @@ describeDb('Decision A — no unfunded payouts', () => {
         [till, bank],
       );
 
-      const row = await queryOne<{
-        hand: string;
-        mtn: string;
-        airtel: string;
-        bank: string;
-        float: string;
-        transit: string;
-        total: string;
-      }>(
-        `select cash_at_hand::text as hand, mtn_mobile_money::text as mtn,
-                airtel_money::text as airtel, cash_at_bank::text as bank,
-                agency_float::text as float, in_transit::text as transit,
-                total_liquidity::text as total
-           from public.branch_cash_position where branch_id = $1`,
+      // Phase 7 §10: the components are rows, not columns, so the identity is
+      // "every row sums to the total" rather than "these six named columns
+      // do". That is the stronger form — a seventh kind registered tomorrow
+      // is covered by it, where the old list would have silently omitted the
+      // new component and still passed.
+      const row = await queryOne<{ parts: string; total: string }>(
+        `select coalesce((select sum(p.balance) from public.branch_cash_position p
+                           where p.branch_id = $1), 0)::text as parts,
+                (select l.total_liquidity from public.branch_liquidity l
+                  where l.branch_id = $1)::text as total`,
         [branch],
       );
 
-      const parts =
-        Number(row.hand) +
-        Number(row.mtn) +
-        Number(row.airtel) +
-        Number(row.bank) +
-        Number(row.float) +
-        Number(row.transit);
+      expect(Number(row.parts)).toBe(Number(row.total));
 
-      expect(parts).toBe(Number(row.total));
-      expect(Number(row.transit)).toBe(200_000);
+      // And cash in transit is still reported, under its own row.
+      const transit = await queryOne<{ balance: string }>(
+        `select balance::text from public.branch_cash_position
+          where branch_id = $1 and cash_kind = 'in_transit'`,
+        [branch],
+      );
+      expect(Number(transit.balance)).toBe(200_000);
     });
 
     it('reports availability per account, with no aggregate column', async () => {

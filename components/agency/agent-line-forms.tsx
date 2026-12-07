@@ -86,6 +86,7 @@ export function AgentLineRegistrationForm({
   const [label, setLabel] = useState('');
   const [msisdn, setMsisdn] = useState('');
   const [agentCode, setAgentCode] = useState('');
+  const [bankAccount, setBankAccount] = useState('');
   const [openedOn, setOpenedOn] = useState('');
 
   const [handled, setHandled] = useState(result);
@@ -101,9 +102,17 @@ export function AgentLineRegistrationForm({
       setLabel('');
       setMsisdn('');
       setAgentCode('');
+      setBankAccount('');
       setOpenedOn('');
     }
   }
+
+  // The chosen provider's float model, read as the operator changes the
+  // select rather than once on the server, because what the account number
+  // field says depends on it.
+  const holdsFloat =
+    providers.find((candidate) => candidate.id === providerId)?.floatModel ===
+    'provider_float';
 
   if (providers.length === 0 || branches.length === 0) {
     return (
@@ -204,6 +213,38 @@ export function AgentLineRegistrationForm({
           onChange={(event) => setAgentCode(event.target.value)}
           hint={`The provider's own code for this ${accountWord}, as it appears on the statement.`}
           error={result?.fieldErrors?.agentCode?.[0]}
+        />
+
+        {/*
+          Required for a partner that advances no float, because then there is
+          no float account and this is the only record of where the money is
+          owed — which is what `register_agency_agent_line()` refuses the
+          account without. The field is shown either way rather than hidden,
+          since a float-model account may still carry the number and the
+          provider chosen above can change under the operator's hand; the
+          label says which case is which, and the database has the last word.
+
+          Phase 7 found this missing: §11.3 asked for a second agent account
+          for a cash-payable bank, and this form — Agent Banking's own
+          registration entry under §6.1 — offered no way to give the one field
+          the database insists on.
+        */}
+        <Field
+          label={
+            holdsFloat
+              ? 'The partner’s account number (optional)'
+              : 'The partner’s account number'
+          }
+          name="bankAccountNumber"
+          required={!holdsFloat}
+          value={bankAccount}
+          onChange={(event) => setBankAccount(event.target.value)}
+          hint={
+            holdsFloat
+              ? `Optional: this partner advances float, so the ${accountWord} has a float account of its own.`
+              : 'Required: this partner advances no float, so the account number is the only record of where the money is owed.'
+          }
+          error={result?.fieldErrors?.bankAccountNumber?.[0]}
         />
 
         <Field

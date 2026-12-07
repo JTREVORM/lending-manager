@@ -159,6 +159,33 @@ export function categoriesForModule(
     .map((category) => category.code);
 }
 
+/**
+ * The module a category belongs to, as a reader's label.
+ *
+ * Phase 7. Two reports asked this question and each answered it with
+ * `providerCategory === 'agency_banking' ? 'Agent Banking' : 'Mobile Money'`,
+ * which is the shape §4 forbids twice over: a category code compiled into a
+ * report, and a rule whose else-branch swallows every category it has not
+ * heard of. After F16 opened the registry, a provider under a category the
+ * Owner created — a waste-collection biller, a market-dues collector — was
+ * printed as "Mobile Money" on both the commission export and the commission
+ * section of the hub, because that was the else. Phase 7 browser acceptance
+ * of §11.18 found it.
+ *
+ * An unreadable or unassigned category prints its own code rather than a
+ * guessed module: a code in a cell is visibly a fallback, where the wrong
+ * module name is not. Declared here, beside the two modules, so the two
+ * readers cannot drift into two answers.
+ */
+export function agencyModuleLabel(
+  category: string,
+  categories: readonly AgencyCategoryModule[],
+): string {
+  const assigned = categories.find((row) => row.code === category)?.agencyModule;
+  if (assigned === undefined) return category;
+  return isAgencyModule(assigned) ? AGENCY_MODULE_META[assigned].label : assigned;
+}
+
 interface AgencyModuleMeta {
   /** The group's name in the rail, and the eyebrow on every screen in it. */
   readonly label: string;

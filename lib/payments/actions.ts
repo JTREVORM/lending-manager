@@ -45,7 +45,9 @@ import { toPublicError } from '@/lib/errors';
 import { logger } from '@/lib/logger';
 import { checkActorRateLimit } from '@/lib/security/rate-limit';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
-import { recordPaymentSchema, reversePaymentSchema } from '@/lib/validation/payment';
+import { recordPaymentSchemaFor, reversePaymentSchema } from '@/lib/validation/payment';
+import { getPaymentChannels } from '@/lib/data/finance';
+import { paymentMethodLabels, referenceRule } from '@/lib/domain/payment';
 import { describeFieldErrors, parseSafely } from '@/lib/validation/validate';
 import type { ActionResult } from '@/lib/auth/actions';
 
@@ -92,14 +94,23 @@ export async function recordPaymentAction(
   const limit = await checkActorRateLimit('payments.create', actor.profileId);
   if (!limit.allowed) return { ok: false, message: limit.message };
 
-  const parsed = parseSafely(recordPaymentSchema, {
-    loanId: formData.get('loanId'),
-    amount: formData.get('amount'),
-    paymentMethod: formData.get('paymentMethod'),
-    externalReference: formData.get('externalReference'),
-    idempotencyKey: formData.get('idempotencyKey'),
-    notes: formData.get('notes'),
-  });
+  // Phase 7, F17. The channel register, so the cross-field reference rule is
+  // the business's own and the refusal names the channel rather than
+  // comparing the code against the literal 'cash'. One query on a path that
+  // is about to write to the database anyway.
+  const channels = await getPaymentChannels();
+
+  const parsed = parseSafely(
+    recordPaymentSchemaFor(referenceRule(channels), paymentMethodLabels(channels)),
+    {
+      loanId: formData.get('loanId'),
+      amount: formData.get('amount'),
+      paymentMethod: formData.get('paymentMethod'),
+      externalReference: formData.get('externalReference'),
+      idempotencyKey: formData.get('idempotencyKey'),
+      notes: formData.get('notes'),
+    },
+  );
 
   if (!parsed.success) {
     return {

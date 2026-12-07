@@ -477,7 +477,11 @@ describeDb('the posting', () => {
       },
     ]);
     expect(unreferenced.ok).toBe(false);
-    expect(unreferenced.message).toContain('needs the reference');
+    // Phase 7, F17: the message names the channel, because the rule is its
+    // own column rather than "not cash".
+    expect(unreferenced.message).toContain(
+      'MTN Mobile Money benefit payments need the external reference',
+    );
 
     const second = await approvedMedicalClaim(100_000, 'Reference Test B');
     const overReferenced = await asUserCommitted(fx.manager, [
@@ -488,7 +492,9 @@ describeDb('the posting', () => {
       },
     ]);
     expect(overReferenced.ok).toBe(false);
-    expect(overReferenced.message).toContain('no network reference');
+    expect(overReferenced.message).toContain(
+      'Cash benefit payments carry no external reference',
+    );
   });
 });
 

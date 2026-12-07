@@ -10,7 +10,12 @@ import { PageHeader } from '@/components/ui/page-header';
 import { EmptyTableRow } from '@/components/ui/states';
 import { ROUTES } from '@/config/app';
 import { guardPermission } from '@/lib/auth/guard';
-import { getAgencyMoneyConsolidated, getAgencyMoneyDashboard } from '@/lib/data/agency';
+import { categoriesForModule } from '@/lib/agency/modules';
+import {
+  getAgencyCategoryModules,
+  getAgencyMoneyConsolidated,
+  getAgencyMoneyDashboard,
+} from '@/lib/data/agency';
 import { toUgx } from '@/lib/domain/money';
 
 export const metadata = { title: 'Mobile Money' };
@@ -37,12 +42,25 @@ export const metadata = { title: 'Mobile Money' };
 export default async function AgencyMoneyPage() {
   await guardPermission(ROUTES.agencyMoney, 'agency:reports');
 
+  // Scoped to this module. Both views are scoped by float model rather than
+  // by category, so since the Owner's decision 1 a bank corrected to
+  // `provider_float` would otherwise appear on the Mobile Money dashboard.
+  //
+  // Phase 7, QA-D1. The scope used to be the literal `['mobile_money']`, and
+  // a category an Owner registers has a code of its own — so this dashboard
+  // omitted a correctly provisioned Mobile Money provider entirely while
+  // `/agency/lines?module=mobile_money` listed it. The codes come from the
+  // register now. A register that cannot be read is said so rather than
+  // treated as "no narrowing", which would put the banks on this screen under
+  // a Mobile Money heading.
+  const registry = await getAgencyCategoryModules();
+  const categories = registry.ok
+    ? categoriesForModule('mobile_money', registry.rows)
+    : undefined;
+
   const [providers, lines] = await Promise.all([
-    // Scoped to this module. Both views are scoped by float model rather than
-    // by category, so since the Owner's decision 1 a bank corrected to
-    // `provider_float` would otherwise appear on the Mobile Money dashboard.
-    getAgencyMoneyConsolidated({ categories: ['mobile_money'] }),
-    getAgencyMoneyDashboard({ categories: ['mobile_money'] }),
+    getAgencyMoneyConsolidated(categories === undefined ? undefined : { categories }),
+    getAgencyMoneyDashboard(categories === undefined ? undefined : { categories }),
   ]);
 
   const header = (
@@ -54,6 +72,15 @@ export default async function AgencyMoneyPage() {
       back={{ href: ROUTES.agency, label: 'Agency Services' }}
     />
   );
+
+  if (!registry.ok) {
+    return (
+      <div className="min-w-0 space-y-4">
+        {header}
+        <AgencyReadError failure={registry} />
+      </div>
+    );
+  }
 
   if (!providers.ok) {
     return (

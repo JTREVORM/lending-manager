@@ -98,6 +98,7 @@ describeDb('tables', () => {
     // Phase 3: the lending-business customer record, its sensitive half, the
     // guarantors who vouch for them, the association between the two, and the
     // append-only staff commentary.
+    'cash_account_kinds',
     'cash_receipt_confirmations',
     'client_guarantors',
     'client_identities',
@@ -107,6 +108,7 @@ describeDb('tables', () => {
     'expenses',
     // Phase 11: approval thresholds, the overdraft rule and the low-float
     // levels. Separate from `business_settings`, which is about lending.
+    'finance_low_balance_thresholds',
     'finance_settings',
     // Phase 13: the versioned undertaking a guarantor signs. A new version is
     // appended; one in force is never reworded, because a signature points
@@ -220,6 +222,8 @@ describeDb('tables', () => {
     // stored, so there is no balance table here.
     'payment_allocations',
     // Phase 2: the capability vocabulary and the role-to-capability map.
+    'payment_channels',
+    'payment_registry_revisions',
     'permissions',
     'profiles',
     // Phase 9: fixed-window rate limit counters. Readable by nobody and
@@ -580,6 +584,7 @@ describeDb('foreign keys', () => {
       'benefit_payments.journal_entry_id -> journal_entries (r)',
       'benefit_payments.membership_id -> memberships (r)',
       'benefit_payments.paid_by -> profiles (n)',
+      'benefit_payments.payment_method -> payment_channels (r)',
       'benefit_payments.recipient_beneficiary_id -> member_beneficiaries (r)',
       'benefit_payments.reversal_journal_entry_id -> journal_entries (r)',
       'benefit_payments.reversed_by -> profiles (n)',
@@ -613,6 +618,8 @@ describeDb('foreign keys', () => {
       // evidence. `n` nulls: provenance degrades gracefully, because `created_by`
       // naming a deleted account is less useful than NULL and the audit trail
       // holds the authoritative record either way.
+      'cash_account_kinds.created_by -> profiles (r)',
+      'cash_account_kinds.updated_by -> profiles (r)',
       'cash_receipt_confirmations.account_id -> ledger_accounts (r)',
       'cash_receipt_confirmations.branch_id -> branches (r)',
       'cash_receipt_confirmations.confirmed_by -> profiles (r)',
@@ -640,6 +647,10 @@ describeDb('foreign keys', () => {
       'expenses.recorded_by -> profiles (n)',
       'expenses.reversal_entry_id -> journal_entries (r)',
       'expenses.reversed_by -> profiles (n)',
+      'finance_low_balance_thresholds.account_id -> ledger_accounts (r)',
+      'finance_low_balance_thresholds.cash_kind -> cash_account_kinds (r)',
+      'finance_low_balance_thresholds.created_by -> profiles (r)',
+      'finance_low_balance_thresholds.updated_by -> profiles (r)',
       'finance_settings.updated_by -> profiles (n)',
       'guarantor_consent_terms.created_by -> profiles (n)',
       'guarantor_identities.guarantor_id -> guarantors (c)',
@@ -652,6 +663,7 @@ describeDb('foreign keys', () => {
       'journal_lines.account_id -> ledger_accounts (r)',
       'journal_lines.entry_id -> journal_entries (c)',
       'ledger_accounts.branch_id -> branches (r)',
+      'ledger_accounts.cash_kind -> cash_account_kinds (r)',
       'ledger_accounts.parent_id -> ledger_accounts (r)',
       // Phase 13. The application's own answers and its own guarantors, all
       // `r` on the loan and on the people they name: an application is the
@@ -717,6 +729,7 @@ describeDb('foreign keys', () => {
       // deleted out from under it and no attribution may be degraded to NULL.
       'loan_payments.client_id -> clients (r)',
       'loan_payments.loan_id -> loans (r)',
+      'loan_payments.payment_method -> payment_channels (r)',
       'loan_payments.recorded_by -> profiles (r)',
       'loan_payments.reversed_by -> profiles (r)',
       // Phase 7. A penalty cascades with its loan, because a loan deleted
@@ -817,6 +830,7 @@ describeDb('foreign keys', () => {
       'meeting_fine_payments.income_account_id -> ledger_accounts (r)',
       'meeting_fine_payments.journal_entry_id -> journal_entries (r)',
       'meeting_fine_payments.membership_id -> memberships (r)',
+      'meeting_fine_payments.payment_method -> payment_channels (r)',
       'meeting_fine_payments.received_by -> profiles (n)',
       'meeting_fine_payments.reversal_entry_id -> journal_entries (r)',
       'meeting_fine_payments.reversed_by -> profiles (n)',
@@ -863,6 +877,7 @@ describeDb('foreign keys', () => {
       'membership_fee_receipts.client_id -> clients (r)',
       'membership_fee_receipts.journal_entry_id -> journal_entries (r)',
       'membership_fee_receipts.membership_id -> memberships (r)',
+      'membership_fee_receipts.payment_method -> payment_channels (r)',
       'membership_fee_receipts.policy_version_id -> membership_policy_versions (r)',
       'membership_fee_receipts.receiving_account_id -> ledger_accounts (r)',
       'membership_fee_receipts.recorded_by -> profiles (n)',
@@ -938,6 +953,10 @@ describeDb('foreign keys', () => {
       'payment_allocations.loan_id -> loans (r)',
       'payment_allocations.payment_id -> loan_payments (r)',
       'payment_allocations.penalty_id -> loan_penalties (r)',
+      'payment_channels.cash_kind -> cash_account_kinds (r)',
+      'payment_channels.created_by -> profiles (r)',
+      'payment_channels.updated_by -> profiles (r)',
+      'payment_registry_revisions.changed_by -> profiles (r)',
       'profiles.auth_user_id -> users (r)',
       // Phase 11. RESTRICT: a branch with staff assigned to it cannot be
       // removed while they are. NULL on the column means unrestricted
@@ -966,6 +985,7 @@ describeDb('foreign keys', () => {
       'savings_transactions.client_id -> clients (r)',
       'savings_transactions.journal_entry_id -> journal_entries (r)',
       'savings_transactions.membership_id -> memberships (r)',
+      'savings_transactions.payment_method -> payment_channels (r)',
       'savings_transactions.recorded_by -> profiles (r)',
       'savings_transactions.reverses_transaction_id -> savings_transactions (r)',
       'savings_transactions.savings_account_id -> savings_accounts (r)',

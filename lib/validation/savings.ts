@@ -40,7 +40,12 @@ import {
   OFFERABLE_CONSENT_METHODS,
   type ConsentMethod,
 } from '@/lib/domain/savings';
-import { PAYMENT_METHODS } from '@/lib/domain/payment';
+import {
+  PAYMENT_METHOD_CODE,
+  paymentMethodLabel,
+  type PaymentMethodLabels,
+  type ReferenceRule,
+} from '@/lib/domain/payment';
 import {
   businessDateSchema,
   optionalString,
@@ -48,10 +53,20 @@ import {
   uuidSchema,
 } from './common';
 
-/** Reuses the payment vocabulary: savings arrive at the same counter. */
-export const savingsMethodSchema = z.enum(PAYMENT_METHODS, {
-  error: 'Choose how the money was received.',
-});
+/**
+ * Reuses the payment vocabulary: savings arrive at the same counter.
+ *
+ * A shape, not an enum. Phase 7, F17: `public.payment_channels` is the
+ * vocabulary, and a channel the Owner registered must reach this schema. The
+ * `RESTRICT` foreign key on `savings_transactions.payment_method` is what
+ * refuses one that does not exist.
+ */
+export const savingsMethodSchema = z
+  .string({ error: 'Choose how the money was received.' })
+  .trim()
+  .min(2, 'Choose how the money was received.')
+  .max(32, 'Choose how the money was received.')
+  .regex(PAYMENT_METHOD_CODE, 'Choose how the money was received.');
 
 /**
  * A savings amount, in whole shillings.
@@ -106,8 +121,16 @@ export const savingsIdempotencyKeySchema = uuidSchema;
 function refineReference(
   value: { readonly paymentMethod: string; readonly externalReference?: string | null },
   ctx: z.RefinementCtx,
+  rule: ReferenceRule = {},
+  labels: PaymentMethodLabels = {},
 ): void {
-  const isCash = value.paymentMethod === 'cash';
+  // Phase 7, F17. Was `value.paymentMethod === 'cash'`. A code the caller
+  // gave no rule for is left alone: the posting function refuses it, naming
+  // the channels in use, which is a better message than a guess here.
+  const requires = rule[value.paymentMethod];
+  if (requires === undefined) return;
+
+  const isCash = !requires;
   const reference = value.externalReference ?? null;
 
   if (!isCash && reference === null) {
@@ -123,10 +146,30 @@ function refineReference(
     ctx.addIssue({
       code: 'custom',
       path: ['externalReference'],
-      message:
-        'A cash deposit has no network reference. Its transaction number is its reference.',
+      message: `${paymentMethodLabel(value.paymentMethod, labels)} deposits carry no external reference. The transaction number is the reference.`,
     });
   }
+}
+
+/**
+ * The reference refiner, bound to the register's answer.
+ *
+ * Phase 7, F17. Each money-moving schema below is a factory taking this, with
+ * a module-level constant for a caller that has no register: the shape is
+ * still checked, the cross-field rule is skipped, and the database still
+ * refuses a reference that does not belong. The actions use the factories, so
+ * a staff member is told before they confirm.
+ */
+export function referenceRefiner(
+  rule: ReferenceRule = {},
+  labels: PaymentMethodLabels = {},
+): (
+  value: { readonly paymentMethod: string; readonly externalReference?: string | null },
+  ctx: z.RefinementCtx,
+) => void {
+  return (value, ctx) => {
+    refineReference(value, ctx, rule, labels);
+  };
 }
 
 const optionalReference = z
@@ -265,75 +308,85 @@ function refineConsentEvidence(
  * The fee **amount** is absent. It comes from the membership's policy version
  * inside the function, so a caller cannot enrol somebody for a shilling.
  */
-export const enrolMemberSchema = z
-  .object({
-    clientId: uuidSchema,
-    paymentMethod: savingsMethodSchema,
-    externalReference: optionalReference,
-    idempotencyKey: savingsIdempotencyKeySchema,
+export function enrolMemberSchemaFor(
+  rule: ReferenceRule = {},
+  labels: PaymentMethodLabels = {},
+) {
+  return z
+    .object({
+      clientId: uuidSchema,
+      paymentMethod: savingsMethodSchema,
+      externalReference: optionalReference,
+      idempotencyKey: savingsIdempotencyKeySchema,
 
-    consentMethod: consentMethodSchema,
-    signatureName: signatureNameSchema,
-    signaturePath: z
-      .union([signaturePathSchema, z.literal('')])
-      .transform((value) => (value === '' ? null : value))
-      .nullable()
-      .optional(),
-    witnessProfileId: z
-      .union([uuidSchema, z.literal('')])
-      .transform((value) => (value === '' ? null : value))
-      .nullable()
-      .optional(),
-    challengeId: z
-      .union([uuidSchema, z.literal('')])
-      .transform((value) => (value === '' ? null : value))
-      .nullable()
-      .optional(),
+      consentMethod: consentMethodSchema,
+      signatureName: signatureNameSchema,
+      signaturePath: z
+        .union([signaturePathSchema, z.literal('')])
+        .transform((value) => (value === '' ? null : value))
+        .nullable()
+        .optional(),
+      witnessProfileId: z
+        .union([uuidSchema, z.literal('')])
+        .transform((value) => (value === '' ? null : value))
+        .nullable()
+        .optional(),
+      challengeId: z
+        .union([uuidSchema, z.literal('')])
+        .transform((value) => (value === '' ? null : value))
+        .nullable()
+        .optional(),
 
-    /** A first deposit taken at the counter, at the same time. Optional. */
-    initialDeposit: z
-      .union([savingsAmountSchema, z.literal('')])
-      .transform((value) => (value === '' ? null : value))
-      .nullable()
-      .optional(),
-    depositReference: optionalReference,
-    notes: optionalString(1_000),
-  })
-  .superRefine((value, ctx) => {
-    refineReference(value, ctx);
-    refineConsentEvidence(value, ctx);
+      /** A first deposit taken at the counter, at the same time. Optional. */
+      initialDeposit: z
+        .union([savingsAmountSchema, z.literal('')])
+        .transform((value) => (value === '' ? null : value))
+        .nullable()
+        .optional(),
+      depositReference: optionalReference,
+      notes: optionalString(1_000),
+    })
+    .superRefine((value, ctx) => {
+      refineReference(value, ctx, rule, labels);
+      refineConsentEvidence(value, ctx);
 
-    // The deposit rides on the same payment method as the fee, because it is
-    // the same money arriving at the same counter in the same act. So its
-    // reference follows the same rule.
-    const isCash = value.paymentMethod === 'cash';
-    const depositReference = value.depositReference ?? null;
+      // The deposit rides on the same payment channel as the fee, because it is
+      // the same money arriving at the same counter in the same act. So its
+      // reference follows the same rule — read from the channel's own row, not
+      // from a comparison against the literal 'cash'.
+      const requires = rule[value.paymentMethod];
+      const isCash = requires === false;
+      const depositReference = value.depositReference ?? null;
 
-    if ((value.initialDeposit ?? null) === null && depositReference !== null) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['depositReference'],
-        message: 'There is no deposit for this reference to belong to.',
-      });
-    }
-
-    if ((value.initialDeposit ?? null) !== null) {
-      if (!isCash && depositReference === null) {
+      if ((value.initialDeposit ?? null) === null && depositReference !== null) {
         ctx.addIssue({
           code: 'custom',
           path: ['depositReference'],
-          message: 'Enter the reference for the deposit as well as for the fee.',
+          message: 'There is no deposit for this reference to belong to.',
         });
       }
-      if (isCash && depositReference !== null) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['depositReference'],
-          message: 'A cash deposit has no network reference.',
-        });
+
+      if ((value.initialDeposit ?? null) !== null && requires !== undefined) {
+        if (!isCash && depositReference === null) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['depositReference'],
+            message: 'Enter the reference for the deposit as well as for the fee.',
+          });
+        }
+        if (isCash && depositReference !== null) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['depositReference'],
+            message: `${paymentMethodLabel(value.paymentMethod, labels)} deposits carry no external reference.`,
+          });
+        }
       }
-    }
-  });
+    });
+}
+
+/** The shape alone, for a caller with no register to hand. */
+export const enrolMemberSchema = enrolMemberSchemaFor();
 
 export type EnrolMemberInput = z.infer<typeof enrolMemberSchema>;
 
@@ -346,16 +399,24 @@ export type EnrolMemberInput = z.infer<typeof enrolMemberSchema>;
  * against the policy and refuses a mismatch rather than accepting whatever
  * arrives.
  */
-export const recordMembershipFeeSchema = z
-  .object({
-    membershipId: uuidSchema,
-    amount: savingsAmountSchema,
-    paymentMethod: savingsMethodSchema,
-    externalReference: optionalReference,
-    idempotencyKey: savingsIdempotencyKeySchema,
-    notes: optionalString(1_000),
-  })
-  .superRefine(refineReference);
+export function recordMembershipFeeSchemaFor(
+  rule?: ReferenceRule,
+  labels?: PaymentMethodLabels,
+) {
+  return z
+    .object({
+      membershipId: uuidSchema,
+      amount: savingsAmountSchema,
+      paymentMethod: savingsMethodSchema,
+      externalReference: optionalReference,
+      idempotencyKey: savingsIdempotencyKeySchema,
+      notes: optionalString(1_000),
+    })
+    .superRefine(referenceRefiner(rule, labels));
+}
+
+/** The shape alone, for a caller with no register to hand. */
+export const recordMembershipFeeSchema = recordMembershipFeeSchemaFor();
 
 export type RecordMembershipFeeInput = z.infer<typeof recordMembershipFeeSchema>;
 
@@ -407,16 +468,24 @@ export const redeemConsentCodeSchema = z.object({
 export const openSavingsAccountSchema = z.object({ membershipId: uuidSchema });
 
 /** Recording a deposit at the counter. */
-export const recordSavingsDepositSchema = z
-  .object({
-    savingsAccountId: uuidSchema,
-    amount: savingsAmountSchema,
-    paymentMethod: savingsMethodSchema,
-    externalReference: optionalReference,
-    idempotencyKey: savingsIdempotencyKeySchema,
-    notes: optionalString(1_000),
-  })
-  .superRefine(refineReference);
+export function recordSavingsDepositSchemaFor(
+  rule?: ReferenceRule,
+  labels?: PaymentMethodLabels,
+) {
+  return z
+    .object({
+      savingsAccountId: uuidSchema,
+      amount: savingsAmountSchema,
+      paymentMethod: savingsMethodSchema,
+      externalReference: optionalReference,
+      idempotencyKey: savingsIdempotencyKeySchema,
+      notes: optionalString(1_000),
+    })
+    .superRefine(referenceRefiner(rule, labels));
+}
+
+/** The shape alone, for a caller with no register to hand. */
+export const recordSavingsDepositSchema = recordSavingsDepositSchemaFor();
 
 export type RecordSavingsDepositInput = z.infer<typeof recordSavingsDepositSchema>;
 
@@ -468,14 +537,22 @@ export const decideWithdrawalSchema = z
 export type DecideWithdrawalInput = z.infer<typeof decideWithdrawalSchema>;
 
 /** Paying an approved withdrawal. */
-export const postWithdrawalSchema = z
-  .object({
-    requestId: uuidSchema,
-    paymentMethod: savingsMethodSchema,
-    externalReference: optionalReference,
-    idempotencyKey: savingsIdempotencyKeySchema,
-  })
-  .superRefine(refineReference);
+export function postWithdrawalSchemaFor(
+  rule?: ReferenceRule,
+  labels?: PaymentMethodLabels,
+) {
+  return z
+    .object({
+      requestId: uuidSchema,
+      paymentMethod: savingsMethodSchema,
+      externalReference: optionalReference,
+      idempotencyKey: savingsIdempotencyKeySchema,
+    })
+    .superRefine(referenceRefiner(rule, labels));
+}
+
+/** The shape alone, for a caller with no register to hand. */
+export const postWithdrawalSchema = postWithdrawalSchemaFor();
 
 export type PostWithdrawalInput = z.infer<typeof postWithdrawalSchema>;
 

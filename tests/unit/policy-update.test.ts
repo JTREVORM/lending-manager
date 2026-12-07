@@ -5,7 +5,13 @@ import {
   outstandingPolicyDecisions,
   type PolicyDecisionState,
 } from '@/lib/domain/membership';
-import { policyUpdateSchema } from '@/lib/validation/policy-update';
+import {
+  policyUpdateSchema,
+  policyUpdateSchemaFor,
+} from '@/lib/validation/policy-update';
+import { paymentMethodLabels, referenceRule } from '@/lib/domain/payment';
+
+import { TEST_CHANNELS } from '../helpers/channels';
 
 const ID = '00000000-0000-4000-8000-000000000001';
 const OTHER = '00000000-0000-4000-8000-000000000002';
@@ -71,22 +77,54 @@ describe('policy implementation validation', () => {
     },
   );
 
-  it('requires a network reference only for a network or bank payment', () => {
+  it('requires a network reference where the channel demands one', () => {
+    // Phase 7, F17. This was "only for a network or bank payment", over a
+    // four-value enum — the one payment in the system a fine could be taken
+    // through. The rule is now the channel's own `requires_external_reference`
+    // column, supplied by the action from the register, so a fine can be
+    // taken through a channel the Owner registered.
     const base = { operation: 'collect_fine', fineId: ID, key: OTHER, amount: '5000' };
+    const schema = policyUpdateSchemaFor(
+      referenceRule(TEST_CHANNELS),
+      paymentMethodLabels(TEST_CHANNELS),
+    );
+
+    expect(schema.safeParse({ ...base, method: 'cash', reference: '' }).success).toBe(
+      true,
+    );
     expect(
-      policyUpdateSchema.safeParse({ ...base, method: 'cash', reference: '' }).success,
+      schema.safeParse({ ...base, method: 'cash', reference: 'TX1234' }).success,
+    ).toBe(false);
+    expect(schema.safeParse({ ...base, method: 'bank', reference: '' }).success).toBe(
+      false,
+    );
+    expect(
+      schema.safeParse({ ...base, method: 'bank', reference: 'TX1234' }).success,
+    ).toBe(true);
+
+    // The channel registered after the release: accepted, with no reference,
+    // because that is what its own row says.
+    expect(
+      schema.safeParse({ ...base, method: 'sacco_counter', reference: '' }).success,
     ).toBe(true);
     expect(
-      policyUpdateSchema.safeParse({ ...base, method: 'cash', reference: 'TX1234' })
-        .success,
+      schema.safeParse({ ...base, method: 'sacco_counter', reference: 'TX1234' }).success,
     ).toBe(false);
+  });
+
+  it('leaves a fine paid through an unknown channel to the posting function', () => {
+    // With no register to hand, the shape is checked and the rule is the
+    // database's: `post_meeting_fine_payment` refuses a code no channel holds.
+    const base = { operation: 'collect_fine', fineId: ID, key: OTHER, amount: '5000' };
+
     expect(
-      policyUpdateSchema.safeParse({ ...base, method: 'bank', reference: '' }).success,
-    ).toBe(false);
-    expect(
-      policyUpdateSchema.safeParse({ ...base, method: 'bank', reference: 'TX1234' })
+      policyUpdateSchema.safeParse({ ...base, method: 'never_registered', reference: '' })
         .success,
     ).toBe(true);
+    expect(
+      policyUpdateSchema.safeParse({ ...base, method: 'Not A Code', reference: '' })
+        .success,
+    ).toBe(false);
   });
 
   it('requires a real membership identifier for a death confirmation', () => {

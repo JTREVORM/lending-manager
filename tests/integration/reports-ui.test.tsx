@@ -18,9 +18,12 @@ import type {
   ArrearsReportRow,
   CollectionReport,
   CollectionRow,
+  DayTotals,
   PortfolioReport,
   PortfolioRow,
 } from '@/lib/data/reports';
+
+import { TEST_CHANNELS } from '../helpers/channels';
 
 /**
  * The Phase 8 reports.
@@ -80,6 +83,29 @@ const collectionRow = (overrides: Partial<CollectionRow> = {}): CollectionRow =>
   ...overrides,
 });
 
+/** The codes the collection fixtures split by: the register's own. */
+const METHOD_CODES: readonly string[] = TEST_CHANNELS.map((channel) => channel.code);
+
+/**
+ * One bucket of a day, week or month breakdown.
+ *
+ * Phase 7, F17: `cash`, `mtn`, `airtel` and `bank` were four fields on
+ * `DayTotals`, so a fifth channel's money was in `collected` and in no column.
+ * The bucket now carries `byMethod`, and all of it is attributed to `cash`
+ * here because that is what these tests are about — whether a breakdown is
+ * shown at all, not how it splits.
+ */
+const dayTotals = (key: string, collected: number, paymentCount: number): DayTotals => ({
+  key,
+  collected: toUgx(collected),
+  paymentCount,
+  byMethod: Object.fromEntries(
+    METHOD_CODES.map((code) => [code, code === 'cash' ? toUgx(collected) : ZERO]),
+  ),
+  reversedAmount: ZERO,
+  reversedCount: 0,
+});
+
 const collectionReport = (
   rows: readonly CollectionRow[],
   overrides: Partial<CollectionReport> = {},
@@ -94,25 +120,21 @@ const collectionReport = (
     totals: {
       collected: sum((row) => row.effectiveAmount),
       paymentCount: effective.length,
-      byMethod: {
-        cash: sum((row) => (row.paymentMethod === 'cash' ? row.effectiveAmount : 0)),
-        mtn_mobile_money: sum((row) =>
-          row.paymentMethod === 'mtn_mobile_money' ? row.effectiveAmount : 0,
-        ),
-        airtel_money: sum((row) =>
-          row.paymentMethod === 'airtel_money' ? row.effectiveAmount : 0,
-        ),
-        bank: sum((row) => (row.paymentMethod === 'bank' ? row.effectiveAmount : 0)),
-      },
-      countByMethod: {
-        cash: effective.filter((row) => row.paymentMethod === 'cash').length,
-        mtn_mobile_money: effective.filter(
-          (row) => row.paymentMethod === 'mtn_mobile_money',
-        ).length,
-        airtel_money: effective.filter((row) => row.paymentMethod === 'airtel_money')
-          .length,
-        bank: effective.filter((row) => row.paymentMethod === 'bank').length,
-      },
+      // Phase 7, F17: summed per method code found in the rows, over the
+      // register's codes. Four named keys here would have made this fixture
+      // the last place in the repository that decided what a method can be.
+      byMethod: Object.fromEntries(
+        METHOD_CODES.map((code) => [
+          code,
+          sum((row) => (row.paymentMethod === code ? row.effectiveAmount : 0)),
+        ]),
+      ),
+      countByMethod: Object.fromEntries(
+        METHOD_CODES.map((code) => [
+          code,
+          effective.filter((row) => row.paymentMethod === code).length,
+        ]),
+      ),
       principalCollected: sum((row) => row.principalCollected),
       interestCollected: sum((row) => row.interestCollected),
       penaltyCollected: sum((row) => row.penaltyCollected),
@@ -123,6 +145,10 @@ const collectionReport = (
     byDay: [],
     byWeek: [],
     byMonth: [],
+    methods: TEST_CHANNELS.map((channel) => ({
+      code: channel.code,
+      name: channel.name,
+    })),
     truncated: false,
     matchedRows: rows.length,
     exportRows: rows,
@@ -354,9 +380,13 @@ describe('the collection report', () => {
       />,
     );
 
-    expect(
-      screen.getByText(/Cash, MTN and Airtel add up to the collected total/i),
-    ).toBeInTheDocument();
+    // Phase 7, F17: the sentence names whichever channels the report covers,
+    // from `report.methods`, rather than the three it was written with. A
+    // fixed sentence beside a dynamic breakdown would promise a parity the
+    // figures above it were no longer showing.
+    expect(screen.getByText(/add up to the collected total/i)).toHaveTextContent(
+      'Cash, MTN Mobile Money, Airtel Money, Bank transfer and Sacco counter',
+    );
     expect(
       screen.getByText(/Principal, interest and penalty collected also add up to it/i),
     ).toBeInTheDocument();
@@ -405,19 +435,7 @@ describe('the collection report', () => {
 
   it('shows the breakdowns only when there is more than one bucket', () => {
     const single = collectionReport([collectionRow()], {
-      byDay: [
-        {
-          key: '2026-10-04',
-          collected: toUgx(4_000),
-          paymentCount: 1,
-          cash: toUgx(4_000),
-          mtn: ZERO,
-          airtel: ZERO,
-          bank: ZERO,
-          reversedAmount: ZERO,
-          reversedCount: 0,
-        },
-      ],
+      byDay: [dayTotals('2026-10-04', 4_000, 1)],
     });
 
     const { unmount } = render(
@@ -431,20 +449,7 @@ describe('the collection report', () => {
     render(
       <CollectionReportView
         report={collectionReport([collectionRow()], {
-          byDay: [
-            ...single.byDay,
-            {
-              key: '2026-10-05',
-              collected: toUgx(8_000),
-              paymentCount: 2,
-              cash: toUgx(8_000),
-              mtn: ZERO,
-              airtel: ZERO,
-              bank: ZERO,
-              reversedAmount: ZERO,
-              reversedCount: 0,
-            },
-          ],
+          byDay: [...single.byDay, dayTotals('2026-10-05', 8_000, 2)],
         })}
         timeZone={TIMEZONE}
       />,

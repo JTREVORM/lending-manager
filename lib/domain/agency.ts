@@ -194,6 +194,23 @@ export interface AgencyProviderRow {
   readonly code: string;
   readonly name: string;
   readonly category: string;
+  /**
+   * Which Agency module this provider belongs to, read from its category's
+   * row in the register.
+   *
+   * Phase 7, QA-D1. Four money routes decided module membership with
+   * `category === 'mobile_money'`, which was the same answer only while that
+   * was the one category in the module. A category an Owner registers has a
+   * code of its own, so a correctly provisioned Mobile Money provider was
+   * invisible to its own module: `/agency/money/<code>` answered 404 while
+   * `/agency/lines?module=mobile_money` listed it. The module travels with
+   * the provider now, so a screen cannot ask the question the old way.
+   *
+   * `null` when the category's row could not be read — never guessed. A
+   * caller that must decide membership treats `null` as "not this module"
+   * only where a wrong yes would be worse than a wrong no, and says why.
+   */
+  readonly agencyModule: string | null;
   readonly floatModel: FloatModel;
   readonly commissionModel: CommissionModel;
   readonly commissionRateBps: number | null;
@@ -213,6 +230,19 @@ export interface AgencyServiceTypeRow {
   readonly maxSingleTransaction: UgxAmount | null;
   readonly requiresApprovalAbove: UgxAmount | null;
   readonly isActive: boolean;
+  /**
+   * What this service asks the cashier for — §11.9.
+   *
+   * Three booleans the Owner sets when registering or revising the service,
+   * and the counter reads to decide what to put on the form. The database
+   * refuses a transaction that omits any of them (SQLSTATE P0001, in
+   * `record_agency_transaction`), so a counter that did not read them asked
+   * for a meter number as "Customer identifier (optional)" and let the
+   * cashier discover the rule from a refusal.
+   */
+  readonly requiresMeterNumber: boolean;
+  readonly requiresAccountNumber: boolean;
+  readonly requiresCustomerName: boolean;
 }
 
 /** The states a reconciliation can be in. */
@@ -837,26 +867,6 @@ export function isAgencyProviderCategoryCode(
 ): value is AgencyProviderCategory {
   return typeof value === 'string' && /^[a-z][a-z0-9_]{1,31}$/.test(value);
 }
-
-/**
- * The seven categories the database is seeded with.
- *
- * Kept for exactly two purposes, and not as a vocabulary: the seed assertions
- * in `tests/db`, and the two modules' default roster category in
- * `lib/agency/modules.ts`, which has to name *a* category to open the
- * registered-accounts screen on. Nothing reads it to decide what a category
- * list contains, and `tests/integration/no-provider-hardcoding.test.ts`
- * asserts that no screen does.
- */
-export const SEEDED_AGENCY_PROVIDER_CATEGORIES = [
-  'mobile_money',
-  'agency_banking',
-  'utility',
-  'school_fees',
-  'tv_subscription',
-  'airtime_data',
-  'other',
-] as const;
 
 /**
  * One agent account or agent line, with its identity and today's position.

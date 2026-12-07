@@ -423,6 +423,19 @@ export const ROUTES = {
    */
   loanProducts: '/settings/products',
   newLoanProduct: '/settings/products/new',
+  /**
+   * Phase 7, F17. The cash-kind and payment-channel registers.
+   *
+   * Its own route for the reason products have one: a list, a register form,
+   * a revision form and an audit trail is not a section of a page. And it is
+   * under `/settings` rather than `/finance` because it is configuration —
+   * what the business calls its accounts and which channels it takes money
+   * through — rather than accounting: nothing on it posts a journal entry.
+   *
+   * Read on `finance:settings`, the same capability the seven database
+   * functions require, so the screen and the database refuse the same people.
+   */
+  paymentRegistries: '/settings/payments',
 
   users: '/users',
   audit: '/audit',

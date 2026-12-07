@@ -216,6 +216,10 @@ export default async function AgencyReportsPage({
     bankings,
     floatByProvider,
     commissionDaily,
+    // The same rows the filter was resolved from. The two Module columns read
+    // them; an unreadable registry leaves them empty and those cells print
+    // the category code rather than a guessed module.
+    categoryModules: categoryModules.ok ? categoryModules.rows : [],
   };
 
   const section = AGENCY_REPORT_SECTION_META[filter.section];

@@ -11,10 +11,13 @@ import { useFocusWhen } from '@/components/ui/focus-on-appear';
 import { Money } from '@/components/ui/money';
 import { ROUTES } from '@/config/app';
 import {
-  PAYMENT_METHODS,
-  PAYMENT_METHOD_LABELS,
-  isMobileMoney,
+  channelLabel,
+  EXTERNAL_REFERENCE_LABEL,
+  externalReferenceHint,
+  findPaymentChannel,
+  offeredChannels,
   requiresExternalReference,
+  type PaymentChannel,
   type PaymentMethod,
 } from '@/lib/domain/payment';
 import { formatUgx, toUgx } from '@/lib/domain/money';
@@ -111,6 +114,7 @@ export function EnrolmentForm({
   idempotencyKey,
   canCreateLogin = false,
   existingAccount = null,
+  channels,
 }: {
   readonly clientId: string;
   readonly clientName: string;
@@ -134,6 +138,12 @@ export function EnrolmentForm({
     readonly hasLogin: boolean;
     readonly phone: string | null;
   } | null;
+  /**
+   * The payment channels in use, from the register. Phase 7, F17: the
+   * business's own list, not four literals compiled into this file, so a
+   * channel the Owner registers appears here without a release.
+   */
+  readonly channels: readonly PaymentChannel[];
 }) {
   const router = useRouter();
 
@@ -166,7 +176,11 @@ export function EnrolmentForm({
 
   const [signatureName, setSignatureName] = useState(clientName);
   const [witnessProfileId, setWitnessProfileId] = useState('');
-  const [method, setMethod] = useState<PaymentMethod>('cash');
+  const [method, setMethod] = useState<PaymentMethod>(channels[0]?.code ?? '');
+
+  // The channel's own row decides whether a reference is required and what
+  // the field says. Phase 7, F17.
+  const channel = findPaymentChannel(channels, method);
   const [reference, setReference] = useState('');
   const [depositText, setDepositText] = useState('');
   const [depositReference, setDepositReference] = useState('');
@@ -183,10 +197,10 @@ export function EnrolmentForm({
     ? Number(depositText.replace(/[\s,]/g, ''))
     : null;
 
-  const referenceMissing = requiresExternalReference(method) && reference.trim() === '';
+  const referenceMissing = requiresExternalReference(channel) && reference.trim() === '';
   const depositReferenceMissing =
     parsedDeposit !== null &&
-    requiresExternalReference(method) &&
+    requiresExternalReference(channel) &&
     depositReference.trim() === '';
 
   // A ticked box with an empty password would be refused by the action after
@@ -351,11 +365,11 @@ export function EnrolmentForm({
                   How was the fee paid?
                 </legend>
                 <div className="flex min-w-0 flex-wrap gap-2">
-                  {PAYMENT_METHODS.map((candidate) => (
+                  {offeredChannels(channels).map((candidate) => (
                     <label
-                      key={candidate}
+                      key={candidate.code}
                       className={`focus-within:outline-accent inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 text-sm focus-within:outline-2 focus-within:outline-offset-2 ${
-                        method === candidate
+                        method === candidate.code
                           ? 'border-accent bg-accent-surface text-accent'
                           : 'border-border text-text'
                       }`}
@@ -363,27 +377,23 @@ export function EnrolmentForm({
                       <input
                         type="radio"
                         name="paymentMethod"
-                        value={candidate}
-                        checked={method === candidate}
+                        value={candidate.code}
+                        checked={method === candidate.code}
                         onChange={() => {
-                          setMethod(candidate);
+                          setMethod(candidate.code);
                         }}
                         className="sr-only"
                       />
-                      {PAYMENT_METHOD_LABELS[candidate]}
+                      {candidate.name}
                     </label>
                   ))}
                 </div>
               </fieldset>
 
               <div className="mt-4 space-y-4">
-                {requiresExternalReference(method) ? (
+                {requiresExternalReference(channel) ? (
                   <Field
-                    label={
-                      isMobileMoney(method)
-                        ? 'Transaction reference for the fee'
-                        : 'Transfer reference for the fee'
-                    }
+                    label={`${EXTERNAL_REFERENCE_LABEL} for the fee`}
                     name="externalReference"
                     type="text"
                     autoComplete="off"
@@ -394,11 +404,12 @@ export function EnrolmentForm({
                       setReference(event.target.value);
                     }}
                     error={result?.fieldErrors?.externalReference?.[0]}
+                    hint={externalReferenceHint(channel)}
                   />
                 ) : (
                   <p className="text-text-muted text-sm">
-                    A cash payment has no network reference. Its receipt number is its
-                    reference.
+                    {channelLabel(channels, method)} payments carry no external reference.
+                    The receipt number is the reference.
                   </p>
                 )}
 
@@ -416,7 +427,7 @@ export function EnrolmentForm({
                   hint={`If the member is paying into savings today as well. ${formatUgx(toUgx(monthlySavingsMinimum))} is the monthly minimum.`}
                 />
 
-                {parsedDeposit !== null && requiresExternalReference(method) ? (
+                {parsedDeposit !== null && requiresExternalReference(channel) ? (
                   <Field
                     label="Transaction reference for the deposit"
                     name="depositReference"
@@ -520,11 +531,11 @@ export function EnrolmentForm({
             <input type="hidden" name="signatureName" value={signatureName} />
             <input type="hidden" name="witnessProfileId" value={witnessProfileId} />
             <input type="hidden" name="paymentMethod" value={method} />
-            {requiresExternalReference(method) ? (
+            {requiresExternalReference(channel) ? (
               <input type="hidden" name="externalReference" value={reference} />
             ) : null}
             <input type="hidden" name="initialDeposit" value={depositText} />
-            {parsedDeposit !== null && requiresExternalReference(method) ? (
+            {parsedDeposit !== null && requiresExternalReference(channel) ? (
               <input type="hidden" name="depositReference" value={depositReference} />
             ) : null}
             <input type="hidden" name="notes" value={notes} />
@@ -563,7 +574,7 @@ export function EnrolmentForm({
               </Confirm>
               <Confirm label="Signed as">{signatureName}</Confirm>
               <Confirm label="Method">
-                {PAYMENT_METHOD_LABELS[method]}
+                {channelLabel(channels, method)}
                 {reference.trim() === '' ? null : (
                   <span className="text-text-muted block font-mono text-xs">
                     {reference.trim().toUpperCase()}

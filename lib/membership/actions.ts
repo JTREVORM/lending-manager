@@ -56,11 +56,11 @@ import { provisionPortalAccount } from '@/lib/clients/portal-accounts';
 import { checkActorRateLimit } from '@/lib/security/rate-limit';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import {
-  enrolMemberSchema,
+  enrolMemberSchemaFor,
   issueConsentCodeSchema,
   issueMembershipCardSchema,
   recordConsentSchema,
-  recordMembershipFeeSchema,
+  recordMembershipFeeSchemaFor,
   redeemConsentCodeSchema,
   reverseMembershipFeeSchema,
 } from '@/lib/validation/savings';
@@ -70,6 +70,8 @@ import {
 } from '@/lib/validation/client';
 import { parseSafely } from '@/lib/validation/validate';
 import type { ActionResult } from '@/lib/auth/actions';
+import { getPaymentChannels } from '@/lib/data/finance';
+import { paymentMethodLabels, referenceRule } from '@/lib/domain/payment';
 
 export interface MembershipActionResult extends ActionResult {
   readonly membershipId?: string;
@@ -129,20 +131,28 @@ export async function enrolMemberAction(
   const limit = await checkActorRateLimit('membership.enrol', actor.profileId);
   if (!limit.allowed) return { ok: false, message: limit.message };
 
-  const parsed = parseSafely(enrolMemberSchema, {
-    clientId: formData.get('clientId'),
-    paymentMethod: formData.get('paymentMethod'),
-    externalReference: formData.get('externalReference'),
-    idempotencyKey: formData.get('idempotencyKey'),
-    consentMethod: formData.get('consentMethod'),
-    signatureName: formData.get('signatureName'),
-    signaturePath: formData.get('signaturePath'),
-    witnessProfileId: formData.get('witnessProfileId'),
-    challengeId: formData.get('challengeId'),
-    initialDeposit: formData.get('initialDeposit'),
-    depositReference: formData.get('depositReference'),
-    notes: formData.get('notes'),
-  });
+  // Phase 7, F17. The channel register, so the cross-field reference rule is
+  // the business's own and the refusal names the channel. One query on a path
+  // that is about to write to the database anyway.
+  const channels = await getPaymentChannels();
+
+  const parsed = parseSafely(
+    enrolMemberSchemaFor(referenceRule(channels), paymentMethodLabels(channels)),
+    {
+      clientId: formData.get('clientId'),
+      paymentMethod: formData.get('paymentMethod'),
+      externalReference: formData.get('externalReference'),
+      idempotencyKey: formData.get('idempotencyKey'),
+      consentMethod: formData.get('consentMethod'),
+      signatureName: formData.get('signatureName'),
+      signaturePath: formData.get('signaturePath'),
+      witnessProfileId: formData.get('witnessProfileId'),
+      challengeId: formData.get('challengeId'),
+      initialDeposit: formData.get('initialDeposit'),
+      depositReference: formData.get('depositReference'),
+      notes: formData.get('notes'),
+    },
+  );
 
   if (!parsed.success) {
     return {
@@ -314,14 +324,22 @@ export async function recordMembershipFeeAction(
   const limit = await checkActorRateLimit('membership.fee', actor.profileId);
   if (!limit.allowed) return { ok: false, message: limit.message };
 
-  const parsed = parseSafely(recordMembershipFeeSchema, {
-    membershipId: formData.get('membershipId'),
-    amount: formData.get('amount'),
-    paymentMethod: formData.get('paymentMethod'),
-    externalReference: formData.get('externalReference'),
-    idempotencyKey: formData.get('idempotencyKey'),
-    notes: formData.get('notes'),
-  });
+  // Phase 7, F17. The channel register, so the cross-field reference rule is
+  // the business's own and the refusal names the channel. One query on a path
+  // that is about to write to the database anyway.
+  const channels = await getPaymentChannels();
+
+  const parsed = parseSafely(
+    recordMembershipFeeSchemaFor(referenceRule(channels), paymentMethodLabels(channels)),
+    {
+      membershipId: formData.get('membershipId'),
+      amount: formData.get('amount'),
+      paymentMethod: formData.get('paymentMethod'),
+      externalReference: formData.get('externalReference'),
+      idempotencyKey: formData.get('idempotencyKey'),
+      notes: formData.get('notes'),
+    },
+  );
 
   if (!parsed.success) {
     return {

@@ -3,7 +3,7 @@ import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
 import { Money } from '@/components/ui/money';
 import { DateValue } from '@/components/ui/data-value';
-import { PAYMENT_METHOD_LABELS } from '@/lib/domain/payment';
+import { paymentMethodLabel, type PaymentMethodLabels } from '@/lib/domain/payment';
 import { MEMBERSHIP_STATUS_LABELS, type MembershipStatus } from '@/lib/domain/membership';
 import type { MembershipDetail } from '@/lib/data/membership';
 import type { FeeReceiptSummary } from '@/lib/data/savings';
@@ -45,10 +45,19 @@ import type { FeeReceiptSummary } from '@/lib/data/savings';
 export function PortalMembershipPanel({
   membership,
   feeReceipt,
+  methodLabels,
 }: {
   readonly membership: MembershipDetail;
   /** The registration fee as receipted, or null if none is posted. */
   readonly feeReceipt: FeeReceiptSummary | null;
+  /**
+   * Phase 7, F17. The display names from the payment channel register, so a
+   * fee receipted through a channel the business registered reads as that
+   * channel's name. Optional, because `paymentMethodLabel` falls back to the
+   * historical names for a code recorded before the register existed — §8's
+   * requirement that an old receipt keeps reading correctly.
+   */
+  readonly methodLabels?: PaymentMethodLabels;
 }) {
   return (
     <div className="min-w-0 space-y-4">
@@ -147,7 +156,7 @@ export function PortalMembershipPanel({
               <div className="min-w-0">
                 <dt className="text-text-muted text-sm">How you paid</dt>
                 <dd className="text-text break-words">
-                  {PAYMENT_METHOD_LABELS[feeReceipt.paymentMethod]}
+                  {paymentMethodLabel(feeReceipt.paymentMethod, methodLabels)}
                   {feeReceipt.externalReference === null
                     ? ''
                     : ` · ${feeReceipt.externalReference}`}

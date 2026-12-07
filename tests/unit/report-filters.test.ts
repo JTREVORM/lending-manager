@@ -100,10 +100,18 @@ describe('status and state whitelists', () => {
     expect(parseDelinquencyStates({ state: 'very_late' })).toEqual([]);
   });
 
-  it('keeps only the three payment methods the business accepts', () => {
+  it('keeps any well-formed channel code, and nothing else', () => {
+    // Phase 7, F17. A method is a channel's code, and the channels are rows,
+    // so a filter that insisted on three names would make a newly registered
+    // channel's payments unfindable. What is still refused is anything that
+    // cannot be a code — a display name, a shouted one, a phrase — so a
+    // hand-edited query string cannot put free text into a filter.
     expect(parsePaymentMethod({ method: 'cash' })).toBe('cash');
     expect(parsePaymentMethod({ method: 'mtn_mobile_money' })).toBe('mtn_mobile_money');
-    expect(parsePaymentMethod({ method: 'bank_transfer' })).toBeUndefined();
+    expect(parsePaymentMethod({ method: 'sacco_counter' })).toBe('sacco_counter');
+    expect(parsePaymentMethod({ method: 'Bank Transfer' })).toBeUndefined();
+    expect(parsePaymentMethod({ method: 'CASH' })).toBeUndefined();
+    expect(parsePaymentMethod({ method: '' })).toBeUndefined();
     expect(parsePaymentMethod({})).toBeUndefined();
   });
 

@@ -10,7 +10,7 @@ import {
 import { DateValue } from '@/components/ui/data-value';
 import { Money } from '@/components/ui/money';
 import { EmptyState } from '@/components/ui/states';
-import { PAYMENT_METHOD_LABELS } from '@/lib/domain/payment';
+import { paymentMethodLabel, type PaymentMethodLabels } from '@/lib/domain/payment';
 import type { StatementLine } from '@/lib/data/savings';
 import { SavingsKindBadge } from './savings-badges';
 
@@ -44,9 +44,18 @@ import { SavingsKindBadge } from './savings-badges';
 export function SavingsStatementTable({
   lines,
   accountNumber,
+  methodLabels,
 }: {
   readonly lines: readonly StatementLine[];
   readonly accountNumber: string;
+  /**
+   * Display names for the payment channels, from the register. Phase 7, F17:
+   * a method is a code whose name is data, so a screen that named it from a
+   * map compiled into this file would show a code for a channel registered
+   * after the release. Optional, because `paymentMethodLabel` falls back to
+   * the four historical names and then to the code made readable.
+   */
+  readonly methodLabels?: PaymentMethodLabels;
 }) {
   if (lines.length === 0) {
     return (
@@ -156,7 +165,7 @@ export function SavingsStatementTable({
                     <NotRecorded />
                   ) : (
                     <>
-                      {PAYMENT_METHOD_LABELS[line.paymentMethod]}
+                      {paymentMethodLabel(line.paymentMethod, methodLabels)}
                       {line.externalReference === null ? null : (
                         <span className="block font-mono text-xs">
                           {line.externalReference}

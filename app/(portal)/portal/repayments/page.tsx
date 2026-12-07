@@ -17,6 +17,8 @@ import { listClientDelinquency } from '@/lib/data/delinquency';
 import { listClientPayments } from '@/lib/data/payments';
 import { getPortalFeatures } from '@/lib/data/portal';
 import { getLoanStatement } from '@/lib/data/reports';
+import { getPaymentChannels } from '@/lib/data/finance';
+import { paymentMethodLabels } from '@/lib/domain/payment';
 
 export const metadata = { title: 'Repayments' };
 
@@ -53,7 +55,7 @@ export default async function PortalRepaymentsPage() {
   await guardPermission(ROUTES.portalRepayments, 'portal:view');
   const features = await getPortalFeatures();
 
-  const [positions, payments, branding] = await Promise.all([
+  const [positions, payments, branding, channels] = await Promise.all([
     features.clientId === null
       ? Promise.resolve([])
       : listClientDelinquency(features.clientId),
@@ -61,6 +63,11 @@ export default async function PortalRepaymentsPage() {
       ? Promise.resolve([])
       : listClientPayments(features.clientId),
     getPortalBranding(),
+    // Phase 7, F17. The channel register, so a payment reads as the name
+    // the business registered rather than a readable code. Any signed-in
+    // reader may select it (payment_channels_select_signed_in), this
+    // member included, and the row says nothing confidential.
+    getPaymentChannels(),
   ]);
 
   const current = positions.filter((position) => position.state !== 'cleared');
@@ -174,7 +181,11 @@ export default async function PortalRepaymentsPage() {
           />
         ) : (
           <>
-            <PortalPaymentHistory payments={payments} timeZone={branding.timezone} />
+            <PortalPaymentHistory
+              payments={payments}
+              timeZone={branding.timezone}
+              methodLabels={paymentMethodLabels(channels)}
+            />
             <p className="text-text-muted text-sm">
               Quote the receipt number if you ever need to ask about a payment. Every
               receipt is also under{' '}

@@ -110,7 +110,7 @@ describeDb('a transfer moves money without creating or destroying any', () => {
     // under test is that a transfer changes no total anywhere.
     const before = await queryOne<{ total: string }>(
       `select coalesce(sum(total_liquidity),0)::text as total
-         from public.branch_cash_position`,
+         from public.branch_liquidity`,
     );
 
     const cash = await accountId('cash_at_hand');
@@ -126,7 +126,7 @@ describeDb('a transfer moves money without creating or destroying any', () => {
 
     const after = await queryOne<{ total: string }>(
       `select coalesce(sum(total_liquidity),0)::text as total
-         from public.branch_cash_position`,
+         from public.branch_liquidity`,
     );
 
     // The whole point: a transfer is neither income nor an expense.
@@ -820,15 +820,18 @@ describeDb('the registers agree with the ledger', () => {
     // row per branch, so naming the branch is what makes this a statement
     // about the accounts under test rather than about how many branches an
     // earlier suite happened to open.
-    const position = await queryOne<{ cash: string; mtn: string }>(
-      `select p.cash_at_hand::text as cash, p.mtn_mobile_money::text as mtn
+    // Phase 7 §10: one row per kind, so the two figures are read as two rows
+    // of the branch's position rather than as two columns of one row.
+    const position = await query<{ cash_kind: string; balance: string }>(
+      `select p.cash_kind, p.balance::text as balance
          from public.branch_cash_position p
          join public.ledger_accounts a on a.branch_id = p.branch_id
         where a.id = $1`,
       [cash],
     );
 
-    expect(Number(position.cash)).toBe(await balance(cash));
-    expect(Number(position.mtn)).toBe(await balance(mtn));
+    const held = new Map(position.map((r) => [r.cash_kind, Number(r.balance)]));
+    expect(held.get('cash_at_hand')).toBe(await balance(cash));
+    expect(held.get('mtn_mobile_money')).toBe(await balance(mtn));
   });
 });
