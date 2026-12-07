@@ -1,5 +1,5 @@
-import { mkdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 
 import type { Browser, Locator, Page } from '@playwright/test';
 
@@ -101,6 +101,19 @@ const suffix = (): string => Math.random().toString(36).slice(2, 8);
 const ref = (stem: string): string => `${stem}-${suffix().toUpperCase()}`;
 
 /**
+ * A regular expression matching this text literally.
+ *
+ * The fixtures carry real trading-name punctuation on purpose — "Victoria
+ * Trust Bank (U) Limited" — because §7 is about screens coping with the shape
+ * of a real name. Passed straight to `new RegExp`, the parentheses became a
+ * capture group and the chooser waited out its timeout looking for an option
+ * that could not exist. That is a test defect, not a product one, so it is
+ * fixed here and the fixture keeps the client's wording.
+ */
+const rx = (text: string): RegExp =>
+  new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+
+/**
  * Track C's own evidence helper.
  *
  * Deliberately not `./evidence.ts`. That helper takes `fullPage: true`
@@ -120,6 +133,77 @@ async function shot(page: Page, name: string): Promise<void> {
   } catch {
     await page.screenshot({ path });
   }
+}
+
+/**
+ * What one scenario leaves for the next, kept on disk rather than in a closure.
+ *
+ * Playwright restarts the worker process after a test fails, which re-imports
+ * the spec file and resets every module-level variable. That is right for
+ * isolation and wrong for an acceptance matrix: a chain whose third scenario
+ * fails must still report the outcome of its fourth and fifth, and those need
+ * the provider the second one registered. Three scenarios reported
+ * "P7X-05 did not register a provider" for exactly this reason, and the
+ * provider was there.
+ *
+ * So the handful of identifiers a chain carries forward go through a file in
+ * the run directory. Nothing here is a fixture or an assertion — it is the
+ * code of a provider a browser registered, written down.
+ */
+const STATE_FILE = join(process.cwd(), '.e2e', 'p7x-state.json');
+
+function recallAll(): Record<string, string> {
+  try {
+    return JSON.parse(readFileSync(STATE_FILE, 'utf8')) as Record<string, string>;
+  } catch {
+    return {};
+  }
+}
+
+function remember(key: string, value: string): void {
+  mkdirSync(dirname(STATE_FILE), { recursive: true });
+  writeFileSync(STATE_FILE, JSON.stringify({ ...recallAll(), [key]: value }, null, 2));
+}
+
+/**
+ * Drop everything a chain remembered, so its first scenario starts clean.
+ *
+ * Called by the scenario that opens each chain. Without it a second run
+ * against the same stack would recall the previous run's provider — already
+ * live, already carrying lines — and the scenarios that bring one live would
+ * wait for a chooser option that cannot be there, reporting a stale state
+ * file as a product failure.
+ */
+function forget(prefix: string): void {
+  const kept = Object.fromEntries(
+    Object.entries(recallAll()).filter(([key]) => !key.startsWith(prefix)),
+  );
+  mkdirSync(dirname(STATE_FILE), { recursive: true });
+  writeFileSync(STATE_FILE, JSON.stringify(kept, null, 2));
+}
+
+/** What an earlier scenario remembered, or '' if it never ran. */
+function recall(key: string): string {
+  return recallAll()[key] ?? '';
+}
+
+/** A provider an earlier scenario registered, by the key it recorded it under. */
+function recallProvider(
+  key: string,
+  setBy: string,
+): { readonly id: string; readonly code: string; readonly name: string } {
+  return {
+    id: required(`${key}.id`, setBy),
+    code: required(key, setBy),
+    name: required(`${key}.name`, setBy),
+  };
+}
+
+/** The same, failing with the name of the scenario that should have set it. */
+function required(key: string, setBy: string): string {
+  const value = recall(key);
+  expect(value, `${setBy} did not record ${key}; it must run first`).not.toBe('');
+  return value;
 }
 
 async function signedIn<T>(
@@ -569,27 +653,42 @@ test.beforeEach(async () => {
   await resetRateLimits();
 });
 
+/**
+ * Three minutes a scenario rather than Playwright's one.
+ *
+ * Several of these scenarios are a whole provisioning chain — register,
+ * approve the terms, approve the facility, authorize going live, open a line,
+ * name a counter officer — each step a page load and a server action against
+ * a production build and a real PostgREST. The default sixty seconds is a
+ * budget for one act, and a timeout partway through a chain reports the
+ * scenario as failing for a reason that is the clock's.
+ */
+test.setTimeout(180_000);
+
 // ===========================================================================
 // P7X-01 … P7X-03, P7X-20, P7X-21, P7X-24 — dynamic provider categories
 // ===========================================================================
 
-test.describe.serial('P7X — dynamic provider categories', () => {
-  let category = { code: '', name: '' };
-  let provider = { id: '', code: '', name: '' };
+test.describe('P7X — dynamic provider categories', () => {
+  const CAT = 'insurance.category';
+  const PRV = 'insurance.provider';
 
   test('[P7X-01] the Owner registers a category the seeded seven do not cover', async ({
     browser,
   }) => {
-    await signedIn(browser, 'owner', async (page) => {
-      category = await registerCategory(page, NEW_CATEGORY);
+    forget('insurance.');
+    const category = await signedIn(browser, 'owner', async (page) => {
+      const registered = await registerCategory(page, NEW_CATEGORY);
 
       // The register below the forms, re-read from the database on the
       // revalidation the action triggered. The success alert alone would be
       // the action's own word for it; this is the page's.
-      await expect(page.getByText(category.code, { exact: false }).first()).toBeVisible({
-        timeout: 20_000,
-      });
+      await expect(
+        page.getByText(registered.code, { exact: false }).first(),
+      ).toBeVisible({ timeout: 20_000 });
       await shot(page, 'p7x-01-category-registered');
+      remember(CAT, registered.code);
+      return registered;
     });
 
     const row = await queryHarnessOne<{
@@ -634,6 +733,7 @@ test.describe.serial('P7X — dynamic provider categories', () => {
   test('[P7X-01b] and it is offered when the next provider is registered', async ({
     browser,
   }) => {
+    const categoryCode = required(CAT, 'P7X-01');
     // §7: "appears for new providers". A category nobody can see on the
     // provider form is a row, not a feature.
     await signedIn(browser, 'owner', async (page) => {
@@ -641,7 +741,7 @@ test.describe.serial('P7X — dynamic provider categories', () => {
       await expectNoErrorBoundary(page);
       const form = formWithButton(page, /^register provider$/i);
       expect(
-        await offers(form, /^Category/i, new RegExp(category.code)),
+        await offers(form, /^Category/i, rx(categoryCode)),
         'the new category is not offered on the provider form',
       ).toBe(true);
       await shot(page, 'p7x-01b-category-offered');
@@ -759,16 +859,21 @@ test.describe.serial('P7X — dynamic provider categories', () => {
   test('[P7X-03] a provider is registrable against the new category, and usable', async ({
     browser,
   }) => {
-    await signedIn(browser, 'owner', async (page) => {
-      provider = await registerProvider(page, {
+    const categoryCode = required(CAT, 'P7X-01');
+    const provider = await signedIn(browser, 'owner', async (page) => {
+      const registered = await registerProvider(page, {
         name: PROVIDER_ON_A_NEW_CATEGORY.name,
-        category: new RegExp(category.code),
+        category: rx(categoryCode),
         // The fixture category admits cash_payable only, so this is the one
         // model it may be registered on — which is the restriction working.
         money: /cash|payable/i,
         commissionBps: PROVIDER_ON_A_NEW_CATEGORY.commissionBps,
       });
       await shot(page, 'p7x-03-provider-on-new-category');
+      remember(PRV, registered.code);
+      remember(`${PRV}.name`, registered.name);
+      remember(`${PRV}.id`, registered.id);
+      return registered;
     });
 
     const row = await queryHarnessOne<{ category: string; module: string }>(
@@ -778,14 +883,14 @@ test.describe.serial('P7X — dynamic provider categories', () => {
         where p.id = $1`,
       [provider.id],
     );
-    expect(row.category).toBe(category.code);
+    expect(row.category).toBe(categoryCode);
     expect(row.module).toBe(NEW_CATEGORY.agencyModule);
 
     // "Registrable and usable, not merely storable": a service can be
     // configured for it, which is what makes the provider able to trade.
     await signedIn(browser, 'owner', async (page) => {
       await registerService(page, {
-        provider: new RegExp(provider.code),
+        provider: rx(provider.code),
         service: PROVIDER_SERVICES[2]!,
         asks: [/^An account number$/i],
       });
@@ -911,6 +1016,8 @@ test.describe.serial('P7X — dynamic provider categories', () => {
   test('[P7X-24] deactivating a category keeps its providers working', async ({
     browser,
   }) => {
+    const categoryCode = required(CAT, 'P7X-01');
+    const provider = recallProvider(PRV, 'P7X-03');
     await signedIn(browser, 'owner', async (page) => {
       await visit(page, '/agency/categories');
       await expectNoErrorBoundary(page);
@@ -922,7 +1029,7 @@ test.describe.serial('P7X — dynamic provider categories', () => {
         .filter({ has: page.getByLabel(/^Set it to\*/i) })
         .first();
       expect(await form.count(), 'no form retires a category').toBeGreaterThan(0);
-      await choose(form, /^Category\*/i, new RegExp(category.code));
+      await choose(form, /^Category\*/i, rx(categoryCode));
       await choose(form, /^Set it to\*/i, /^Retired —/i);
       await form.getByLabel(/^Because\*/i).fill('P7X acceptance scenario.');
       await form.getByRole('button', { name: /^apply$/i }).click();
@@ -934,7 +1041,7 @@ test.describe.serial('P7X — dynamic provider categories', () => {
 
     const row = await queryHarnessOne<{ is_active: boolean }>(
       `select is_active from public.agency_provider_categories where code = $1`,
-      [category.code],
+      [categoryCode],
     );
     expect(row.is_active, 'the category was not retired').toBe(false);
 
@@ -944,7 +1051,7 @@ test.describe.serial('P7X — dynamic provider categories', () => {
       `select category from public.agency_service_providers where id = $1`,
       [provider.id],
     );
-    expect(kept.category).toBe(category.code);
+    expect(kept.category).toBe(categoryCode);
 
     await signedIn(browser, 'owner', async (page) => {
       await visit(page, '/agency/providers');
@@ -953,7 +1060,7 @@ test.describe.serial('P7X — dynamic provider categories', () => {
       // The retired category is gone from the registration chooser.
       const register = formWithButton(page, /^register provider$/i);
       expect(
-        await offers(register, /^Category/i, new RegExp(category.code)),
+        await offers(register, /^Category/i, rx(categoryCode)),
         'a retired category is still offered for a new provider',
       ).toBe(false);
 
@@ -961,6 +1068,379 @@ test.describe.serial('P7X — dynamic provider categories', () => {
       // rather than orphaned.
       await expect(page.getByText(provider.code, { exact: false }).first()).toBeVisible();
       await shot(page, 'p7x-24-provider-survives-retirement');
+    });
+  });
+});
+
+// ===========================================================================
+// P7X-04, P7X-23b — a previously unknown banking provider
+// ===========================================================================
+
+test.describe('P7X — a previously unknown banking provider', () => {
+  const CAT = 'bank.category';
+  const PRV = 'bank.provider';
+
+  test('[P7X-04a] the Owner registers a banking category for it', async ({ browser }) => {
+    forget('bank.');
+    await signedIn(browser, 'owner', async (page) => {
+      // The bank's own category, so the provider is new in substance and not
+      // only in name: a provider under one of the seeded seven would prove
+      // nothing about registering a partner the system has never heard of.
+      const category = await registerCategory(page, {
+        ...NEW_CATEGORY,
+        code: 'agent_bank',
+        name: 'Partner agency banking',
+        allowsProviderFloat: true,
+        allowsCashPayable: true,
+        allowedDirections: ['deposit', 'withdrawal'],
+        incomeAccountCode: '4520',
+        payableAccountCode: '2220',
+      });
+      await expect(page.getByText(category.code, { exact: false }).first()).toBeVisible({
+        timeout: 20_000,
+      });
+      remember(CAT, category.code);
+    });
+  });
+
+  test('[P7X-04] the Manager registers the bank; it is provisional and inactive', async ({
+    browser,
+  }) => {
+    const categoryCode = required(CAT, 'P7X-04a');
+
+    const provider = await signedIn(browser, 'manager', async (page) => {
+      await visit(page, '/agency/providers');
+      await expectNoErrorBoundary(page);
+
+      const form = formWithButton(page, /^register provider$/i);
+      expect(
+        await form.count(),
+        'the Manager cannot reach the provider registration form',
+      ).toBeGreaterThan(0);
+
+      const registered = await registerProvider(page, {
+        name: NEW_BANK.name,
+        category: rx(categoryCode),
+        money: /Electronic float|float/i,
+        commissionBps: NEW_BANK.commissionBps,
+      });
+      remember(PRV, registered.code);
+      remember(`${PRV}.name`, registered.name);
+      remember(`${PRV}.id`, registered.id);
+      await shot(page, 'p7x-04-manager-registers-bank');
+      return registered;
+    });
+
+    const row = await queryHarnessOne<{
+      is_provisional: boolean;
+      is_active: boolean;
+      name: string;
+      bps: string | null;
+    }>(
+      `select is_provisional, is_active, name, commission_rate_bps::text as bps
+         from public.agency_service_providers where id = $1`,
+      [provider.id],
+    );
+    // §7: "Registered provisional and inactive by the Manager."
+    expect(row.is_provisional, 'the Manager registered a non-provisional provider').toBe(
+      true,
+    );
+    expect(row.is_active, 'the Manager registered a provider already live').toBe(false);
+    expect(row.name).toContain(NEW_BANK.name);
+    expect(Number(row.bps)).toBe(NEW_BANK.commissionBps);
+  });
+
+  test('[P7X-04b] the Manager cannot approve the terms they registered (SD001)', async ({
+    browser,
+  }) => {
+    const provider = recallProvider(PRV, 'P7X-04');
+    await signedIn(browser, 'manager', async (page) => {
+      await visit(page, '/agency/providers');
+
+      const form = formWithButton(page, /^approve terms$/i);
+      if ((await form.count()) === 0) {
+        // The screen does not offer the Manager the approval at all, which is
+        // the same control held one layer earlier.
+        await shot(page, 'p7x-04b-manager-has-no-approval');
+      } else {
+        const offered = await offers(
+          form,
+          /^Provider whose terms to approve/i,
+          rx(provider.name),
+        );
+        if (offered) {
+          await approveTerms(page, rx(provider.name), `${provider.code}-SD001`);
+          await expect(
+            page.getByText(/not authorized|not authorised|permission|cannot/i).first(),
+          ).toBeVisible({ timeout: 20_000 });
+        }
+        await shot(page, 'p7x-04b-manager-refused-approval');
+      }
+    });
+
+    const row = await queryHarnessOne<{ is_provisional: boolean }>(
+      `select is_provisional from public.agency_service_providers where id = $1`,
+      [provider.id],
+    );
+    expect(
+      row.is_provisional,
+      'the Manager approved the terms of a provider they registered themselves',
+    ).toBe(true);
+  });
+
+  test('[P7X-04c] the Owner approves the terms, and the bank becomes usable', async ({
+    browser,
+  }) => {
+    const provider = recallProvider(PRV, 'P7X-04');
+    const reference = `${provider.code}-AGR-1`;
+
+    await signedIn(browser, 'owner', async (page) => {
+      await approveTerms(page, rx(provider.name), reference);
+      await expect(page.getByText(/approved|terms/i).first()).toBeVisible({
+        timeout: 20_000,
+      });
+      await shot(page, 'p7x-04c-owner-approves-terms');
+    });
+
+    const row = await queryHarnessOne<{
+      is_provisional: boolean;
+      terms_reference: string | null;
+      approved_by: string | null;
+    }>(
+      `select is_provisional, terms_reference, terms_approved_by::text as approved_by
+         from public.agency_service_providers where id = $1`,
+      [provider.id],
+    );
+    expect(row.is_provisional, 'the terms were not approved').toBe(false);
+    expect(row.terms_reference).toBe(reference);
+    expect(row.approved_by, 'no officer is recorded as having approved').not.toBeNull();
+
+    // The approver is not the registrar. SD001 is the control, and the
+    // database is where it is kept.
+    const sameHand = await queryHarness<{ code: string }>(
+      `select code from public.agency_service_providers
+        where id = $1 and terms_approved_by = registered_by`,
+      [provider.id],
+    );
+    expect(sameHand, 'the same officer registered and approved the provider').toEqual([]);
+  });
+});
+
+// ===========================================================================
+// P7X-05, P7X-25 — a previously unknown Mobile Money provider,
+// and the dynamic Mobile Money category dashboard
+// ===========================================================================
+
+/**
+ * One chain, declared as a plain `describe` rather than `describe.serial`.
+ *
+ * `.serial` skips the rest of a chain once one test fails, and an acceptance
+ * matrix needs all twenty-five outcomes — including the ones that fail. With
+ * `workers: 1` and `fullyParallel: false` the tests still run in declaration
+ * order, so the state each one builds is there for the next; each dependent
+ * scenario says which setup step it needs, so a missing precondition reports
+ * itself rather than looking like the requirement failing.
+ */
+test.describe('P7X — a previously unknown Mobile Money provider', () => {
+  const CAT = 'wallet.category';
+  const PRV = 'wallet.provider';
+  const TILL = 'wallet.till';
+
+  test('[P7X-05a] the Owner registers a Mobile Money category', async ({ browser }) => {
+    forget('wallet.');
+    const category = await signedIn(browser, 'owner', async (page) => {
+      const registered = await registerCategory(page, NEW_WALLET_CATEGORY);
+      await expect(
+        page.getByText(registered.code, { exact: false }).first(),
+      ).toBeVisible({ timeout: 20_000 });
+      await shot(page, 'p7x-05a-wallet-category');
+      remember(CAT, registered.code);
+      return registered;
+    });
+
+    const row = await queryHarnessOne<{ module: string }>(
+      `select agency_module as module from public.agency_provider_categories where code = $1`,
+      [category.code],
+    );
+    expect(row.module).toBe('mobile_money');
+  });
+
+  test('[P7X-05] the Manager registers the wallet and the Owners bring it live', async ({
+    browser,
+  }) => {
+    const categoryCode = required(CAT, 'P7X-05a');
+
+    const provider = await signedIn(browser, 'manager', async (page) => {
+      const registered = await registerProvider(page, {
+        name: NEW_WALLET.name,
+        category: rx(categoryCode),
+        money: /Electronic float|float/i,
+        commissionBps: NEW_WALLET.commissionBps,
+      });
+      await shot(page, 'p7x-05-manager-registers-wallet');
+      remember(PRV, registered.code);
+      remember(`${PRV}.name`, registered.name);
+      remember(`${PRV}.id`, registered.id);
+      return registered;
+    });
+
+    // Terms and the facility, by the Owner who did not register it.
+    await signedIn(browser, 'owner', async (page) => {
+      await approveTerms(page, rx(provider.name), `${provider.code}-AGR`);
+      await approveFacility(page, rx(provider.name), '10000000', `${provider.code}-FAC`);
+    });
+
+    const row = await queryHarnessOne<{
+      category: string;
+      module: string;
+      is_provisional: boolean;
+      facility: string | null;
+    }>(
+      `select p.category, c.agency_module as module, p.is_provisional,
+              p.float_facility_limit::text as facility
+         from public.agency_service_providers p
+         join public.agency_provider_categories c on c.code = p.category
+        where p.id = $1`,
+      [provider.id],
+    );
+    expect(row.module).toBe('mobile_money');
+    expect(row.is_provisional, 'the terms were not approved').toBe(false);
+    expect(row.facility, 'no float facility was approved').not.toBeNull();
+  });
+
+  test('[P7X-05b] a service, a line, and the Owners bring it live', async ({
+    browser,
+  }) => {
+    const provider = recallProvider(PRV, 'P7X-05');
+    // Lower-case letters, digits, hyphens and underscores: the till-name
+    // rule, which names the ledger account the line posts to.
+    const till = `kira-line-${suffix()}`;
+    remember(TILL, till);
+    await signedIn(browser, 'owner', async (page) => {
+      // The order the activation guard requires, and it is the business's own
+      // order rather than the test's convenience: a partner cannot be
+      // authorized to trade before there is a service with an agreed ceiling
+      // and an account to transact through.
+      await registerService(page, {
+        provider: rx(provider.code),
+        service: PROVIDER_SERVICES[0]!,
+        asks: [/^An account number$/i],
+      });
+      await openAccount(page, {
+        module: 'mobile_money',
+        provider: rx(provider.code),
+        tillName: till,
+        label: 'Kira head office line',
+      });
+      await shot(page, 'p7x-05b-line-opened');
+
+      // The module's own line register, which reads `agency_module` and is
+      // therefore the control for the next two scenarios: it proves the
+      // provider really is in the Mobile Money module, so a money screen that
+      // cannot find it is the money screen's defect and not the data's.
+      await visit(page, '/agency/lines?module=mobile_money');
+      await expectNoErrorBoundary(page);
+      // By the float ledger account the line posts to, which is the one
+      // string on this page that is both visible and unambiguously this
+      // provider's: `1320.<code>.<branch>.<till>`.
+      //
+      // Not `getByText(provider.name).first()`. The provider is also an
+      // <option> inside the "Open an agent line" chooser, options come first
+      // in the document, and an <option> is not a visible element — so that
+      // assertion failed while the card it was looking for was on the page.
+      // Track B's own suite records meeting the same trap on this screen.
+      await expect(
+        page.getByText(new RegExp(`1320\\.${provider.code}\\.`)).first(),
+      ).toBeVisible({ timeout: 20_000 });
+      await shot(page, 'p7x-05b-line-in-module-register');
+    });
+
+    // Going live is the other Owner's act — the two-officer control, not an
+    // inconvenience.
+    await signedIn(browser, 'owner2', (page) =>
+      makeLive(page, rx(provider.name), `${provider.code}-BOARD`),
+    );
+
+    // Scoped to the till this run opened. A count of the provider's lines
+    // would be a count of how many times this suite has been run against the
+    // stack, which is the harness and not the product.
+    const line = await queryHarnessOne<{ n: string }>(
+      `select count(*)::text as n from public.agency_provider_float_accounts
+        where provider_id = $1 and till_name = $2 and status = 'active'`,
+      [provider.id, till],
+    );
+    expect(Number(line.n), 'the line this run opened is not active').toBe(1);
+
+    const live = await queryHarnessOne<{ is_active: boolean }>(
+      `select is_active from public.agency_service_providers where id = $1`,
+      [provider.id],
+    );
+    expect(live.is_active, 'the provider was not brought live').toBe(true);
+  });
+
+  test('[P7X-05c] it appears in the Mobile Money module and in no other', async ({
+    browser,
+  }) => {
+    const provider = recallProvider(PRV, 'P7X-05');
+    await signedIn(browser, 'owner', async (page) => {
+      // Not in the other module's register — the half of §7 that holds.
+      await visit(page, '/agency/banking');
+      await expectNoErrorBoundary(page);
+      await expect(page.getByText(provider.code, { exact: false })).toHaveCount(0);
+      await shot(page, 'p7x-05c-wallet-not-in-banking');
+
+      // And in its own module's money dashboard, which is the half that does
+      // not: `/agency/money` calls both `getAgencyMoneyConsolidated` and
+      // `getAgencyMoneyDashboard` with `categories: ['mobile_money']` — the
+      // category *code*, not the module — so a provider in a category the
+      // Owner registered is filtered out of the module it belongs to.
+      await visit(page, '/agency/money');
+      await expectNoErrorBoundary(page);
+      await shot(page, 'p7x-05c-money-dashboard');
+      await expect(
+        page.getByText(provider.name, { exact: false }).first(),
+        'the Mobile Money dashboard does not list a provider in an ' +
+          'Owner-registered Mobile Money category: /agency/money filters by the ' +
+          "category code literal 'mobile_money' instead of by agency_module",
+      ).toBeVisible({ timeout: 20_000 });
+    });
+  });
+
+  test('[P7X-25] the money page opens for a provider in an Owner-made Mobile Money category', async ({
+    browser,
+  }) => {
+    const provider = recallProvider(PRV, 'P7X-05');
+    /**
+     * The scenario §7 records as a confirmed latent defect on the certified
+     * integration head, and the one it says the final integration cannot
+     * close without. `app/(app)/agency/money/[providerCode]/page.tsx` decides
+     * module membership by comparing the category **code** against the literal
+     * `'mobile_money'`, in three places — so a provider in a category the
+     * Owner registered is correctly listed by every screen that reads
+     * `agency_module`, and its own page returns 404.
+     *
+     * This exercises it against a genuinely new category, which is what §6 of
+     * the acceptance order asks for. The assertion is the requirement, not the
+     * behaviour.
+     */
+    await signedIn(browser, 'owner', async (page) => {
+      const response = await page.goto(`/agency/money/${provider.code}`);
+      const status = response?.status() ?? 0;
+      await shot(page, 'p7x-25-money-page-for-new-category');
+
+      expect(
+        status,
+        `GET /agency/money/${provider.code} returned ${String(status)}. ` +
+          'A provider in an Owner-registered Mobile Money category must have ' +
+          'its own money page; deciding the module by the category code ' +
+          'literal is the defect in PHASE-7-INDEPENDENT-REVIEW.md §6, still ' +
+          'uncorrected at Phase 7 checkpoint 3907cd1.',
+      ).toBeLessThan(400);
+
+      await expectNoErrorBoundary(page);
+      await expect(page.getByText(provider.name, { exact: false }).first()).toBeVisible({
+        timeout: 20_000,
+      });
     });
   });
 });
