@@ -387,7 +387,7 @@ anything on §3's exclusion list.
 | **Correction** | The card moved to `components/layout/not-found-card.tsx`, which carries **no** landmark. `app/not-found.tsx` keeps its `<main>`, because an unmatched URL renders outside both shells and there is no landmark there at all. New `app/(app)/not-found.tsx` and `app/(portal)/not-found.tsx` render a `<div>` and let their shell own it. The reason is written into the card's own doc comment, so the next person to add a shell reads it before repeating the defect |
 | **After** | `evidence/phase-9/not-found-one-main-app-desktop.png`, `…-portal-desktop.png`, `…-unrouted-desktop.png` |
 | **Verification** | Measured in a browser against the built application on `lending_int_e2e`: `mains: 1, h1s: 1` on all **seven** combinations (staff 404 and unmatched URL × three viewports, plus the portal 404). The skip link now resolves to the shell's own landmark. Regression test added: `tests/integration/phase9-screens.test.tsx` → *"owns the main landmark only where there is no shell to provide one"*, which asserts the split at the source level, plus three behavioural tests on the card itself |
-| **Outstanding** | One cosmetic residue, deliberately left: the browser tab of an in-application 404 still reads *"Client · Lending Manager"*, because the route segment that called `notFound()` has already produced its metadata and Next keeps it. A `metadata` export in the group copies would look as if it set the title and would never do it, so there is none, and the reason is a comment in both files. Correcting the tab title properly needs each segment to handle its own absent record, which is a larger change than §4 contemplates |
+| **Outstanding** | One cosmetic residue, deliberately left: the browser tab of an in-application 404 still reads *"Client · Lending Manager"*, because the route segment that called `notFound()` has already produced its metadata and Next keeps it. A `metadata` export in the group copies would look as if it set the title and would never do it, so there is none, and the reason is a comment in both files. Correcting the tab title properly needs each segment to handle its own absent record, which is a larger change than §4 contemplates. **Measured, 7 December 2026 — see §7.5.** The reasoning above was an assessment; it is now a measurement, and it holds |
 
 ### 7.2 F9-04 — the dead route constant
 
@@ -441,15 +441,77 @@ defect: Track A owns the label map and Track B emits the actions, so neither bra
 show the gap. It is recorded in §5 with its evidence, and `auditActionLabel` now derives a
 label for an action no map could list, because two migrations build action names at runtime.
 
+### 7.5 The in-application 404 tab title — measured, not assumed
+
+§4 of the accelerated acceptance order asks that the outstanding Phase 9 findings be
+reviewed. Two of the three are deferred by that same order. The third — the tab title of an
+in-application 404 — was reviewed by **experiment**, because §7.1 had recorded a reasoned
+assessment and a reasoned assessment is the kind of thing that turns out to be wrong.
+
+**The experiment.** `export const metadata = { title: 'PROBE-404-TITLE' }` was added to
+`app/(app)/not-found.tsx`, the application was rebuilt (`npm run build`, clean), the built
+application was served, and three routes were read in a real browser signed in as the Owner.
+
+**The result, on Next 16.4.6:**
+
+| Route | Tab title | `<main>` count |
+| --- | --- | --- |
+| `/clients/<nonexistent>` | `Client · Lending Manager` | 1 |
+| `/loans/<nonexistent>` | `Loan · Lending Manager` | 1 |
+| `/no-such-page-at-all` | `Page not found · Lending Manager` | 1 |
+
+The probe title appears nowhere. A `metadata` export in a route group's `not-found.tsx` has
+**no effect** — the segment that called `notFound()` has already produced its metadata and
+Next keeps it. **The probe was reverted**; `git diff` is empty, and the comment already in
+that file was correct before this measurement and is correct after it.
+
+This is worth a section rather than a line because the fix looks obvious and takes a full
+rebuild to disprove. The next person to reach for it now has the answer without spending the
+build. The proper correction is unchanged: each segment handling its own absent record, which
+is 31 route files currently exporting a static `metadata` — a larger change than §4
+contemplates and not one to make in the week of a delivery.
+
+### 7.6 F9-01 and F9-05, re-verified on the integration head
+
+Both corrections were re-measured on `56a8926` rather than taken from the record:
+
+| Finding | How it was re-verified | Result |
+| --- | --- | --- |
+| **F9-01** — one `<main>` landmark | Three routes read in a browser as the Owner, counting landmarks in the DOM after full load | `mains: 1`, `h1s: 1`, and the skip link resolves to a `MAIN` on both in-application routes. Correction holds |
+| **F9-05** — raw machine identifiers in the audit trail | `npx vitest run tests/unit/audit-action-labels.test.ts`, and `auditActionLabel()` confirmed present at `lib/domain/audit.ts:197` | **7 passed.** Correction holds |
+
+One methodological note, because it nearly became a false finding. Measuring the landmark
+count at `domcontentloaded` reported `mains: 0` on the in-application 404 — which would have
+been an accessibility regression, and a serious one, since the skip link would have had
+nothing to resolve to. It is an artefact of reading the DOM before hydration. Re-measured at
+`load` the count is 1, which is correct. A measurement taken at the wrong moment is not a
+finding, and it is recorded here so that nobody re-reports it.
+
+### 7.7 What the Phase 10 lifecycle run did not find
+
+The 69-test lifecycle suite (`ACCEPTANCE-TEST-MATRIX.md` §5) exercised every staff and
+customer screen in the business's own order, on an empty installation, as four real
+authenticated roles. **It produced no new Phase 9 finding.** That is a result worth stating
+rather than an absence worth passing over, because it is the first time the usability and
+accessibility surface has been walked as a sequence rather than screen by screen.
+
+One candidate was investigated and dismissed. The guarantor section on a loan application is
+a mode switch: pressing *"Search existing clients"* replaces both entry buttons, which looked
+like a dead end — a person who chose the wrong one with no way back. It is not.
+`components/loans/loan-guarantor-section.tsx:531` renders a **Close** control that returns to
+the neutral state, with a 44-pixel minimum target and a visible focus outline. The suite's
+first attempt at that step failed because the *test* did not know about Close, not because a
+person would be stranded. No finding.
+
 ---
 
 ## 8. What is still outstanding in Phase 9
 
 | # | Outstanding | Why it is not done |
 | --- | --- | --- |
-| 1 | **F9-02** — *"No migration, and no developer"* addressed to a developer | `app/(app)/agency/categories/page.tsx:344`. **Held.** §4 puts confusing developer terminology in scope, but §5 excludes **provider category configuration** by name, and this is that page. Correcting the copy here would put a change of mine into a file Claude 2 is restructuring under F16 |
-| 2 | **F9-03** — *"Installed with the schema"* in the category revision history | `app/(app)/agency/categories/page.tsx:644`. **Held**, for the same reason: the same excluded page |
-| 3 | **The tab title of an in-application 404** | §7.1, Outstanding |
+| 1 | **F9-02** — *"No migration, and no developer"* addressed to a developer | `app/(app)/agency/categories/page.tsx:344`. **Held, and now held by instruction.** §4 puts confusing developer terminology in scope, but §5 excludes **provider category configuration** by name, and this is that page. The accelerated acceptance order of 7 December 2026, §4, is explicit: *"F9-02 and F9-03 remain deferred until the final Phase 7 integration because they affect the provider-category interface."* |
+| 2 | **F9-03** — *"Installed with the schema"* in the category revision history | `app/(app)/agency/categories/page.tsx:644`. **Held**, for the same reason and under the same instruction: the same excluded page |
+| 3 | **The tab title of an in-application 404** | §7.1, Outstanding — and now **§7.5**, which measures why the obvious two-line fix does not work |
 
 **Both copy findings are on one page, and that page is excluded.** This is worth being explicit
 about, because §4 and §5 of the acceptance order pull in opposite directions here and §5 wins:
