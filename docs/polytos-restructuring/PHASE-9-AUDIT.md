@@ -28,10 +28,16 @@ migration has been touched by any of it.
 
 | Class | Meaning | What happens to it |
 | --- | --- | --- |
-| **CRITICAL** | A person cannot complete the task, or the screen misleads them about money | Corrected now if integration-related; otherwise raised for Phase 9 as the first item |
-| **HIGH** | The task can be completed, but wrongly or only by someone who already knows the system | Phase 9, early |
-| **MEDIUM** | Noticeably awkward, inconsistent, or speaks to the reader as a developer | Phase 9 |
-| **LOW** | Cosmetic, or dead weight nobody sees | Phase 9, if there is time |
+| **CRITICAL** | A person cannot complete the task, or the screen misleads them about money | Corrected at once. None was found |
+| **HIGH** | The task can be completed, but wrongly or only by someone who already knows the system | Corrected, unless §3 or §5 excludes the file it lives in |
+| **MEDIUM** | Noticeably awkward, inconsistent, or speaks to the reader as a developer | The same |
+| **LOW** | Cosmetic, or dead weight nobody sees | The same, when the correction is small and independently reviewable |
+
+Under the earlier authorization only integration-related defects could be corrected, so the
+column above read "raised for Phase 9" for everything else. §4 of the acceptance order changed
+that, and the column now says what actually governs: **the exclusion list, not the class.** A
+LOW finding outside Claude 2's work is corrected; a MEDIUM finding inside it is held, and
+F9-02 is exactly that case.
 
 Each finding states **how it was found**, because a finding from reading the source and a
 finding from a browser at 390 px are not the same kind of evidence, and only the second can
