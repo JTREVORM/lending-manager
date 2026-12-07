@@ -35,6 +35,56 @@ export function isAgencyDirection(value: unknown): value is AgencyDirection {
   );
 }
 
+/**
+ * Whether cash leaves the till on this direction.
+ *
+ * Phrased as the posting engine phrases it — `not in ('deposit', 'payment')`
+ * — rather than as `=== 'withdrawal'`. The two agree on every direction a
+ * counter can record today, and they stop agreeing the moment a fourth
+ * direction that pays cash out is registered. `post_agency_transaction()`
+ * derives `v_money_in` from exactly that list, and
+ * `create_agency_transaction()` refuses a fee mode on exactly its members, so
+ * a screen that asked the question the other way round would eventually offer
+ * a control the database refuses, or withhold one it requires.
+ */
+export function agencyDirectionPaysOut(direction: AgencyDirection): boolean {
+  return direction !== 'deposit' && direction !== 'payment';
+}
+
+/**
+ * How a customer fee crossed the counter on a transaction that pays cash out
+ * — decision OD-5.
+ *
+ * Both modes leave the drawer at the same figure, and only one of them tells
+ * the truth about what physically crossed the counter. Deducted, the customer
+ * receives the amount less the fee and one movement of cash happened.
+ * Collected separately, the customer receives the whole amount and hands the
+ * fee back, which is two movements in opposite directions on the same cash
+ * account. A day of fees collected separately but booked as deductions
+ * understates both the cash paid out and the cash received by the same amount,
+ * so a physical count reconciles against a figure that never happened.
+ *
+ * NULL is not a third mode. It means `deduct_from_payout`, which is what every
+ * transaction recorded before Phase 4E did, and it is the only thing a deposit
+ * may carry: a deposit's fee is always paid over and above the amount
+ * deposited, so a mode there would be a control with no effect.
+ */
+export const AGENCY_CUSTOMER_FEE_MODES = [
+  'deduct_from_payout',
+  'collect_separately',
+] as const;
+export type AgencyCustomerFeeMode = (typeof AGENCY_CUSTOMER_FEE_MODES)[number];
+
+/** What the counter calls each mode, and what each one does to the drawer. */
+export const AGENCY_CUSTOMER_FEE_MODE_LABELS: Readonly<
+  Record<AgencyCustomerFeeMode, string>
+> = {
+  deduct_from_payout:
+    'Deducted from the payout — the customer receives the amount less the fee',
+  collect_separately:
+    'Collected separately — the customer receives the whole amount and pays the fee',
+};
+
 /** How a provider's commission is recognised. */
 export type CommissionModel = 'deferred' | 'immediate';
 

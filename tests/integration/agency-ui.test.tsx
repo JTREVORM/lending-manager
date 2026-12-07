@@ -286,3 +286,395 @@ describe('the agency recording form carries one key per submission', () => {
     expect(await screen.findByText(/saved to the counter register/i)).toBeVisible();
   });
 });
+
+/**
+ * The withdrawal fee mode at the counter — decision OD-5.
+ *
+ * The database has carried this since Phase 4E and the form was the one caller
+ * never passing it, so every fee a cashier recorded was booked as deducted
+ * including the ones physically collected. These assert what the form now
+ * sends, because "the argument exists" was true throughout the defect.
+ */
+const WITHDRAWAL: AgencyServiceTypeRow = {
+  ...SERVICE,
+  id: 'type-2',
+  code: 'MTN_WDR',
+  name: 'Cash out of a wallet',
+  direction: 'withdrawal',
+};
+
+/** The last FormData the mocked action was called with. */
+function lastSubmission(): FormData {
+  const calls = recordAgencyTransactionAction.mock.calls;
+  return calls[calls.length - 1]?.[1] as FormData;
+}
+
+function renderCounter(service: AgencyServiceTypeRow) {
+  return render(
+    <RecordForm
+      services={[service]}
+      tills={[TILL]}
+      terms={{ 'provider-1': { rateBps: 150, fixed: null } }}
+      branches={[OWN_BRANCH]}
+      ownBranch={OWN_BRANCH}
+    />,
+  );
+}
+
+describe('the counter says how a withdrawal fee crossed it', () => {
+  it('offers no mode on a deposit, where the fee is always on top', () => {
+    renderCounter(SERVICE);
+
+    // Not "hidden": absent. A control the database would refuse is not a
+    // control, and the fee box keeps its own wording.
+    expect(screen.queryByLabelText(/^customer fee$/i)).toBeNull();
+    expect(screen.getByLabelText(/^customer fee \(ugx\)/i)).toBeVisible();
+  });
+
+  it('asks the fee question before the figure on a withdrawal', () => {
+    renderCounter(WITHDRAWAL);
+
+    const mode = screen.getByLabelText<HTMLSelectElement>(/^customer fee$/i);
+    expect(mode).toBeVisible();
+    // "No fee" is the default, which is what most of a counter's day is and
+    // what every transaction recorded before this correction carried.
+    expect(mode.value).toBe('');
+
+    // And with no fee there is no amount box to leave inconsistent with it.
+    // "A mode with no fee" is refused by two database constraints; the form
+    // makes it unreachable rather than recoverable.
+    expect(screen.queryByLabelText(/fee amount \(ugx\)/i)).toBeNull();
+  });
+
+  it.each([
+    ['deduct_from_payout', /receives the amount less the fee/i],
+    ['collect_separately', /receives the whole amount/i],
+  ] as const)('sends %s exactly as the RPC argument needs it', async (mode, wording) => {
+    const user = userEvent.setup();
+    recordAgencyTransactionAction.mockResolvedValue({
+      ok: true,
+      message: 'Saved to the counter register.',
+    } satisfies AgencyActionResult);
+
+    renderCounter(WITHDRAWAL);
+
+    // The option says what happens to the customer's money, not the column
+    // value: a cashier choosing between "deduct_from_payout" and
+    // "collect_separately" is reading a schema, not a counter.
+    expect(screen.getByRole('option', { name: wording })).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText(/^customer fee$/i), mode);
+    await user.clear(screen.getByLabelText(/fee amount \(ugx\)/i));
+    await user.type(screen.getByLabelText(/fee amount \(ugx\)/i), '500');
+    await user.clear(screen.getByLabelText(/^amount \(ugx\)/i));
+    await user.type(screen.getByLabelText(/^amount \(ugx\)/i), '50000');
+    await user.type(screen.getByLabelText(/customer identifier/i), '+256770000010');
+    await user.type(screen.getByLabelText(/provider reference/i), 'MM-5001');
+    await user.click(screen.getByRole('button', { name: /record transaction/i }));
+
+    expect(await screen.findByText(/saved to the counter register/i)).toBeVisible();
+    const sent = lastSubmission();
+    expect(sent.get('customerFeeMode')).toBe(mode);
+    expect(sent.get('customerFee')).toBe('500');
+    expect(sent.get('principalAmount')).toBe('50000');
+  });
+
+  it('says what will cross the counter, differently for each mode', async () => {
+    const user = userEvent.setup();
+    renderCounter(WITHDRAWAL);
+
+    await user.clear(screen.getByLabelText(/^amount \(ugx\)/i));
+    await user.type(screen.getByLabelText(/^amount \(ugx\)/i), '50000');
+    await user.selectOptions(
+      screen.getByLabelText(/^customer fee$/i),
+      'deduct_from_payout',
+    );
+    await user.clear(screen.getByLabelText(/fee amount \(ugx\)/i));
+    await user.type(screen.getByLabelText(/fee amount \(ugx\)/i), '500');
+
+    // Deducted: one movement, and the customer gets 49,500.
+    const deducted = screen.getByText(/what crosses the counter/i).closest('div');
+    expect(deducted?.textContent).toMatch(/49,500/);
+    expect(deducted?.textContent).toMatch(/already taken out/i);
+
+    await user.selectOptions(
+      screen.getByLabelText(/^customer fee$/i),
+      'collect_separately',
+    );
+    await user.clear(screen.getByLabelText(/fee amount \(ugx\)/i));
+    await user.type(screen.getByLabelText(/fee amount \(ugx\)/i), '500');
+
+    // Collected: two movements, and the customer gets the whole 50,000. The
+    // drawer ends at the same figure either way, which is exactly why the
+    // officer needs to be told which one they have chosen.
+    const collected = screen.getByText(/what crosses the counter/i).closest('div');
+    expect(collected?.textContent).toMatch(/50,000/);
+    expect(collected?.textContent).toMatch(/hands over/i);
+    expect(collected?.textContent).toMatch(/500/);
+  });
+
+  it('sends no mode when there is no fee, and an explicit zero with it', async () => {
+    const user = userEvent.setup();
+    recordAgencyTransactionAction.mockResolvedValue({
+      ok: true,
+      message: 'Saved to the counter register.',
+    } satisfies AgencyActionResult);
+
+    renderCounter(WITHDRAWAL);
+
+    await user.clear(screen.getByLabelText(/^amount \(ugx\)/i));
+    await user.type(screen.getByLabelText(/^amount \(ugx\)/i), '20000');
+    await user.type(screen.getByLabelText(/customer identifier/i), '+256770000011');
+    await user.type(screen.getByLabelText(/provider reference/i), 'MM-5002');
+    await user.click(screen.getByRole('button', { name: /record transaction/i }));
+
+    expect(await screen.findByText(/saved to the counter register/i)).toBeVisible();
+    const sent = lastSubmission();
+    expect(sent.get('customerFeeMode')).toBe('');
+    expect(sent.get('customerFee')).toBe('0');
+  });
+
+  it('returns the figure to zero when the fee is waived', async () => {
+    const user = userEvent.setup();
+    recordAgencyTransactionAction.mockResolvedValue({
+      ok: true,
+      message: 'Saved to the counter register.',
+    } satisfies AgencyActionResult);
+
+    renderCounter(WITHDRAWAL);
+
+    await user.selectOptions(
+      screen.getByLabelText(/^customer fee$/i),
+      'collect_separately',
+    );
+    await user.clear(screen.getByLabelText(/fee amount \(ugx\)/i));
+    await user.type(screen.getByLabelText(/fee amount \(ugx\)/i), '700');
+
+    // Changing their mind. A figure left behind but hidden is how a counter
+    // records a fee it meant to waive, so the amount goes with the mode.
+    await user.selectOptions(screen.getByLabelText(/^customer fee$/i), '');
+    expect(screen.queryByLabelText(/fee amount \(ugx\)/i)).toBeNull();
+
+    await user.selectOptions(
+      screen.getByLabelText(/^customer fee$/i),
+      'deduct_from_payout',
+    );
+    expect(screen.getByLabelText<HTMLInputElement>(/fee amount \(ugx\)/i).value).toBe(
+      '0',
+    );
+  });
+
+  it('keeps the mode and the figure through a refusal', async () => {
+    const user = userEvent.setup();
+    recordAgencyTransactionAction.mockResolvedValueOnce({
+      ok: false,
+      message: 'That till belongs to a different branch.',
+    } satisfies AgencyActionResult);
+
+    renderCounter(WITHDRAWAL);
+
+    await user.selectOptions(
+      screen.getByLabelText(/^customer fee$/i),
+      'collect_separately',
+    );
+    await user.clear(screen.getByLabelText(/fee amount \(ugx\)/i));
+    await user.type(screen.getByLabelText(/fee amount \(ugx\)/i), '500');
+    await user.clear(screen.getByLabelText(/^amount \(ugx\)/i));
+    await user.type(screen.getByLabelText(/^amount \(ugx\)/i), '50000');
+    await user.type(screen.getByLabelText(/customer identifier/i), '+256770000012');
+    await user.type(screen.getByLabelText(/provider reference/i), 'MM-5003');
+    await user.click(screen.getByRole('button', { name: /record transaction/i }));
+
+    expect(await screen.findByText(/different branch/i)).toBeVisible();
+
+    // Everything the officer answered is still on the screen. A refusal that
+    // cleared the mode would be worse than one that cleared a text box: the
+    // officer would retype the figure, not notice the mode had reverted, and
+    // record the money as deducted when it was collected.
+    expect(screen.getByLabelText<HTMLSelectElement>(/^customer fee$/i).value).toBe(
+      'collect_separately',
+    );
+    expect(screen.getByLabelText<HTMLInputElement>(/fee amount \(ugx\)/i).value).toBe(
+      '500',
+    );
+    expect(screen.getByLabelText<HTMLInputElement>(/^amount \(ugx\)/i).value).toBe(
+      '50000',
+    );
+    expect(screen.getByLabelText<HTMLInputElement>(/provider reference/i).value).toBe(
+      'MM-5003',
+    );
+  });
+
+  it('clears the mode once a transaction is recorded, so the next customer starts fresh', async () => {
+    const user = userEvent.setup();
+    recordAgencyTransactionAction.mockResolvedValue({
+      ok: true,
+      message: 'Saved to the counter register.',
+    } satisfies AgencyActionResult);
+
+    renderCounter(WITHDRAWAL);
+
+    await user.selectOptions(
+      screen.getByLabelText(/^customer fee$/i),
+      'deduct_from_payout',
+    );
+    await user.clear(screen.getByLabelText(/fee amount \(ugx\)/i));
+    await user.type(screen.getByLabelText(/fee amount \(ugx\)/i), '500');
+    await user.clear(screen.getByLabelText(/^amount \(ugx\)/i));
+    await user.type(screen.getByLabelText(/^amount \(ugx\)/i), '50000');
+    await user.type(screen.getByLabelText(/customer identifier/i), '+256770000013');
+    await user.type(screen.getByLabelText(/provider reference/i), 'MM-5004');
+    await user.click(screen.getByRole('button', { name: /record transaction/i }));
+
+    expect(await screen.findByText(/saved to the counter register/i)).toBeVisible();
+
+    // The next customer's fee is their own. Carrying the last one's mode is
+    // how a waived fee becomes a charged one.
+    expect(screen.getByLabelText<HTMLSelectElement>(/^customer fee$/i).value).toBe('');
+    expect(screen.queryByLabelText(/fee amount \(ugx\)/i)).toBeNull();
+  });
+});
+
+/**
+ * What a refusal must not move — found while verifying the fee mode.
+ *
+ * React restores a controlled input after a form action and does not restore a
+ * controlled select, and `formData.get()` reads the DOM. So every select on
+ * this form reverted to its first option on a resolved submission while the
+ * state kept the officer's choice, and a retry after a refusal sent the
+ * reverted value. For the service that is a transaction recorded against
+ * another provider; for the till it is value taken out of another float
+ * account; for the fee mode it is a collected fee booked as a deducted one.
+ *
+ * These are the assertions that would have caught it.
+ */
+describe('a refusal leaves every choice where the officer left it', () => {
+  const SECOND: AgencyServiceTypeRow = {
+    ...SERVICE,
+    id: 'type-3',
+    code: 'MTN_BILL',
+    name: 'Pay a bill',
+    direction: 'payment',
+  };
+
+  const SECOND_TILL: AgencyFloatRow = {
+    ...TILL,
+    floatAccountId: 'till-2',
+    tillName: 'Counter two',
+  };
+
+  it('keeps the service that was chosen, and submits it on the retry', async () => {
+    const user = userEvent.setup();
+    recordAgencyTransactionAction.mockResolvedValue({
+      ok: false,
+      message: 'That provider reference is already recorded.',
+    } satisfies AgencyActionResult);
+
+    render(
+      <RecordForm
+        services={[SERVICE, SECOND]}
+        tills={[TILL]}
+        terms={{ 'provider-1': { rateBps: 150, fixed: null } }}
+        branches={[OWN_BRANCH]}
+        ownBranch={OWN_BRANCH}
+      />,
+    );
+
+    // The second service, not the first — the first is what a reverted select
+    // would show and send.
+    await user.selectOptions(screen.getByLabelText(/^service$/i), 'type-3');
+    await user.clear(screen.getByLabelText(/^amount \(ugx\)/i));
+    await user.type(screen.getByLabelText(/^amount \(ugx\)/i), '30000');
+    await user.type(screen.getByLabelText(/customer identifier/i), '+256770000020');
+    await user.type(screen.getByLabelText(/provider reference/i), 'BILL-1');
+    await user.click(screen.getByRole('button', { name: /record transaction/i }));
+
+    expect(await screen.findByText(/already recorded/i)).toBeVisible();
+    expect(screen.getByLabelText<HTMLSelectElement>(/^service$/i).value).toBe('type-3');
+
+    // The retry. This is the assertion that matters: the officer corrects the
+    // reference and presses Record, and the money goes to the service they
+    // chose rather than the first one in the list.
+    await user.clear(screen.getByLabelText(/provider reference/i));
+    await user.type(screen.getByLabelText(/provider reference/i), 'BILL-2');
+    await user.click(screen.getByRole('button', { name: /record transaction/i }));
+
+    expect(lastSubmission().get('transactionTypeId')).toBe('type-3');
+  });
+
+  it('keeps the till that was chosen, and submits it on the retry', async () => {
+    const user = userEvent.setup();
+    recordAgencyTransactionAction.mockResolvedValue({
+      ok: false,
+      message: 'That provider reference is already recorded.',
+    } satisfies AgencyActionResult);
+
+    render(
+      <RecordForm
+        services={[SERVICE]}
+        tills={[TILL, SECOND_TILL]}
+        terms={{ 'provider-1': { rateBps: 150, fixed: null } }}
+        branches={[OWN_BRANCH]}
+        ownBranch={OWN_BRANCH}
+      />,
+    );
+
+    await user.selectOptions(screen.getByLabelText(/^float till$/i), 'till-2');
+    await user.clear(screen.getByLabelText(/^amount \(ugx\)/i));
+    await user.type(screen.getByLabelText(/^amount \(ugx\)/i), '30000');
+    await user.type(screen.getByLabelText(/customer identifier/i), '+256770000021');
+    await user.type(screen.getByLabelText(/provider reference/i), 'TILL-1');
+    await user.click(screen.getByRole('button', { name: /record transaction/i }));
+
+    expect(await screen.findByText(/already recorded/i)).toBeVisible();
+    expect(screen.getByLabelText<HTMLSelectElement>(/^float till$/i).value).toBe(
+      'till-2',
+    );
+
+    await user.clear(screen.getByLabelText(/provider reference/i));
+    await user.type(screen.getByLabelText(/provider reference/i), 'TILL-2');
+    await user.click(screen.getByRole('button', { name: /record transaction/i }));
+
+    // A till is a float account. Posting against the wrong one takes value out
+    // of a balance nobody drew down.
+    expect(lastSubmission().get('floatAccountId')).toBe('till-2');
+  });
+
+  it('keeps the branch that was chosen by a Head Office officer', async () => {
+    const user = userEvent.setup();
+    recordAgencyTransactionAction.mockResolvedValue({
+      ok: false,
+      message: 'That provider reference is already recorded.',
+    } satisfies AgencyActionResult);
+
+    const OTHER_BRANCH = { ...OWN_BRANCH, id: 'branch-2', branchCode: 'BR2' };
+
+    render(
+      <RecordForm
+        services={[SERVICE]}
+        tills={[]}
+        terms={{ 'provider-1': { rateBps: 150, fixed: null } }}
+        branches={[OWN_BRANCH, OTHER_BRANCH]}
+        // No branch of their own, so the branch has to be said.
+        ownBranch={null}
+      />,
+    );
+
+    await user.selectOptions(screen.getByLabelText(/^branch$/i), 'branch-2');
+    await user.clear(screen.getByLabelText(/^amount \(ugx\)/i));
+    await user.type(screen.getByLabelText(/^amount \(ugx\)/i), '30000');
+    await user.type(screen.getByLabelText(/customer identifier/i), '+256770000022');
+    await user.type(screen.getByLabelText(/provider reference/i), 'BR-1');
+    await user.click(screen.getByRole('button', { name: /record transaction/i }));
+
+    expect(await screen.findByText(/already recorded/i)).toBeVisible();
+    expect(screen.getByLabelText<HTMLSelectElement>(/^branch$/i).value).toBe('branch-2');
+
+    await user.clear(screen.getByLabelText(/provider reference/i));
+    await user.type(screen.getByLabelText(/provider reference/i), 'BR-2');
+    await user.click(screen.getByRole('button', { name: /record transaction/i }));
+
+    // The branch decides which drawer the cash moves through.
+    expect(lastSubmission().get('branchId')).toBe('branch-2');
+  });
+});

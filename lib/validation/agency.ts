@@ -35,6 +35,8 @@ import {
   uuidSchema,
 } from './common';
 
+import { AGENCY_CUSTOMER_FEE_MODES } from '../domain/agency';
+
 /**
  * A commission rate on a partner's business, as it is typed in.
  *
@@ -71,6 +73,28 @@ const feeSchema = ugxAmountFromText({
   allowZero: true,
 });
 
+/**
+ * How that fee crossed the counter — decision OD-5.
+ *
+ * Optional, and blank is the answer the counter gives most often: a deposit
+ * never carries a mode, and a transaction with no fee has nothing to apply one
+ * to. `optionalField` is what makes blank expressible at all — the select
+ * sends `''` for its "no fee" option, and a bare enum would refuse it as "not
+ * a valid mode" against a control the form itself labels as the common case.
+ *
+ * Which directions may carry a mode is **not** checked here, deliberately.
+ * `create_agency_transaction()` owns that rule and refuses a mode on a deposit
+ * or a payment in the direction's own words; the form would have to re-derive
+ * the service's direction from a list it loaded earlier to ask the same
+ * question, and would get a different answer the moment an Owner revises the
+ * service while the screen is open. The same division as `branchId` above.
+ */
+const customerFeeModeSchema = optionalField(
+  z.enum(AGENCY_CUSTOMER_FEE_MODES, {
+    message: 'Choose how the fee was handled, or choose no fee.',
+  }),
+);
+
 /** A physical count: an empty drawer is a real and important reading. */
 const countSchema = ugxAmountFromText({
   empty: 'Enter what was counted.',
@@ -89,33 +113,65 @@ const providerReferenceSchema = nonEmptyString('Provider reference', 120);
 // Recording and moving a transaction through its lifecycle
 // ---------------------------------------------------------------------------
 
-export const recordAgencyTransactionSchema = z.object({
-  transactionTypeId: uuidSchema,
-  principalAmount: amountSchema,
-  /**
-   * The branch this transaction is recorded at.
-   *
-   * Optional here and decided by the database, deliberately. An officer
-   * assigned to a branch records at it and need send nothing; one who is not
-   * — Head Office — must name a branch, and
-   * `create_agency_transaction()` refuses the call when they do not. Making
-   * it required in this schema would mean the form deciding a rule the
-   * database owns, and getting a different answer when the two drift.
-   */
-  branchId: optionalField(uuidSchema),
-  /** Absent for a `cash_payable` provider, which has no till of its own. */
-  floatAccountId: optionalField(uuidSchema),
-  customerIdentifier: nonEmptyString('Customer identifier', 120),
-  customerName: optionalString(160),
-  providerReference: providerReferenceSchema,
-  customerFee: feeSchema,
-  description: optionalString(500),
-  /**
-   * The client supplies this so a retry of the same submission cannot post
-   * twice. The database enforces it with a unique index; this only carries it.
-   */
-  idempotencyKey: nonEmptyString('Submission key', 80),
-});
+export const recordAgencyTransactionSchema = z
+  .object({
+    transactionTypeId: uuidSchema,
+    principalAmount: amountSchema,
+    /**
+     * The branch this transaction is recorded at.
+     *
+     * Optional here and decided by the database, deliberately. An officer
+     * assigned to a branch records at it and need send nothing; one who is not
+     * — Head Office — must name a branch, and
+     * `create_agency_transaction()` refuses the call when they do not. Making
+     * it required in this schema would mean the form deciding a rule the
+     * database owns, and getting a different answer when the two drift.
+     */
+    branchId: optionalField(uuidSchema),
+    /** Absent for a `cash_payable` provider, which has no till of its own. */
+    floatAccountId: optionalField(uuidSchema),
+    customerIdentifier: nonEmptyString('Customer identifier', 120),
+    customerName: optionalString(160),
+    providerReference: providerReferenceSchema,
+    customerFee: feeSchema,
+    /**
+     * Blank on every deposit and on every transaction with no fee. Named only
+     * when cash goes out and the business charged for it.
+     */
+    customerFeeMode: customerFeeModeSchema,
+    description: optionalString(500),
+    /**
+     * The client supplies this so a retry of the same submission cannot post
+     * twice. The database enforces it with a unique index; this only carries it.
+     */
+    idempotencyKey: nonEmptyString('Submission key', 80),
+  })
+  .superRefine((input, ctx) => {
+    /**
+     * A mode with nothing to apply it to.
+     *
+     * The database carries this as a check constraint
+     * (`agency_transactions_fee_mode_needs_fee`) and
+     * `create_agency_transaction()` raises on it too, so this is not the control
+     * — it is the refusal arriving on the field the officer can act on. A
+     * constraint violation reaches the counter as "That record could not be
+     * saved"; this reaches it as a message under the fee box.
+     *
+     * Asked with `isBlank` rather than against one spelling of empty: the mode
+     * arrives as `undefined` from a unit test, `null` from an action whose
+     * `formData.get()` found no control, and `''` from a rendered select left on
+     * its first option, and a rule that tested only one of the three would hold
+     * here and fail in the browser.
+     */
+    if (!isBlank(input.customerFeeMode) && input.customerFee === 0) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['customerFee'],
+        message:
+          'Enter the fee being deducted or collected, or say that there is no fee on this transaction.',
+      });
+    }
+  });
 export type RecordAgencyTransactionInput = z.infer<typeof recordAgencyTransactionSchema>;
 
 export const agencyTransactionIdSchema = z.object({

@@ -251,6 +251,10 @@ export async function recordAgencyTransactionAction(
     customerName: formData.get('customerName'),
     providerReference: formData.get('providerReference'),
     customerFee: formData.get('customerFee') ?? 0,
+    // `?? null` and not `?? ''`: the counter form omits this control entirely
+    // on a deposit, and `null` is what the schema's `isBlank` reads as "not
+    // answered" alongside the `''` a rendered select sends.
+    customerFeeMode: formData.get('customerFeeMode') ?? null,
     description: formData.get('description'),
     idempotencyKey: formData.get('idempotencyKey'),
   });
@@ -276,6 +280,15 @@ export async function recordAgencyTransactionAction(
     p_customer_name: input.customerName ?? null,
     p_provider_reference: input.providerReference,
     p_customer_fee: input.customerFee,
+    // Decision OD-5. Null means `deduct_from_payout`, which is what every
+    // transaction recorded before Phase 4E did and what a deposit must carry:
+    // the argument has existed since 20261115000500 and the counter was the
+    // one thing never passing it, so a fee collected separately was recorded
+    // as deducted and the day's cash movements were understated at both ends.
+    // The direction rule is the database's — it refuses a mode on a deposit or
+    // a payment in the direction's own words, and `settle()` passes a P0001
+    // through verbatim.
+    p_customer_fee_mode: input.customerFeeMode ?? null,
     p_commission_supplied: null,
     p_description: input.description ?? null,
     p_transaction_date: null,
