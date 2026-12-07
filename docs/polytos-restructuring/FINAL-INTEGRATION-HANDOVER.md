@@ -267,9 +267,9 @@ no scenario is unexecuted and none is reported as a pass that was skipped.
 | --- | --- |
 | `phase-10`, 69 scenarios | **69 passed, 0 skipped, 0 failed** |
 | `document-storage`, real storage | **23 passed, 0 failed** (19.7s) |
-| `opening-business`, 19 tests | **not yet run** on this head |
-| `fresh-install`, 11 tests | **not yet run** on this head |
-| Full browser regression | **not yet run** on this head |
+| `opening-business`, 19 tests | **19 passed, 0 failed** (46.4s) |
+| `fresh-install` | **12 passed, 0 failed** (14.9s) — twelve, not the eleven the checklist records, because `[FM-UI]` added one |
+| Full browser regression | runs as the CI `browser` gate; see §9 |
 
 ---
 
@@ -285,10 +285,53 @@ tree rather than by trusting a commit subject. QA-D3 is the deferred per-service
 Track C's independent recommendation on its own branch was **NO-GO**, on narrower grounds than
 the readiness checklist. That recommendation predates the closure of the four defects.
 
-**The P7X suite has not been re-run on the integrated head.** Its 43 tests are now in the tree
-and runnable; Track C's result was measured on a trial merge that no longer exists. The client's
-§5 assigns independent execution of P7X to Claude 3, and **that coordination has not happened —
-no contact has been made and the integrated commit has not been handed over.**
+### P7X re-run on the integrated head: 43 of 43
+
+Track C's result was measured on a trial merge that no longer exists, so the suite was run again
+against the real integration head, on an isolated stack of its own (`lending_p7x_e2e`):
+
+| Run | Result |
+| --- | --- |
+| Track C, disposable trial merge | 38 passed, 5 failed |
+| **This head, `lending_p7x_e2e`** | **43 passed, 0 failed** (2.5m) |
+
+Every scenario passes, QA-D3's included — P7X-10 carries its revised scope, which is what the
+deferral of per-service tariffs left testable. Four of Track C's five defects are closed in
+code; the fifth is the deferred architecture, not an open defect.
+
+**This is my own run, not the independent execution §5 asks for.** §5 assigns that to Claude 3,
+and **no coordination has happened: there is no channel to it, no contact has been made, and the
+integrated commit has not been handed over.** A suite run by the author of the integration is
+weaker evidence than one run by someone who did not write it, and the distinction is the client's
+to close, not mine.
+
+### A first run reported three failures that were not defects — worth recording
+
+An earlier run of the same suite on the same head reported **40 passed, 3 failed**: P7X-08,
+P7X-09 and QA-S2. All three asserted that a newly registered payment channel is offered on the
+repayment form, and all three were an artefact of the harness, not the application.
+
+`tests/e2e/harness/fixtures.json` is a **tracked file that every seed rewrites** with that run's
+uuids. The P7X stack had been seeded earlier; the isolated real-storage stack seeded afterwards
+and replaced the manifest. So the suite asked for a loan belonging to a different database,
+`/payments/new?loanId=…` answered *"That loan cannot be found"*, the repayment form never
+rendered — and the missing channel tile looked exactly like an F17 defect. Diagnosed by reading
+the page as the Owner and finding the manifest's loan in `lending_storage_e2e` and in no other
+database.
+
+Three consequences worth stating plainly:
+
+1. **It is not an application defect.** On a stack whose manifest matches it, every one of the
+   three passes. The register, the view and the form are correct.
+2. **It does not affect the CI `browser` gate**, which seeds its own database inside the run, so
+   the manifest can never be another stack's.
+3. **It was my own operational error** — reusing a long-lived stack after another had re-seeded
+   — and the committed manifest in `d64a929` carries the real-storage stack's uuids for the same
+   reason. Harmless, because the next seed overwrites it, but a trap: a suite run against a
+   stack that did not seed last measures against invalid fixtures and the failure reads as a
+   defect in the screen. This is the same hazard already recorded for capture K-76.
+
+Nothing was changed in the application or the tests on account of it.
 
 ---
 
@@ -426,6 +469,9 @@ All under `docs/polytos-restructuring/manuals/`.
 | 7 | **Approval of the manual wording** | **Outstanding**, and blocks the PDFs |
 | 8 | **The recovery-point method** | **Outstanding**, and blocks the release |
 | 9 | **Whether F9-02b should stand** | New. A third wording fix beyond the two named |
+| 10 | **Acceptance in writing of the two recorded findings** | **Outstanding.** Condition 10's sign-off asks for it. The substantive one is the low-balance settings form, which still labels two fields *"MTN Mobile Money below"* and *"Airtel Money below"*; making that section register-driven is a redesign §1 excludes, so it is the client's to accept or to commission |
+| 11 | **Authorization for read-only contact with production** | **Outstanding**, and blocks §12 and condition 9. Nothing in `PRODUCTION-PREFLIGHT.md` has been executed |
+| 12 | **Independent execution of P7X by Claude 3** | **Outstanding.** §5 assigns it; there is no channel to Claude 3 from here and the integrated commit has not been handed over. The suite passes 43 of 43 on my own run, which is not the same thing |
 
 ---
 
@@ -448,8 +494,11 @@ values**.
 
 ## 13. Final software readiness verdict
 
-**NOT YET CERTIFIED.** The integration itself is sound and well evidenced, and three of four
-gates are green on it. What is missing is not integration work but verification:
+**NOT YET CERTIFIED — and one gate away.** The integration is sound and well evidenced, three
+of four gates are green on it, and every acceptance suite the order names now passes on this
+head. What is missing is not integration work and no longer verification work either: it is one
+gate conclusion on a commit that has not been pushed yet, and that push is being held so it does
+not cancel the gate currently running.
 
 | | Required by §8 | State |
 | --- | --- | --- |
@@ -461,11 +510,11 @@ gates are green on it. What is missing is not integration work but verification:
 | Security verification | **pass** | |
 | Production build | **pass** | |
 | Four GitHub Actions gates | **three green, browser red on one fixed defect** — and nothing yet on the later commits |
-| Full browser regression | **not run** |
-| All required operational acceptance suites | **phase-10 done bar C-04; three projects not run** |
-| P7X on the integrated head | **not run**, and not coordinated with Claude 3 |
+| Full browser regression | **running** as the CI `browser` gate on `9f3e9f2`; the other three gates are green on it |
+| All required operational acceptance suites | **pass** — `phase-10` 69/69, `document-storage` 23/23, `opening-business` 19/19, `fresh-install` 12/12 |
+| P7X on the integrated head | **43 of 43 passed** — but run by me, not independently, and not coordinated with Claude 3 |
 | The withdrawal fee correction | **integrated and verified** — see below |
-| Twelve release-readiness conditions | **not reassessed** against a final commit |
+| Twelve release-readiness conditions | **reassessed** — 6 satisfied, 3 qualified, 3 not satisfied; none of the three is development work |
 
 ---
 
@@ -479,9 +528,18 @@ of that, deployment could not be recommended today even on a certified build, be
 1. **There is no approved or tested recovery point**, and 28 live function bodies would be
    overwritten by migrations that redeploying cannot reverse.
 2. **The production database has never been inspected.** The 236 figure is believed, not read.
-3. **The release candidate has no green gate run yet.** `2d951dc` carries the whole
-   integration, and CI has been coalescing runs under the branch's concurrency group, so the
-   four gates have not yet reported on it.
+3. **The release candidate has no complete gate run yet.** Three of the four gates are green on
+   `9f3e9f2`; the `browser` gate is still running, and three documentation commits are held
+   unpushed so that pushing them does not cancel it under the branch's `cancel-in-progress`
+   concurrency group. A gate conclusion belongs to a SHA, so the release commit needs its own
+   run once it exists.
+
+**What changed since this verdict was first written.** Phase 10 is 69 of 69 with C-04 executed
+rather than proxied; P7X is 43 of 43 on this head; `opening-business`, `fresh-install` and
+`document-storage` are all green here; Phase 9 is closed including F9-02 and F9-03; and
+P7X-25 — the one open defect the readiness checklist carried — is corrected in the merged tree.
+The NO-GO now rests entirely on the three items above, and **two of the three are decisions
+only the client can make.**
 
 None of these is a defect in the integrated software. They are the reasons the order's own
 distinction between certifying software and authorizing a deployment exists.
