@@ -151,6 +151,28 @@ export async function evidenceOpening(page: Page, name: string): Promise<void> {
   await saveEvidence(page, name, EVIDENCE_OPENING);
 }
 
+/**
+ * Polytos Phase 10. The operational acceptance lifecycle, filed by scenario.
+ *
+ * One directory per scenario — `scenario-a`, `scenario-b`, … — because §9.0 of
+ * `FINAL-OPERATIONAL-TEST-PLAN.md` asks for *"a screenshot of the stated
+ * screen for each step, filed under `evidence/phase-10/<stage>/`"*, and a
+ * reader checking Scenario D should not have to pick its screens out of
+ * seventy.
+ */
+const EVIDENCE_PHASE_10 = join(
+  process.cwd(),
+  'docs/polytos-restructuring/evidence/phase-10',
+);
+
+export async function evidencePhase10(
+  page: Page,
+  scenario: string,
+  name: string,
+): Promise<void> {
+  await saveEvidence(page, name, join(EVIDENCE_PHASE_10, `scenario-${scenario}`));
+}
+
 async function saveEvidence(page: Page, name: string, directory: string): Promise<void> {
   const project = test.info().project.name;
 

@@ -116,6 +116,10 @@ const config = defineConfig({
         /membership-fresh-install\.write\.spec\.ts$/,
         /document-storage\.write\.spec\.ts$/,
         /opening-business\.write\.spec\.ts$/,
+        // Polytos Phase 10. The operational-acceptance lifecycle needs an
+        // installation with nothing in it but the bootstrapped Owner, and has
+        // a project of its own below.
+        /phase10-lifecycle\.write\.spec\.ts$/,
       ],
       use: {
         ...devices['Desktop Chrome'],
@@ -204,6 +208,41 @@ const config = defineConfig({
       // project — which the assertion below keeps last.
       name: 'opening-business',
       testMatch: /opening-business\.write\.spec\.ts$/,
+      use: {
+        ...devices['Desktop Chrome'],
+        ...browser,
+        viewport: { width: 1440, height: 900 },
+      },
+    },
+    {
+      // Polytos Phase 10 — operational acceptance, as one continuous business
+      // life, on an installation holding nothing but the bootstrapped Owner.
+      //
+      // A project of its own for the same reason `opening-business` is one:
+      // the ordinary stack seeds a working book before the application
+      // starts, and Scenario A *is* the business coming into existence.
+      // Scenario G then reconciles the books against a total this suite is
+      // the only author of, which it cannot be on a seeded database.
+      //
+      //     bash tests/e2e/harness/stack.sh down
+      //     E2E_OPENING_BUSINESS=1 E2E_PG_DB=lending_phase10_e2e \
+      //       bash tests/e2e/harness/stack.sh up
+      //     source <(E2E_OPENING_BUSINESS=1 E2E_PG_DB=lending_phase10_e2e \
+      //       bash tests/e2e/harness/stack.sh env)
+      //     E2E_PHASE_10=1 npx playwright test --project=phase-10
+      //
+      // **No `setup` dependency.** `auth.setup.ts` signs in the four seeded
+      // roles; three of them do not exist here until Scenario A hires them.
+      // The suite signs its own people in, once each, and those sign-ins are
+      // part of what it verifies.
+      //
+      // It answers the write-once monthly convention, like `fresh-install`
+      // and `opening-business`, so it too is declared above that project.
+      //
+      // On an ordinary stack it steps aside — `E2E_PHASE_10` is unset there —
+      // so a plain `npx playwright test` cannot be reddened by it.
+      name: 'phase-10',
+      testMatch: /phase10-lifecycle\.write\.spec\.ts$/,
       use: {
         ...devices['Desktop Chrome'],
         ...browser,
