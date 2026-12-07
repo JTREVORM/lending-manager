@@ -387,8 +387,9 @@ is merged to `main` or to `polytos-integration`, and nothing is deployed to Verc
 
 ## 7. Status
 
-**Phase 7 — built and verified. Stopped for the client's integration approval**, as its
-§16 requires. The phase report is `PHASE-7-HANDOVER.md`: §4 is the complete hardcoding
+**Phase 7 — built and verified. Verdict PASS, with three things recorded rather than
+claimed. Stopped for the client's integration approval**, as its §16 requires. All four
+GitHub Actions gates are green on `f50ee21` (CI run 47867829610). The phase report is `PHASE-7-HANDOVER.md`: §4 is the complete hardcoding
 audit, §8 is the thirty-two §11 browser acceptance scenarios with the widths each was
 observed at, §9 is what is left open and why, §10 is the gate results and §11 answers the independent
 QA review. Seven migrations, `20261204160000` to `20261204220000`. Eight product defects

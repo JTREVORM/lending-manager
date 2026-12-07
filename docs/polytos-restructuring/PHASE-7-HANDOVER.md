@@ -41,6 +41,31 @@ restrictions. Both are observed:
 
 ## 1. Verdict by requirement
 
+**PASS.** All four GitHub Actions gates are green on `f50ee21` (run 47867829610), the
+thirty-two §11 scenarios are each recorded in §8 with the spec that proves it and the
+widths it was observed at, the static audit is §4, and the figures are §10. No test was
+weakened and no accounting constraint relaxed to get here; where a test disagreed with
+Phase 7's deliberate behaviour the test was restated and the disagreement is written down.
+
+Three things are recorded rather than claimed, and a reader should weigh them before
+accepting the verdict:
+
+1. **§11 scenario 10's matrix wording is met for limits, not for a tariff.** "Each service
+   carries its own fee, commission and limits" describes a per-service fee and commission
+   column that `agency_transaction_types` does not have. Track C recorded this as
+   QA-D3 and marked that scenario FAIL against the matrix. §11 of this document sets out
+   why it is read as matrix drift: the fee is a manually entered figure by decision OD-5,
+   and the commission is a provider-level contractual term by the Phase 4B-S decision and
+   the terms-approval workflow. The configurable parts of that scenario — three services
+   on one provider, each with its own ceiling, and a transaction over one refused by name
+   — pass. **If the client's reading is that a per-service tariff was approved, this line
+   is a FAIL and §11 names the correction.**
+2. **One hardcoded list is left in place by decision**: the two cash kinds an agency
+   settlement may draw on, which live in `assert_agency_settlement_account()` and are
+   mirrored by five pickers. §4 and §9.
+3. **Two corrections are reported for approval and not taken**, the withdrawal fee mode
+   and a per-service commission basis. §11.
+
 | § | Requirement | Outcome |
 | --- | --- | --- |
 | §1 | Providers, categories, services, methods, accounts and lines configurable without developer intervention or per-provider migrations | Done for categories (F16), payment methods and cash accounts (F17). Providers, services and lines were already configurable in Phase 4D/6; §6 below records what was audited rather than rebuilt. |
@@ -591,7 +616,7 @@ storage states in `.e2e/state` need `--project=setup` again after a restart.
 | `scripts/certify-financial-book.sh` | 46 identities: 44 pass, 2 explained, **0 failures, 0 vacuous**. `work/financial-reconciliation.json` is the artefact. |
 | Production build | Clean |
 | Browser acceptance (`playwright test`, fresh build and fresh seed) | **1,432 passed, 54 skipped, 0 failed** in 34.2 minutes, across 1440×900, 768×1024 and 390×844. The 54 skipped are the write specs the mobile project excludes by `testIgnore`. |
-| GitHub Actions, all four gates | CI_RESULT |
+| GitHub Actions, all four gates | **All four green** on `f50ee21`, CI run 47867829610: `checks, unit/integration, build`; `database (real PostgreSQL)`; `browser E2E (production build, fresh seed)`; `security release rehearsal (PostgreSQL 17, real Auth)` |
 
 ### The static hardcoding audit
 
