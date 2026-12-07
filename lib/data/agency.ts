@@ -2178,9 +2178,13 @@ export async function getAgencyCommissionDaily(options?: {
       providerId: str(r.provider_id),
       providerCode: str(r.provider_code),
       providerName: str(r.provider_name),
+      // `'other'`, as the rest of this file falls back. The column is NOT
+      // NULL and carries a registered code, so this is unreachable; naming a
+      // module here would have filed an unreadable category under Mobile
+      // Money in the commission breakdown. QA-D1's shape, in a mapper.
       providerCategory: isAgencyProviderCategoryCode(r.provider_category)
         ? r.provider_category
-        : 'mobile_money',
+        : 'other',
       branchId: str(r.branch_id),
       branchCode: str(r.branch_code),
       branchName: str(r.branch_name),

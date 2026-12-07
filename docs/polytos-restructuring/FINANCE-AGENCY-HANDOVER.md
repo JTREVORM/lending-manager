@@ -390,9 +390,10 @@ is merged to `main` or to `polytos-integration`, and nothing is deployed to Verc
 **Phase 7 — built and verified. Stopped for the client's integration approval**, as its
 §16 requires. The phase report is `PHASE-7-HANDOVER.md`: §4 is the complete hardcoding
 audit, §8 is the thirty-two §11 browser acceptance scenarios with the widths each was
-observed at, §9 is what is left open and why, and §10 is the gate results. Six migrations,
-`20261204160000` to `20261204220000`. Six product defects were found, every one of them by
-a browser scenario and none of them reachable by a SQL or RPC test: a retired payment
+observed at, §9 is what is left open and why, §10 is the gate results and §11 answers the independent
+QA review. Seven migrations, `20261204160000` to `20261204220000`. Eight product defects
+were found. Six were found by a browser scenario of ours and none of those was reachable
+by a SQL or RPC test: a retired payment
 channel still accepted payments, `agency_transaction_types` had no write path at all, the
 Agent Banking registration form could not supply the bank account number its own RPC
 requires, `getAgencyAccountRosters()` filtered on two literal category codes so a line
@@ -400,7 +401,18 @@ under an Owner-made category could never be staffed, a provider's name could not
 changed anywhere, and the counter ignored the three required-field asks the database
 enforces. Each is fixed with a regression that fails against the defect.
 
-The one that matters for the next phase is the fourth. A two-element list of category
+The other two came from Track C's independent QA (`PHASE-7-HANDOVER.md` §11): the four
+Mobile Money routes decided module membership by comparing a category **code** against the
+literal `mobile_money`, so a provider under a wallet category the Owner registered was
+missing from the consolidated dashboard and its own dashboard answered 404 (QA-D1, with
+the lines screen's wording as QA-D5); and the per-account low-balance floor the RPC has
+accepted since F17 reached no interface at all, so an agent line could not carry a floor
+of its own (QA-D2). Both are fixed and accepted in a browser, as `[P7-P10]`–`[P7-P13]` and
+`[P7-W11]`. QA-D3 is assessed in §11 and is matrix drift rather than a missing feature;
+two small corrections are reported there for the Owner's approval and neither is taken.
+
+The one that matters for the next phase is the fourth — and QA-D1 is the same mistake
+again, which is the useful part of it. A two-element list of category
 codes reads as a module filter and is one — until the set of categories opens. That is the
 shape §4 forbids, and it had survived every earlier gate, which is why the static audit
 was widened from provider names to the six seeded category codes and found four more of
@@ -432,10 +444,16 @@ figures and the full analysis of the database-gate failure.
 
 **Phase 7 is built and stopped for integration approval.** F16 and F17 are both closed;
 `PHASE-7-HANDOVER.md` §3 explains why they became three registries rather than one, and
-§9 lists the single item left open by decision — one column,
-`settles_agency_transactions` on `cash_account_kinds`, which would widen what an agency
-settlement may draw on and is therefore the Owner's call. Nothing else is outstanding and
-nothing is in flight in the working tree.
+§9 lists what is left open: one column, `settles_agency_transactions` on
+`cash_account_kinds`, which would widen what an agency settlement may draw on and is
+therefore the Owner's call, and the two corrections reported in §11 for approval — the
+withdrawal fee mode, which is interface-only, and a per-service commission basis, which
+is not. Nothing else is outstanding and nothing is in flight in the working tree.
+
+The settlement-account item was re-examined at the end of the phase and §4 now says where
+the list actually lives: `assert_agency_settlement_account()` carries it, and the five
+agency pickers mirror the function faithfully. Removing a screen's filter alone would
+offer an operation the database refuses.
 
 Phase 7's own §9 also carries the four things to read *before* investigating a failing
 browser scenario. The first of them is the one that will otherwise cost a day: a

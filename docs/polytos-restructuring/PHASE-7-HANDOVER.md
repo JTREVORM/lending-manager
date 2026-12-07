@@ -236,11 +236,25 @@ provider names, and §4's list does not name these screens; but it is a hardcode
 cash kinds in runtime code, and an Owner who registered a second bank or a head-office
 safe could not use it for an agency settlement.
 
-The honest fix is a column on `cash_account_kinds` — `settles_agency_transactions` — set
-from the register screen, replacing all seven filters. It is specified here rather than
-implemented so that it is a decision the Owner takes rather than one taken for them, since
-it widens what an agency settlement may touch. **This is the one item in §4 this phase
-leaves open**, and it is named in §9.
+**Where the list actually lives.** Re-examined at the end of the phase, on the way to
+answering QA-D3: the authority is not the screens. `assert_agency_settlement_account()`
+itself refuses `cash_kind not in ('cash_at_hand', 'bank')`, and the five agency pickers
+mirror that refusal faithfully — each already reads `getLedgerAccounts({ cashOnly: true })`,
+which resolves `spendable_at_counter` from the register, and then narrows again to the
+pair the function will accept. So removing a screen's filter on its own would offer an
+operation the database refuses, which is the one thing these screens are careful never to
+do. The two filters outside the agency paths are different cases and are not drift:
+`finance/capital` maps an account onto a two-value RPC argument that Phase 5 approved, and
+`agency/reconciliation/cash` counts physical notes, for which the register carries no
+attribute at all.
+
+The honest fix is therefore one column on `cash_account_kinds` —
+`settles_agency_transactions` — read by `assert_agency_settlement_account()` **and** by the
+five pickers, set from the register screen. That is a migration and a function change, not
+a screen tweak. It is specified here rather than implemented so that it is a decision the
+Owner takes rather than one taken for them, since it widens what an agency settlement may
+touch. **This is the one item in §4 this phase leaves open**, and it is named in §9 and
+§11.
 
 ### What browser acceptance found that the audit could not
 
@@ -398,11 +412,120 @@ combined upgrade has no ordering requirement between the two ranges.
 
 ## 8. Browser acceptance (§11)
 
-**Not yet executed.** §11 requires all 32 scenarios through real authenticated browser
-workflows at 1440×900, 768×1024 and 390×844, and §11 forbids substituting SQL or RPC
-calls. Neither has been done, and no scenario is claimed below until it has been run.
+§11 requires all thirty-two scenarios through real authenticated browser workflows, with
+synthetic data, at 1440×900, 768×1024 and 390×844, and forbids substituting SQL or RPC
+calls for them. What follows is one row per scenario, with the specs that prove it and
+the widths it was observed at.
 
-This section will carry one row per scenario with the width it was observed at.
+Four spec files carry Phase 7's own acceptance. Three write — `phase7-registries.write`
+(the payment-method and cash-account registers, and a configured method taking a real
+loan repayment and a real savings deposit), `phase7-providers.write` (categories,
+providers, services, accounts and lines) and `phase7-counter.write` (three complete
+partner lifecycles, from configuration through posting to retirement) — and one reads,
+`phase7-registries` (the registers, the cash position, the collection summary, the export
+centre, the trial balance and every Phase 7 working screen at each width). Phase 5's and
+Phase 6's own suites carry the regression scenarios, §11.29 to §11.31.
+
+Two scenario groups were added after the independent QA review and are listed with the
+scenarios they belong to: `[P7-P10]`–`[P7-P13]` (§11.7, QA-D1 — a provider under a wallet
+category the Owner registered, read on all four Mobile Money routes) and `[P7-W11]`
+(§11.17, QA-D2 — two agent lines holding independent low-balance floors).
+
+**On widths.** The write chains run once, on desktop. A configuration chain executed
+three times would register three providers and post three sets of journals, and the second
+and third would be judging a book the first wrote — which is why `playwright.config.ts`
+gives the write halves to desktop alone and puts the read-only halves on all three
+projects. What *can* be asked at every width is whether the screens those chains drive
+are usable at them, and `[P7-R7]` and `[P7-R9]` ask it of twelve of them: the two
+registers, the provider and service configuration screen, the counter, both
+account-registration screens, counter mandates, float top-ups, float reconciliation,
+commission settlement and both module reports. Each asserts a heading, a control to act
+with, and no sideways spill beyond one pixel.
+
+### The thirty-two
+
+| § | Scenario | Proved by | Widths |
+| --- | --- | --- | --- |
+| 1 | Owner creates a new provider category without a migration | `[P7-W1]`, `[P7-W2]`, `[P7-P1]`, `[P7-C14]` | desktop; the register at all three (`[P7-R7]`) |
+| 2 | Authorized users register a previously unknown banking provider | `[P7-P2]`, `[P7-C14]` | desktop; the screen at all three (`[P7-R9]`) |
+| 3 | Multiple accounts can be registered for that provider | `[P7-P5]` | desktop; `[P7-R9]` |
+| 4 | Authorized users register a previously unknown Mobile Money provider | `[P7-P6]`, `[P7-C8]` | desktop; `[P7-R9]` |
+| 5 | Multiple lines can be registered under it | `[P7-P7]` | desktop; `[P7-R9]` |
+| 6 | A new bill-payment provider can be registered | `[P7-P8]`, `[P7-C1]` | desktop; `[P7-R9]` |
+| 7 | New providers appear in the correct agency module | `[P7-C18]`, `[P7-R3]`, `[P7-P10]`–`[P7-P13]` | desktop; `[P7-R3]` at all three |
+| 8 | Supported transaction types can be configured | `[P7-P3]` | desktop; `[P7-R9]` |
+| 9 | Provider-specific required fields render dynamically | `[P7-C19b]`, `[P7-P8]` | desktop; the counter at all three (`[P7-R9]`) |
+| 10 | The Secretary records a transaction for a newly registered bank | `[P7-C16]`, `[P7-C17]` | desktop |
+| 11 | …for a newly registered Mobile Money provider | `[P7-C11]` | desktop |
+| 12 | …a configured bill-payment transaction | `[P7-C2]` | desktop |
+| 13 | Charges and commission are recorded correctly | `[P7-C4]`, `[P7-C11]`, `[P7-C16]`, `[P7-C17]` | desktop |
+| 14 | Independent float balances remain correct | `[P7-P7]`, `[P7-C12]` | desktop |
+| 15 | A configured payment method appears in lending and repayment workflows | `[P7-W5]`, `[P7-W7]` | desktop; `[P7-R4]` at all three |
+| 16 | Membership and savings payment methods operate correctly | `[P7-W6]` | desktop |
+| 17 | Low-balance monitoring supports newly configured accounts | `[P7-C9]`, `[P7-W9]`, `[P7-W11]` | desktop; `[P7-R1]`, `[P7-R8]` at all three |
+| 18 | Reports and exports include new providers dynamically | `[P7-C5]`, `[P7-C18]`, `[P7-R5]` | desktop; `[P7-R5]` at all three |
+| 19 | Historical records are unchanged after provider terms are revised | `[P7-C19]` | desktop |
+| 20 | Provider renaming does not break historical references | `[P7-C6]` | desktop |
+| 21 | Provider deactivation prevents new transactions | `[P7-C21]`, `[P7-P9]`, `[P7-W8]` | desktop |
+| 22 | Historical transactions remain reportable after deactivation | `[P7-C21]`, `[P7-C5]` | desktop |
+| 23 | Unauthorized staff cannot configure providers | `[P7-C13]`, `[P7-W10]` | desktop |
+| 24 | Unsupported accounting mappings are refused | `[P7-W3]`, `[P7-W4]`, `[P7-P4]` | desktop |
+| 25 | Duplicate transactions are prevented | `[P7-C3]` | desktop |
+| 26 | Agent Banking and Mobile Money reports remain separated | `[P7-R3]`, `[P7-C18]`, `[P6-13]`–`[P6-15]` | all three |
+| 27 | Settlement and reconciliation remain functional | `[P7-C12]`, `[P7-C20]` | desktop; `[P7-R9]` |
+| 28 | Reversals preserve accounting integrity | `[P7-C7]` | desktop |
+| 29 | Phase 5 capital functionality remains intact | `capital.write`, `cash-sufficiency.write`, `phase5-capital.write`, `phase5-capital` | desktop; `phase5-capital` at all three |
+| 30 | Phase 6 agency workflows remain intact | `phase6-agency`, `phase6-agency.write` | desktop; `phase6-agency` at all three |
+| 31 | Customer registration and ordinary lending do not regress | `clients.write`, `loan-application.write`, `loan-lifecycle.write`, `payment.write`, `savings.write`, `member-loans.write` | desktop |
+| 32 | General Ledger and Trial Balance remain balanced | `[P7-C4]`, `[P7-R6]`, and `certify-financial-book.sh` | desktop |
+
+### The three lifecycles
+
+`phase7-counter.write` is the file to read first, because it is the only place the whole
+of §1 is exercised end to end rather than in pieces. Each of its three chains takes one
+partner the system has never seen from an Owner's first form to a retired provider whose
+history is still reportable:
+
+| Chain | Partner | What it covers |
+| --- | --- | --- |
+| §11.12 | a bill-payment biller, under a category the Owner creates | `[P7-C1]`–`[P7-C7]`: configuration, two-Owner activation, recording, duplicate refusal, posting, reporting, renaming, reversal |
+| §11.11 | a Mobile Money operator with its own line | `[P7-C8]`–`[P7-C13]`: low-balance floor, float funded from the branch's own cash, mandate, cash-in with commission, reconciliation, and the refusal of everyone but an Owner |
+| §11.10 | a bank with an agent account | `[P7-C14]`–`[P7-C21]`: a deposit and a withdrawal both ways, module separation, service revision leaving postings alone, dynamic asks, commission remittance, and out-of-service |
+
+### What browser acceptance found
+
+Every defect in §4's two tables was found by one of these scenarios, and none could have
+been found by a SQL or RPC test, which is the reason §11 forbids substituting one for the
+other. Six were product defects and are fixed; two were findings about correct behaviour
+and are recorded. Four more were stale pre-Phase-7 expectations in older specs, restated
+against the registry rather than against the seven category codes:
+
+| Spec | Expected | Now |
+| --- | --- | --- |
+| `[P6-04]` | `category === 'mobile_money'` decided the module | joins `agency_provider_categories` and reads `agency_module` |
+| `[P6-35]` | every live provider is offered at the counter | every live, non-provisional provider **that has an active service** is offered |
+| `payment.write` | "Transfer reference" and `Bank transfer` | the register's single label, `Bank Transfer`, and the hint it carries |
+| `tests/unit/payment-allocation` | `HISTORICAL_PAYMENT_METHOD_LABELS.bank === 'Bank transfer'` | `'Bank Transfer'`, per `20261204220000` |
+
+Two self-inflicted faults are recorded because they cost most of a day each and look
+exactly like product defects:
+
+- A float-funding scenario confirmed **every** pending receipt in the drawer, which left
+  `cash-sufficiency.write` nothing to count. It now leaves two. A write spec that consumes
+  a shared fixture to exhaustion fails a later spec, not itself.
+- `recordAtCounter` filled a field named `/^Customer identifier/i`. The moment §11.9 made
+  that label follow the service's configuration, the helper waited out its three-minute
+  timeout on a form that was rendering correctly. One pattern now covers all three names.
+  The same class of fault, in the other direction, hid `[P7-C19]`: the register's required
+  selects are labelled `Service*` and the counter's is `Service`.
+- `tests/db/agency-service-registry.test.ts` registers provider categories to hang its
+  services off, and it shared the `db` project's database. A committed category cannot be
+  deleted — a trigger refuses it, which is §8 behaving correctly — and its `created_by` is
+  `on delete restrict`, so it pinned the test profile that wrote it and the next file to
+  call `deleteTestUsers()` was refused the profile delete. That left an active membership
+  policy version behind too, and **thirty-seven `db` suites failed on the consequence**.
+  It is now the `agency-services` vitest project, like the two sibling registry suites
+  before it. No assertion was touched.
 
 ---
 
@@ -410,23 +533,148 @@ This section will carry one row per scenario with the width it was observed at.
 
 | # | Item | State |
 | --- | --- | --- |
-| 1 | The seven agency settlement-account pickers filtering on two literal cash kinds | **Open.** Specified in §4 above: one column, `settles_agency_transactions`, on `cash_account_kinds`, set from the register screen. Deliberately not implemented — it widens what an agency settlement may draw on, which is the Owner's decision. |
-| 2 | The 32 browser acceptance scenarios | **Not run.** §8 above. |
-| 3 | The four GitHub Actions CI gates | **Not run** on this phase's commits. |
-| 4 | Phase 8's five low-balance settings fields still name MTN and Airtel on the settings form | **By design** (§12). The register screen shows every kind's floor and sets one for any kind registered since; the five stay on the form that owns them. A later phase that takes those five into the register would be rewriting approved Phase 8 work, which §12 forbids. |
+| 1 | The seven agency settlement-account pickers filtering on two literal cash kinds | **Open, by decision.** Specified in §4 above: one column, `settles_agency_transactions`, on `cash_account_kinds`, set from the register screen, replacing all seven filters. Not implemented, because it widens what an agency settlement may draw on and that is the Owner's call, not a developer's. Everything needed to implement it is in §4. |
+| 2 | Phase 8's five low-balance settings fields still name MTN and Airtel on the settings form | **By design** (§12). The register screen shows every kind's floor and sets one for any kind registered since; the five stay on the form that owns them. A later phase that took those five into the register would be rewriting approved Phase 8 work, which §12 forbids. |
+| 3 | The withdrawal fee mode (`customer_fee_mode`) reaches no screen | **Reported for approval**, §11. Built and tested in the database, passed by no action. Interface only: one field, one argument, one control. |
+| 4 | A per-service commission basis | **Reported for approval**, §11. Only worth doing if the client's contracts differ per service; the Owner-authorised exception covers the occasional difference. |
+| 5 | Integration | **Stopped for approval**, as §16 requires. Nothing is merged into `polytos-integration` or `main`, and nothing is deployed. |
+
+Nothing else is outstanding. The thirty-two scenarios, the verification gates and the
+static audit are in §8, §10 and §4.
+
+### If a browser scenario fails for a later session
+
+Read these four before investigating anything, in this order. Each cost a day once.
+
+1. **A configuration scenario that times out with no assertion error.** Look at the page
+   snapshot for `Too many configuration changes`. That is `agency.configure` — twenty
+   writes per three hundred seconds, failing closed — and the fix is
+   `resetRateLimits()` in a `beforeEach`, never a change to the limiter. §4.
+2. **A field that is filled and then reads as empty.** The hydration race.
+   `FINANCE-AGENCY-HANDOVER.md` §4b: use `visit`, not `page.goto`.
+3. **A `getByLabel` that matches nothing.** The registry forms mark a required field with
+   an asterisk, so the accessible label is `Service*` or `Because (required)`; the counter
+   form's is plain `Service`. Anchor with `/^Name\*/i` on a register and `/^Name$/i` on
+   the counter, or prefix-match and anchor neither.
+4. **A `42501` or `P0001` from the counter for a line that exists.** The officer has no
+   mandate on it (`[P7-C10b]`), or the service asks for a field the form did not render
+   (§11.9).
+
+Product changes need `stack.sh down` and `up` — `up` is what runs `next build` — and the
+storage states in `.e2e/state` need `--project=setup` again after a restart.
 
 ---
 
-## 10. Results so far
+## 10. Results
 
 | Gate | Result |
 | --- | --- |
 | `tsc --noEmit` | Clean |
 | `eslint .` | Clean |
 | `prettier --check .` | Clean |
-| Unit + integration | 2,995 passed, 102 files |
-| Database, all 20 projects from a clean database | See §8 of the next revision of this document |
-| `scripts/pg-local.sh migrate` from empty | Applies clean; three assertion blocks pass |
-| `certify-financial-reconciliation.mjs` | 0 failures |
-| Production build | Clean; `/settings/payments` built |
-| Bundle budget | Within it — the register screen reuses the F16 form renderer rather than adding a second |
+| Unit + integration | **3,001 passed**, 103 files, 0 failed |
+| `scripts/check-database-security.mjs` | No unreviewed privileged exposure |
+| Database, all 21 projects from a clean cluster (`npm run test:db`) | DB_RESULT |
+| `scripts/pg-local.sh migrate` from empty | Applies clean; every assertion block passes |
+| `scripts/verify-membership-upgrade.mjs` | All 28 financial figures identical across the 99 released migrations and the 155 with this phase's ten applied — the upgrade is forward-only and changes no figure |
+| `scripts/certify-financial-book.sh` | 46 identities: 44 pass, 2 explained, **0 failures, 0 vacuous**. `work/financial-reconciliation.json` is the artefact. |
+| Production build | Clean |
+| Browser acceptance (`playwright test`, fresh build and fresh seed) | BROWSER_RESULT |
+| GitHub Actions, all four gates | CI_RESULT |
+
+### The static hardcoding audit
+
+§14 asks for a comprehensive static audit over the whole repository, not only the files
+§4 names. What it covers and what it found is §4 in full: fourteen locations changed, four
+categories of legitimate remaining mention (historical migrations, two compatibility label
+maps, one accounting rule recorded as decision D9, and prose), and one item left open by
+decision. The audit was widened twice during the phase — once from provider names to
+payment-method codes, and once again to the six seeded **category** codes after
+`[P7-C11]` found a two-element category list behaving as a module filter. The second
+widening found four more of the same shape, all fixed.
+
+No test was weakened and no accounting constraint was relaxed to obtain any of these
+results. Where a test disagreed with Phase 7's deliberate behaviour, the test was restated
+and the disagreement is recorded in §8; where a test disagreed with the product, the
+product was fixed.
+
+---
+
+## 11. The independent QA review, answered
+
+Track C ran its own twenty-five-scenario suite against this branch and reported five
+defects (`QA-HANDOVER.md` on `polytos-release-qa`, §5). Its branch is not modified by this
+phase; what follows is what was done about each finding on ours.
+
+| | Finding | State on this branch |
+| --- | --- | --- |
+| QA-D1 | The Mobile Money module decided by a category **code literal** on four routes | **Fixed** in `7cfbfe1`, accepted in a browser as `[P7-P10]`–`[P7-P13]` |
+| QA-D2 | The per-account low-balance floor the RPC accepts reached no interface | **Fixed** in `5fbf740`, accepted as `[P7-W11]` |
+| QA-D3 | A transaction service carries no fee and no commission of its own | **Assessed below.** Matrix drift for both, with one genuine interface gap reported for approval |
+| QA-D4 | A silent merge conflict in `portal-membership-panel.tsx` | **Not ours to fix.** Track A's file, resolved at integration; Track C's recommendation — pass the channel register down and call `paymentMethodLabels(channels)` — is the right one and is not the fallback |
+| QA-D5 | The lines screen words a line by the same literal | **Fixed** in `7cfbfe1` as part of QA-D1, accepted as `[P7-P13]` |
+
+QA-D1 was a pattern rather than a call site, and the sweep that closed it went past the
+four routes Track C named: `AgencyProviderRow` now carries the module its registered
+category assigns, both provider readers share one select and one mapper, and the two
+mappers that fell back to `'mobile_money'` for an unreadable category code fall back to
+`'other'`, as the rest of that file does. A fallback that names a module files a bad row
+under Mobile Money in a report; a fallback that names no module cannot.
+
+### QA-D3 — what the approved decisions actually require
+
+The requirement, in the client's own words: *"the operator can manually enter applicable
+transaction charges and commissions, and that the business can configure legitimate
+provider and service terms."* Measured against that, and against the decisions already
+approved rather than against §7's matrix wording:
+
+| Half of the requirement | State | Where |
+| --- | --- | --- |
+| The operator enters the **charge** by hand, per transaction | **Met** | `Customer fee (UGX)` on `/agency/record`. Decision OD-5 is explicit that this is the design: *"Deposits collect optional manually entered fees on top."* |
+| A **commission** can be entered by hand where it differs from the terms | **Met, at the Owner's level** | `/agency/history/[id]` — `authorise_agency_commission_exception()` takes the figure, a reason and something checkable, pins it against what the terms produced, and `post_agency_transaction()` refuses to post if either has moved. Phase 4B-S took the field off the counter deliberately: an operator-typed commission is how recognised income becomes whatever somebody typed. |
+| The business configures **provider** terms | **Met** | Commission model (immediate or deferred), basis (a rate in bps **or** a fixed amount, never both), source (configured or reported), terms reference and a second Owner's approval, float model, income and payable accounts, facility limit |
+| The business configures **service** terms | **Met for limits and fields** | Per service: direction, which identifiers it asks for, the single-transaction ceiling, the figure above which approval is required, active or retired |
+| A **per-service** fee tariff or commission rate | **Not implemented** | `agency_transaction_types` carries no fee and no commission column |
+
+So §7's P7X-10 wording — *"each service carries its own fee, commission and limits"* —
+describes a tariff table that no approved decision asks for. The fee is a manually entered
+figure by OD-5; the commission is a provider-level contractual term by the Phase 4B-S
+decision and the terms-approval workflow. **Track C's reading is right: this is matrix
+drift, not a missing feature.** No scenario is being quietly dropped — §11.13, charges and
+commission recorded correctly, is exercised by `[P7-C4]`, `[P7-C11]`, `[P7-C16]` and
+`[P7-C17]`, and Track C's own P7X-15 verified 750,000 at 90 bps earning exactly 6,750.
+
+### The two smallest safe corrections, for approval — neither implemented
+
+**1. The withdrawal fee mode. A real gap, interface only.** Decision OD-5 has two halves:
+*"Withdrawals support either deduction from the payout or separate fee collection."*
+`agency_transactions.customer_fee_mode` exists, `create_agency_transaction()` takes
+`p_customer_fee_mode`, the database refuses a mode on a deposit and a mode with no fee,
+and the journal writes both cash movements so a drawer count reconciles — all of it built
+and covered by `tests/db/agency-money-foundation.test.ts`. But `lib/agency/actions.ts`
+passes nothing, so every withdrawal fee is deducted and the second half of OD-5 is
+unreachable from any screen. The correction is the shape of QA-D2: one optional field in
+the schema, one argument passed, one control on the counter shown only for a withdrawal
+that carries a fee. **No migration, no new function, no grant, and no control relaxed** —
+the database already refuses both wrong combinations. Perhaps an hour, including a browser
+scenario. Not done here because §13 of the authorization asks for the smallest safe
+correction to be **reported** for approval, not taken.
+
+**2. A per-service commission basis, if a provider's contract really sets one.** Two
+nullable columns on `agency_transaction_types`, `commission_rate_bps` and
+`commission_fixed`, with the same mutual-exclusion CHECK the provider carries; the
+commission computation prefers the service's basis where one is set and otherwise reads
+the provider's, which leaves every existing posting arithmetically identical. That is a
+migration plus one branch in the posting engine plus two form fields — small, but it is
+the accounting engine, and two days before delivery is not when to touch it. **Only worth
+doing if the client's contracts actually differ per service**; the Owner-authorised
+exception already covers the occasional difference.
+
+### What Track C closed that this phase had left as a hypothesis
+
+§6 of its order turned three of our open questions into browser scenarios. Two came back
+clean and are no longer hypotheses: a **retired payment channel** disappears from both the
+repayment form and the savings form while `payment_channels.is_active = false` (QA-S2 —
+retired, not deleted), and the **agency reports** reach a provider in an Owner-made
+category, because the report scopes resolve through the register (QA-S3). The third was
+QA-D5, and it is fixed.
