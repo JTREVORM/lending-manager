@@ -716,7 +716,7 @@ choices; they are the operating conditions of the whole programme.
 | ~~Q1~~ | ~~**Confirm D4:** may the Manager hold `agency:providers`, leaving approval with the Owner?~~ **Closed 5 December 2026** by Track B: D4 was approved in the Phase 6 authorization and implemented as the narrower `agency:provider_registration`, for the reason recorded under D4. | — | Phase 1 audit §11.5 |
 | Q2 | **Do any capital or agency transactions exist in production?** The audit never contacted production, so the migration and back-fill plan for Decision A cannot be finalised. Now **Track B's**, with Phases 5–7. | Phases 5–7 | Phase 1 audit §11.2 |
 | Q3 | **Please re-supply the original restructuring specification** so it can be committed verbatim. Phases 3–10 in `MASTER-ROADMAP.md` are reconstructed from the audit's citations, not quoted. | Phases 3–10 | This commit |
-| Q4 | **Please re-supply the definitions of acceptance Scenarios A–G.** They are referenced by the audit and enumerated nowhere in the repository. | Phase 10 | This commit |
+| Q4 | **Please re-supply the definitions of acceptance Scenarios A–G.** They are referenced by the audit and enumerated nowhere in the repository. | Phase 10 | **CLOSED 7 December 2026.** Supplied in §1 of the accelerated acceptance order, implemented as 69 browser scenarios and recorded in `ACCEPTANCE-TEST-MATRIX.md` §5. Note that the audit's one fragment — *"Scenario E step 1: register a new, previously unknown banking provider"* — belongs to the Phase 7-dependent set (§7 of that matrix), not to A–G |
 | ~~Q5~~ | ~~**Phase 8 policy architecture design** must be brought for approval before implementation.~~ **Answered 5 December 2026** by the client's work order, which authorized Phase 8 directly and specified the interface: *"Replace them with a straightforward Membership Settings interface."* See Decision I. | — | Phase 1 audit §10 |
 | ~~Q6~~ | ~~**Confirm D7:** should portal notifications be derived from the customer's own records, or should a borrower-addressed notification table be built?~~ **Answered 4 December 2026** by the Track A work order §4.1 and §4.3: derived from the customer's own records. See D7. | — | Phase 3 audit |
 | Q7 | **Must a member record their acceptance of changed membership terms, and on what footing?** The machinery exists, is granted and is audited; no screen reaches it, so after an ordinary settings save every existing member is governed by terms they have not accepted while `membership_terms_are_accepted()` still reports true, because it compares against the version frozen at enrolment. Measured, not inferred — `evidence/membership-acceptance/`. **Five options, A–E; C and D recommended.** This is a contractual question about the client's own obligations to their members, so no business policy was invented and nothing was decided. | Production acceptance of the membership programme; possibly a new phase | 6 Dec 2026, `INTEGRATION-READINESS-REPORT.md` §4.4 |
@@ -767,3 +767,187 @@ Recorded so that a later session does not mistake silence for permission.
 - **No second identity for a member.** One person has one online account covering their
   customer and membership activity. What a member sees comes from their membership record,
   not from a second role or a second login (Phase 3 §4).
+
+---
+
+# The three decisions standing between now and Wednesday
+
+**Added 7 December 2026**, under §8 of the accelerated acceptance order: *"Do not implement
+without separate approval: historical customer portfolio import; membership terms acceptance
+enhancements; customer photograph access changes. Document whether each affects Wednesday's
+core-system delivery, and what the client must agree to defer if it cannot be completed
+safely."*
+
+**None of the three has been implemented.** No code, no migration, no capability, no screen.
+
+## The short answer
+
+| | Decision | Affects the core system delivery? | Blocks it? |
+| --- | --- | --- | --- |
+| **Q9** | Historical customer portfolio import | **Yes — but only for a business that already has customers** | **Yes, for going live. No, for the delivery itself** |
+| **Q7** | Membership terms acceptance | **No** | **No** |
+| **Q8** | Customer photograph in the portal | **No** | **No** |
+
+**Only one of the three can stop the business using the system, and it is Q9.** The other two
+are improvements to things that already work correctly. That distinction is the whole of this
+section, and it is worth making plainly, because all three have been carried together in the
+open-questions list and they are not the same kind of problem.
+
+---
+
+## Q9 — Historical customer portfolio import
+
+### What it is
+
+The business has customers, loans, savings and members **today**, in whatever it uses now. The
+system has no way to load them. `EXISTING-PORTFOLIO-IMPORT-ASSESSMENT.md` is an assessment, not
+an implementation: there is no import capability of any kind, no staging table, no migration.
+
+### Does it affect Wednesday's delivery?
+
+**It does not affect the delivery. It decides what the delivery is for.**
+
+| If the business | Then |
+| --- | --- |
+| Is starting lending from nothing | **Q9 is irrelevant.** Register the first customer on day one. This path is verified end to end — Phase 10 Scenario A opens a business from an empty installation, and `opening-business` and `fresh-install` both pass |
+| Already has customers and live loans | **Q9 blocks going live, completely.** Staff would have to re-enter every customer, every loan, every balance and every schedule by hand, or run two systems in parallel |
+
+**This is the question to put to the client first, because the answer changes everything
+else.** Nothing in the programme documents records which of the two the business is, and it has
+not been assumed either way.
+
+### Why it cannot be done safely in two days
+
+Not for lack of effort. Because of what the assessment found:
+
+1. **The client's own data has never been seen.** §B.6 asks for one real workbook with the
+   client's own column names. Every estimate is guesswork until then, and an import built
+   against guessed columns is an import that silently loads the wrong figures.
+2. **The scale is unknown.** How many clients, loans and historical repayments is the
+   difference between a day's work and a month's.
+3. **The largest scoping question is unanswered:** whether per-repayment history is needed, or
+   whether opening balances and remaining schedules are enough. Per-repayment history is most
+   of the work.
+4. **Interest treatment at the opening date is undecided** — restated, or carried as an opening
+   balance. Get this wrong and every historical loan's figures are wrong.
+5. **The hardest constraint:** a historical disbursement or repayment must **never** be posted
+   as a newly occurring financial transaction. Doing so would put last year's lending into this
+   year's income, overstate the surplus, and — if the business pays a profit share — pay money
+   out against it. An import written in a hurry is exactly how that happens.
+
+### What the client must agree to defer
+
+> **That the system goes live for new business first, with the existing portfolio loaded
+> later.**
+
+In practice:
+
+| | |
+| --- | --- |
+| New customers and new loans are recorded in this system from the go-live date | |
+| Existing loans continue to be serviced **wherever they are serviced now**, until the import is built | |
+| The two are not mixed. A customer with an old loan and a new one has the old one in the old place until the import runs | |
+| The import is scoped properly, against the client's real data, as its own piece of work with its own acceptance | |
+| **Nothing is hand-entered as a shortcut.** Twenty loans typed in by hand with approximate balances is an import, performed badly, with no audit trail and no reconciliation | |
+
+**If the client cannot accept that**, the system cannot go live until the import is built, and
+no date can honestly be given for that until §B.6's six questions are answered.
+
+---
+
+## Q7 — Membership terms acceptance
+
+### What it is
+
+When the Owner changes the membership terms, a new policy version is created and governs from
+then on. Existing members are not asked to accept it. The machinery to record an acceptance
+exists, is granted and is audited — **no screen reaches it.**
+
+There is a subtlety, measured rather than inferred (`evidence/membership-acceptance/`):
+`membership_terms_are_accepted()` compares against the version frozen **at enrolment**, so after
+an ordinary settings save it still reports true for every existing member. They are governed by
+terms they have not accepted, and nothing reports that.
+
+### Does it affect Wednesday's delivery?
+
+**No.** Membership works. Enrolment records an acceptance of the terms in force at the time,
+witnessed, versioned and audited — Phase 10 Scenario E proves it. Every loan and obligation
+keeps the terms it was made under; `20261204030000_terms_reach_the_members_already_enrolled.sql`
+is on the branch and the policy history is append-only and not editable.
+
+**It is a contractual question, not a defect.** Whether a member must accept varied terms
+depends on what the client's own membership agreement says — which is the client's document and
+their obligation. **No business policy was invented and nothing was decided.**
+
+### What the client must agree to defer
+
+> **That for now, changed terms govern on notice, and members are told at the counter.**
+
+That is Option A in `INTEGRATION-READINESS-REPORT.md` §4.4, and it is **acceptable only if the
+client's own agreement permits variation on notice.** The client has to check their agreement;
+nobody else can.
+
+| | |
+| --- | --- |
+| **If it does permit variation on notice** | Nothing is needed before go-live. Build C and D afterwards, to gather evidence rather than to fix a problem |
+| **If it does not** | This becomes a real obligation and must be built before the business changes its terms — not before it goes live. The terms in force today were accepted at enrolment |
+
+**The recommendation stands: C and D together, after integration.** They share one database
+function and one validator, both are additive, and **neither can lock a member out of the
+programme.** Option E can, and is not recommended without a clear contractual requirement.
+
+### One thing to say to the client plainly
+
+**Do not change the membership terms between go-live and this being built**, unless the
+agreement clearly permits variation on notice. Today every member's acceptance matches the
+terms they are under. The first settings save is what creates the gap.
+
+---
+
+## Q8 — Customer photograph in the portal
+
+### What it is
+
+A customer cannot see their own photograph in their portal. The storage policies admit staff
+only, and the portal shows no photograph.
+
+**This is a deliberate refusal, not an omission.** Closing it would widen what a customer's
+session can read from object storage, so it is brought for approval rather than taken.
+
+### Does it affect Wednesday's delivery?
+
+**No**, on any reading. The customer portal is complete and verified: their loans, payments,
+statements, notifications, profile and — for a member — savings, membership and benefits.
+Phase 10 Scenario C and D prove a customer signing in, seeing their own records and being
+refused another customer's. §9 of the acceptance order puts financial verification and
+authorization above everything, and this is neither.
+
+**Nobody has asked for it.** It is on the list because the audit noticed the asymmetry — the
+business holds a photograph of the customer and the customer cannot see it — not because it was
+reported as a problem.
+
+### What the client must agree to defer
+
+> **That a customer who wants to see their photograph asks at the counter.**
+
+Nothing is lost. If the client does want it, two things must be decided first, and they are the
+reason it is a decision rather than a task:
+
+| | |
+| --- | --- |
+| 1 | **Whether a customer's own photograph should be readable by their session at all.** It is the most identifying thing the business holds about them, and a readable object is a shareable URL |
+| 2 | **If yes, by what mechanism** — a short-lived signed URL rather than a broadened storage policy, so the widening cannot outlive the request |
+
+**The recommendation is to defer it**, and if the client asks for it, to build it as a
+time-limited signed read rather than by relaxing a policy that currently admits staff only.
+
+---
+
+## What this section does not do
+
+- It does **not** approve any of the three. §8 says *"Do not implement without separate
+  approval"*, and nothing was implemented.
+- It does **not** decide Q7 on the client's behalf. It is a question about their obligations
+  to their own members, under their own agreement.
+- It does **not** assert which kind of business this is. **Q9's answer is unknown**, and it is
+  the single most consequential unanswered question about going live.
