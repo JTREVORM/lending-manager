@@ -1,4 +1,5 @@
 import {
+  awaitHydration,
   expect,
   expectNoErrorBoundary,
   queryHarness,
@@ -493,6 +494,162 @@ test.describe.serial('§11.21 — a retired service takes no new transactions', 
       await expectNoErrorBoundary(page);
       await expect(page.getByText(new RegExp(service))).toHaveCount(0);
       await evidence(page, 'p7-p9-retired-not-offered', 'phase-7');
+    });
+  });
+});
+
+// ===========================================================================
+// QA-D1 — a Mobile Money category the system has never seen, on every money
+// route
+// ===========================================================================
+
+/**
+ * The defect Track C's independent QA found, and the scenario that would have
+ * caught it.
+ *
+ * §11.4 and §11.7 already register a Mobile Money provider under a category
+ * the Owner creates, and assert that the database files it in the Mobile
+ * Money module. What no scenario asked was whether the module's own screens
+ * agree. They did not: four routes decided membership by comparing a
+ * category code to the literal `mobile_money`, which is the one category code
+ * that is also a module value — so a correctly provisioned provider under any
+ * other wallet category was missing from the consolidated dashboard and its
+ * own dashboard answered 404, while `/agency/lines?module=mobile_money`
+ * listed its lines.
+ *
+ * That is why this reads all four routes and the lines screen's own words for
+ * one provider under a category registered in the same run. A category whose
+ * code the developers have never seen is the whole point: a scenario built on
+ * `mobile_money` itself passes against the defect.
+ *
+ * The inverse — a banking provider still refused on the Mobile Money routes —
+ * is asserted by `agency-acceptance.write.spec.ts` [3.5], which this must not
+ * and does not relax.
+ */
+test.describe
+  .serial('QA-D1 — an unknown wallet category reaches every money route', () => {
+  let provider = { id: '', code: '' };
+  let category = '';
+  const providerName = `Wave Wallet ${suffix()}`;
+  const label = `Wave line ${suffix()}`;
+
+  test('[P7-P10] registered, with a line, under a category made in this run', async ({
+    browser,
+  }) => {
+    const result = await signedIn(browser, 'owner', async (page) => {
+      category = await registerCategory(page, {
+        name: 'Digital wallet services',
+        module: /mobile money/i,
+        income: /4510/,
+        payable: /2290/,
+        moneyModel: /Electronic float/i,
+        directions: [/^Deposit —/i, /^Withdrawal —/i],
+      });
+
+      const registered = await registerProvider(page, {
+        name: providerName,
+        category: new RegExp(category),
+        float: /advances electronic float/i,
+      });
+
+      await registerAccount(page, {
+        module: 'mobile_money',
+        provider: new RegExp(registered.code),
+        tillName: `wave-${suffix()}`,
+        label,
+        agentCode: `WV${suffix().toUpperCase()}`,
+        line: msisdn(),
+      });
+
+      return registered;
+    });
+    provider = result;
+
+    // The category is the Owner's own, not one of the seven the CHECK
+    // enumerated, and it is in the Mobile Money module by its own row.
+    const row = await queryHarnessOne<{ module: string; seeded: boolean }>(
+      `select c.agency_module as module,
+              (c.code = any (array['mobile_money','agency_banking','utility_payments',
+                                   'school_fees','airtime_data','bill_payments',
+                                   'money_transfer'])) as seeded
+         from public.agency_service_providers p
+         join public.agency_provider_categories c on c.code = p.category
+        where p.id = $1`,
+      [provider.id],
+    );
+    expect(row.module).toBe('mobile_money');
+    expect(row.seeded, `${category} is not a category anyone compiled in`).toBe(false);
+  });
+
+  test('[P7-P11] the consolidated dashboard lists it', async ({ browser }) => {
+    await signedIn(browser, 'owner', async (page) => {
+      await visit(page, '/agency/money');
+      await expectNoErrorBoundary(page);
+
+      // The provider nav and the table both come from the same scoped read,
+      // so both are asserted. The table names the provider and shows the one
+      // line opened for it; neither appeared at all while the scope was the
+      // literal `mobile_money`.
+      const name = new RegExp(providerName);
+      await expect(
+        page
+          .getByRole('navigation', { name: /^Providers$/i })
+          .getByRole('link', { name }),
+      ).toBeVisible();
+
+      // Two tables on this screen read the same scope: float and commission
+      // by provider and branch, and the agent lines themselves. The provider
+      // is named in both, and was in neither.
+      const rows = page.getByRole('row').filter({ hasText: name });
+      await expect(rows.first()).toBeVisible();
+      expect(await rows.count()).toBeGreaterThanOrEqual(2);
+      await expect(rows.first().getByRole('link', { name })).toBeVisible();
+
+      await evidence(page, 'p7-qad1-consolidated-lists-new-category', 'phase-7');
+    });
+  });
+
+  test('[P7-P12] its own dashboard, commission and statements all open', async ({
+    browser,
+  }) => {
+    await signedIn(browser, 'owner', async (page) => {
+      for (const [path, heading] of [
+        [`/agency/money/${provider.code}`, new RegExp(providerName)],
+        [`/agency/money/${provider.code}/commission`, /^Commission$/],
+        [`/agency/money/${provider.code}/statements`, /^Provider statements$/],
+      ] as const) {
+        const response = await page.goto(path);
+        // 404 was the defect: the route's membership test did not know this
+        // category, so a provider the business had provisioned did not exist
+        // as far as its own screens were concerned.
+        expect(response?.status(), path).toBe(200);
+        await awaitHydration(page);
+        await expectNoErrorBoundary(page);
+        await expect(page.getByRole('heading', { name: heading }).first()).toBeVisible();
+      }
+
+      await visit(page, `/agency/money/${provider.code}`);
+      await expect(page.getByText(label).first()).toBeVisible();
+      await evidence(page, 'p7-qad1-provider-dashboard', 'phase-7');
+    });
+  });
+
+  test('[P7-P13] its lines are called lines, not agent accounts', async ({ browser }) => {
+    await signedIn(browser, 'owner', async (page) => {
+      await visit(page, '/agency/lines?module=mobile_money');
+      await expectNoErrorBoundary(page);
+
+      // The card's accessible name and its controls take their word from the
+      // provider's module. Under the defect this card was named "Agent
+      // account …" and offered "Suspend this agent account" — on the Mobile
+      // Money screen, for a Mobile Money line.
+      const card = page.getByRole('group', { name: `Agent line ${label}` });
+      await expect(card).toBeVisible();
+      await expect(
+        card.getByRole('button', { name: /suspend this line/i }),
+      ).toBeVisible();
+
+      await evidence(page, 'p7-qad1-line-named-by-module', 'phase-7');
     });
   });
 });
