@@ -123,6 +123,23 @@ export function auditChangeRows(
   for (const key of Object.keys(was ?? {})) columns.push(key);
   for (const key of Object.keys(now ?? {})) if (!columns.includes(key)) columns.push(key);
 
+  // Two columns can collapse to one label: `branch_id` becomes "Branch", and a
+  // table that also has a `branch` column would then show two rows with the
+  // same heading and no way to tell them apart. Where that happens the `_id`
+  // one keeps its own name, which is ugly and unambiguous, in that order of
+  // priority — an audit trail may be hard to read before it may be wrong.
+  const labelCount = new Map<string, number>();
+  for (const column of columns) {
+    const label = auditFieldLabel(column);
+    labelCount.set(label, (labelCount.get(label) ?? 0) + 1);
+  }
+  const labelFor = (column: string): string => {
+    const label = auditFieldLabel(column);
+    if ((labelCount.get(label) ?? 0) < 2) return label;
+    const words = column.replaceAll('_', ' ').trim();
+    return words.charAt(0).toUpperCase() + words.slice(1);
+  };
+
   const rows = columns.map((column) => {
     const hadIt = was !== null && column in was;
     const hasIt = now !== null && column in now;
@@ -136,7 +153,7 @@ export function auditChangeRows(
     const afterText = now === null ? null : auditValueText(newValue);
 
     return {
-      field: auditFieldLabel(column),
+      field: labelFor(column),
       before: beforeText,
       after: afterText,
       changed: beforeText !== afterText,

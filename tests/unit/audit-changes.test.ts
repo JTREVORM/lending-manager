@@ -173,3 +173,23 @@ describe('the rows of one change', () => {
     expect(auditChangeRows(null, 42)).toEqual([]);
   });
 });
+
+describe('two columns that would read the same', () => {
+  it('keeps them apart rather than showing one heading twice', () => {
+    // `branch_id` becomes "Branch". A table that also has a `branch` column
+    // would otherwise produce two rows under one heading, and the reader could
+    // not tell which was which.
+    const rows = auditChangeRows(
+      { branch: 'Bugolobi', branch_id: 'a' },
+      { branch: 'Kyanja', branch_id: 'b' },
+    );
+
+    expect(rows).toHaveLength(2);
+    expect(new Set(rows.map((r) => r.field))).toEqual(new Set(['Branch', 'Branch id']));
+  });
+
+  it('still drops the _id when there is nothing to collide with', () => {
+    const rows = auditChangeRows(null, { branch_id: 'a' });
+    expect(rows[0]?.field).toBe('Branch');
+  });
+});

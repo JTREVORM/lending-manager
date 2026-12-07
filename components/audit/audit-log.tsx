@@ -164,8 +164,12 @@ function Changes({ entry }: { readonly entry: AuditEntry }) {
         {auditChangeSummary(entry.oldValues, entry.newValues)}
       </summary>
       <dl className="bg-surface-raised mt-2 min-w-0 space-y-2 rounded-lg p-3 text-xs">
-        {rows.map((row) => (
-          <div key={row.field} className="min-w-0">
+        {rows.map((row, index) => (
+          // The field is unique within one entry — `auditChangeRows` keeps two
+          // columns apart even when their labels would collide — but the index
+          // is paired with it so that a future change to that rule cannot
+          // produce a duplicate key here.
+          <div key={`${row.field}-${String(index)}`} className="min-w-0">
             <dt className="text-text-muted flex min-w-0 items-baseline gap-1.5">
               <span className="break-words">{row.field}</span>
               {row.reference ? (
