@@ -1,0 +1,138 @@
+Running 40 tests using 1 worker
+  ✓   1 [setup] › tests/e2e/specs/auth.setup.ts:38:7 › sign in once per role › clear whatever a previous run spent (31ms)
+  ✓   2 [setup] › tests/e2e/specs/auth.setup.ts:43:9 › sign in once per role › owner (1.5s)
+  ✓   3 [setup] › tests/e2e/specs/auth.setup.ts:43:9 › sign in once per role › owner2 (1.1s)
+  ✓   4 [setup] › tests/e2e/specs/auth.setup.ts:43:9 › sign in once per role › manager (1.1s)
+  ✓   5 [setup] › tests/e2e/specs/auth.setup.ts:43:9 › sign in once per role › secretary (986ms)
+  ✓   6 [setup] › tests/e2e/specs/auth.setup.ts:43:9 › sign in once per role › borrower (822ms)
+  ✓   7 [setup] › tests/e2e/specs/auth.setup.ts:52:7 › sign in once per role › the credentials are the harness’s own, not a person’s (7ms)
+  ✓   8 [desktop] › tests/e2e/specs/phase7-acceptance.write.spec.ts:791:7 › P7X — dynamic provider categories › [P7X-01] the Owner registers a category the seeded seven do not cover (6.6s)
+  ✓   9 [desktop] › tests/e2e/specs/phase7-acceptance.write.spec.ts:848:7 › P7X — dynamic provider categories › [P7X-01b] and it is offered when the next provider is registered (3.3s)
+  ✓  10 [desktop] › tests/e2e/specs/phase7-acceptance.write.spec.ts:866:7 › P7X — dynamic provider categories › [P7X-02] a category whose commission account is a lending account is refused (3.4s)
+  ✓  11 [desktop] › tests/e2e/specs/phase7-acceptance.write.spec.ts:937:7 › P7X — dynamic provider categories › [P7X-21] the Manager cannot create a category (917ms)
+  ✓  12 [desktop] › tests/e2e/specs/phase7-acceptance.write.spec.ts:974:7 › P7X — dynamic provider categories › [P7X-03] a provider is registrable against the new category, and usable (13.7s)
+  ✓  13 [desktop] › tests/e2e/specs/phase7-acceptance.write.spec.ts:1022:7 › P7X — dynamic provider categories › [P7X-20] revising a seeded system category is refused, or audited (5.4s)
+  ✓  14 [desktop] › tests/e2e/specs/phase7-acceptance.write.spec.ts:1093:7 › P7X — dynamic provider categories › [P7X-23] the seeded provisional providers are untouched (51ms)
+  ✓  15 [desktop] › tests/e2e/specs/phase7-acceptance.write.spec.ts:1131:7 › P7X — dynamic provider categories › [P7X-24] deactivating a category keeps its providers working (9.3s)
+  ✓  16 [desktop] › tests/e2e/specs/phase7-acceptance.write.spec.ts:1198:7 › P7X — a previously unknown banking provider › [P7X-04a] the Owner registers a banking category for it (3.8s)
+  ✓  17 [desktop] › tests/e2e/specs/phase7-acceptance.write.spec.ts:1221:7 › P7X — a previously unknown banking provider › [P7X-04] the Manager registers the bank; it is provisional and inactive (7.1s)
+  ✓  18 [desktop] › tests/e2e/specs/phase7-acceptance.write.spec.ts:1268:7 › P7X — a previously unknown banking provider › [P7X-04b] the Manager cannot approve the terms they registered (SD001) (2.4s)
+  ✓  19 [desktop] › tests/e2e/specs/phase7-acceptance.write.spec.ts:1306:7 › P7X — a previously unknown banking provider › [P7X-04c] the Owner approves the terms, and the bank becomes usable (6.8s)
+  ✓  20 [desktop] › tests/e2e/specs/phase7-acceptance.write.spec.ts:1364:7 › P7X — a previously unknown Mobile Money provider › [P7X-05a] the Owner registers a Mobile Money category (7.6s)
+  ✓  21 [desktop] › tests/e2e/specs/phase7-acceptance.write.spec.ts:1383:7 › P7X — a previously unknown Mobile Money provider › [P7X-05] the Manager registers the wallet and the Owners bring it live (15.0s)
+  ✓  22 [desktop] › tests/e2e/specs/phase7-acceptance.write.spec.ts:1426:7 › P7X — a previously unknown Mobile Money provider › [P7X-05b] a service, a line, and the Owners bring it live (17.9s)
+  ✘  23 [desktop] › tests/e2e/specs/phase7-acceptance.write.spec.ts:1496:7 › P7X — a previously unknown Mobile Money provider › [P7X-05c] it appears in the Mobile Money module and in no other (22.5s)
+  ✘  24 [desktop] › tests/e2e/specs/phase7-acceptance.write.spec.ts:1524:7 › P7X — a previously unknown Mobile Money provider › [P7X-25] the money page opens for a provider in an Owner-made Mobile Money category (790ms)
+  ✓  25 [desktop] › tests/e2e/specs/phase7-acceptance.write.spec.ts:1574:7 › P7X — multiple accounts, electronic float and its floor › [P7X-06a] a float category, a provider and two accounts on it (34.9s)
+  ✓  26 [desktop] › tests/e2e/specs/phase7-acceptance.write.spec.ts:1666:7 › P7X — multiple accounts, electronic float and its floor › [P7X-12] topping up one line raises that line and recognises no income (1.5s)
+  ✘  27 [desktop] › tests/e2e/specs/phase7-acceptance.write.spec.ts:1726:7 › P7X — multiple accounts, electronic float and its floor › [P7X-06] the two lines carry their own low-balance floors (1.8s)
+  ✓  28 [desktop] › tests/e2e/specs/phase7-acceptance.write.spec.ts:1780:7 › P7X — multiple accounts, electronic float and its floor › [P7X-13] trading draws the float down line by line (11.4s)
+  ✓  29 [desktop] › tests/e2e/specs/phase7-acceptance.write.spec.ts:1820:7 › P7X — multiple accounts, electronic float and its floor › [P7X-14] a withdrawal larger than the float holds is refused (8.2s)
+  ✓  30 [desktop] › tests/e2e/specs/phase7-acceptance.write.spec.ts:1885:7 › P7X — dynamic cash account kinds and payment channels › [P7X-07] the Owner registers a cash account kind, and a branch account appears (5.8s)
+  ✓  31 [desktop] › tests/e2e/specs/phase7-acceptance.write.spec.ts:1953:7 › P7X — dynamic cash account kinds and payment channels › [P7X-22] the Manager cannot create a payment channel (831ms)
+  ✓  32 [desktop] › tests/e2e/specs/phase7-acceptance.write.spec.ts:1985:7 › P7X — dynamic cash account kinds and payment channels › [P7X-08] a payment channel settles into the kind just registered (6.1s)
+  ✓  33 [desktop] › tests/e2e/specs/phase7-acceptance.write.spec.ts:2044:7 › P7X — dynamic cash account kinds and payment channels › [P7X-09] a repayment through the new channel reaches that account and no other (2.5s)
+  ✘  34 [desktop] › tests/e2e/specs/phase7-acceptance.write.spec.ts:2135:7 › P7X — services, commission, settlement and retirement › [P7X-10] three services on one provider, each with its own ceiling (41.7s)
+  ✓  35 [desktop] › tests/e2e/specs/phase7-acceptance.write.spec.ts:2242:7 › P7X — services, commission, settlement and retirement › [P7X-11] a transaction outside a service limit is refused, naming the limit (2.8s)
+  ✓  36 [desktop] › tests/e2e/specs/phase7-acceptance.write.spec.ts:2290:7 › P7X — services, commission, settlement and retirement › [P7X-15] a day of trading earns the commission the terms state (11.6s)
+  ✓  37 [desktop] › tests/e2e/specs/phase7-acceptance.write.spec.ts:2380:7 › P7X — services, commission, settlement and retirement › [P7X-16] a settlement discharges the receivable and recognises no income twice (2.0s)
+  ✓  38 [desktop] › tests/e2e/specs/phase7-acceptance.write.spec.ts:2450:7 › P7X — services, commission, settlement and retirement › [P7X-17] the agency position reconciles against the authoritative records (1.6s)
+  ✓  39 [desktop] › tests/e2e/specs/phase7-acceptance.write.spec.ts:2509:7 › P7X — services, commission, settlement and retirement › [P7X-18] retiring a provider keeps its history and takes no new work (9.0s)
+  ✓  40 [desktop] › tests/e2e/specs/phase7-acceptance.write.spec.ts:2608:7 › P7X — services, commission, settlement and retirement › [P7X-19] retiring a provider that is still owed money states the payable (12.8s)
+    expect(locator).toBeVisible() failed
+    .e2e/playwright/phase7-acceptance.write-P7-63de5-oney-module-and-in-no-other-desktop/test-failed-1.png
+    .e2e/playwright/phase7-acceptance.write-P7-214d6--made-Mobile-Money-category-desktop/test-failed-1.png
+    .e2e/playwright/phase7-acceptance.write-P7-b8588-heir-own-low-balance-floors-desktop/test-failed-1.png
+    .e2e/playwright/phase7-acceptance.write-P7-c388f-r-each-with-its-own-ceiling-desktop/test-failed-1.png
+    .e2e/playwright/phase7-acceptance.write-P7-c388f-r-each-with-its-own-ceiling-desktop/test-failed-2.png
+    .e2e/playwright/phase7-acceptance.write-P7-c388f-r-each-with-its-own-ceiling-desktop/test-failed-3.png
+    .e2e/playwright/phase7-acceptance.write-P7-c388f-r-each-with-its-own-ceiling-desktop/test-failed-4.png
+  4 failed
+  36 passed (5.0m)
+
+=== failure detail ===
+  1) [desktop] › tests/e2e/specs/phase7-acceptance.write.spec.ts:1496:7 › P7X — a previously unknown Mobile Money provider › [P7X-05c] it appears in the Mobile Money module and in no other 
+    Error: the Mobile Money dashboard does not list a provider in an Owner-registered Mobile Money category: /agency/money filters by the category code literal 'mobile_money' instead of by agency_module
+    expect(locator).toBeVisible() failed
+    Locator: getByText('Kira Mobile Wallet Uganda Limited X24KW9T').first()
+    Expected: visible
+    Timeout: 20000ms
+    Error: element(s) not found
+    Call log:
+      - the Mobile Money dashboard does not list a provider in an Owner-registered Mobile Money category: /agency/money filters by the category code literal 'mobile_money' instead of by agency_module getByText('Kira Mobile Wallet Uganda Limited X24KW9T').first() with timeout 20000ms
+      - waiting for getByText('Kira Mobile Wallet Uganda Limited X24KW9T').first()
+      1518 |           'Owner-registered Mobile Money category: /agency/money filters by the ' +
+      1519 |           "category code literal 'mobile_money' instead of by agency_module",
+    > 1520 |       ).toBeVisible({ timeout: 20_000 });
+           |         ^
+      1521 |     });
+      1522 |   });
+      1523 |
+        at /home/user/polytos-trial/tests/e2e/specs/phase7-acceptance.write.spec.ts:1520:9
+        at signedIn (/home/user/polytos-trial/tests/e2e/specs/phase7-acceptance.write.spec.ts:232:12)
+        at /home/user/polytos-trial/tests/e2e/specs/phase7-acceptance.write.spec.ts:1500:5
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+    Error Context: .e2e/playwright/phase7-acceptance.write-P7-63de5-oney-module-and-in-no-other-desktop/error-context.md
+    Usage:
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+  2) [desktop] › tests/e2e/specs/phase7-acceptance.write.spec.ts:1524:7 › P7X — a previously unknown Mobile Money provider › [P7X-25] the money page opens for a provider in an Owner-made Mobile Money category 
+    Error: GET /agency/money/X24KW9T returned 404. A provider in an Owner-registered Mobile Money category must have its own money page; deciding the module by the category code literal is the defect in PHASE-7-INDEPENDENT-REVIEW.md §6, still uncorrected at Phase 7 checkpoint 3907cd1.
+    expect(received).toBeLessThan(expected)
+    Expected: < 400
+    Received:   404
+      1551 |           'literal is the defect in PHASE-7-INDEPENDENT-REVIEW.md §6, still ' +
+      1552 |           'uncorrected at Phase 7 checkpoint 3907cd1.',
+    > 1553 |       ).toBeLessThan(400);
+           |         ^
+      1554 |
+      1555 |       await expectNoErrorBoundary(page);
+      1556 |       await expect(page.getByText(provider.name, { exact: false }).first()).toBeVisible({
+        at /home/user/polytos-trial/tests/e2e/specs/phase7-acceptance.write.spec.ts:1553:9
+        at signedIn (/home/user/polytos-trial/tests/e2e/specs/phase7-acceptance.write.spec.ts:232:12)
+        at /home/user/polytos-trial/tests/e2e/specs/phase7-acceptance.write.spec.ts:1541:5
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+    Error Context: .e2e/playwright/phase7-acceptance.write-P7-214d6--made-Mobile-Money-category-desktop/error-context.md
+    Usage:
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+  3) [desktop] › tests/e2e/specs/phase7-acceptance.write.spec.ts:1726:7 › P7X — multiple accounts, electronic float and its floor › [P7X-06] the two lines carry their own low-balance floors 
+    Error: no screen sets a low-balance floor for an individual agency float line: /settings/payments offers a floor per cash account *kind*, and every provider float line in the business shares the kind `agency_float`, so the two lines of one provider cannot be given different floors. set_low_balance_threshold(p_cash_kind, p_account_id, …) accepts an account, and no screen passes one.
+    expect(received).toBe(expected) // Object.is equality
+    Expected: true
+    Received: false
+      1763 |         'different floors. set_low_balance_threshold(p_cash_kind, p_account_id, ' +
+      1764 |         '…) accepts an account, and no screen passes one.',
+    > 1765 |     ).toBe(true);
+           |       ^
+      1766 |
+      1767 |     const floors = await queryHarness<{ till_name: string; threshold: string }>(
+      1768 |       `select a.till_name, t.threshold::text as threshold
+        at /home/user/polytos-trial/tests/e2e/specs/phase7-acceptance.write.spec.ts:1765:7
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+    Error Context: .e2e/playwright/phase7-acceptance.write-P7-b8588-heir-own-low-balance-floors-desktop/error-context.md
+    Usage:
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+  4) [desktop] › tests/e2e/specs/phase7-acceptance.write.spec.ts:2135:7 › P7X — services, commission, settlement and retirement › [P7X-10] three services on one provider, each with its own ceiling 
+    Error: a service carries no fee and no commission of its own: §7 asks each service to carry "its own fee, commission and limits", and the register holds the limits alone — the customer fee is entered per transaction at the counter and the commission rate is the provider's
+    expect(received).not.toEqual(expected) // deep equality
+    Expected: not []
+      2237 |         'register holds the limits alone — the customer fee is entered per ' +
+      2238 |         "transaction at the counter and the commission rate is the provider's",
+    > 2239 |     ).not.toEqual([]);
+           |           ^
+      2240 |   });
+      2241 |
+      2242 |   test('[P7X-11] a transaction outside a service limit is refused, naming the limit', async ({
+        at /home/user/polytos-trial/tests/e2e/specs/phase7-acceptance.write.spec.ts:2239:11
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+    Error Context: .e2e/playwright/phase7-acceptance.write-P7-c388f-r-each-with-its-own-ceiling-desktop/error-context.md
+    Usage:
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+  4 failed
+    [desktop] › tests/e2e/specs/phase7-acceptance.write.spec.ts:1496:7 › P7X — a previously unknown Mobile Money provider › [P7X-05c] it appears in the Mobile Money module and in no other 
+    [desktop] › tests/e2e/specs/phase7-acceptance.write.spec.ts:1524:7 › P7X — a previously unknown Mobile Money provider › [P7X-25] the money page opens for a provider in an Owner-made Mobile Money category 
+    [desktop] › tests/e2e/specs/phase7-acceptance.write.spec.ts:1726:7 › P7X — multiple accounts, electronic float and its floor › [P7X-06] the two lines carry their own low-balance floors 
+    [desktop] › tests/e2e/specs/phase7-acceptance.write.spec.ts:2135:7 › P7X — services, commission, settlement and retirement › [P7X-10] three services on one provider, each with its own ceiling 
+  36 passed (5.0m)

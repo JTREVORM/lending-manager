@@ -1,0 +1,361 @@
+# POLYTOS — Track C Independent QA Handover
+
+**Written** 7 December 2026 · **Branch** `polytos-release-qa` · **Role** independent quality
+assurance and operational acceptance, not application development.
+
+This document is written so that a session with **no conversation history** can resume.
+Everything needed to re-run the work is in §9 and §10. Read §1 and §4 first.
+
+---
+
+## 1. The one-paragraph state
+
+The 25 Phase 7-dependent acceptance scenarios of `ACCEPTANCE-TEST-MATRIX.md` §7 — prepared but
+never executed by any track — are now **implemented as executable browser tests and executed
+end to end**: `tests/e2e/specs/phase7-acceptance.write.spec.ts`, 33 tests covering all 25
+scenarios, run in one invocation against a disposable local trial merge of integration
+`ed8b21d` + Phase 7 `3907cd1`. **36 passed, 4 failed in 4.6 minutes.** All four failures
+reproduce defects, not test faults: two are the same confirmed application defect (QA-D1), one
+is a confirmed missing screen (QA-D2) and one is a specification gap (QA-D3). A fourth defect,
+QA-D4, is a merge hazard found while building the trial merge. **The independent release
+recommendation is NO-GO** (§8), on different and partly narrower grounds than
+`RELEASE-READINESS-CHECKLIST.md` records — see `QA-RELEASE-REVIEW.md`.
+
+---
+
+## 2. Exact commits tested
+
+| | Commit | Note |
+| --- | --- | --- |
+| **Integration checkpoint** | `ed8b21d7a4823424538cb20b29eb84906c930c40` | The base of this QA branch. `origin/polytos-integration` has since moved to `9c9bd36`; that range touches **only `docs/`**, so the application under test is the current integration head's application, byte for byte |
+| **Phase 7 checkpoint** | `3907cd1951eea1c942aa1d5f25d00064404de0ab` | `origin/polytos-finance-agency` head, unchanged since |
+| **Build under test** | `6490772` — *"TRIAL MERGE — DO NOT PUSH"* | A disposable local merge in `/home/user/polytos-trial`, **never pushed**, per §5 of the order. Ten conflicts resolved by `INTEGRATION-HANDOVER.md` §2's rule; no functionality dropped |
+| **QA branch head** | see `git log -1 polytos-release-qa` | Contains **only** test code, fixtures, evidence and this documentation. No application file is modified on it |
+
+**The suite has not been run against a final integrated release, because there is not one.**
+Every result below is against the trial merge and must be re-run after Claude 1 integrates
+certified Phase 7 (§10).
+
+---
+
+## 3. What was built
+
+`tests/e2e/specs/phase7-acceptance.write.spec.ts` (~2,650 lines). Properties that matter to
+whoever maintains it:
+
+- **Self-contained.** It imports only `./fixtures` and `./phase7-acceptance-fixtures`. Nothing
+  from Track B's `phase7-agency.ts`. So it compiles on `polytos-integration` both before and
+  after the Phase 7 merge, and a failure in it cannot be a failure in another track's helper.
+- **Adds no Playwright project and changes no configuration.** It is gated:
+  `test.skip(!P7X)` unless `E2E_P7X=1`. CI is unaffected until someone sets that variable.
+- **Browser-only for operations.** Every registration, approval, activation, counter
+  transaction, settlement and retirement goes through a real form as a real signed-in Owner,
+  second Owner, Manager or Secretary. SQL is used for two things only, both sanctioned by §4 of
+  the order: **independent verification** of the resulting financial records, and one piece of
+  **controlled fixture preparation** (`fundBranchTill`, a `post_journal` of Owner capital into
+  the branch till, mirroring `fixtures.ts`'s own `fundTillForLoan`, because a float purchase
+  correctly refuses to overdraw the till).
+- **Chain state on disk** at `.e2e/p7x-state.json`, not in module scope, because Playwright
+  restarts the worker process after a failure and a module-level identifier would be lost —
+  which is what made three scenarios report "P7X-05 did not register a provider" when it had.
+- **Every scenario reports its own outcome.** Plain `test.describe`, not `.serial`, so one
+  failure does not hide the nine scenarios after it.
+- **Designed to be run whole.** Each chain's opening scenario calls `forget()` and registers
+  fresh fixtures. A `--grep` of a middle scenario will recall the previous run's identifiers.
+
+---
+
+## 4. The 25 scenarios, and what each one did
+
+Legend: **PASS** · **FAIL (defect)** — the test is correct and the application is not ·
+Evidence file names are under `docs/polytos-restructuring/evidence/p7x/`.
+
+| § | Scenario | Outcome | What was actually proved, or what broke |
+| --- | --- | --- | --- |
+| 01 | Dynamic provider categories | **PASS** | An Owner registered `insurance_premium_*` through `/settings/agency/categories`: payment direction only, 4570/2290, cash-payable money model. The row, its `agency_module` and its revision were read back independently. `p7x-01-category-registered.png` |
+| 02 | A category cannot point commission at a lending account | **PASS** | `4100 Interest Income` is **never offered** in the income-account chooser — the refusal is at the form, ahead of `agency_provider_category_accounts_guard()`. Verified by enumerating the chooser's options. `p7x-02-lending-account-never-offered.png` |
+| 03 | A registered category is usable, not merely storable | **PASS** | `Nile Assurance Company Limited` registered against the new category, terms approved by a second Owner, a service registered under it. `p7x-03-provider-on-new-category.png` |
+| 04 | A previously unknown **banking** provider | **PASS** | `Victoria Trust Bank (U) Limited`, 75 bps, registered by the Manager; lands **provisional and inactive**; SD001 refuses the registrant's own approval ("You cannot approve or verify your own work"); an Owner approves and it becomes usable. `p7x-04*.png` |
+| 05 | A previously unknown **Mobile Money** provider | **PASS** | `Kira Mobile Wallet Uganda Limited` registered, terms approved, facility approved, service registered, line opened, **activated by an Owner who is not the registrant**. `p7x-05*.png` |
+| 06 | Multiple bank agency accounts | **PASS** (as 06a) | Two lines on one provider, each with its own float ledger account `1320.<CODE>.BR2601.T1` / `.T2`. `p7x-06a-two-lines-open.png` |
+| 06 | …each line with **its own low-balance floor** | **FAIL (QA-D2)** | No screen sets a floor for an individual float line. `/settings/payments` offers a floor per cash account **kind**, and every float line in the business shares the kind `agency_float`. `p7x-06-low-balance-register.png` |
+| 07 | Dynamic cash account kinds | **PASS** | An Owner registered a kind through `/settings/payments`; the application created exactly one branch cash account, asset, code on the registered prefix, named after the kind. `p7x-07-cash-kind-registered.png` |
+| 08 | Dynamic payment channels | **PASS** | A channel registered onto the kind from 07, settling into it; then shown **offered on both the repayment form and the savings deposit form** — a channel offered on one and not the other is half a registration. `p7x-08-*.png` |
+| 09 | The channel's money reaches that account and no other | **PASS** | A real repayment through the new channel. The new 1060-series account rose by the payment; **no other cash account moved**. `p7x-09-repayment-receipt.png` |
+| 10 | Configurable transaction services | **FAIL (QA-D3)** | Three services registered on one provider, each with **its own ceiling** — that part passes. But `agency_transaction_types` carries **no per-service fee and no per-service commission column**, so §7's "each service carries its own fee, commission and limits" is met for limits alone. The fee is entered per transaction at the counter and the commission rate belongs to the provider. `p7x-10-three-services.png` |
+| 11 | A transaction outside a service limit is refused, naming the limit | **PASS** | A withdrawal above the service's own ceiling is refused at the counter with the ceiling in the message. `p7x-11-over-limit-refused.png` |
+| 12 | Electronic float purchase | **PASS** | A 2,000,000 top-up raised **that line only** and recognised **no income** — a float purchase is an asset swap, not revenue. Verified in the journal. `p7x-12-float-topped-up.png` |
+| 13 | Float falls transaction by transaction | **PASS** | A customer deposit at the counter **spends electronic float and raises the till** — float `before − 750,000`. (My first version of this test asserted the opposite; the application was right and the test was wrong.) |
+| 14 | A withdrawal larger than the float holds is refused | **PASS** | 9,999,999 against a 1,250,000 line: refused, and nothing posted. `p7x-14-overdrawn-withdrawal-refused.png` |
+| 15 | Charges and commissions | **PASS** | 750,000 of trading at 90 bps earned **6,750** exactly, to `4510` with the matching `1310` receivable. `p7x-15-commission-earned.png` |
+| 16 | Commission settlements | **PASS** | A 743,250 settlement discharged the receivable and **recognised no income a second time**. `p7x-16-commission-settled.png` |
+| 17 | Reconciliation | **PASS** | `agency_float_reconciliations`: the provider statement balance against the book, `variance` nil. `p7x-17-float-reconciled.png` |
+| 18 | Provider and service retirement + historical preservation | **PASS** | A retired provider is **not offered at the counter** and **still appears in the reports covering the period it traded in**, with its transactions intact. `p7x-18-*.png` |
+| 19 | Retiring a provider that is still owed money | **PASS** | The retirement panel states the outstanding payable rather than silently discarding it. `p7x-19-retirement-panel.png` |
+| 20 | A seeded **system** category cannot be quietly rewritten | **PASS** | The attempt is refused, or recorded in `agency_provider_category_revisions` with `previous_`/`new_` module. `p7x-20-*.png` |
+| 21 | Authorization boundary — categories | **PASS** | A Manager has **no category form at all**, and the count is unchanged. `p7x-21-manager-has-no-form.png` |
+| 22 | Authorization boundary — payment channels | **PASS** | A Manager has no register, and `payment_channels` is unchanged. `p7x-22-manager-has-no-register.png` |
+| 23 | The seeded provisional providers are untouched | **PASS** | Registering new providers and categories left the seeded provisional set exactly as the migrations made it |
+| 24 | Deactivating a category keeps its providers working | **PASS** | A category retired after its provider is live: the provider keeps trading and keeps its history. The registry is not a kill switch on the past. `p7x-24-*.png` |
+| 25 | Dynamic Mobile Money category dashboard access | **FAIL (QA-D1)** | `GET /agency/money/XENO9U3` → **404** for an active, fully provisioned Mobile Money provider. `p7x-25-money-page-for-new-category.png` |
+| 25 | …and the consolidated dashboard | **FAIL (QA-D1)** (as 05c) | `/agency/money` **omits** the same provider, while `/agency/lines?module=mobile_money` lists it. `p7x-05c-money-dashboard.png` |
+
+**Totals: 36 tests passed, 4 failed.** `evidence/p7x/RUN-LOG.txt` is the run's own record.
+
+### Legitimate refusals exercised, not just successes
+
+Per §7 of the order, both halves were tested: SD001 self-approval (04), a lending commission
+account (02), a Manager at a registry (21, 22), a transaction over a service ceiling (11), a
+withdrawal over the float (14), a float purchase over the till (found while building 12), a
+system category revision (20), and a retired provider at the counter (18).
+
+---
+
+## 5. Confirmed defects
+
+Severity is operational, not security. None of the four weakens RLS or a financial control.
+
+### QA-D1 — the Mobile Money module is decided by a category **code literal**, not by `agency_module` · **CONFIRMED, reproduced in a browser** · release-critical once Phase 7 lands
+
+**Root cause.** F16 made the module a column (`agency_provider_categories.agency_module`)
+precisely so the module would stop being a hard-coded list. The money routes still compare the
+category **code** against the literal `'mobile_money'`. A category an Owner registers has a
+code of its own — `wallet_agent_x2vmy7` — and so is invisible to those routes however correctly
+its `agency_module` is set.
+
+**Affected files and functions** — **four routes, one of which is not recorded anywhere else:**
+
+| File | Line | What it does |
+| --- | --- | --- |
+| `app/(app)/agency/money/page.tsx` | 44, 45 | `getAgencyMoneyConsolidated({ categories: ['mobile_money'] })` and `getAgencyMoneyDashboard({ categories: ['mobile_money'] })` — **the consolidated dashboard. Wider than `PHASE-7-INDEPENDENT-REVIEW.md` §6 records, which names only the provider page** |
+| `app/(app)/agency/money/[providerCode]/page.tsx` | 56, 73, 79 | The per-provider money page; the 404 |
+| `app/(app)/agency/money/[providerCode]/commission/page.tsx` | 52 | Same literal |
+| `app/(app)/agency/money/[providerCode]/statements/page.tsx` | 57 | Same literal |
+
+The predicate lands in `lib/data/agency.ts:1213-1232`, where `getAgencyMoneyDashboard` applies
+`query.in('provider_category', [...options.categories])` — the category **code**.
+
+**Evidence.** `GET /agency/money/XENO9U3` → 404 and `/agency/money` omits the provider, while
+`/agency/lines?module=mobile_money` lists it — that screen resolves membership through
+`getCategoriesForModule()`. The two screens disagree about the same provider, which isolates
+the defect to the money routes and rules out provisioning as the cause.
+`p7x-25-money-page-for-new-category.png`, `p7x-05c-money-dashboard.png`.
+
+**State at `3907cd1`.** **Not corrected.** `app/(app)/agency/money/[providerCode]/page.tsx` is
+**byte-identical** on `polytos-integration` and `polytos-finance-agency`. Claude 2's latest
+implementation does not address it.
+
+**Recommended correction.** Resolve the module through the register, not a literal: pass the
+codes from `getCategoriesForModule('mobile_money')` into the four call sites, or move the
+predicate onto `agency_module` in `getAgencyMoneyDashboard` / `getAgencyMoneyConsolidated`.
+`lib/domain/agency.ts:748` is already `export type AgencyProviderCategory = string;`, so no
+type change is needed. **Do not** add the new code to a literal list; that reproduces the
+defect one registration later.
+
+**Owner.** **Track B (Claude 2)** for the module predicate — it is Phase 7's own surface and
+§11 forbids pre-empting it — then **Claude 1** verifies it at integration. P7X-25 and P7X-05c
+are the acceptance tests for the fix and are already written.
+
+### QA-D2 — no screen sets a low-balance floor for an individual agency float line · **CONFIRMED** · acceptance gap, not a financial defect
+
+**Root cause.** `/settings/payments` builds its floor chooser from cash account **kinds**:
+`app/(app)/settings/payments/page.tsx:230` (`floorChoices` from
+`liveKinds.filter((kind) => kind.settingsColumn === null)`) and `:792-800` (the "Set the floor"
+form, which offers `cashKind` alone). Every provider float line carries the kind
+`agency_float`, so two lines of one provider cannot be given different floors — which is
+exactly what §7's P7X-06 asks for, with fixtures of 500,000 and 1,000,000.
+
+**The capability exists and is unreached.** `finance_low_balance_thresholds.account_id` is a
+column, and `set_low_balance_threshold(p_cash_kind, p_account_id, …)` takes an account. **No
+screen passes one.** This is a missing form field, not a missing mechanism.
+
+**Recommended correction.** Add an optional account chooser to the floor form, scoped to the
+accounts of the chosen kind, and pass it to the existing RPC. **Owner: Track B.**
+
+### QA-D3 — a transaction service carries no fee and no commission of its own · **CONFIRMED by execution** · specification gap
+
+`agency_transaction_types` holds the **limits** per service and nothing else. The customer fee
+is entered per transaction at the counter; the commission rate belongs to the provider. §7's
+P7X-10 wording — "each service carries its own fee, commission and limits" — is therefore met
+for limits only. **This may be a matrix drift rather than a missing feature**, and the client
+should decide which: a per-service tariff is a schema change plus a counter change, not a
+screen tweak, and two days before delivery is not when to make it. **Recorded, not recommended
+for correction before release. Owner: the client, then Track B.**
+
+### QA-D4 — a **silent** merge conflict that only `typecheck` catches · **CONFIRMED** · blocks the final integration, not the application
+
+Track B replaced `PAYMENT_METHOD_LABELS` in `lib/domain/payment.ts` with
+`HISTORICAL_PAYMENT_METHOD_LABELS` + `paymentMethodLabel()` / `paymentMethodLabels()`, and
+updated all 21 call sites **that existed on its branch**. `components/portal/portal-membership-panel.tsx`
+is Track A's, added after the fork, so Track B never saw it. It **auto-merges clean** and then:
+
+```
+components/portal/portal-membership-panel.tsx(6,10): error TS2724:
+'"@/lib/domain/payment"' has no exported member named 'PAYMENT_METHOD_LABELS'.
+```
+
+I verified by enumeration that this is the **only** such file: of the 22 integration files
+importing the symbol, 21 are files Track B rewrote, and exactly one is Track A-only.
+
+**Recommended correction at integration.** Not the quick fix I used in the trial merge
+(`paymentMethodLabel(code)`), which falls back to the historical labels and would therefore show
+a readable **code** instead of a name for a newly registered channel — the very thing F17
+exists to prevent. Pass the channel register down to the panel and use
+`paymentMethodLabels(channels)`. **Owner: Claude 1, at integration.** `FINAL-INTEGRATION-RUNBOOK.md`
+§2 lists ten conflicts; this is an eleventh that git does not report.
+
+---
+
+## 6. Hypotheses, held open — explicitly **not** confirmed defects
+
+| | Status |
+| --- | --- |
+| **Retired payment channels** | Not reached through the browser. P7X-08/09 cover registration and settlement; retirement of a channel was not exercised |
+| **Remaining hardcoded settlement-account filters** | Not swept. QA-D1 establishes the pattern exists in the money routes; whether settlement screens carry the same literal is **unverified** |
+| **Report and export completeness** for a registered category | Partially covered by P7X-18 (a retired provider still appears in reports). A systematic sweep of every report and export against an Owner-made category was **not** done |
+| **Historical commission preservation** across a retirement | P7X-18 and P7X-19 show transactions and the payable survive; a long-horizon check across a period close was not run |
+| **Per-line electronic float balances** | **Verified**, and they are correct: each line has its own `1320.<CODE>.<BRANCH>.T<n>` account, and P7X-12/13 show one line moving while the other does not |
+| **Dynamic low-balance configurations** | Resolved into QA-D2 |
+
+---
+
+## 7. Independent financial verification
+
+Read back from the trial database with SQL, independently of what any screen displayed.
+
+| Check | Result |
+| --- | --- |
+| **Trial balance** | **53,805,679 debits = 53,805,679 credits, difference 0** |
+| **Commission income** `4510` | 76,525 credited, 1,425 debited (reversals) |
+| **Commission receivable** `1310` | 74,925 raised, 27,675 settled, 47,250 outstanding — consistent with 4 settlements |
+| **Agency payables** `2290` | 226,900 credited, 150,000 settled |
+| **Float positions** | One account per line — `1320.XLEKW60.BR2601.T1` at 2,000,000 untouched beside `1320.XEFY1N7.BR2601.T1` at 500,000 after two 750,000 trades. **No cross-line contamination** |
+| **Provider segregation** | 35 P7X providers; each one's float, commission and payable postings confined to its own accounts |
+| **Reversals** | `4100` and `4510` both show debit entries against credits — reversals post as entries, not as deletions |
+| **Float purchase recognises no income** | P7X-12, verified in the journal |
+| **A settlement does not recognise income twice** | P7X-16, verified in the journal |
+
+Commission arithmetic is checkable by hand, which is what makes it evidence: **750,000 × 90 bps
+= 6,750**, settled at **743,250**.
+
+---
+
+## 8. Independent release recommendation
+
+> ## NO-GO for production.
+
+In full, with the independent re-assessment of the twelve conditions and the four places where
+I disagree with `RELEASE-READINESS-CHECKLIST.md`, in **`QA-RELEASE-REVIEW.md`**. In summary:
+
+1. **Phase 7 is not certified.** Its browser gate is red at `3907cd1`. I agree with Claude 1's
+   §13 addendum that all three remaining failures are one harness screenshot defect and not an
+   application defect — I reached the same conclusion from the same CI log independently — but
+   a red gate is a red gate and certification is Track B's to declare.
+2. **There is no final release commit**, so nothing can be certified against one.
+3. **QA-D1 is an operational defect on the certified integration head**, and it becomes
+   client-visible the moment Phase 7 lands: the Mobile Money module cannot see a provider in a
+   category an Owner registered, which is the headline capability Phase 7 was commissioned for.
+4. **Production has never been read.** "Production is at migration 236" remains an assumption,
+   and there is **no approved recovery point**. That alone forbids a Wednesday deployment
+   whatever the test results say.
+5. **This suite has never run against a final integrated release.** It ran against a disposable
+   trial merge. Nothing here certifies a release.
+
+**No production readiness is declared on this build, and production was never contacted.**
+
+---
+
+## 9. Exact continuation instructions
+
+A session with no history can reproduce everything below in about 25 minutes.
+
+### 9.1 Environment, once
+
+```bash
+# 1. The QA branch (test code only).
+git fetch origin && git checkout polytos-release-qa
+
+# 2. PostgREST is not in the image. Pinned v12.2.3:
+#    download to .e2e/postgrest and chmod +x. stack.sh finds it there.
+
+# 3. The worktree MUST live where the `postgres` OS user can traverse to it.
+#    /tmp/claude-0/... is drwx------ and pg_ctl fails with "Permission denied".
+#    Use a path under /home/user.
+
+# 4. node_modules must be REAL files, not a symlink: Turbopack will not resolve
+#    a symlinked node_modules ("Could not find the Next.js package").
+cp -al /home/user/lending-manager/node_modules /home/user/polytos-trial/node_modules
+```
+
+### 9.2 The trial merge, if Phase 7 is still unmerged
+
+```bash
+git worktree add /home/user/polytos-trial -b qa-trial-local ed8b21d
+cd /home/user/polytos-trial
+git merge --no-commit origin/polytos-finance-agency   # 10 conflicts
+# Resolve by INTEGRATION-HANDOVER.md §2 and FINAL-INTEGRATION-RUNBOOK.md §2.
+# Then fix QA-D4 (§5) or typecheck fails.
+# NEVER push this branch. It is a disposable build, not an integration.
+```
+
+### 9.3 Running the suite
+
+```bash
+cd /home/user/polytos-trial
+cp /home/user/lending-manager/tests/e2e/specs/phase7-acceptance*.ts tests/e2e/specs/
+bash tests/e2e/harness/stack.sh up            # ~4 min: pg, PostgREST, auth shim, prod build
+source <(bash tests/e2e/harness/stack.sh env)
+E2E_P7X=1 npx playwright test --project=desktop \
+  tests/e2e/specs/phase7-acceptance.write.spec.ts --reporter=list
+```
+
+**Run it whole.** `--grep` on a middle scenario recalls the previous run's identifiers from
+`.e2e/p7x-state.json`; only a chain's opening scenario calls `forget()`.
+
+**If `stack.sh up` reports "the seeded owner could not sign in" or `EADDRINUSE 127.0.0.1:8443`:**
+a shim from a previous attempt is still listening. `bash tests/e2e/harness/stack.sh down`, then
+`pkill -f shim.mjs`, then `up` again.
+
+**Expected on an unfixed build:** 36 passed, 4 failed — P7X-05c, P7X-25 (QA-D1), P7X-06
+(QA-D2), P7X-10 (QA-D3). **Any other failure is new and must be triaged before it is reported.**
+
+### 9.4 What to do next, in order
+
+1. **Wait for Track B** to correct QA-D1 (and ideally QA-D2), then re-run — P7X-25 and P7X-05c
+   are the acceptance tests for the fix.
+2. **Hand these commits to Claude 1** for controlled integration (§10). Do **not** merge into
+   `polytos-integration`.
+3. **After Claude 1 authorizes it,** re-run the whole suite against the final integrated
+   release and replace §4's table with that run's outcomes. Until then §4 describes a trial
+   merge.
+4. **Sweep the items left open in §6** — retired payment channels, the settlement-account
+   literal sweep, report and export completeness — if time allows before delivery.
+
+---
+
+## 10. For Claude 1 — the integration-time dependencies
+
+| | What |
+| --- | --- |
+| **The test commits** | `polytos-release-qa`. Only `tests/e2e/specs/phase7-acceptance.write.spec.ts` is new application-adjacent code; the rest is `docs/`. It adds **no Playwright project** and **no configuration change**, and is inert unless `E2E_P7X=1` |
+| **How to wire it into CI** | It registers providers and posts money, so it belongs with the other `*.write.spec.ts` suites, not in the default browser gate. If it is to gate, give it its own job with `E2E_P7X=1`; expect ~5 minutes on one worker |
+| **QA-D4, the eleventh conflict** | `components/portal/portal-membership-panel.tsx` imports a symbol Track B removed. Merges clean, fails `npm run typecheck`. Fix with `paymentMethodLabels(channels)`, not `paymentMethodLabel(code)` — §5 |
+| **The portal page** | I agree with the runbook's resolution (Track A's structure is the frame). Note the consequence for F17: Track B's channel labelling has to be **grafted into Track A's `/portal/statements`**, because Track A's restructure supersedes Track B's monolithic page. The channel register must reach the components, which is the same requirement as QA-D4's fix |
+| **What I did not do** | I did not merge into `polytos-integration`, did not modify any other branch, did not touch `main`, did not contact production, did not apply a production migration, and did not modify any application file on this branch |
+
+---
+
+## 11. Drifts found in the matrix and fixtures
+
+Recorded rather than papered over; none is a defect.
+
+| | |
+| --- | --- |
+| `PROVIDER_SERVICES` codes `CASH-IN` / `CASH-OUT` / `BILL-PAY` | `registryCodeSchema` refuses hyphens. The test substitutes underscores; the fixture keeps the client's wording |
+| §7's "nine seeded provisional providers, all inactive" | Right about the migrations. The harness holds **ten**, one of them **active** (`DEMO_BANK`), because the seed activates it |
+| `agency_provider_category_revisions` | Uses `previous_agency_module` / `new_agency_module`, not `before_state` |
+| `agency_service_providers` | The registrant column is `registered_by`, not `created_by` |
+| "five seeded cash kinds" | Six, counting `agency_float` |
+| Float movements | The table is `agency_float_replenishments`; there is no `agency_float_movements` |
+| `agency_float_reconciliations` | Columns are `variance` and `provider_statement_balance`, not `difference` |
+| `cash_account_kinds` | Carries `unique (account_code_prefix)` — correctly. A fixture cannot hard-code `1060`; P7X-07 now takes the next free prefix in the current-asset band so the suite is re-runnable on one database |
