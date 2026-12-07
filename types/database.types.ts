@@ -6476,6 +6476,32 @@ export type Database = {
         };
         Relationships: [];
       };
+      agency_service_register: {
+        Row: {
+          id: string | null;
+          provider_id: string | null;
+          provider_code: string | null;
+          provider_name: string | null;
+          category_code: string | null;
+          category_name: string | null;
+          agency_module: string | null;
+          allowed_directions: string[] | null;
+          code: string | null;
+          name: string | null;
+          direction: string | null;
+          requires_meter_number: boolean | null;
+          requires_account_number: boolean | null;
+          requires_customer_name: boolean | null;
+          max_single_transaction: number | null;
+          requires_approval_above: number | null;
+          is_active: boolean | null;
+          provider_is_active: boolean | null;
+          posted_transactions: number | null;
+          created_at: string | null;
+          updated_at: string | null;
+        };
+        Relationships: [];
+      };
       payment_channel_register: {
         Row: {
           id: string | null;
@@ -8918,6 +8944,39 @@ export type Database = {
           p_branch_provisioned?: boolean;
           p_single_account_per_branch?: boolean;
           p_confirms_receipts?: boolean;
+          p_reason?: string | null;
+        };
+        Returns: string;
+      };
+      register_agency_transaction_type: {
+        Args: {
+          p_provider_id: string;
+          p_code: string;
+          p_name: string;
+          p_direction: string;
+          p_requires_meter_number?: boolean;
+          p_requires_account_number?: boolean;
+          p_requires_customer_name?: boolean;
+          p_max_single_transaction?: number | null;
+          p_reason?: string | null;
+        };
+        Returns: string;
+      };
+      revise_agency_transaction_type: {
+        Args: {
+          p_transaction_type_id: string;
+          p_name?: string | null;
+          p_requires_meter_number?: boolean | null;
+          p_requires_account_number?: boolean | null;
+          p_requires_customer_name?: boolean | null;
+          p_reason?: string | null;
+        };
+        Returns: string;
+      };
+      set_agency_transaction_type_active: {
+        Args: {
+          p_transaction_type_id: string;
+          p_is_active: boolean;
           p_reason?: string | null;
         };
         Returns: string;

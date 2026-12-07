@@ -14,6 +14,7 @@ import {
   EXTERNAL_REFERENCE_LABEL,
   externalReferenceHint,
   findPaymentChannel,
+  offeredChannels,
   requiresExternalReference,
   type PaymentChannel,
   type PaymentMethod,
@@ -249,7 +250,7 @@ export function WithdrawalDecisionPanel({
                 How is it being paid?
               </legend>
               <div className="flex min-w-0 flex-wrap gap-2">
-                {channels.map((candidate) => (
+                {offeredChannels(channels).map((candidate) => (
                   <label
                     key={candidate.code}
                     className={`focus-within:outline-accent inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 text-sm focus-within:outline-2 focus-within:outline-offset-2 ${

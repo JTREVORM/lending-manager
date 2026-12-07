@@ -2899,13 +2899,28 @@ const summary = await one(
 );
 const today = await one(
   `select expected_today::text, collected_today::text, remaining_today::text,
-          loans_due_today::text, cash_received::text, mtn_received::text,
-          airtel_received::text
+          loans_due_today::text
      from public.dashboard_collection_summary`,
+);
+// Phase 7 §10: the per-method figures are no longer four columns on the
+// summary. They are rows of `dashboard_collection_by_method`, one per channel
+// that took money today, so this print shows whatever is registered rather
+// than the four the view used to name. A day with nothing received prints no
+// methods, which is correct: the rows are receipts, not balances.
+const byMethod = await q(
+  `select method_name, amount::text, payments::int
+     from public.dashboard_collection_by_method
+    order by sort_order, method_name`,
 );
 
 console.log('\nportfolio:', summary);
 console.log('today:', today);
+console.log(
+  'by method:',
+  byMethod.length === 0
+    ? '(nothing received today)'
+    : byMethod.map((r) => `${r.method_name}=${r.amount}/${String(r.payments)}`).join(' '),
+);
 
 const states = await q(
   `select delinquency_state, count(*)::int as n from public.loan_delinquency

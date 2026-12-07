@@ -1,5 +1,9 @@
 import { Landmark, Settings2, Smartphone } from 'lucide-react';
 
+import {
+  CategoryForm as RegistryForm,
+  type Choice,
+} from '@/components/agency/category-forms';
 import { AgencyReadError } from '@/components/agency/read-failure';
 
 import { ProviderReadinessBadge } from '@/components/agency/badges';
@@ -31,9 +35,52 @@ import {
   agencyModuleReportsHref,
   readAgencyModule,
 } from '@/lib/agency/modules';
+import {
+  registerServiceAction,
+  reviseServiceAction,
+  setServiceActiveAction,
+} from '@/lib/agency/actions';
 import { providerBlockedReason } from '@/lib/domain/agency';
 
 type ParamRecord = Readonly<Record<string, string | string[] | undefined>>;
+
+/**
+ * The four directions a service can take — Phase 7, §5.
+ *
+ * These are the `agency_transaction_types.direction` values the posting engine
+ * branches on, and the whole of what a service decides about accounting. All
+ * four are offered and the database refuses one the provider's category does
+ * not allow, naming the category and what it permits: narrowing the list here
+ * would mean this screen deciding, from the provider chosen in another field,
+ * which journal entries exist.
+ */
+const DIRECTION_CHOICES: readonly Choice[] = [
+  { value: 'deposit', label: 'Deposit — the customer hands cash over the counter' },
+  { value: 'withdrawal', label: 'Withdrawal — the customer takes cash out' },
+  { value: 'payment', label: 'Payment — the customer settles a bill with a third party' },
+  { value: 'transfer', label: 'Transfer — money moves between two accounts' },
+];
+
+/** What a service may require the cashier to enter. */
+const SERVICE_ASKS: readonly Choice[] = [
+  { value: 'meterNumber', label: 'A meter number' },
+  { value: 'accountNumber', label: 'An account number' },
+  { value: 'customerName', label: 'The customer’s name' },
+];
+
+/**
+ * A revision's three-state answer.
+ *
+ * Blank is "leave it", which `revise_agency_transaction_type` reads a null as.
+ * A checkbox cannot say it: an unticked box and an absent field both arrive as
+ * nothing, so a revision form built from checkboxes would turn every field the
+ * Owner did not touch into "no".
+ */
+const SERVICE_TRI_STATE: readonly Choice[] = [
+  { value: '', label: 'Leave it as it is' },
+  { value: 'true', label: 'Yes' },
+  { value: 'false', label: 'No' },
+];
 
 export async function generateMetadata({
   searchParams,
@@ -208,6 +255,26 @@ export default async function AgencyProvidersPage({
       : types.rows.filter((t) => moduleProviderIds.has(t.providerId));
 
   const thresholded = moduleTypes.filter((t) => t.requiresApprovalAbove !== null);
+
+  /**
+   * Phase 7, §5 and §11.8. What the three service forms below choose from.
+   *
+   * Every provider in the module, live or provisional: a provider is
+   * registered, then given its services, then approved, and a form that
+   * offered only live providers would make that order impossible.
+   */
+  const serviceProviderChoices: readonly Choice[] = moduleProviders.map((provider) => ({
+    value: provider.id,
+    label: `${provider.name} (${provider.code})`,
+  }));
+
+  /** Every service in the module, with what it is and whether it is offered. */
+  const serviceChoices: readonly Choice[] = moduleTypes.map((type) => ({
+    value: type.id,
+    label: `${type.providerName} · ${type.name} (${type.code})${
+      type.isActive ? '' : ' — retired'
+    }`,
+  }));
 
   return (
     <div className="min-w-0 space-y-4">
@@ -411,6 +478,200 @@ export default async function AgencyProvidersPage({
       />
 
       {readiness.ok ? null : <AgencyReadError failure={readiness} />}
+
+      {/*
+        Phase 7, §5 and §11.8 — the Owner configures a provider's services.
+        `agency:providers`, the same capability the service ceilings and the
+        money model are behind: deciding what a provider offers and deciding
+        how much of it may pass in one transaction are the same class of
+        decision, and §9 asks that Phase 6's authorization architecture be
+        preserved rather than extended. A form rendered for somebody the
+        database will refuse is the defect Phase 1 found eighteen times over,
+        so it is not rendered.
+      */}
+      {contextCan(context, 'agency:providers') ? (
+        <>
+          <Card>
+            <CardHeader
+              title="Register a service"
+              description="What a provider offers at the counter — a deposit, a withdrawal, a bill payment, a transfer — and what the cashier must be asked for. Before Phase 7 this was a row only a migration could write, so a provider registered on this screen had nothing it could actually do."
+              as="h2"
+            />
+            <RegistryForm
+              action={registerServiceAction}
+              submit="Register the service"
+              empty={
+                serviceProviderChoices.length === 0
+                  ? 'There is no provider to add a service to yet. Register one above first.'
+                  : undefined
+              }
+              fields={[
+                {
+                  kind: 'select',
+                  name: 'providerId',
+                  label: 'Provider',
+                  required: true,
+                  options: serviceProviderChoices,
+                  placeholder: 'Choose a provider…',
+                  wide: true,
+                },
+                {
+                  kind: 'text',
+                  name: 'code',
+                  label: 'Code',
+                  required: true,
+                  hint: 'Letters, digits and underscores — WATER_BILL, CASH_IN. Upper-cased for you. Transactions cite it, so it cannot be changed afterwards.',
+                },
+                {
+                  kind: 'text',
+                  name: 'name',
+                  label: 'Name',
+                  required: true,
+                  hint: 'What the cashier reads on the counter screen.',
+                },
+                {
+                  kind: 'select',
+                  name: 'direction',
+                  label: 'Which way the money goes',
+                  required: true,
+                  options: DIRECTION_CHOICES,
+                  placeholder: 'Choose…',
+                  hint: 'This decides the accounting entry. A direction the provider’s category does not allow is refused, and the message names what it does allow.',
+                },
+                {
+                  kind: 'checkboxes',
+                  name: 'serviceAsks',
+                  legend: 'What the cashier must be asked for',
+                  options: SERVICE_ASKS,
+                  // None ticked. Each of these is a field somebody fills in at
+                  // every transaction, so the restrictive default would be
+                  // friction at the counter rather than a control over money —
+                  // the opposite of the reasoning behind the ticked defaults on
+                  // the cash-account form.
+                  initial: [],
+                  hint: 'A utility usually needs a meter number, a bank deposit an account number. The counter form renders exactly what is ticked here, and nothing else.',
+                },
+                {
+                  kind: 'text',
+                  name: 'maxSingleTransaction',
+                  label: 'Most in one transaction',
+                  hint: 'Optional. Left blank it means nobody has decided, and the service cannot be posted past draft until a ceiling is set.',
+                },
+                {
+                  kind: 'text',
+                  name: 'reason',
+                  label: 'Because',
+                  hint: 'Optional. Recorded in the audit trail.',
+                },
+              ]}
+            />
+          </Card>
+
+          <Card>
+            <CardHeader
+              title="Revise a service"
+              description="Its name, and what the cashier is asked for. Not its code or which way the money goes: every transaction already recorded through it cites the code, and the direction is the accounting entry those transactions were posted by. A different direction is a different service."
+              as="h2"
+            />
+            <RegistryForm
+              action={reviseServiceAction}
+              submit="Revise the service"
+              empty={
+                serviceChoices.length === 0
+                  ? 'There is no service to revise yet. Register one above first.'
+                  : undefined
+              }
+              fields={[
+                {
+                  kind: 'select',
+                  name: 'transactionTypeId',
+                  label: 'Service',
+                  required: true,
+                  options: serviceChoices,
+                  placeholder: 'Choose a service…',
+                  wide: true,
+                },
+                {
+                  kind: 'text',
+                  name: 'name',
+                  label: 'New name',
+                  hint: 'Leave blank to keep the current one.',
+                },
+                {
+                  kind: 'select',
+                  name: 'requiresMeterNumber',
+                  label: 'Ask for a meter number',
+                  options: SERVICE_TRI_STATE,
+                },
+                {
+                  kind: 'select',
+                  name: 'requiresAccountNumber',
+                  label: 'Ask for an account number',
+                  options: SERVICE_TRI_STATE,
+                },
+                {
+                  kind: 'select',
+                  name: 'requiresCustomerName',
+                  label: 'Ask for the customer’s name',
+                  options: SERVICE_TRI_STATE,
+                },
+                {
+                  kind: 'text',
+                  name: 'reason',
+                  label: 'Because',
+                  hint: 'Optional. Recorded in the audit trail.',
+                },
+              ]}
+            />
+          </Card>
+
+          <Card>
+            <CardHeader
+              title="Retire a service, or bring one back"
+              description="A retired service takes no new transactions — the database refuses them, not only this screen — and every transaction already recorded through it keeps its place in the reports. A reversal of one of those is still allowed: retiring stops new business, it does not trap a mistake."
+              as="h2"
+            />
+            <RegistryForm
+              action={setServiceActiveAction}
+              submit="Apply"
+              empty={
+                serviceChoices.length === 0
+                  ? 'There is no service to retire yet.'
+                  : undefined
+              }
+              fields={[
+                {
+                  kind: 'select',
+                  name: 'transactionTypeId',
+                  label: 'Service',
+                  required: true,
+                  options: serviceChoices,
+                  placeholder: 'Choose a service…',
+                  wide: true,
+                },
+                {
+                  kind: 'select',
+                  name: 'isActive',
+                  label: 'What to do',
+                  required: true,
+                  options: [
+                    { value: 'false', label: 'Retire it' },
+                    { value: 'true', label: 'Bring it back' },
+                  ],
+                  placeholder: 'Choose…',
+                },
+                {
+                  kind: 'text',
+                  name: 'reason',
+                  label: 'Because',
+                  required: true,
+                  hint: 'Required. Taking a service out of use is a decision the audit trail records.',
+                },
+              ]}
+            />
+          </Card>
+        </>
+      ) : null}
 
       {/*
         The Owner's, and not the Manager's. Decision D4 widened who may propose

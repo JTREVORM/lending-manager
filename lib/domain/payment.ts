@@ -218,6 +218,32 @@ export function requiresExternalReference(channel: PaymentChannel | undefined): 
 }
 
 /**
+ * The channels a form may offer, out of everything the register holds.
+ *
+ * §11.21 of Phase 7: *"deactivation prevents new transactions"*. §8: inactive
+ * providers *"remain in historical reports"*, and a receipt already written
+ * keeps naming the method that took the money. Both at once is why
+ * `getPaymentChannels` returns retired channels flagged rather than dropping
+ * them, and why the filtering belongs here: a screen needs every channel to
+ * *label* what it shows, and only the offered ones to *choose* from.
+ *
+ * Applied by the five components that draw a method chooser, rather than by
+ * their callers. Seventeen pages read the register and six of them feed a
+ * chooser; when this rule lived in the pages, five of those six forgot it and
+ * a retired method stayed selectable at the counter. A component that renders
+ * the control is the one place that cannot forget.
+ *
+ * The database refuses the posting too — `assert_payment_channel_offered`, on
+ * all five payment tables — because a form is not a control. This is so the
+ * cashier never reaches the refusal.
+ */
+export function offeredChannels(
+  channels: readonly PaymentChannel[],
+): readonly PaymentChannel[] {
+  return channels.filter((channel) => channel.isActive);
+}
+
+/**
  * Which channels carry somebody else's reference, by code.
  *
  * A validation schema cannot read the register: it is a module-level constant,

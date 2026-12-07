@@ -365,6 +365,19 @@ export const agentLineRegistrationSchema = z.object({
   label: optionalString(80),
   lineMsisdn: optionalField(msisdnSchema),
   agentCode: optionalString(40),
+  /**
+   * Where the money is owed, for a partner that advances no float.
+   *
+   * `register_agency_agent_line()` has always taken it and refuses a
+   * cash-payable provider's account without it — "with no float account that
+   * is the only record of where the money is owed". The Phase 6 form on
+   * `/agency/providers` carries it; this schema, which backs each module's own
+   * registration entry, did not, so Agent Banking's entry could not open an
+   * account for a cash-payable bank at all. Phase 7 browser acceptance of
+   * §11.3 found that: optional here, because whether it is required is the
+   * provider's float model and the database decides it.
+   */
+  bankAccountNumber: optionalString(40),
   openedOn: optionalField(businessDateSchema),
   notes: optionalString(500),
 });
@@ -390,6 +403,90 @@ export const agentLineClosureSchema = z.object({
   reason: reasonSchema,
   closedOn: optionalField(businessDateSchema),
 });
+
+/**
+ * Registering a service a provider offers — Phase 7, §5 and §11.8.
+ *
+ * The gap this fills: before Phase 7 a service was a row only a migration
+ * could write, so a provider the Owner registered had no services and no way
+ * to acquire any. §1 rules that out — "without developer intervention or
+ * per-provider migrations" — and §5 lists transaction types among what
+ * provider and service management must cover.
+ *
+ * What is deliberately absent: any account, any ledger code, any formula. A
+ * service carries none and never did; the direction is what selects the
+ * journal, and the database refuses a direction the provider's category does
+ * not allow. §5: "Do not allow arbitrary journal formulas or unrestricted
+ * account mappings that could corrupt the ledger."
+ */
+export const serviceRegistrationSchema = z.object({
+  providerId: uuidSchema,
+  /**
+   * Upper case, which is the column's own CHECK. Upper-cased here rather than
+   * refused, because a code is a label the Owner types and `water_bill` means
+   * what `WATER_BILL` means — the same decision `registryCodeSchema` takes in
+   * the opposite direction for the lower-case registries.
+   */
+  code: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(
+      /^[A-Z0-9_]{2,32}$/,
+      'A code is 2 to 32 characters: letters, digits and underscores.',
+    ),
+  name: nonEmptyString('Name', 80),
+  direction: z.enum(['deposit', 'withdrawal', 'payment', 'transfer']),
+  /**
+   * What the cashier must be asked for. §11.9's dynamic required fields: the
+   * recording form renders these three from the service's own row, so a
+   * utility that needs a meter number asks for one without any screen naming
+   * that utility.
+   */
+  requiresMeterNumber: z.boolean(),
+  requiresAccountNumber: z.boolean(),
+  requiresCustomerName: z.boolean(),
+  /** Optional: left unset it means nobody has decided, not "no limit". */
+  maxSingleTransaction: optionalField(amountSchema),
+  reason: optionalString(500),
+});
+
+export type ServiceRegistrationInput = z.infer<typeof serviceRegistrationSchema>;
+
+/**
+ * Revising one.
+ *
+ * Not the code, which every transaction recorded through it cites, and not
+ * the direction, which decides the journal those transactions were posted by:
+ * changing it would make the history say a payment had been a withdrawal. A
+ * different direction is a different service.
+ */
+export const serviceRevisionSchema = z.object({
+  transactionTypeId: uuidSchema,
+  name: optionalString(80),
+  // Optional, and absent means "leave it": the three-state answer a revision
+  // form needs, which `revise_agency_transaction_type` reads a null as. A
+  // checkbox cannot express it — an unticked box and an absent field both
+  // arrive as nothing — so the form sends a select and this takes a boolean
+  // or nothing at all.
+  requiresMeterNumber: optionalField(z.boolean()),
+  requiresAccountNumber: optionalField(z.boolean()),
+  requiresCustomerName: optionalField(z.boolean()),
+  reason: optionalString(500),
+});
+
+export type ServiceRevisionInput = z.infer<typeof serviceRevisionSchema>;
+
+/** Retiring a service, or bringing one back. The reason is required. */
+export const serviceStateSchema = z.object({
+  transactionTypeId: uuidSchema,
+  isActive: z
+    .union([z.literal('true'), z.literal('false')])
+    .transform((value) => value === 'true'),
+  reason: reasonSchema,
+});
+
+export type ServiceStateInput = z.infer<typeof serviceStateSchema>;
 
 export const serviceLimitSchema = z.object({
   transactionTypeId: uuidSchema,

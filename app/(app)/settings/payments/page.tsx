@@ -658,12 +658,18 @@ export default async function PaymentRegistriesPage() {
                   label: 'A receipt into it waits for a second officer',
                 },
               ],
-              initial: [
-                'branchProvisioned',
-                'singleAccountPerBranch',
-                'confirmsReceipts',
-              ],
-              hint: 'Leave the third clear only where money arriving needs no second pair of eyes — which for anything a person hands over at a counter it does. Clear the second where the business may hold several, as it may with banks.',
+              // The two protective rules start ticked and the restrictive one
+              // does not, and that asymmetry is deliberate. "A receipt waits
+              // for a second officer" guards money, so the safe default is on
+              // and the Owner clears it knowingly. "At most one account per
+              // branch" guards nothing — it only forbids a shape — and a
+              // business commonly runs several lines with one provider, which
+              // is the case this phase exists to support. Ticked by default it
+              // would quietly cap a new Mobile Money kind at one line per
+              // branch, and the Owner would meet the limit later, at the
+              // counter, with no idea they had chosen it.
+              initial: ['branchProvisioned', 'confirmsReceipts'],
+              hint: 'Tick the second only where the business will never hold more than one such account at a branch — one till, one bank account it banks into. Leave it clear for anything it may hold several of, such as two Mobile Money lines on the same network. Leave the third clear only where money arriving needs no second pair of eyes, which for anything handed over at a counter it does.',
             },
             reasonField,
           ]}

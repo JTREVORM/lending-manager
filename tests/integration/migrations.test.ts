@@ -842,6 +842,15 @@ describe('types stay in step with the schema', () => {
       'payment_registry_revisions_append_only',
       'payment_channel_cash_kind_guard',
       'low_balance_threshold_guard',
+      // Phase 7, §11.21. Two more, found by browser acceptance rather than by
+      // any test of this schema: a retired payment method and a retired agency
+      // service each still took new money, because "registered" and "offered"
+      // were the same thing to every constraint the phase had. Both fire
+      // AFTER INSERT only, so a row already recorded is never revalidated and
+      // a reversal of one is let through. Both fire as the table owner and are
+      // revoked from every exposed role.
+      'assert_payment_channel_offered',
+      'assert_agency_service_offered',
       // Phase 7, F17. Three more of the same kind. One mirrors each
       // low-balance column of `finance_settings` into the floors table, so
       // Phase 8's settings screen stays the write path while the register

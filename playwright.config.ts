@@ -120,10 +120,11 @@ export default defineConfig({
       // for a lot of minutes. `phase2-authorization` is here because Polytos
       // Phase 2 §4 asks for the acceptance scenarios at all three widths, and
       // `phase5-capital` because Phase 5 §6 asks the same of the capital
-      // workflow. Both are the read-only halves of their suites: the write
-      // halves own the ledger and run once, on desktop.
+      // workflow, and `phase7-registries` because Phase 7 §11 asks for all
+      // thirty-two at three widths. Each is the read-only half of its suite:
+      // the write halves own the ledger and run once, on desktop.
       testMatch:
-        /(?:policy-update|certification-responsive|phase2-authorization|phase5-capital|phase6-agency)\.spec\.ts$/,
+        /(?:policy-update|certification-responsive|phase2-authorization|phase5-capital|phase6-agency|phase7-registries)\.spec\.ts$/,
       use: {
         ...devices['Desktop Chrome'],
         ...browser,
