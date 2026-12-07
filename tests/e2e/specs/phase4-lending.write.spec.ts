@@ -1567,8 +1567,12 @@ test.describe('the books', () => {
     // position reports. Two readings of one truth, both read rather than
     // computed here.
     //
-    // `cash_at_hand` on the position view is the *booked* balance, which is
-    // what a ledger total is. `cash_account_available_balance` is a
+    // The position view's `balance` on its `cash_at_hand` row is the *booked*
+    // balance, which is what a ledger total is. Phase 7 §10 made that view a
+    // row per cash kind and moved the per-branch total to `branch_liquidity`,
+    // so the figure is a sum over one kind's rows rather than a sum of a
+    // `cash_at_hand` column. Reading it the old way is what made this test
+    // fail on the integrated head while passing on both branches separately. `cash_account_available_balance` is a
     // deliberately stricter figure — booked less receipts nobody has
     // confirmed — and it is what a payout is checked against. They are not
     // the same number and must not be asserted to be: the third check below
@@ -1583,8 +1587,9 @@ test.describe('the books', () => {
             from public.journal_lines jl
             join public.ledger_accounts a on a.id = jl.account_id
            where a.cash_kind = 'cash_at_hand') as ledger,
-         (select coalesce(pg_catalog.sum(cash_at_hand), 0)::text
-            from public.branch_cash_position) as position,
+         (select coalesce(pg_catalog.sum(p.balance), 0)::text
+            from public.branch_cash_position p
+           where p.cash_kind = 'cash_at_hand') as position,
          (select pg_catalog.count(*)::text
             from public.ledger_accounts a
            where a.cash_kind = 'cash_at_hand'

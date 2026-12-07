@@ -286,7 +286,37 @@ Scenario G, the browser half of the same question, passed within Phase 10 (G-01 
 | checks, unit/integration, build | **success** |
 | database (real PostgreSQL) | **success** |
 | security release rehearsal (PostgreSQL 17, real Auth) | **success** |
-| browser E2E (production build, fresh seed) | **still running at the time of writing** |
+| browser E2E (production build, fresh seed) | **failure** — 2 failed, 1553 passed, 194 skipped, 34.3m |
+
+### The browser gate's two failures, and what they were
+
+Both were in `phase4-lending.write.spec.ts`, both passed on `b6cd2ec` before the merge, and
+**both came from one root cause** — a genuine merge-introduced defect of exactly the kind that
+only appears once the tracks are combined:
+
+| | |
+| --- | --- |
+| P4-25 — the general ledger, trial balance and cash balances reconcile | `column "cash_at_hand" does not exist` |
+| P4-F — the loan reconciles, and nothing is recognised twice | `invalid input syntax for type uuid: ""` |
+
+**P4-25** read `sum(cash_at_hand)` as a *column* of `branch_cash_position`. Track B's Phase 7
+§10 migration made that view **one row per cash kind** and moved the per-branch total to
+`branch_liquidity`. Track A's test still read the old wide shape. Neither branch could have seen
+it: Track A had the test and not the new view, Track B had the new view and not the test.
+
+**P4-F** was a cascade, not a second defect. Playwright tears down the worker process after a
+failing test and starts a fresh one, which re-imports the spec file — so the module-level
+`loanId` that `P4-01` had set went back to `''`. P4-01 itself passed. Fixing P4-25 fixes both.
+
+Resolved by correcting the test to the view's real shape — `sum(p.balance)` over
+`p.cash_kind = 'cash_at_hand'` — not by changing the view, which is certified Phase 7
+behaviour. Both halves of the query were then run against the merged schema to prove they
+execute.
+
+**The application was never affected.** `getCashPositions` in `lib/data/finance.ts` already
+reads the new shape and takes the total from `branch_liquidity`, and a sweep of every other
+reader of that view — five database suites, one responsive spec, the app itself — found this
+test to be the only stale one.
 
 Locally on the same tree: typecheck, lint, format, **3059 unit and integration tests** (6
 skipped, 0 failed), **all 22 database projects**, the production build, `audit:money`,
@@ -379,7 +409,7 @@ gates are green on it. What is missing is not integration work but verification:
 | Financial reconciliation | **pass**, 46 identities | |
 | Security verification | **pass** | |
 | Production build | **pass** | |
-| Four GitHub Actions gates | **three green, browser running** — and **nothing on the two later commits** |
+| Four GitHub Actions gates | **three green, browser red on one fixed defect** — and nothing yet on the later commits |
 | Full browser regression | **not run** |
 | All required operational acceptance suites | **phase-10 done bar C-04; three projects not run** |
 | P7X on the integrated head | **not run**, and not coordinated with Claude 3 |
