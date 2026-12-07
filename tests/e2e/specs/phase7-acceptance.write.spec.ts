@@ -645,6 +645,13 @@ async function recordAtCounter(
     readonly reference: string;
     readonly till?: RegExp;
     /**
+     * Decision OD-5: how the customer's fee crossed the counter. Omitted
+     * leaves the control alone, which is what every scenario written before
+     * the interface existed did and why none of them had to change. `'none'`
+     * chooses *"No fee on this transaction"* explicitly.
+     */
+    readonly feeMode?: 'deduct_from_payout' | 'collect_separately' | 'none';
+    /**
      * What the form is expected to do with this. `recorded` (the default)
      * waits for the draft to reach the register; `refused` must not, because
      * a scenario that asks the counter to break a rule is asserting that no
@@ -673,8 +680,29 @@ async function recordAtCounter(
   }
 
   await form.getByLabel(/^Amount \(UGX\)/i).fill(String(options.amount));
+
+  // The mode before the figure, deliberately: choosing *"No fee on this
+  // transaction"* sets the fee back to zero, so a figure typed first would be
+  // discarded without saying so. The control is only on a service that pays
+  // out — OD-5 gives a deposit no mode, because a deposit's fee is always
+  // over and above the amount.
+  if (options.feeMode !== undefined) {
+    const feeModeSelect = form.getByLabel(/^Customer fee$/i);
+    await expect(
+      feeModeSelect,
+      'the counter form offers no way to say how the customer fee crossed ' +
+        'it, so the counter can only ever record the default (OD-5)',
+    ).toHaveCount(1, { timeout: 20_000 });
+    await feeModeSelect.selectOption(options.feeMode === 'none' ? '' : options.feeMode);
+  }
+
   if (options.fee !== undefined) {
-    const feeField = form.getByLabel(/^Customer fee \(UGX\)/i);
+    // Two labels, one field. `record-form.tsx` renders it as *"Fee amount
+    // (UGX)"* on a service that pays out and *"Customer fee (UGX)"* on one
+    // that takes money in. Matching only the second filled nothing on a
+    // withdrawal, and the form then refused the transaction for a fee of
+    // zero — correctly, which is how the omission was found.
+    const feeField = form.getByLabel(/^(?:Fee amount|Customer fee) \(UGX\)/i);
     if ((await feeField.count()) > 0) await feeField.fill(String(options.fee));
   }
   await form.getByLabel(IDENTIFIER).fill(`ACCT-${suffix().toUpperCase()}`);
@@ -734,6 +762,13 @@ async function tradeOnce(
     readonly fee?: number;
     readonly reference: string;
     readonly till?: RegExp;
+    /**
+     * Decision OD-5: how the customer's fee crossed the counter. Omitted
+     * leaves the control alone, which is what every scenario written before
+     * the interface existed did and why none of them had to change. `'none'`
+     * chooses *"No fee on this transaction"* explicitly.
+     */
+    readonly feeMode?: 'deduct_from_payout' | 'collect_separately' | 'none';
   },
 ): Promise<void> {
   await signedIn(browser, 'secretary', async (page) => {
@@ -3051,5 +3086,389 @@ test.describe('QA — §6 follow-up inspections', () => {
           'the same: resolve the scope through getCategoriesForModule().',
       ).toBe(true);
     });
+  });
+});
+
+// ===========================================================================
+// QA-F1 … QA-F5 — decision OD-5 at the counter: how the fee crossed it
+//
+// §3 of the QA order: independent acceptance for the approved withdrawal fee
+// mode interface. Deducting the fee from the payout, collecting it
+// separately, a zero-fee withdrawal, the refusal of anything else, correct
+// cash movement, correct fee income, and correct reversal and reconciliation.
+//
+// `tests/db/withdrawal-fee-modes.acceptance.test.ts` asserts the same seven
+// requirements against the posting function itself, and eleven of its twelve
+// passed before any interface existed — the engine was never the finding.
+// These five assert the part only a browser can: that the counter can
+// *choose*, that the choice reaches the journal and the register, and that
+// the two modes are the only two the form will transmit. FM-4a — a mode that
+// is not one of the two — is met here by construction rather than by error
+// message, which is the stronger answer: the select offers two modes and no
+// third, so an invalid one cannot be sent from the screen at all.
+//
+// They reuse the two-till provider P7X-06a registered, so that the money they
+// move is measured on a line whose float and floors earlier scenarios have
+// already reconciled.
+// ===========================================================================
+
+test.describe('QA — the withdrawal fee at the counter (OD-5)', () => {
+  const PRV = 'float.provider';
+  const T1 = 'float.till1';
+  const SVC = 'od5.service';
+  const SEPARATE = 'od5.separate';
+
+  /** Small, round, and well inside the ceiling the service is registered with. */
+  const WITHDRAWAL = 100_000;
+  const FEE = 1_000;
+
+  /** Agency Service Fees — where a customer fee is recognised. */
+  const FEE_INCOME = '4570';
+
+  /** The branch till's own ledger account, read from the database, not assumed. */
+  async function tillAccountCode(): Promise<string> {
+    const row = await queryHarnessOne<{ code: string }>(
+      `select la.code
+         from public.branches b
+         join public.ledger_accounts la
+           on la.id = public.branch_cash_account(b.id, 'cash_at_hand')
+        where b.status = 'active'
+        order by b.branch_code
+        limit 1`,
+    );
+    return row.code;
+  }
+
+  /** The movements one posted transaction made on one account. */
+  function movement(
+    lines: readonly {
+      readonly code: string;
+      readonly debit: number;
+      readonly credit: number;
+    }[],
+    code: string,
+  ): { readonly debit: number; readonly credit: number; readonly count: number } {
+    const own = lines.filter((line) => line.code === code);
+    return {
+      debit: own.reduce((sum, line) => sum + line.debit, 0),
+      credit: own.reduce((sum, line) => sum + line.credit, 0),
+      count: own.length,
+    };
+  }
+
+  /** A withdrawal service of its own, registered once for these five. */
+  async function withdrawalService(
+    browser: Browser,
+    provider: { readonly code: string },
+  ): Promise<string> {
+    // Registered once and remembered: QA-F1 … QA-F4 all trade on it, and a
+    // second registration would be a second ceiling to keep track of.
+    const known = recall(SVC);
+    if (known !== '') return known;
+    const service = await signedIn(browser, 'owner', (page) =>
+      registerService(page, {
+        provider: rx(provider.code),
+        service: { ...PROVIDER_SERVICES[1]!, maximumAmount: 1_000_000 },
+        asks: [/^An account number$/i],
+      }),
+    );
+    remember(SVC, service);
+    return service;
+  }
+
+  test('[QA-F1] the fee deducted from the payout: one cash movement, the net', async ({
+    browser,
+  }) => {
+    const provider = recallProvider(PRV, 'P7X-06a');
+    const till1 = required(T1, 'P7X-06a');
+    const service = await withdrawalService(browser, provider);
+
+    // A withdrawal hands cash over the counter and takes electronic value in,
+    // so the till must hold the money first. Fixture preparation, as §4
+    // permits — nothing under test is prepared this way.
+    await fundBranchTill(WITHDRAWAL * 6);
+
+    const reference = ref('OD5-DEDUCT');
+    await tradeOnce(browser, {
+      service: rx(service),
+      amount: WITHDRAWAL,
+      fee: FEE,
+      feeMode: 'deduct_from_payout',
+      reference,
+      till: rx(till1),
+    });
+
+    const lines = await linesOf(reference);
+    expect(lines.length, 'the posted withdrawal wrote no journal').toBeGreaterThan(0);
+
+    const till = await tillAccountCode();
+    const cash = movement(lines, till);
+
+    // The requirement itself. One movement of cash, and it is the net: the
+    // customer received the amount less the fee, and that is all that left
+    // the drawer on this transaction.
+    expect(
+      cash.count,
+      'a fee deducted from the payout wrote more than one cash movement, so ' +
+        'the drawer reads as two events that never happened',
+    ).toBe(1);
+    expect(cash.credit, 'the customer was not paid the amount less the fee').toBe(
+      WITHDRAWAL - FEE,
+    );
+    expect(cash.debit, 'cash came back in on a deducted fee').toBe(0);
+
+    // The fee is income all the same. A deduction that recognised nothing
+    // would be a discount, not a fee.
+    expect(
+      movement(lines, FEE_INCOME).credit,
+      'the deducted fee was not recognised as fee income',
+    ).toBe(FEE);
+
+    const debits = lines.reduce((sum, line) => sum + line.debit, 0);
+    const credits = lines.reduce((sum, line) => sum + line.credit, 0);
+    expect(debits, 'the transaction journal does not balance').toBe(credits);
+
+    // The counter's choice, as the register kept it.
+    const row = await queryHarnessOne<{ customer_fee_mode: string | null }>(
+      `select customer_fee_mode from public.agency_transactions
+        where provider_reference = $1`,
+      [reference],
+    );
+    expect(row.customer_fee_mode, "the counter's choice did not reach the register").toBe(
+      'deduct_from_payout',
+    );
+
+    const book = await trialBalance();
+    expect(book.debit, 'the trial balance no longer balances').toBe(book.credit);
+  });
+
+  test('[QA-F2] the fee collected separately: two cash movements, the gross', async ({
+    browser,
+  }) => {
+    const provider = recallProvider(PRV, 'P7X-06a');
+    const till1 = required(T1, 'P7X-06a');
+    const service = await withdrawalService(browser, provider);
+
+    await fundBranchTill(WITHDRAWAL * 6);
+
+    const reference = ref('OD5-SEPARATE');
+    remember(SEPARATE, reference);
+    await tradeOnce(browser, {
+      service: rx(service),
+      amount: WITHDRAWAL,
+      fee: FEE,
+      feeMode: 'collect_separately',
+      reference,
+      till: rx(till1),
+    });
+
+    const lines = await linesOf(reference);
+    const till = await tillAccountCode();
+    const cash = movement(lines, till);
+
+    // The requirement, and the whole reason OD-5 exists. Two movements on the
+    // same cash account in opposite directions: the customer received the
+    // whole amount, then handed the fee back. The day's physical count
+    // reconciles against those two figures. Booked as a deduction it would
+    // understate both the cash paid out and the cash taken in by the fee.
+    expect(
+      cash.count,
+      'a separately collected fee was not recorded as two movements of cash',
+    ).toBe(2);
+    expect(cash.credit, 'the customer was not paid the whole amount').toBe(WITHDRAWAL);
+    expect(cash.debit, 'the fee was not taken in as its own movement').toBe(FEE);
+
+    // Same drawer at the end of the day as QA-F1, by a different route.
+    expect(
+      cash.credit - cash.debit,
+      'the net movement of cash differs between the two modes',
+    ).toBe(WITHDRAWAL - FEE);
+
+    expect(
+      movement(lines, FEE_INCOME).credit,
+      'the fee income differs between the two modes',
+    ).toBe(FEE);
+
+    const row = await queryHarnessOne<{ customer_fee_mode: string | null }>(
+      `select customer_fee_mode from public.agency_transactions
+        where provider_reference = $1`,
+      [reference],
+    );
+    expect(row.customer_fee_mode).toBe('collect_separately');
+
+    const book = await trialBalance();
+    expect(book.debit).toBe(book.credit);
+  });
+
+  test('[QA-F3] a withdrawal with no fee, and no fee income recognised', async ({
+    browser,
+  }) => {
+    const provider = recallProvider(PRV, 'P7X-06a');
+    const till1 = required(T1, 'P7X-06a');
+    const service = await withdrawalService(browser, provider);
+
+    await fundBranchTill(WITHDRAWAL * 6);
+
+    const reference = ref('OD5-FREE');
+    await tradeOnce(browser, {
+      service: rx(service),
+      amount: WITHDRAWAL,
+      feeMode: 'none',
+      reference,
+      till: rx(till1),
+    });
+
+    const lines = await linesOf(reference);
+    const till = await tillAccountCode();
+    const cash = movement(lines, till);
+
+    expect(cash.count, 'a free withdrawal wrote more than one cash movement').toBe(1);
+    expect(cash.credit, 'the customer was not paid the whole amount').toBe(WITHDRAWAL);
+    expect(
+      movement(lines, FEE_INCOME).count,
+      'a waived fee still recognised fee income',
+    ).toBe(0);
+
+    const book = await trialBalance();
+    expect(book.debit).toBe(book.credit);
+  });
+
+  test('[QA-F4] the form offers the two modes and no third, and none on a deposit', async ({
+    browser,
+  }) => {
+    const provider = recallProvider(PRV, 'P7X-06a');
+    const service = await withdrawalService(browser, provider);
+    const deposit = required('float.service', 'P7X-06a');
+
+    await signedIn(browser, 'secretary', async (page) => {
+      await visit(page, '/agency/record');
+      await expectNoErrorBoundary(page);
+
+      const form = formWithButton(page, /^record transaction$/i);
+      const branch = form.getByLabel(/^Branch$/i);
+      if ((await branch.count()) > 0) await choose(form, /^Branch$/i, BRANCH);
+
+      await choose(form, /^Service$/i, rx(service));
+      const control = form.getByLabel(/^Customer fee$/i);
+      await expect(
+        control,
+        'a service that pays out offers the counter no fee mode (OD-5)',
+      ).toHaveCount(1, { timeout: 20_000 });
+
+      // Exactly three choices: no fee, and the two modes. A third would be a
+      // mode the database refuses, and an invalid one is unreachable from the
+      // screen — which is how FM-4a is met here.
+      const values = await control
+        .locator('option')
+        .evaluateAll((options) =>
+          options.map((option) => (option as HTMLOptionElement).value),
+        );
+      expect(
+        [...values].sort(),
+        'the fee mode control does not offer exactly the two approved modes',
+      ).toEqual(['', 'collect_separately', 'deduct_from_payout']);
+      await shot(page, 'qa-f4-fee-mode-control');
+
+      // And a deposit carries no mode at all: its fee is always over and
+      // above the amount deposited, so a control there would be a choice with
+      // no effect. OD-5 says so, and the database refuses one.
+      await choose(form, /^Service$/i, rx(deposit));
+      await expect(
+        formWithButton(page, /^record transaction$/i).getByLabel(/^Customer fee$/i),
+        'a deposit offers a fee mode, which OD-5 gives it no meaning for',
+      ).toHaveCount(0, { timeout: 20_000 });
+    });
+  });
+
+  test('[QA-F5] reversing a separately collected fee returns the drawer, the income and the float', async ({
+    browser,
+  }) => {
+    const provider = recallProvider(PRV, 'P7X-06a');
+    const reference = required(SEPARATE, 'QA-F2');
+
+    const till = await tillAccountCode();
+    const before = await linesOf(reference);
+    const floatBefore = await floatHeld(provider.id);
+
+    // Reversal is the Manager's, not the counter's: `agency:reverse` is held
+    // by manager and owner_admin, and the screen says so to anyone else.
+    await signedIn(browser, 'manager', async (page) => {
+      await visit(page, '/agency/history');
+      const row = page.getByRole('row').filter({ hasText: reference }).first();
+      await expect(row).toBeVisible({ timeout: 20_000 });
+      const link = row.getByRole('link').first();
+      await link.scrollIntoViewIfNeeded();
+      await link.click({ timeout: 20_000 });
+      await page.waitForURL(/\/agency\/history\//, { timeout: 20_000 });
+
+      const form = formWithButton(page, /^reverse$/i);
+      await form
+        .getByLabel(/^Reason$/i)
+        .fill('QA-F5: independent acceptance of the OD-5 reversal path.');
+      await form.getByRole('button', { name: /^reverse$/i }).click();
+      await expect(page.getByText(/reversed/i).first()).toBeVisible({ timeout: 20_000 });
+      await shot(page, 'qa-f5-reversed');
+    });
+
+    const row = await queryHarnessOne<{
+      status: string;
+      reversal_entry_id: string | null;
+    }>(
+      `select status, reversal_entry_id::text as reversal_entry_id
+         from public.agency_transactions where provider_reference = $1`,
+      [reference],
+    );
+    expect(row.status, 'the reversal did not mark the transaction reversed').toBe(
+      'reversed',
+    );
+    expect(
+      row.reversal_entry_id,
+      'the reversal wrote no contra entry, so the books still carry the ' +
+        'original movements',
+    ).not.toBeNull();
+
+    // The contra entry mirrors the original line for line, which for a
+    // separately collected fee means both cash movements come back: the
+    // payout returns to the drawer and the fee leaves it again.
+    const after = await queryHarness<{ code: string; debit: string; credit: string }>(
+      `select la.code, jl.debit::text as debit, jl.credit::text as credit
+         from public.agency_transactions t
+         join public.journal_lines jl on jl.entry_id = t.reversal_entry_id
+         join public.ledger_accounts la on la.id = jl.account_id
+        where t.provider_reference = $1`,
+      [reference],
+    );
+    const contra = after.map((line) => ({
+      code: line.code,
+      debit: Number(line.debit),
+      credit: Number(line.credit),
+    }));
+
+    const cashBefore = movement(before, till);
+    const cashAfter = movement(contra, till);
+    expect(cashAfter.count, 'the contra entry did not mirror both cash movements').toBe(
+      2,
+    );
+    expect(cashAfter.debit, 'the payout did not come back to the drawer').toBe(
+      cashBefore.credit,
+    );
+    expect(cashAfter.credit, 'the fee did not leave the drawer again').toBe(
+      cashBefore.debit,
+    );
+    expect(movement(contra, FEE_INCOME).debit, 'the fee income was not given back').toBe(
+      movement(before, FEE_INCOME).credit,
+    );
+
+    // The float the withdrawal took in is given back, and the whole book
+    // still reconciles to the shilling.
+    expect(
+      await floatHeld(provider.id),
+      'the reversal did not return the electronic float',
+    ).toBe(floatBefore - WITHDRAWAL);
+
+    const book = await trialBalance();
+    expect(book.debit, 'the book no longer reconciles after a reversal').toBe(
+      book.credit,
+    );
   });
 });
