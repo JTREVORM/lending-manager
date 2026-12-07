@@ -532,6 +532,92 @@ values**.
 
 ---
 
+## 12b. A release-critical defect found by the clock, not by the diff
+
+**This is the most important finding in this document, and it was not caused by the
+integration.** It is pre-existing, it affects production behaviour, and it means the four gates
+can be made to look green by running them at a convenient hour.
+
+### What it is
+
+The business timezone is **`Africa/Kampala`** — in `config/app.ts` and in
+`company_settings.timezone`. The database session timezone is **`Etc/UTC`**. So for the three
+hours between **21:00 and 24:00 UTC**, which is **midnight to 03:00 in Kampala**, the database's
+`CURRENT_DATE` is still yesterday while the business's own date is today:
+
+```
+                  current_date | business_date() | agree
+  session TZ UTC    2026-12-07 |      2026-12-08 | false
+  session TZ Kampala 2026-12-08 |      2026-12-08 | true
+```
+
+The schema mixes the two. `public.business_date()` exists, is `STABLE`, reads
+`company_settings.timezone` and is treated elsewhere as the authority — and four CHECK
+constraints compare a user-entered business date against `CURRENT_DATE` instead:
+
+| Table | Constraint |
+| --- | --- |
+| `loan_recovery_actions` | `action_date_not_future` |
+| `loan_collateral` | `valued_not_future` |
+| `loan_business_details` | `trading_since_past` |
+| `loan_salary_details` | `employment_started_past` |
+
+### What it does to the product
+
+`loan_recovery_actions` is the severe one, because its form **defaults** the date to the
+business day. Between midnight and 03:00 Kampala, **every recovery action is refused** — a call,
+a field visit, a promise to pay — and the message the officer sees is
+
+> *The loan does not satisfy the rules configured for it.*
+
+which names nothing and suggests a policy problem that does not exist. Verified by driving the
+form as the Owner and reading the refusal, then matching it to SQLSTATE 23514 in `.e2e/next.log`
+and to the constraint above. A collections officer working late in Kampala cannot record what
+they did.
+
+### What it does to the gates — and why this matters most
+
+**It makes the CI gates a function of the time of day.** On run 47928179646 the `database` gate
+failed with **11 tests across 5 files**: `cash-sufficiency` (7), `security-and-recovery`,
+`money-movement`, `separation-of-duties`, `reconciliation-as-of`. On the previous run it was
+green.
+
+The two commits differ by **zero files** under `supabase/`, `lib/`, `app/` and `components/` —
+the diff is documentation, evidence PNGs, two delivery scripts and two e2e specs. Same schema,
+same database tests. Green at about 20:30 UTC, red at 21:56 UTC.
+
+So:
+
+- Every green `database` and `browser` gate recorded in this document was obtained **before
+  21:00 UTC**.
+- Re-running the gates after **00:00 UTC** will make them green again, because the UTC date
+  catches up.
+- **A green gate obtained that way is not evidence.** Condition 5 can be satisfied by waiting
+  for a convenient hour, and that would be a false certification of a real defect.
+
+### What I have deliberately not done
+
+**I have not fixed it.** Two candidate remedies exist and both need more than a deadline night:
+
+1. **Align the database session timezone with the business timezone.** Proven above to make the
+   two agree, and it is one setting — but it changes the meaning of every `CURRENT_DATE` and
+   `now()::date` across 258 migrations, including cash sufficiency and reversal arithmetic.
+2. **Replace `CURRENT_DATE` with `public.business_date()` in the four constraints.** Postgres
+   accepts it (tested in a rolled-back transaction). This fixes the recovery-action refusal but
+   **not** the 11 database failures, which are in functions rather than constraints.
+
+Neither is a change to make at 23:00 against a Wednesday deadline, in money arithmetic, without
+its own verification pass — and §9 of the order says not to sacrifice financial verification to
+the deadline. What the 11 failures each compute, and which expression in each is wrong, is not
+yet established; I know only that they are time-dependent, which is not enough to change a
+balance calculation on.
+
+**Recommended:** treat this as a blocking defect of its own, fix it deliberately with a full
+four-gate run plus `certify:financial` **started before 21:00 UTC and repeated after 21:00
+UTC**, so the fix is proven in the window where the defect lives.
+
+---
+
 ## 13. Final software readiness verdict
 
 **NOT YET CERTIFIED — and one gate away.** The integration is sound and well evidenced, three

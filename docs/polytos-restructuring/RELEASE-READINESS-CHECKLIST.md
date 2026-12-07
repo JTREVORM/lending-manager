@@ -16,14 +16,17 @@ certified"*. Phase 7 is now merged, and that condition has moved.
 
 ## The verdict
 
-> # NO-GO for deployment — and software certification is one gate away
+> # NO-GO — and one blocking defect has been found that no diff would have shown
 >
-> **Of the twelve mandatory conditions: six are satisfied outright, three are satisfied with a
-> stated qualification, and three are not satisfied.**
+> **Of the twelve mandatory conditions: six are satisfied outright, two are satisfied with a
+> stated qualification, and four are not satisfied.**
 >
-> The three that are not satisfied are of two different kinds, and the distinction matters:
+> The four that are not satisfied are of three different kinds, and the distinction matters:
 >
-> - **Condition 5** is the only one left that is not the client's. Three of the four gates are
+> - **Condition 10** is a real, pre-existing, release-blocking defect, described below and in
+>   §12b of the handover. It is the one item of development work left, and it holds condition 5
+>   shut behind it.
+> - **Condition 5** is otherwise close. Three of the four gates are
 >   green on `9f3e9f2`; the `browser` gate came back **red on two tests**, both of them test
 >   defects caused by the withdrawal fee correction rather than faults in the application. Both
 >   are reproduced, fixed and under verification. **It is not closed until a gate run on the
@@ -32,11 +35,17 @@ certified"*. Phase 7 is now merged, and that condition has moved.
 >   is approval of the release and recovery procedures. Condition 11 is measured *at* the
 >   release, not before it.
 >
-> **No application code is waiting to be written.** The integration is complete, both
-> development histories are preserved, Phase 9 and Phase 10 are finished, and the P7X acceptance
-> suite passes 43 of 43 on this head. The two gate failures were in tests and the fixes are in
-> tests. What remains is one green gate run, two client decisions, and a production database
-> that has still never been read.
+> **One defect is open, and it is not in the integration.** Between 21:00 and 24:00 UTC the
+> database's `CURRENT_DATE` disagrees with the business date, which refuses every recovery
+> action and makes 11 database tests fail. It is pre-existing, it is release-blocking, and it
+> means **a green gate can be obtained by running at a convenient hour** — so condition 5 must
+> not be read as satisfied without knowing when the run happened. §12b of the handover has the
+> evidence and the two candidate remedies; neither is a change to make overnight in money
+> arithmetic.
+>
+> Otherwise the integration is complete, both development histories are preserved, Phase 9 and
+> Phase 10 are finished, and P7X passes 43 of 43 on this head. The browser gate's two failures
+> were in tests and their fixes are in tests.
 
 ### What a release on Wednesday morning would actually mean
 
@@ -57,12 +66,12 @@ certified"*. Phase 7 is now merged, and that condition has moved.
 | 2 | **Final integration complete** | ✅ **SATISFIED** | Both tracks merged per `FINAL-INTEGRATION-RUNBOOK.md`. The **ten conflicts** resolved and recorded one by one in `integration/STEP-1-2-MERGE-RESOLUTION.md`; **neither track's history was overwritten** — both are reachable; **257 migrations, no duplicate timestamps**; Track C's test commits and the QA-D4 portal graft incorporated; the withdrawal fee correction integrated with its own record in `integration/STEP-6-WITHDRAWAL-FEE.md`. One genuine merge-introduced defect was found and fixed: P4-25 read a `cash_at_hand` column that F17 had replaced with a row |
 | 3 | **Phase 9 complete** | ✅ **SATISFIED** | F9-02 and F9-03 — the two the client's earlier order held until this integration — are done, and `PHASE-9-AUDIT.md` records the verdict as **PASS**. F9-01, F9-04, F9-05 and F9-06 were already corrected and are re-verified here. The 404 tab title remains measured and immovable without a 31-file change, and is recorded rather than hidden |
 | 4 | **Phase 10 complete** | ✅ **SATISFIED** | **69 scenarios, 69 passed, 0 skipped, 0 failed** on the integrated head. C-04 was **executed rather than reported as covered by proxy** — the earlier 68-and-1-skipped run had it behind a guard. §5's exact coverage, and the one thing no single run reaches, are set out in `FINAL-INTEGRATION-HANDOVER.md` §5 |
-| 5 | **All four CI gates green on the final release** | ❌ **NOT SATISFIED — mechanical, and closing** | On `9f3e9f2`: security release rehearsal ✅, checks/unit/integration/build ✅, database ✅, **browser E2E ❌ — 2 failed, 1555 passed, 41.3m**. Both failures are now diagnosed, reproduced locally and fixed in the tests. **No gate has run on a commit carrying the fixes, so the release candidate is still unverified by CI.** This is the last condition that is not the client's |
+| 5 | **All four CI gates green on the final release** | ❌ **NOT SATISFIED — mechanical, and closing** | On `9f3e9f2`: security release rehearsal ✅, checks/unit/integration/build ✅, database ✅, **browser E2E ❌ — 2 failed, 1555 passed, 41.3m**. Both failures are now diagnosed, reproduced locally and fixed in the tests. On the candidate `b461b66`, run 47928179646: checks ✅, security ✅, **database ❌ — 11 tests across 5 files**, browser still running. Those 11 are the timezone defect in condition 10, not a regression: **zero files under `supabase/`, `lib/`, `app/` or `components/` differ from the commit whose database gate was green.** **Running the gates after 00:00 UTC would turn them green without fixing anything, and that must not be mistaken for certification** |
 | 6 | **Real document upload verified** | ✅ **SATISFIED** | `--project=document-storage`, **23 passed, 0 failed**, on this head against the real `supabase/storage-api:v1.28.3` with a live object store. An authorized upload, a retrieval, a refused file type and a refused cross-customer read — not a mock |
 | 7 | **Fresh business setup verified** | ✅ **SATISFIED** | Three independent runs on this head, each on its own isolated database: `opening-business` **19 passed**; `fresh-install` **12 passed**; and Phase 10 Scenario A, which takes a bootstrap-only installation to a business that can lend |
 | 8 | **Financial reconciliation passed** | ✅ **SATISFIED** | **46 identities: 44 pass, 2 explained, 0 vacuous, 0 failures**, on a coherent end-to-end book in its own database. The two explained are composition differences, not discrepancies, and are named |
 | 9 | **Combined migration upgrade verified** | ⚠️ **SATISFIED IN REHEARSAL ONLY** | 257 migrations in the tree, **21 pending** against a database at the believed production point, and **28 function bodies that the migrations would overwrite**. Rehearsed on isolated local clusters across three upgrade paths, with staff-row hashes identical and capabilities added only. **The production ledger has still never been read**, so the starting point is an assumption — which the client's own order says not to make. `PRODUCTION-PREFLIGHT.md` is the read-only sheet that must run first; **nothing in it has been executed** |
-| 10 | **No unresolved critical or high-severity defects affecting release safety** | ⚠️ **NONE OPEN — two findings recorded, deliberately not fixed** | **P7X-25 / QA-D1 is closed**, verified by reading the merged tree: `app/(app)/agency/money/[providerCode]/page.tsx` now reads the module from the provider row and from `getModuleCategoryCodes`, not from category codes compared against literals. The previous assessment's one open defect is gone. Recorded and **not** changed, because §1 excludes broad redesign: the low-balance settings form still labels two fields *"MTN Mobile Money below"* and *"Airtel Money below"*, which a business using neither network still sees — those four fields map to four `finance_settings` columns, so making the section register-driven is a redesign of a write-once settings area. QA-D3, the per-service tariff, is **deferred by the client's own decision**, not open |
+| 10 | **No unresolved critical or high-severity defects affecting release safety** | ❌ **ONE OPEN, AND IT IS RELEASE-BLOCKING** | **A timezone defect is open and blocking: the database's `CURRENT_DATE` is UTC while the business date is `Africa/Kampala`, so between 21:00 and 24:00 UTC — midnight to 03:00 in Kampala — every recovery action is refused and 11 database tests disagree with themselves.** Pre-existing, not from the integration, and it makes the gates a function of the time of day: see `FINAL-INTEGRATION-HANDOVER.md` §12b. Separately, **P7X-25 / QA-D1 is closed**, verified by reading the merged tree: `app/(app)/agency/money/[providerCode]/page.tsx` now reads the module from the provider row and from `getModuleCategoryCodes`, not from category codes compared against literals. The previous assessment's one open defect is gone. Recorded and **not** changed, because §1 excludes broad redesign: the low-balance settings form still labels two fields *"MTN Mobile Money below"* and *"Airtel Money below"*, which a business using neither network still sees — those four fields map to four `finance_settings` columns, so making the section register-driven is a redesign of a write-once settings area. QA-D3, the per-service tariff, is **deferred by the client's own decision**, not open |
 | 11 | **Production identities preserved** | ❌ **CANNOT BE SATISFIED BEFORE THE RELEASE** | Measured **at** the release by its nature. The procedure is `PRODUCTION-RELEASE-PLAN.md` §4 and its queries have been tested verbatim against a local database at the full migration count. **Nothing about production has been read**, and the order forbids contacting it |
 | 12 | **Release and recovery procedures approved** | ❌ **NOT SATISFIED — the client's decision, and the one that matters most** | `PRODUCTION-RELEASE-PLAN.md` is written and its commands tested where they can be. **It is not approved**, and the recovery point in §7 is a decision only the client can make. **There is still no recovery point at all**, against 28 function bodies that redeploying cannot restore |
 
@@ -71,14 +80,16 @@ certified"*. Phase 7 is now merged, and that condition has moved.
 | | |
 | --- | --- |
 | ✅ Satisfied | **6** — conditions 2, 3, 4, 6, 7, 8 |
-| ⚠️ Satisfied with a stated qualification | **3** — conditions 1, 9, 10 |
-| ❌ Not satisfied | **3** — conditions 5, 11, 12 |
+| ⚠️ Satisfied with a stated qualification | **2** — conditions 1, 9 |
+| ❌ Not satisfied | **4** — conditions 5, 10, 11, 12 |
 
 Previously: 3 satisfied, 3 qualified, 6 not satisfied. The six that were not satisfied were
 blocked, directly or transitively, on Phase 7 not being certified.
 
-**None of the three remaining is development work.** Condition 5 needs one gate run on the
-pushed release commit. Condition 12 can be satisfied this week by the client reading and
+**One of the four remaining is development work, and it is condition 10** — the timezone
+defect, which also keeps condition 5 open. Condition 5 cannot close until that is fixed, because
+the only way to a green `database` gate today is to run it in the hours when the defect is
+dormant. Condition 12 can be satisfied this week by the client reading and
 approving the release plan and choosing a recovery mechanism — and it should be, because it is
 the condition protecting the 28 function bodies. Condition 11 can only be satisfied during the
 release itself.
