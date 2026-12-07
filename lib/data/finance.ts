@@ -342,6 +342,17 @@ export async function getPaymentChannels(options?: {
 export async function getLedgerAccounts(options?: {
   readonly type?: AccountType;
   readonly cashOnly?: boolean;
+  /**
+   * Every account that holds cash of some registered kind, spendable at a
+   * counter or not.
+   *
+   * QA-D2. `cashOnly` means "an account the four cash screens may touch",
+   * which is `spendable_at_counter` and so excludes an agent line's float and
+   * cash in transit — correctly, for a transfer or an expense. A
+   * low-balance floor is the opposite case: an agent line's float is the
+   * balance most worth watching, and §11.17 asks for a floor on exactly that.
+   */
+  readonly anyCashKind?: boolean;
   readonly postableOnly?: boolean;
   readonly activeOnly?: boolean;
 }): Promise<readonly LedgerAccountSummary[]> {
@@ -375,6 +386,8 @@ export async function getLedgerAccounts(options?: {
     const spendable = await getSpendableCashKinds();
     query = query.in('cash_kind', [...spendable]);
   }
+
+  if (options?.anyCashKind === true) query = query.not('cash_kind', 'is', null);
 
   if (options?.activeOnly === true) query = query.eq('status', 'active');
 
@@ -1396,6 +1409,60 @@ export async function getCashAccountKindRegister(): Promise<
         activeAccountCount: Number(raw.active_account_count ?? 0),
         provisionedBranchCount: Number(raw.provisioned_branch_count ?? 0),
         lowBalanceThreshold: nullableMoney(raw.low_balance_threshold),
+      };
+    }),
+  };
+}
+
+/**
+ * One cash account's own low-balance floor.
+ *
+ * QA-D2. `cash_account_kind_register.low_balance_threshold` reports the
+ * kind-level floor only — `where t.account_id is null` — so an account's own
+ * figure appeared on no screen at all, even though `notify_low_float()` has
+ * read it in preference to its kind's since F17.
+ */
+export interface AccountLowBalanceFloorRow {
+  readonly id: string;
+  readonly cashKind: string;
+  readonly accountId: string;
+  readonly threshold: UgxAmount;
+  readonly note: string | null;
+}
+
+/**
+ * The floors set against a single account rather than a whole kind.
+ *
+ * The account is returned by id and named by the caller from the chart it has
+ * already read, rather than embedded here: naming it through PostgREST would
+ * read `ledger_accounts` on a screen whose capability is `finance:settings`,
+ * and the one caller needs that same list for its account picker anyway.
+ */
+export async function getAccountLowBalanceFloors(): Promise<
+  AgencyRows<AccountLowBalanceFloorRow>
+> {
+  const supabase = await createSupabaseServerClient();
+
+  const { data, error } = await supabase
+    .from('finance_low_balance_thresholds')
+    .select('id, cash_kind, account_id, threshold, note')
+    .not('account_id', 'is', null)
+    .order('cash_kind');
+
+  if (error !== null || data === null) {
+    return financeReadFailure('the floors set for individual accounts', error);
+  }
+
+  return {
+    ok: true,
+    rows: data.map((row): AccountLowBalanceFloorRow => {
+      const raw = row as Raw;
+      return {
+        id: text(raw.id),
+        cashKind: text(raw.cash_kind),
+        accountId: text(raw.account_id),
+        threshold: money(raw.threshold),
+        note: nullableText(raw.note),
       };
     }),
   };

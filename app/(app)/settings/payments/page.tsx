@@ -16,7 +16,9 @@ import { EmptyTableRow } from '@/components/ui/states';
 import { ROUTES } from '@/config/app';
 import { guardPermission } from '@/lib/auth/guard';
 import {
+  getAccountLowBalanceFloors,
   getCashAccountKindRegister,
+  getLedgerAccounts,
   getPaymentChannelRegister,
   getPaymentRegistryRevisions,
   type CashAccountKindRow,
@@ -168,10 +170,16 @@ function changePhrase(entry: PaymentRegistryRevision): string {
 export default async function PaymentRegistriesPage() {
   await guardPermission(ROUTES.paymentRegistries, 'finance:settings');
 
-  const [kinds, channels, history] = await Promise.all([
+  const [kinds, channels, history, accounts, accountFloors] = await Promise.all([
     getCashAccountKindRegister(),
     getPaymentChannelRegister(),
     getPaymentRegistryRevisions(60),
+    // QA-D2. Every account that holds cash of a registered kind, an agent
+    // line's float included — which `cashOnly` excludes, rightly, and which
+    // is the balance §11.17 most wants a floor on. Retired accounts are
+    // listed too, so a floor already set against one can be cleared.
+    getLedgerAccounts({ anyCashKind: true }),
+    getAccountLowBalanceFloors(),
   ]);
 
   const header = (
@@ -227,9 +235,50 @@ export default async function PaymentRegistriesPage() {
    * `set_low_balance_threshold` refuses them and says where to go; offering
    * them here would be inviting a refusal.
    */
-  const floorChoices: readonly Choice[] = liveKinds
-    .filter((kind) => kind.settingsColumn === null)
-    .map((kind) => ({ value: kind.code, label: `${kind.name} (${kind.code})` }));
+  const floorChoices: readonly Choice[] = liveKinds.map((kind) => ({
+    value: kind.code,
+    label:
+      kind.settingsColumn === null
+        ? `${kind.name} (${kind.code})`
+        : `${kind.name} (${kind.code}) — one account only`,
+  }));
+
+  /**
+   * One account of a kind, for the narrower floor.
+   *
+   * QA-D2, and §11.17: "a newly registered line is monitored, and a till in a
+   * busy branch can carry a different floor from one in a quiet branch
+   * without changing the kind's." `set_low_balance_threshold()` has taken an
+   * account since F17 and `notify_low_float()` has preferred it to the kind's
+   * floor since F17; no form sent one, so the figure could not be set.
+   *
+   * The kind is in every label because the function refuses an account that
+   * is not of the kind chosen — a mismatch is a mistake worth a sentence,
+   * and naming the kind here is how the Owner avoids earning it. A retired
+   * account is labelled as such rather than hidden: its floor is still a row
+   * and clearing it is still an instruction somebody may need to give.
+   */
+  const accountFloorChoices: readonly Choice[] = accounts
+    .filter((account) => account.cashKind !== null)
+    .map((account) => ({
+      value: account.accountId,
+      label: `${account.code} ${account.name} — ${
+        kindRows.find((kind) => kind.code === account.cashKind)?.name ??
+        account.cashKind ??
+        'unknown kind'
+      }${account.status === 'active' ? '' : ' (closed)'}`,
+    }));
+
+  /** The account-level floors that exist, named from the chart just read. */
+  const accountFloorRows = (accountFloors.ok ? accountFloors.rows : []).map((floor) => {
+    const account = accounts.find((a) => a.accountId === floor.accountId);
+    return {
+      ...floor,
+      accountCode: account?.code ?? null,
+      accountName: account?.name ?? null,
+      kindName: kindRows.find((kind) => kind.code === floor.cashKind)?.name ?? null,
+    };
+  });
 
   const channelRows: readonly PaymentChannelRow[] = channels.ok ? channels.rows : [];
   const channelChoices: readonly Choice[] = channelRows.map((channel) => ({
@@ -769,16 +818,24 @@ export default async function PaymentRegistriesPage() {
         />
         <Alert tone="info" className="mb-3">
           <p>
-            The floors for the till, the two mobile money lines and the bank are set on
-            the <strong>finance settings form</strong>, which remains their one write
-            path; this register mirrors them and shows them above. This form sets a floor
-            for a cash account registered since — and refuses those five, naming the form
-            that owns them.
+            A floor can be set for <strong>a whole kind</strong> — every account of it —
+            or for <strong>one account</strong>, which is then watched against its own
+            figure rather than its kind&rsquo;s. One agent line can carry a different
+            floor from another, and a till in a busy branch a different floor from one in
+            a quiet branch, without changing anything else.
+          </p>
+          <p className="mt-2">
+            The kind-level floors for the till, the two mobile money lines, the bank and
+            agency float are set on the <strong>finance settings form</strong>, which
+            remains their one write path; this register mirrors them and shows them above.
+            Choosing one of those five here without naming an account is refused, and the
+            refusal says where to go. Naming an account is accepted for every kind.
           </p>
           <p className="mt-2">
             <strong>Blank removes the floor; zero is a floor.</strong> They are different
             instructions: a floor of zero warns the moment an account goes negative, and
-            no floor warns never.
+            no floor warns never. Removing an account&rsquo;s own floor puts it back under
+            its kind&rsquo;s.
           </p>
         </Alert>
         <RegistryForm
@@ -786,23 +843,36 @@ export default async function PaymentRegistriesPage() {
           submit="Set the floor"
           empty={
             floorChoices.length === 0
-              ? 'Every live cash account’s floor is owned by the finance settings form. A floor becomes settable here once a cash account is registered on this screen.'
+              ? 'No cash account kind is in use, so there is no floor to set.'
               : undefined
           }
           fields={[
             {
               kind: 'select',
               name: 'cashKind',
-              label: 'Cash account',
+              label: 'Cash account kind',
               required: true,
-              placeholder: 'Choose a cash account…',
+              placeholder: 'Choose a cash account kind…',
               options: floorChoices,
+            },
+            {
+              // QA-D2. Optional, and last of the two, because the kind is
+              // what the floor is filed against either way: an account-level
+              // row names both, and the function refuses an account that is
+              // not of the kind chosen rather than quietly filing it under
+              // the account's own.
+              kind: 'select',
+              name: 'accountId',
+              label: 'One account only',
+              placeholder: 'Every account of that kind',
+              options: accountFloorChoices,
+              hint: 'Optional. Choose an account to give it a floor of its own, which wins over its kind’s. Leave it for a floor on every account of the kind.',
             },
             {
               kind: 'text',
               name: 'threshold',
               label: 'Running low below',
-              hint: 'A whole number of shillings — 500000 or 500,000. Leave blank to remove the floor and stop warning on this account.',
+              hint: 'A whole number of shillings — 500000 or 500,000. Leave blank to remove the floor: a kind’s, or one account’s, whichever this form names.',
             },
             {
               kind: 'text',
@@ -813,6 +883,63 @@ export default async function PaymentRegistriesPage() {
             reasonField,
           ]}
         />
+
+        {/* QA-D2. The kinds table above shows each kind's own floor; an
+            account's floor appeared nowhere, so a figure that had been set
+            could not be read back, checked or cleared from any screen. */}
+        <div className="mt-4 min-w-0">
+          <h3 className="text-sm font-semibold">Floors set for one account</h3>
+          {accountFloors.ok ? null : (
+            <div className="mt-2">
+              <AgencyReadError failure={accountFloors} />
+            </div>
+          )}
+          {accountFloors.ok && accountFloorRows.length === 0 ? (
+            <p className="text-text-muted mt-1 text-xs">
+              None. Every account is watched against its kind&rsquo;s floor.
+            </p>
+          ) : null}
+          {accountFloorRows.length === 0 ? null : (
+            <div className="mt-2">
+              <DataTable caption="Floors set for one account rather than a whole kind">
+                <thead>
+                  <tr>
+                    <TableHead width="ref">Account</TableHead>
+                    <TableHead width="name">Name</TableHead>
+                    <TableHead width="name">Kind</TableHead>
+                    <TableHead align="numeric" width="money">
+                      Running low below
+                    </TableHead>
+                    <TableHead width="prose">Note</TableHead>
+                  </tr>
+                </thead>
+                <tbody>
+                  {accountFloorRows.map((floor) => (
+                    <TableRow key={floor.id}>
+                      <TableCell header>
+                        <span className="font-mono text-xs">
+                          {floor.accountCode ?? '—'}
+                        </span>
+                      </TableCell>
+                      <TableCell wrap="wrap">
+                        {floor.accountName ?? 'Not readable from here'}
+                      </TableCell>
+                      <TableCell wrap="wrap">
+                        {floor.kindName ?? floor.cashKind}
+                      </TableCell>
+                      <TableCell align="numeric">
+                        <Money amount={floor.threshold} />
+                      </TableCell>
+                      <TableCell wrap="wrap">
+                        {floor.note ?? <span className="text-text-muted">—</span>}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </tbody>
+              </DataTable>
+            </div>
+          )}
+        </div>
       </Card>
 
       {/* ------------------------------------------------------------------ */}

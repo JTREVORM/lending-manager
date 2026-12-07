@@ -1541,6 +1541,7 @@ export async function setLowBalanceThresholdAction(
 
   const parsed = parseSafely(lowBalanceThresholdSchema, {
     cashKind: formData.get('cashKind'),
+    accountId: formData.get('accountId'),
     threshold: formData.get('threshold'),
     note: formData.get('note'),
     reason: formData.get('reason'),
@@ -1549,13 +1550,15 @@ export async function setLowBalanceThresholdAction(
 
   const input = parsed.data;
   const supabase = await createSupabaseServerClient();
+  // QA-D2. Null is every account of the kind; an id is that one account's
+  // own floor, which wins over its kind's wherever it is set. The form asks
+  // for the kind either way, because the floor is filed against the kind and
+  // the function refuses an account that is not of it — a mismatch is a
+  // mistake worth a sentence, not a silently reinterpreted instruction.
+  const accountId = input.accountId ?? null;
   const { error } = await supabase.rpc('set_low_balance_threshold', {
     p_cash_kind: input.cashKind,
-    // Branch-wide. A floor for one account is a narrower control the register
-    // screen does not offer: the figure an Owner reasons about is "warn when
-    // any till falls below this", and a per-account floor on the same form
-    // would make it ambiguous which of the two a blank field was clearing.
-    p_account_id: null,
+    p_account_id: accountId,
     p_threshold: input.threshold,
     p_note: input.note ?? null,
     p_reason: input.reason,
@@ -1565,7 +1568,11 @@ export async function setLowBalanceThresholdAction(
     error,
     'Setting a low-balance floor',
     input.threshold === null
-      ? 'Floor removed. Nothing warns on this kind now — which is the right answer only where somebody is watching it another way.'
-      : 'Floor set. An account of this kind that falls below it is flagged on the cash position, in amber and in words.',
+      ? accountId === null
+        ? 'Floor removed. Nothing warns on this kind now — which is the right answer only where somebody is watching it another way.'
+        : 'That account’s own floor is removed. It is watched against its kind’s floor again, if its kind has one.'
+      : accountId === null
+        ? 'Floor set. An account of this kind that falls below it is flagged on the cash position, in amber and in words.'
+        : 'Floor set for that account alone. It is watched against this figure rather than its kind’s, and no other account changed.',
   );
 }

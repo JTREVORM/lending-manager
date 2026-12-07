@@ -6,6 +6,7 @@ import {
   optionalField,
   optionalString,
   ugxAmountFromText,
+  uuidSchema,
 } from '@/lib/validation/common';
 
 /**
@@ -170,6 +171,21 @@ export const registryActivationSchema = z.object({
  */
 export const lowBalanceThresholdSchema = z.object({
   cashKind: registryCodeSchema,
+  /**
+   * One account of that kind, or nothing for every account of it.
+   *
+   * QA-D2. `set_low_balance_threshold()` has taken an account since F17 — the
+   * floor table's own comment cites §11.17, "a newly registered line is
+   * monitored, and a till in a busy branch can carry a different floor from
+   * one in a quiet branch" — and `notify_low_float()` has read the account's
+   * own floor in preference to its kind's since the same migration. No form
+   * sent it, so the narrower figure could not be set at all.
+   *
+   * Which accounts exist, and whether the one chosen is of the kind chosen,
+   * is checked where the answer is current: by the foreign key and by the
+   * function, whose refusal names the account and the kind.
+   */
+  accountId: optionalField(uuidSchema),
   threshold: z
     .unknown()
     .transform((value) => (isBlank(value) ? null : value))

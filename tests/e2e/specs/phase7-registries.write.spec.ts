@@ -696,18 +696,23 @@ test.describe('§11.17 — the floors are configurable', () => {
       await expectNoErrorBoundary(page);
 
       const form = formWithButton(page, /^set the floor$/i);
-      // Whatever the picker offers: §12 keeps Phase 8's five settings columns
-      // as their own write path, so this form offers only the kinds that form
-      // does not own. Reading the first real option rather than naming one
-      // keeps this test true when a kind is registered or retired.
-      const option = await form
-        .getByLabel(/^Cash account\*/i)
+      // Whatever the picker offers, so long as the kind-level floor is this
+      // form's to set. §12 keeps Phase 8's five settings columns as their own
+      // write path; since QA-D2 the picker offers those kinds too, because an
+      // account-level floor is settable for any kind, and marks them "— one
+      // account only". A kind-level floor on one of those is refused, by
+      // design, so this scenario takes the first option that is not marked.
+      // Reading the option rather than naming a kind keeps this test true
+      // when a kind is registered or retired.
+      const kinds = form.getByLabel(/^Cash account kind\*/i);
+      const option = await kinds
         .locator('option')
+        .filter({ hasNotText: /one account only/i })
         .nth(1)
         .getAttribute('value');
-      expect(option, 'the floor form offered no cash account').not.toBeNull();
+      expect(option, 'the floor form offered no cash account kind').not.toBeNull();
 
-      await form.getByLabel(/^Cash account\*/i).selectOption(option ?? '');
+      await kinds.selectOption(option ?? '');
       await form.getByLabel(/^Running low below/i).fill('450000');
       await form.getByLabel(/^Because\*/i).fill('Phase 7 acceptance scenario.');
 
@@ -722,6 +727,147 @@ test.describe('§11.17 — the floors are configurable', () => {
         order by updated_at desc nulls last limit 1`,
     );
     expect(floor.threshold).toBe('450000');
+  });
+});
+
+// ===========================================================================
+// §11.17, QA-D2 — a floor for one account, independent of every other
+// ===========================================================================
+
+/**
+ * The second half of §11.17, which the register could not reach.
+ *
+ * `finance_low_balance_thresholds` has carried an optional `account_id` since
+ * F17 — its own comment cites this scenario: *"a newly registered line is
+ * monitored, and a till in a busy branch can carry a different floor from one
+ * in a quiet branch without changing the kind's"* — and `notify_low_float()`
+ * has read an account's own floor in preference to its kind's since the same
+ * migration. No form sent one, so the narrower figure existed in the database
+ * and nowhere else. That is QA-D2.
+ *
+ * Agency float is the kind this matters most for and the one the register
+ * could never set: its kind-level floor belongs to the Phase 8 settings form
+ * (§12), so before this the only figure available to an agent line was a
+ * single number shared by every line in the business.
+ */
+test.describe('§11.17 and QA-D2 — one account, its own floor', () => {
+  test('[P7-W11] two lines hold independent floors, and nothing else moves', async ({
+    browser,
+  }) => {
+    const [first, second] = await queryHarness<{
+      id: string;
+      code: string;
+      name: string;
+    }>(
+      `select id::text as id, code, name
+         from public.ledger_accounts
+        where cash_kind = 'agency_float' and status = 'active'
+        order by code
+        limit 2`,
+    );
+    expect(first, 'the seed holds no agent float account').toBeDefined();
+    expect(second, 'the seed holds fewer than two agent float accounts').toBeDefined();
+    if (first === undefined || second === undefined) return;
+
+    // What every other floor is, before. Read in full rather than counted,
+    // so the comparison afterwards is of figures and not of a total.
+    const before = await queryHarness<{ key: string; threshold: string }>(
+      `select coalesce(account_id::text, 'kind:' || cash_kind) as key,
+              threshold::text as threshold
+         from public.finance_low_balance_thresholds
+        order by key`,
+    );
+
+    await signedIn(browser, 'owner', async (page) => {
+      await page.goto('/settings/payments');
+      await expectNoErrorBoundary(page);
+
+      for (const [line, figure] of [
+        [first, '310000'],
+        [second, '720000'],
+      ] as const) {
+        const form = formWithButton(page, /^set the floor$/i);
+        await choose(form, /^Cash account kind\*/i, /^Agency electronic float/i);
+        await choose(form, /^One account only$/i, new RegExp(line.code));
+        await form.getByLabel(/^Running low below/i).fill(figure);
+        await form
+          .getByLabel(/^Note$/i)
+          .fill(`What running low means on ${line.code} alone.`);
+        await form.getByLabel(/^Because\*/i).fill('Phase 7 acceptance scenario.');
+
+        await submit(page, /^set the floor$/i, /Floor set for that account alone/i);
+      }
+
+      // Both figures, read back off the screen that set them — which showed
+      // neither before QA-D2, because the kinds table reports the kind-level
+      // floor only.
+      const table = page.getByRole('table', {
+        name: /Floors set for one account rather than a whole kind/i,
+      });
+      await expect(table.getByRole('row').filter({ hasText: /310,000/ })).toHaveCount(1);
+      await expect(table.getByRole('row').filter({ hasText: /720,000/ })).toHaveCount(1);
+      await evidence(page, 'p7-w11-two-independent-floors', 'phase-7');
+    });
+
+    // Each line holds its own figure, filed against its own kind.
+    const floors = await queryHarness<{
+      account_id: string;
+      cash_kind: string;
+      threshold: string;
+    }>(
+      `select account_id::text as account_id, cash_kind, threshold::text as threshold
+         from public.finance_low_balance_thresholds
+        where account_id = any ($1::uuid[])
+        order by threshold`,
+      [[first.id, second.id]],
+    );
+    expect(floors.length).toBe(2);
+    expect(floors[0]).toMatchObject({
+      account_id: first.id,
+      cash_kind: 'agency_float',
+      threshold: '310000',
+    });
+    expect(floors[1]).toMatchObject({
+      account_id: second.id,
+      cash_kind: 'agency_float',
+      threshold: '720000',
+    });
+
+    // And no floor that existed before has changed — including agency
+    // float's own kind-level floor, which the settings form owns and this
+    // screen refuses to write.
+    const after = await queryHarness<{ key: string; threshold: string }>(
+      `select coalesce(account_id::text, 'kind:' || cash_kind) as key,
+              threshold::text as threshold
+         from public.finance_low_balance_thresholds
+        order by key`,
+    );
+    const mine = (key: string): boolean => key === first.id || key === second.id;
+    expect(after.filter((row) => !mine(row.key))).toEqual(
+      before.filter((row) => !mine(row.key)),
+    );
+
+    // Removing one puts that line back under its kind's floor and leaves the
+    // other exactly where it was. A blank figure is "stop watching this
+    // account against its own number", not "stop watching".
+    await signedIn(browser, 'owner', async (page) => {
+      await page.goto('/settings/payments');
+      const form = formWithButton(page, /^set the floor$/i);
+      await choose(form, /^Cash account kind\*/i, /^Agency electronic float/i);
+      await choose(form, /^One account only$/i, new RegExp(first.code));
+      await form.getByLabel(/^Running low below/i).fill('');
+      await form.getByLabel(/^Because\*/i).fill('The line is watched by its kind now.');
+      await submit(page, /^set the floor$/i, /own floor is removed/i);
+    });
+
+    const left = await queryHarness<{ account_id: string; threshold: string }>(
+      `select account_id::text as account_id, threshold::text as threshold
+         from public.finance_low_balance_thresholds
+        where account_id = any ($1::uuid[])`,
+      [[first.id, second.id]],
+    );
+    expect(left.length).toBe(1);
+    expect(left[0]).toMatchObject({ account_id: second.id, threshold: '720000' });
   });
 });
 
