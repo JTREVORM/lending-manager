@@ -518,6 +518,17 @@ exactly like product defects:
   timeout on a form that was rendering correctly. One pattern now covers all three names.
   The same class of fault, in the other direction, hid `[P7-C19]`: the register's required
   selects are labelled `Service*` and the counter's is `Service`.
+- `evidence()` failed three scenarios in CI run 47817023239 and one more in 47858797492
+  with `Protocol error (Page.captureScreenshot): Unable to capture screenshot`, each time
+  after every assertion in the scenario had passed. A tall page at 390px exceeds what the
+  runner's Chromium will render in one capture, and in the last case it refused a viewport
+  capture too. The helper now tries the full page, then the viewport, then the viewport
+  again after a settle, and if all three refuse it says so by name and deletes any file at
+  that path rather than leave an earlier run's screenshot standing as evidence of this
+  one. It does not fail the scenario: the subject of `[P7-R9] the counter is usable at
+  this width` is the eleven assertions it had already passed, and the same screen is
+  captured at the other two widths. Track C hit the same defect independently and
+  confirmed it is in the harness.
 - `tests/db/agency-service-registry.test.ts` registers provider categories to hang its
   services off, and it shared the `db` project's database. A committed category cannot be
   deleted — a trigger refuses it, which is §8 behaving correctly — and its `created_by` is
@@ -574,12 +585,12 @@ storage states in `.e2e/state` need `--project=setup` again after a restart.
 | `prettier --check .` | Clean |
 | Unit + integration | **3,001 passed**, 103 files, 0 failed |
 | `scripts/check-database-security.mjs` | No unreviewed privileged exposure |
-| Database, all 21 projects from a clean cluster (`npm run test:db`) | DB_RESULT |
+| Database, all 21 projects from a clean cluster (`npm run test:db`) | **2,833 passed**, 113 files, 0 failed |
 | `scripts/pg-local.sh migrate` from empty | Applies clean; every assertion block passes |
-| `scripts/verify-membership-upgrade.mjs` | All 28 financial figures identical across the 99 released migrations and the 155 with this phase's ten applied — the upgrade is forward-only and changes no figure |
+| `scripts/verify-membership-upgrade.mjs` | 99 migrations, a seeded book, then the 155 that follow: **every one of 28 financial figures identical**, the 33 new accounts all at zero, the 3 new audit rows all configuration. The upgrade is forward-only and moves no money. |
 | `scripts/certify-financial-book.sh` | 46 identities: 44 pass, 2 explained, **0 failures, 0 vacuous**. `work/financial-reconciliation.json` is the artefact. |
 | Production build | Clean |
-| Browser acceptance (`playwright test`, fresh build and fresh seed) | BROWSER_RESULT |
+| Browser acceptance (`playwright test`, fresh build and fresh seed) | **1,432 passed, 54 skipped, 0 failed** in 34.2 minutes, across 1440×900, 768×1024 and 390×844. The 54 skipped are the write specs the mobile project excludes by `testIgnore`. |
 | GitHub Actions, all four gates | CI_RESULT |
 
 ### The static hardcoding audit
