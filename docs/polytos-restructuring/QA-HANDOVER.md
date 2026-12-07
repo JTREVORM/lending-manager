@@ -303,11 +303,13 @@ history (`1fcf069`). The scenario sets the Branch `<select>`'s value through `ev
 past the screen, so branch and till disagree, then expects a refusal naming a *different
 branch*. **Reproduced locally on a fresh stack at `9f3e9f2`.** What the database holds
 afterwards settles it: `BRMHN49B06`, **draft**, branch **ZHN49B1**, 10,000, **no journal
-entry** — a coherent record at branch B with branch B's own till. Setting a controlled
-`<select>`'s value in the DOM does not tell React, which re-renders to its own state
-before the submission, so the mismatch is never constructed. The assertion **cannot fail
-for the reason it was written** — the QA-D6 class, in another track's spec. **No money
-moved and no cross-branch record exists.**
+entry** — a coherent record at branch B with branch B's own till. The reason is in the
+markup: `components/agency/record-form.tsx:421` submits the branch through a **hidden
+input** named `branchId`, and the visible `<select>` beside it **has no `name`** — it
+sets React state and nothing else. Setting that select's DOM value changes nothing that
+is submitted, so the mismatch is never transmitted and the assertion **cannot fail for
+the reason it was written** — the QA-D6 class, in another track's spec. **No money moved
+and no cross-branch record exists.**
 
 **The control is still proven on this commit, elsewhere.**
 `tests/db/agency-transaction-engine.test.ts:2241` — *"refuses a till that belongs to a

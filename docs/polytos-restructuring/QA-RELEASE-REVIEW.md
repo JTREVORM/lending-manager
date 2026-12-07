@@ -271,11 +271,17 @@ BRMHN49B06          draft   ZHN49B1  10,000  none
 ```
 
 The row is a **draft at branch B with branch B's own till** — coherent, not
-cross-branch — and **no journal was written**. Setting a controlled `<select>`'s value
-in the DOM does not tell React, and the control re-renders to its own state before the
-submission, so the mismatch the scenario describes is never constructed. The assertion
-therefore **cannot fail for the reason it was written**, which is the QA-D6 class of
-defect in another track's spec. **No money moved and no cross-branch record exists.**
+cross-branch — and **no journal was written**.
+
+The reason is in the form's own markup, and it is simpler than a race.
+`components/agency/record-form.tsx:421` submits the branch through a **hidden input**,
+`<input type="hidden" name="branchId" value={branchId} />`, and the visible `<select>`
+beside it **carries no `name` at all** — it is a display control whose `onChange` sets
+React state. Setting that `<select>`'s DOM value therefore changes nothing that is
+submitted: the hidden input still carries branch B from state, whatever the select
+shows. The mismatch is never transmitted, so the assertion **cannot fail for the reason
+it was written** — the QA-D6 class of defect, in another track's spec. **No money moved
+and no cross-branch record exists.**
 
 **The control it was written to prove is still proven, elsewhere and on this commit.**
 `tests/db/agency-transaction-engine.test.ts:2241` — *"refuses a till that belongs to a
@@ -291,7 +297,10 @@ neither touches the application:
 1. FM-2 should read the float account from the till it actually chose, as the P7X
    scenarios do, rather than naming `1320.DEMO_MTN.BR2601`.
 2. The branch-mismatch scenario should drive the mismatch where it can still happen —
-   the server action or the function — or set the select through a real change event.
+   the server action or the function — or set the branch through a real change event,
+   so that React state and the hidden input follow. Note that the same technique would
+   be inert against **any** field of this form: every one of them is submitted from
+   state through a hidden input.
    Until then it should not be read as evidence that the control works.
 
 **I have changed neither.** §6 of my order forbids modifying another track's branch,
