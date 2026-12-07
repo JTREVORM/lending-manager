@@ -33,6 +33,28 @@ grounds than `RELEASE-READINESS-CHECKLIST.md` records — see `QA-RELEASE-REVIEW
 | **Build under test** | `6490772` — *"TRIAL MERGE — DO NOT PUSH"* | A disposable local merge in `/home/user/polytos-trial`, **never pushed**, per §5 of the order. Ten conflicts resolved by `INTEGRATION-HANDOVER.md` §2's rule; no functionality dropped |
 | **QA branch head** | see `git log -1 polytos-release-qa` | Contains **only** test code, fixtures, evidence and this documentation. No application file is modified on it |
 
+### Reassessment run, 7 December 2026 — against **certified** Phase 7
+
+| | Commit | Note |
+| --- | --- | --- |
+| **Integration head** | `b6cd2ec34a6612f565a676838c1372676d77c8f4` | `origin/polytos-integration`. **Does not contain Phase 7** |
+| **Phase 7, certified** | `3d0e2c8d47cc28783d95416af5d1913040f46c61` | `origin/polytos-finance-agency`. Four green CI gates, run **47876804356** — checks, database, browser, security release rehearsal, all success. Read directly, not accepted on report |
+| **Build under test** | `ef85a4911f66beaac18e78c733f2d3f2d73cd438` — *"DISPOSABLE trial merge"* | Local worktree `/home/user/polytos-trial`, branch `qa-trial-local`, **never pushed**. Ten conflicts resolved by `FINAL-INTEGRATION-RUNBOOK.md` §2; QA-D4 fixed with `channelLabel(channels, code)` so the build typechecks. `npm run typecheck` clean |
+| **Test code** | `polytos-release-qa` at `6b29fe5` and later | The suite's own defects (QA-D6) corrected first — see §5 |
+
+**Result: 43 passed, 0 failed, 2.4 minutes**, on a freshly seeded installation.
+All 25 §7 scenarios, the three §6 inspections and the role setup.
+
+**Independent financial reconciliation of that run:** **33,724,343 debits =
+33,724,343 credits, difference 0**, over 743 journal lines. Float segregated line by
+line, with one provider's two lines independently at 1,250,000 and 0.
+
+**Withdrawal fee modes:** 11 of 12 independent acceptance tests pass; **FM-UI** fails
+because no screen reaches the fee mode. Ten real postings and one reversal.
+
+**This is still not a certification.** It is a trial merge. The final integrated
+release does not exist, and §2 of the order requires the run to be against it.
+
 **The suite has not been run against a final integrated release, because there is not one.**
 Every result below is against the trial merge and must be re-run after Claude 1 integrates
 certified Phase 7 (§10).
