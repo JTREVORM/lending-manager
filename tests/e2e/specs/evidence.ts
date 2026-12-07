@@ -46,8 +46,26 @@ export async function evidence(
 
   mkdirSync(directory, { recursive: true });
 
-  await page.screenshot({
-    path: join(directory, `${name}--${project}.png`),
-    fullPage: true,
-  });
+  const path = join(directory, `${name}--${project}.png`);
+
+  // A full-page capture is what a person wants to look at, and Chromium
+  // cannot always produce one. A tall page — a period=all report after a
+  // chain of postings, or any long screen at 390px — exceeds what
+  // `Page.captureScreenshot` will render, and the call fails with
+  // "Protocol error (Page.captureScreenshot): Unable to capture screenshot".
+  //
+  // That is a limit of the capture, not a fault in the page, and every
+  // assertion in the scenario has already passed by the time this is called:
+  // this function is documentation. Three scenarios in CI run 47817023239
+  // failed here with nothing wrong with them. So the fallback is a viewport
+  // capture, which still shows the screen and the operation that succeeded on
+  // it, and the reason is printed rather than swallowed.
+  try {
+    await page.screenshot({ path, fullPage: true });
+  } catch (error) {
+    await page.screenshot({ path });
+    console.warn(
+      `evidence: ${name}--${project}.png captured at the viewport rather than full page (${String(error).split('\n')[0]})`,
+    );
+  }
 }
