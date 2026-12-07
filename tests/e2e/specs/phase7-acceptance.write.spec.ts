@@ -3179,6 +3179,11 @@ test.describe('QA — the withdrawal fee at the counter (OD-5)', () => {
   test('[QA-F1] the fee deducted from the payout: one cash movement, the net', async ({
     browser,
   }) => {
+    // Nothing of this block's own survives from an earlier run: the service
+    // it registers belongs to one database, and a fresh harness would be
+    // asked for a service that is not in it.
+    forget('od5.');
+
     const provider = recallProvider(PRV, 'P7X-06a');
     const till1 = required(T1, 'P7X-06a');
     const service = await withdrawalService(browser, provider);
@@ -3402,8 +3407,14 @@ test.describe('QA — the withdrawal fee at the counter (OD-5)', () => {
       await page.waitForURL(/\/agency\/history\//, { timeout: 20_000 });
 
       const form = formWithButton(page, /^reverse$/i);
+      // `Reason* (required)`: a required `Field` renders both the marker and
+      // the screen-reader word inside its own label, so both are part of the
+      // accessible name. An anchored `/^Reason$/` matched nothing and spent
+      // the whole three-minute budget waiting for a control that was on the
+      // screen all along — which is why every other chooser in this file
+      // matches a required label by its prefix, as `/^Because\*/i` does.
       await form
-        .getByLabel(/^Reason$/i)
+        .getByLabel(/^Reason\*/i)
         .fill('QA-F5: independent acceptance of the OD-5 reversal path.');
       await form.getByRole('button', { name: /^reverse$/i }).click();
       await expect(page.getByText(/reversed/i).first()).toBeVisible({ timeout: 20_000 });
