@@ -43,31 +43,85 @@ const TEST_PHONE_PREFIX = '+2567000';
  * Committed rather than rolled back, because the impersonation helpers open
  * their own transactions and need the fixture visible from them.
  */
+/**
+ * Where this process starts numbering its fixtures.
+ *
+ * The suffix used to be `(process.pid % 100) * 1000 + sequence`, and vitest
+ * gives each test file its own fork even when `fileParallelism` is false. Two
+ * forked pids congruent modulo 100 — 18500 and 18600, say, which is what
+ * sequential forks actually look like — produced the same phone number at the
+ * same sequence position, and `profiles_phone_key` refused the second. It
+ * failed one suite in one run and passed in the next, which is the worst kind
+ * of failure to read: the suite that reports it has nothing wrong with it.
+ *
+ * `profiles.phone` must match `^\+256[0-9]{9}$` and the prefix spends four of
+ * those nine digits, so there are a hundred thousand numbers to take and a
+ * run uses a few hundred. A random start plus a retry on the unique violation
+ * is therefore certain rather than probable, and it needs no coordination
+ * between the forks.
+ */
+const PHONE_BASE = Math.floor(Math.random() * 100_000);
+
+/** How many numbers to try before giving up. Far beyond any real collision. */
+const PHONE_ATTEMPTS = 500;
+
 export async function createTestUser(role: string, status = 'active'): Promise<TestUser> {
-  sequence += 1;
-  // Sequence plus the process id: two test files sharing a worker, or a rerun
-  // against a database that was not reset, still get distinct numbers.
-  const suffix = String((process.pid % 100) * 1000 + (sequence % 1000)).padStart(5, '0');
-  const phone = `${TEST_PHONE_PREFIX}${suffix}`;
-  const fullName = `Test ${role} ${suffix}`;
+  let lastError: unknown;
 
-  const authUser = await queryOne<{ id: string }>(
-    `insert into auth.users (email) values ($1) returning id`,
-    [`${role}.${suffix}@test.invalid`],
+  for (let attempt = 0; attempt < PHONE_ATTEMPTS; attempt += 1) {
+    sequence += 1;
+    const suffix = String((PHONE_BASE + sequence) % 100_000).padStart(5, '0');
+    const phone = `${TEST_PHONE_PREFIX}${suffix}`;
+    const fullName = `Test ${role} ${suffix}`;
+
+    let authUserId: string;
+    try {
+      const authUser = await queryOne<{ id: string }>(
+        `insert into auth.users (email) values ($1) returning id`,
+        [`${role}.${suffix}@test.invalid`],
+      );
+      authUserId = authUser.id;
+    } catch (error) {
+      if (!isUniqueViolation(error)) throw error;
+      lastError = error;
+      continue;
+    }
+
+    try {
+      const profile = await queryOne<{ id: string }>(
+        `insert into public.profiles (full_name, phone, auth_user_id, status)
+         values ($1, $2, $3, $4) returning id`,
+        [fullName, phone, authUserId, status],
+      );
+
+      await query(
+        `insert into public.user_roles (profile_id, role_key) values ($1, $2)`,
+        [profile.id, role],
+      );
+
+      return { profileId: profile.id, authUserId, fullName, phone, role };
+    } catch (error) {
+      if (!isUniqueViolation(error)) throw error;
+      // The login was taken but the profile was not: leave nothing behind for
+      // `deleteTestUsers` to find, since it matches profiles by phone and
+      // would never reach this one.
+      await query(`delete from auth.users where id = $1`, [authUserId]);
+      lastError = error;
+    }
+  }
+
+  throw new Error(
+    `createTestUser could not find a free test phone number after ${PHONE_ATTEMPTS} attempts: ${String(lastError)}`,
   );
+}
 
-  const profile = await queryOne<{ id: string }>(
-    `insert into public.profiles (full_name, phone, auth_user_id, status)
-     values ($1, $2, $3, $4) returning id`,
-    [fullName, phone, authUser.id, status],
+/** PostgreSQL's `unique_violation`. */
+function isUniqueViolation(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    (error as { code?: unknown }).code === '23505'
   );
-
-  await query(`insert into public.user_roles (profile_id, role_key) values ($1, $2)`, [
-    profile.id,
-    role,
-  ]);
-
-  return { profileId: profile.id, authUserId: authUser.id, fullName, phone, role };
 }
 
 /**
