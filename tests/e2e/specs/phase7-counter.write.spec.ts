@@ -3,6 +3,7 @@ import {
   expectNoErrorBoundary,
   queryHarness,
   queryHarnessOne,
+  resetRateLimits,
   test,
   visit,
 } from './fixtures';
@@ -19,6 +20,29 @@ import {
   suffix,
   msisdn,
 } from './phase7-agency';
+
+/**
+ * The configuration budget, cleared before each scenario.
+ *
+ * `agency.configure` allows twenty configuration changes in five minutes per
+ * signed-in officer — a control, asserted by the limiter's own spec, and the
+ * right number for an Owner who registers a partner now and another next
+ * week. These scenarios compress that week into ninety seconds: one chain
+ * registers a category, a provider, two services and an account, approves
+ * the terms and the facility, brings it live, sets a threshold, renames the
+ * partner and retires a service, and the next chain starts immediately. The
+ * twenty-first act came back "Too many configuration changes", which is the
+ * limiter working rather than a defect.
+ *
+ * So the counter is cleared between scenarios, which is the harness standing
+ * in for the five minutes a real Owner would have spent reading. Nothing in
+ * the product is relaxed: the limit is unchanged, `tests/db/rate-limits` and
+ * `security.spec.ts` still assert that it trips, and `resetRateLimits` exists
+ * for exactly this and is used the same way by four other spec files.
+ */
+test.beforeEach(async () => {
+  await resetRateLimits();
+});
 
 /**
  * Phase 7 — money through a provider nobody compiled in.

@@ -6,10 +6,34 @@ import {
   fixtures,
   queryHarness,
   queryHarnessOne,
+  resetRateLimits,
   stateFile,
   test,
 } from './fixtures';
 import { evidence } from './evidence';
+
+/**
+ * The configuration budget, cleared before each scenario.
+ *
+ * `agency.configure` allows twenty configuration changes in five minutes per
+ * signed-in officer — a control, asserted by the limiter's own spec, and the
+ * right number for an Owner who registers a partner now and another next
+ * week. These scenarios compress that week into ninety seconds: one chain
+ * registers a category, a provider, two services, an account, approves the
+ * terms and the facility, brings it live, sets a threshold, renames it and
+ * retires a service, and the next chain starts immediately. The twenty-first
+ * act was refused with "Too many configuration changes", which is the
+ * limiter working.
+ *
+ * So the counter is cleared between scenarios, which is the harness standing
+ * in for the five minutes a real Owner would have spent reading. Nothing in
+ * the product is relaxed: the limit is unchanged, `tests/db/rate-limits` and
+ * `security.spec.ts` still assert that it trips, and `resetRateLimits` exists
+ * for exactly this and is used the same way by four other spec files.
+ */
+test.beforeEach(async () => {
+  await resetRateLimits();
+});
 
 /**
  * Phase 7 — the write half of the thirty-two acceptance scenarios.

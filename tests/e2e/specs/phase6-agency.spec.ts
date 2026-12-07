@@ -925,14 +925,24 @@ test.describe('§6 — every width', () => {
     await expect(sectionsOf(page, 'Agent Banking')).toHaveCount(0);
     await expect(sectionsOf(page, 'Mobile Money')).toHaveCount(0);
 
+    // Every live provider that has a service the counter can offer. The
+    // qualification is Phase 7's: a service is a row now, so a live partner
+    // can have none active — [P7-C5] retires one and §11.22 requires its
+    // history to stay in the reports regardless — and the counter is a list
+    // of services, not of partners. Asking for every live partner here
+    // reported a product failure for a provider the Owner had deliberately
+    // taken off the counter.
     const live = await queryHarness<{ name: string }>(
-      `select name from public.agency_service_providers
-        where is_active and not is_provisional`,
+      `select p.name from public.agency_service_providers p
+        where p.is_active and not p.is_provisional
+          and exists (select 1 from public.agency_transaction_types t
+                       where t.provider_id = p.id and t.is_active)`,
+    );
+    expect(live.length, 'the seed has no live provider with a service').toBeGreaterThan(
+      0,
     );
     const body = (await page.locator('main').textContent()) ?? '';
-    const shown = live.filter((row) => body.includes(row.name));
-    expect(shown.length, 'an unscoped counter showed fewer providers than are live').toBe(
-      live.length,
-    );
+    const missing = live.filter((row) => !body.includes(row.name)).map((r) => r.name);
+    expect(missing, `an unscoped counter left out ${missing.join(', ')}`).toEqual([]);
   });
 });
