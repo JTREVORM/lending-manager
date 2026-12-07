@@ -4,14 +4,22 @@
 pick the project up from here.
 
 **Last updated** 7 December 2026, late
-**Updated at commit** `e7af5bd` on **`polytos-integration`**
+**Updated at commit** `5646086` on **`polytos-integration`**
+
+> **The current authorization is *Final Integration and Release Certification* (7 December
+> 2026), and its trigger has not fired.** All fifteen of its steps are conditioned on the
+> client first confirming that Phase 7 is certified and authorizing its integration. That
+> confirmation has not been given, and Phase 7 is not certified. **Nothing has been merged.**
+> The prepared procedure is **`FINAL-INTEGRATION-RUNBOOK.md`** — read its §0, then §14, before
+> anything else: §0 is the trigger, §14 is what the work actually costs against a Wednesday
+> morning deadline.
 
 ## The state of things, in six lines
 
 | | |
 | --- | --- |
-| **Accepted by the client** | Phases 1, 2, 3, 4, 8, and the preliminary integration (CI run 47677944259 on `4bc1570`, verified by the client on 7 December) |
-| **Track B** | Phase 5 passed, Phase 6 delivered, **Phase 7 not finished** — `polytos-finance-agency` at `f0aa6f7` with **two of four gates red**. Claude 2 hit a session limit |
+| **Accepted by the client** | Phases 1, 2, 3, 4, **6**, 8, and the preliminary integration (CI run 47677944259 on `4bc1570`, verified by the client on 7 December). The preliminary Phase 10 work, the independent Phase 7 review, the release preparation and the manual drafts are accepted as preliminary deliverables |
+| **Track B** | Phase 5 passed, **Phase 6 accepted** (client, 7 Dec), **Phase 7 not certified but close** — `polytos-finance-agency` at **`3907cd1`**, run 47817023239: three gates green, browser red with **3 failures of 1,427** (was 14). All three are transient screenshot captures in `evidence.ts`, after the assertions passed — `PHASE-7-INDEPENDENT-REVIEW.md` §13 |
 | **Phase 9** | Four findings corrected and re-verified. Two held **by the client's own instruction** until Phase 7 integrates |
 | **Phase 10** | **Implemented and run, preliminarily.** 69 browser scenarios, 68 passed, 1 skipped, 0 failed, on an installation that began empty. **Not certified** |
 | **Release readiness** | **NO-GO.** `RELEASE-READINESS-CHECKLIST.md`: three of twelve conditions satisfied, three qualified, six not |
@@ -28,7 +36,10 @@ been done.**
 
 ### Where to pick it up
 
-Read these four, in this order. They are written to be read without any conversation history.
+**First: `FINAL-INTEGRATION-RUNBOOK.md`.** It is the fifteen steps, in order, with the commands,
+the ten measured merge conflicts and the rule for each, and an honest cost against the deadline.
+
+Then these four, in this order. They are written to be read without any conversation history.
 
 1. **`RELEASE-READINESS-CHECKLIST.md`** — one page. The twelve conditions, which are satisfied,
    and **§7's ordered list of what has to happen next**. Start here: it tells you what matters

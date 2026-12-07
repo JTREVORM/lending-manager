@@ -2,7 +2,7 @@
 
 The go/no-go. **One page, twelve conditions, and a verdict.**
 
-**Assessed** 7 December 2026 · **Branch** `polytos-integration` · **Head assessed** `1a3ba05`
+**Assessed** 7 December 2026 · **Branch** `polytos-integration` · **Head assessed** `1a3ba05`, reviewed again at `5646086`
 · **Client delivery promised** Wednesday morning, 9 December 2026
 
 ---
@@ -41,8 +41,8 @@ useful answer on its own two days before a delivery.
 
 | # | Condition | State | Evidence, or what is missing |
 | --- | --- | --- | --- |
-| 1 | **Phase 7 certified** | ❌ **NOT SATISFIED** | `polytos-finance-agency` at `f0aa6f7`, CI run 47758533223: Checks ✅, Database security gate ❌, Security release rehearsal ✅, Browser E2E ❌. Both failures are root-caused in `PHASE-7-INDEPENDENT-REVIEW.md` and neither is a security defect, but they are red. **Claude 2's work, not this session's** |
-| 2 | **Final integration complete** | ❌ **NOT SATISFIED** | Only F16 (`20261204160000_agency_provider_category_registry.sql`) is on the integration branch. F17 (`cash_account_kinds`, `payment_channels`) and the §5 registration screens are not. Blocked by 1 |
+| 1 | **Phase 7 certified** | ❌ **NOT SATISFIED — but close** | Reassessed 7 Dec, late: `polytos-finance-agency` has moved to **`3907cd1`**, CI run **47817023239**. The **database gate is now green** — the eleven unreviewed baseline entries are resolved — and the browser gate is down to **3 failures of 1,427** from 14. All three are transient screenshot captures in `evidence.ts`, after the assertions they follow had passed, and `PHASE-7-INDEPENDENT-REVIEW.md` §13 disproves five explanations and names the harness-only remedy. **No Phase 7 behaviour is in question. But one gate is red, and certification is Claude 2's to declare.** |
+| 2 | **Final integration complete** | ❌ **NOT SATISFIED — not started, and it must not be** | The client's Final Integration and Release Certification order conditions the merge on their confirmation that Phase 7 is certified; that confirmation has not been given. The procedure is prepared in `FINAL-INTEGRATION-RUNBOOK.md`, and a disposable trial merge has measured what it faces: **10 conflicts, 257 migrations, no duplicate timestamps**. Only F16 (`20261204160000_agency_provider_category_registry.sql`) is on the integration branch. F17 (`cash_account_kinds`, `payment_channels`) and the §5 registration screens are not. Blocked by 1 |
 | 3 | **Phase 9 complete** | ⚠️ **SATISFIED, with two findings deferred by the client's own instruction** | F9-01, F9-04, F9-05, F9-06 corrected and re-verified on this head (`PHASE-9-AUDIT.md` §7.6). F9-02 and F9-03 are held because §4 of the acceptance order says to hold them: *"F9-02 and F9-03 remain deferred until the final Phase 7 integration."* The 404 tab title is measured and immovable without a 31-file change (§7.5) |
 | 4 | **Phase 10 complete** | ❌ **NOT SATISFIED — preliminary only** | 69 scenarios implemented, **68 passed, 1 skipped, 0 failed** on an empty installation (`ACCEPTANCE-TEST-MATRIX.md` §5). But §2 of the order requires every one to be **rerun against the final integrated release**, and the 25 Phase 7-dependent scenarios (§7) are **prepared and not executed**. Blocked by 1 and 2 |
 | 5 | **All four CI gates green on the final release** | ❌ **CANNOT BE SATISFIED YET** | There is no final release commit. On the head assessed, `1a3ba05`, **all four reported green** — CI run **47812616081**: checks/unit/integration/build 4m53s ✅, security release rehearsal 4m34s ✅, database 5m06s ✅, browser E2E 48m42s ✅. The four documentation commits since it touch no application code. **But a gate green on a different SHA says nothing about the final release commit, and there is no final release commit** — Phase 7 is not merged |
