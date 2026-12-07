@@ -170,6 +170,36 @@ export function RecordForm({
   const providerTerms = service === null ? undefined : terms[service.providerId];
 
   /**
+   * What this service asks the cashier for — §11.9.
+   *
+   * The Owner decides it when the service is registered or revised, and the
+   * database refuses a transaction that omits any of it. So the form says
+   * which thing is wanted, by the name the cashier will recognise, rather
+   * than offering one field called "Customer identifier" for a meter number,
+   * an account number and a phone number alike and letting a refusal explain
+   * the difference. A service that asks for nothing in particular keeps the
+   * general wording: that is not a default, it is what no configuration
+   * means.
+   */
+  const asks =
+    service === null
+      ? null
+      : {
+          identifier: service.requiresMeterNumber
+            ? { label: 'Meter number', hint: 'The meter the customer is paying for.' }
+            : service.requiresAccountNumber
+              ? {
+                  label: 'Account number',
+                  hint: 'The account at the provider this is for.',
+                }
+              : {
+                  label: 'Customer identifier',
+                  hint: 'The phone number, meter number or account the customer gave.',
+                },
+          name: service.requiresCustomerName,
+        };
+
+  /**
    * The operating branch.
    *
    * An officer with a branch of their own records at it and is told so
@@ -370,23 +400,31 @@ export function RecordForm({
           recorded is a form that invites recording it twice.
         */}
         <Field
-          label="Customer identifier"
+          label={asks?.identifier.label ?? 'Customer identifier'}
           name="customerIdentifier"
           required
           autoComplete="off"
           value={customerIdentifier}
           onChange={(event) => setCustomerIdentifier(event.target.value)}
-          hint="The phone number, meter number or account the customer gave."
+          hint={
+            asks?.identifier.hint ??
+            'The phone number, meter number or account the customer gave.'
+          }
           error={result?.fieldErrors?.customerIdentifier?.[0]}
         />
 
         <Field
           label="Customer name"
           name="customerName"
+          required={asks?.name === true}
           autoComplete="off"
           value={customerName}
           onChange={(event) => setCustomerName(event.target.value)}
-          hint="Optional."
+          hint={
+            asks?.name === true
+              ? 'This service asks for it, and a transaction without it is refused.'
+              : 'Optional.'
+          }
           error={result?.fieldErrors?.customerName?.[0]}
         />
 

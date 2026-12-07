@@ -231,7 +231,13 @@ describe('the payment vocabulary', () => {
     // register to hand, must still be named on its own receipt rather than
     // printed as a bare code.
     expect(paymentMethodLabel('mtn_mobile_money')).toBe('MTN Mobile Money');
-    expect(HISTORICAL_PAYMENT_METHOD_LABELS.bank).toBe('Bank transfer');
+    // "Bank Transfer", as every screen that took a bank payment has called
+    // it since Phase 4. F17 seeded the register with "Bank transfer", which
+    // was a gratuitous rename; migration 20261204220000 put the register
+    // back, and this fallback has to agree with it — a receipt read with no
+    // register to hand must not spell the method differently from one read
+    // with it.
+    expect(HISTORICAL_PAYMENT_METHOD_LABELS.bank).toBe('Bank Transfer');
 
     // And one nobody has a name for reads as words, not as a code: a figure
     // beside "Sacco counter" is a figure a cashier can act on.

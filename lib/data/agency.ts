@@ -877,7 +877,7 @@ export async function getAgencyServiceTypes(options?: {
   let query = supabase
     .from('agency_transaction_types')
     .select(
-      'id, provider_id, code, name, direction, max_single_transaction, requires_approval_above, is_active, agency_service_providers(name)',
+      'id, provider_id, code, name, direction, max_single_transaction, requires_approval_above, is_active, requires_meter_number, requires_account_number, requires_customer_name, agency_service_providers(name)',
     )
     .order('code');
 
@@ -902,6 +902,11 @@ export async function getAgencyServiceTypes(options?: {
         maxSingleTransaction: ugxOrNull(r.max_single_transaction),
         requiresApprovalAbove: ugxOrNull(r.requires_approval_above),
         isActive: r.is_active === true,
+        // §11.9. What the counter asks for is the Owner's configuration,
+        // read here rather than decided by the screen.
+        requiresMeterNumber: r.requires_meter_number === true,
+        requiresAccountNumber: r.requires_account_number === true,
+        requiresCustomerName: r.requires_customer_name === true,
       };
     }),
   };

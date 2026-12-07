@@ -51,6 +51,11 @@ const SERVICE: AgencyServiceTypeRow = {
   maxSingleTransaction: toUgx(2_000_000),
   requiresApprovalAbove: null,
   isActive: true,
+  // §11.9. This service asks for nothing in particular, which is what keeps
+  // the general wording on the identifier field below.
+  requiresMeterNumber: false,
+  requiresAccountNumber: false,
+  requiresCustomerName: false,
 };
 
 const TILL: AgencyFloatRow = {

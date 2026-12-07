@@ -293,6 +293,54 @@ test.describe('§11 — the register screens at every width', () => {
     });
   }
 
+  /**
+   * §11's width requirement, for the screens the write chains drive once.
+   *
+   * `phase7-counter.write.spec.ts` and `phase7-providers.write.spec.ts` own
+   * the ledger, so they run on desktop alone: a configuration chain executed
+   * three times would register three providers and post three sets of
+   * journals, and the second and third would be judging a book the first
+   * wrote. What can be asked at all three widths is whether the screens
+   * those chains use are usable at them — the heading, the controls and no
+   * sideways spill — and this is that question, at 1440, 768 and 390.
+   */
+  for (const [name, path] of [
+    ['provider and service configuration', '/agency/providers'],
+    ['the counter', '/agency/record'],
+    ['agent accounts', '/agency/lines?module=banking'],
+    ['Mobile Money lines', '/agency/lines?module=mobile_money'],
+    ['counter mandates', '/agency/staffing'],
+    ['float top-ups', '/agency/float/replenish'],
+    ['float reconciliation', '/agency/reconciliation/float'],
+    ['commission settlement', '/agency/commission'],
+    ['the Agent Banking report', '/agency/reports?module=banking&scope=banking'],
+    ['the Mobile Money report', '/agency/reports?module=mobile_money&scope=mobile_money'],
+  ] as const) {
+    test(`[P7-R9] ${name} is usable at this width`, async ({ page }) => {
+      await page.goto(path);
+      await expectNoErrorBoundary(page);
+
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      // Something to act with. Every one of these screens either writes
+      // something or is a report with controls; a screen whose controls fell
+      // below a breakpoint would be a screen an officer cannot work from.
+      await expect(page.getByRole('button').first()).toBeVisible();
+
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(overflow, `${path} overflows by ${String(overflow)}px`).toBeLessThanOrEqual(
+        1,
+      );
+
+      await evidence(
+        page,
+        `p7-r9-${path.replace(/\W+/g, '-').replace(/^-|-$/g, '')}`,
+        'phase-7',
+      );
+    });
+  }
+
   test('[P7-R8] the cash position fits, however many kinds are registered', async ({
     page,
   }) => {

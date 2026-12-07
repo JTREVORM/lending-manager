@@ -213,6 +213,19 @@ export interface AgencyServiceTypeRow {
   readonly maxSingleTransaction: UgxAmount | null;
   readonly requiresApprovalAbove: UgxAmount | null;
   readonly isActive: boolean;
+  /**
+   * What this service asks the cashier for — §11.9.
+   *
+   * Three booleans the Owner sets when registering or revising the service,
+   * and the counter reads to decide what to put on the form. The database
+   * refuses a transaction that omits any of them (SQLSTATE P0001, in
+   * `record_agency_transaction`), so a counter that did not read them asked
+   * for a meter number as "Customer identifier (optional)" and let the
+   * cashier discover the rule from a refusal.
+   */
+  readonly requiresMeterNumber: boolean;
+  readonly requiresAccountNumber: boolean;
+  readonly requiresCustomerName: boolean;
 }
 
 /** The states a reconciliation can be in. */

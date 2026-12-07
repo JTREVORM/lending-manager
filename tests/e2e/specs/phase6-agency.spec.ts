@@ -214,9 +214,18 @@ test.describe('§6.1 — the navigation structure', () => {
   });
 
   test('[P6-04] both counters open and offer only their own module', async ({ page }) => {
-    const live = await queryHarness<{ name: string; category: string }>(
-      `select name, category from public.agency_service_providers
-        where is_active and not is_provisional`,
+    // The module comes from the category register, not from the category's
+    // code. Before Phase 7 the rule here was `category === 'mobile_money'`,
+    // with everything else taken for Agent Banking's — which F16 removed:
+    // a category is a row now, and the module is a column on it. A provider
+    // under a category an Owner registered this morning is Mobile Money's
+    // because its category says so, and this test called it foreign and
+    // failed on the wallet that [P7-C8] had just brought live.
+    const live = await queryHarness<{ name: string; module: string }>(
+      `select p.name, c.agency_module as module
+         from public.agency_service_providers p
+         join public.agency_provider_categories c on c.code = p.category
+        where p.is_active and not p.is_provisional`,
     );
     expect(live.length, 'the seed has no live provider').toBeGreaterThan(0);
 
@@ -230,11 +239,7 @@ test.describe('§6.1 — the navigation structure', () => {
 
       const body = (await page.locator('main').textContent()) ?? '';
       for (const provider of live) {
-        const mine =
-          id === 'mobile_money'
-            ? provider.category === 'mobile_money'
-            : provider.category !== 'mobile_money';
-        if (!mine) {
+        if (provider.module !== id) {
           expect(
             body.includes(provider.name),
             `${provider.name} is not ${group}'s and appeared on its counter`,
