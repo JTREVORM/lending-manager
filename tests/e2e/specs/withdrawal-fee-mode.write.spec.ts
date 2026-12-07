@@ -72,6 +72,21 @@ const WITHDRAWAL_SERVICE = /MTN Mobile Money \(demonstration\) — Cash out of a
 const DEPOSIT_SERVICE = /MTN Mobile Money \(demonstration\) — Cash in to a wallet/i;
 const BRANCH = /BR2601/;
 
+/**
+ * The seeded till, named rather than taken as the select's first option.
+ *
+ * Every figure below is asserted against one ledger account,
+ * `1320.DEMO_MTN.BR2601`, which is the float account of the till the seed
+ * calls `main`. Taking `option:first-child` instead tied this spec to the
+ * order the till list happens to arrive in, and that order is not this
+ * spec's to control: a scenario running earlier in the same worker opens a
+ * second DEMO_MTN till at this branch, which then sorts first, and [FM-2]
+ * failed in CI reporting `1320.DEMO_MTN.BR2601.T2` for a posting that was
+ * otherwise exactly right. Naming the till asserts the account the figures
+ * belong to.
+ */
+const TILL = /^main —/;
+
 const reference = (tag: string): string => `${tag}-${suffix().toUpperCase()}`;
 
 test.describe.configure({ timeout: 180_000 });
@@ -168,10 +183,7 @@ async function recordWithdrawal(
   await choose(form, /^Service$/i, options.service);
 
   const till = form.getByLabel(/^Float till$/i);
-  if ((await till.count()) > 0) {
-    const first = await till.locator('option').first().getAttribute('value');
-    await till.selectOption(first ?? '');
-  }
+  if ((await till.count()) > 0) await choose(form, /^Float till$/i, TILL);
 
   await form.getByLabel(/^Amount \(UGX\)/i).fill(String(options.principal));
 
@@ -261,6 +273,49 @@ async function releaseCash(page: Page): Promise<void> {
   await expect(page.getByText(/confirmed|released/i).first()).toBeVisible({
     timeout: 20_000,
   });
+}
+
+/**
+ * Put enough in the drawer to pay these withdrawals out, and no more.
+ *
+ * `assert_cash_available` refuses a payout the drawer cannot cover, which is
+ * the rule working rather than a fault to route around. But what this spec
+ * needs is cash it has itself arranged: `releaseCash` only confirms receipts
+ * that are already sitting there, so on a fresh seed with none it frees
+ * nothing, and this spec then passed or failed on how much cash *other*
+ * scenarios happened to leave in the till. In CI, where the whole suite runs
+ * first, there was plenty; run alone against a new stack there was 40,000
+ * against the 131,100 these six scenarios pay out.
+ *
+ * So the shortfall is funded the way the business funds a new branch, and the
+ * way `fundTillForLoan` already does it for a disbursement: opening capital,
+ * Dr the branch till / Cr 3000 Owner Capital, for the shortfall only, through
+ * the harness connection because there is no capital-injection screen and
+ * inventing one for a test would be inventing a product.
+ */
+async function fundTheDrawer(needed: number): Promise<void> {
+  await queryHarness(
+    `select public.post_journal(
+              b.id, public.business_date(), 'Opening capital for the branch',
+              'opening_balance', null, null, null,
+              jsonb_build_array(
+                jsonb_build_object('account_id', g.till, 'debit', g.shortfall, 'credit', 0),
+                jsonb_build_object('account_id', public.ledger_account_by_code('3000'),
+                                   'debit', 0, 'credit', g.shortfall)
+              ))
+       from public.branches b
+       cross join lateral (
+         select public.branch_cash_account(b.id, 'cash_at_hand') as till
+       ) t
+       cross join lateral (
+         select t.till as till,
+                greatest($1::bigint
+                           - public.cash_account_available_balance(t.till), 0)::bigint
+                  as shortfall
+       ) g
+      where b.branch_code = 'BR2601' and g.shortfall > 0`,
+    [needed],
+  );
 }
 
 /** Take one transaction from the counter all the way to a posted journal. */
@@ -373,12 +428,13 @@ test.describe.serial('OD-5 — a withdrawal fee, deducted and collected', () => 
     });
 
     await signedIn(browser, 'manager', releaseCash);
+    await fundTheDrawer(
+      DEDUCTED.principal + COLLECTED.principal + FREE.principal + DEPOSIT.principal,
+    );
 
     const available = await queryHarnessOne<{ amount: string }>(
-      `select coalesce(sum(jl.debit - jl.credit), 0)::text as amount
-         from public.ledger_accounts la
-         join public.journal_lines jl on jl.account_id = la.id
-        where la.code = '1010-BR2601'`,
+      `select public.cash_account_available_balance(
+                public.ledger_account_by_code('1010-BR2601'))::text as amount`,
     );
     expect(
       Number(available.amount),
@@ -679,10 +735,7 @@ test.describe.serial('OD-5 — a withdrawal fee, deducted and collected', () => 
       await choose(form, /^Branch$/i, BRANCH);
       await choose(form, /^Service$/i, DEPOSIT_SERVICE);
       const till = form.getByLabel(/^Float till$/i);
-      if ((await till.count()) > 0) {
-        const first = await till.locator('option').first().getAttribute('value');
-        await till.selectOption(first ?? '');
-      }
+      if ((await till.count()) > 0) await choose(form, /^Float till$/i, TILL);
       await form.getByLabel(/^Amount \(UGX\)/i).fill(String(DEPOSIT.principal));
       await form.getByLabel(/^Customer fee \(UGX\)/i).fill(String(DEPOSIT.fee));
       await form.getByLabel(/^Customer identifier/i).fill('+256770004321');
