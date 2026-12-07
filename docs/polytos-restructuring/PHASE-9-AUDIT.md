@@ -548,3 +548,37 @@ to point a detector at this application will meet them.
 
 A detector that needs three footnotes is not finished, so the detector was corrected rather
 than the count explained away. The 0 above comes from the corrected one.
+
+### 9.5 No privilege was created, and the arithmetic says so
+
+§6 of the acceptance order: *"Do not grant new financial privileges merely to make a button
+available. Do not change financial business rules during usability work."* That is easy to
+assert and worth measuring, so it was measured — on the merged build against each track's own
+branch, from `lib/permissions/permissions.ts`, which `tests/db/permissions.test.ts` holds
+identical row for row to `public.role_permissions`:
+
+| Role | Track A `23e084d` | Track B `e12e811` | Integrated `HEAD` |
+| --- | --: | --: | --: |
+| Client | 3 | 3 | **3** |
+| Secretary/Treasurer | 63 | 62 | **63** |
+| Manager | 99 | 100 | **100** |
+| Owner/Administrator | 132 | 133 | **133** |
+| **Total grants** | **297** | **298** | **299** |
+
+**299 is exactly the union of 297 and 298.** Nothing on the integrated build is granted that
+neither track granted, and nothing either track granted is missing. The whole difference is
+three grants, and each belongs to the track that wrote it:
+
+- **Track A's:** `secretary_treasurer → member_loans:create` — the counter may prepare a member
+  loan, which is Phase 4 Decision D10.
+- **Track B's:** `manager → agency:provider_registration` and
+  `owner_admin → agency:provider_registration` — Phase 6 Decision D4, a Manager may propose a
+  provider and what it pays, and an Owner approves it.
+
+There are 134 capabilities on the integrated build: Track A's 133 plus Track B's
+`agency:provider_registration`.
+
+This also answers Phase 10's **L13.3** — *"no capability exists on the integrated build that
+neither track granted"* — at the source level, ahead of the acceptance run. L13.3 stays
+`NOT VERIFIED` until it is checked against the database on the final integrated release,
+because this is the file and that is the enforcement.

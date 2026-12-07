@@ -266,3 +266,26 @@ figures, in `INTEGRATION-HANDOVER.md`. Step 8 is not, and step 0 below is what r
   `storage` schemas, real roles, and the migration ledger.
 - That the application works after the upgrade. §9 steps 4–8 are how that is established, and
   none of them is marked done.
+
+---
+
+## 11. Phase 9 added no migration, and that was the point
+
+§11 of the acceptance order of 7 December 2026: *"Avoid new database migrations for purely
+visual or usability corrections. If an integration-specific migration is genuinely required,
+report the dependency and request a coordinated migration version. Do not use Track B's
+reserved migration range. Do not alter historical migrations."*
+
+All three Phase 9 corrections were made without touching the database:
+
+| Correction | What it needed |
+| --- | --- |
+| **F9-01** two `<main>` landmarks on an in-application 404 | three React files and a shared card component |
+| **F9-06** the audit trail's before-and-after as raw JSON | one new module in `lib/domain/` and one component |
+| **F9-04** a dead route constant | one line of `config/app.ts` |
+
+**The count is unchanged at 251**, the newest migration is still Track B's
+`20261204160000`, no historical migration was altered, and no number in Track B's reserved
+range was used. `git diff 4bc1570..HEAD -- supabase/migrations` is empty.
+
+No integration-specific migration is required, so none is requested.

@@ -321,11 +321,30 @@ browser run, so from that moment every page redirected to the login screen.
 - **What it does not cost:** anything in the application. No product code is involved on
   either side of the defect.
 
-**The consequence for §1 of the work order.** "Confirm Track A's final CI is green before
-integrating it" cannot now be satisfied at `23e084d` without a commit on
-`polytos-customer-lending`, and §3 forbids modifying either development branch. The fix lives
-on `polytos-integration`. This is flagged as a decision, not worked around — see
-`INTEGRATION-HANDOVER.md` §9.
+**The consequence for §1 of the work order, and how it was resolved.** "Confirm Track A's
+final CI is green before integrating it" could not be satisfied at `23e084d` without a commit
+on `polytos-customer-lending`, and §3 forbade modifying either development branch. That was
+flagged as a decision rather than worked around.
+
+§1 of the acceptance order of 7 December 2026 answered it: the harness-only correction was
+approved, and it is now on Track A at **`17493c2`**, certified by CI run **47752384228** with
+**all four gates green** — the browser gate in **31 minutes**, against 5.6 hours of failures
+at `23e084d`. Track A's final CI is green, and §1 is satisfied rather than waived.
+
+**The correction was reconciled without duplicating it**, as §1 also requires. `17493c2`
+touches exactly two files, and both are byte-identical on `polytos-integration` —
+`shim.mjs` hashes `b41f4e4471277e8a7bd3b35f5bf0c60ac5cb57a8` and `stack.sh`
+`f0424988c28421c4ced07124489295a2b70d717d` on each branch. It is the only Track A commit
+absent from the integration branch, and its whole content is already there, so nothing was
+merged, cherry-picked or force-pushed. Both histories stand as written.
+
+**One further lesson, for whoever runs the isolated projects next.** `eval "$(stack.sh env)"`
+exports `E2E_STORAGE` into the calling shell, and it persists into the next `stack.sh up`. Run
+the three isolated projects back to back in one shell and the second stack comes up in storage
+mode by accident: the opening bootstrap then fails and the nineteen `opening-business` tests
+report **"19 skipped"**, which is not a pass and must never be recorded as one. Run each
+project in `env -u E2E_STORAGE -u E2E_STORAGE_URL -u E2E_PG_DB -u E2E_OPENING_BUSINESS` or in
+a shell of its own.
 
 ## 7. Generated database types — verified, not trusted
 

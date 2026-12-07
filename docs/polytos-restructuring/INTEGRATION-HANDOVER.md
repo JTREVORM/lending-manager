@@ -370,6 +370,16 @@ Both histories stand as they were written.
 | **Track A checkpoint** | `17493c2` — CI run **47752384228**, all four gates green |
 | **Track B / Phase 7** | `polytos-finance-agency`, `8a97304`, three failed gates. **Claude 2's. Not touched, not modified, not finished on their behalf** |
 
+**The three isolated browser projects were run again on the consolidated head**, after the
+Phase 9 corrections, each on a database of its own and in a shell with the harness variables
+unset: `document-storage` **22 passed** in 18.5 s, `opening-business` **19 passed** in 49.3 s,
+`fresh-install` **11 passed** in 14.0 s.
+
+**No privilege was created by the merge or by Phase 9, and the arithmetic says so.** Grants on
+the integrated build total **299**, which is exactly the union of Track A's 297 and Track B's
+298 — nothing granted that neither track granted, nothing either track granted missing.
+`PHASE-9-AUDIT.md` §9.5 has the table and names the three grants that differ.
+
 Done since acceptance:
 
 1. Track A's harness correction certified at `17493c2`, and reconciled with the integration
