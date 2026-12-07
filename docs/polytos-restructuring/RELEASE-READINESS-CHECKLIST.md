@@ -2,9 +2,11 @@
 
 The go/no-go. **One page, twelve conditions, and a verdict.**
 
-**Assessed** 7 December 2026 · **Branch** `polytos-integration` · **Head assessed** `9f3e9f2`,
-plus three unpushed documentation commits · **Client delivery promised** Wednesday morning,
-9 December 2026
+**Assessed** 7 December 2026 · **Branch** `polytos-integration` · **Release candidate**
+`b461b66`, pushed · **Client delivery promised** Wednesday morning, 9 December 2026
+
+The evidence below was measured on `9f3e9f2` and on the two commits after it, which add two
+test fixes and no application code. **No CI run has yet reported green on the candidate.**
 
 **Reassessed after the final integration**, as §8 of the authorization requires. The previous
 assessment was made before Phase 7 was merged and its blocking condition was *"Phase 7 is not

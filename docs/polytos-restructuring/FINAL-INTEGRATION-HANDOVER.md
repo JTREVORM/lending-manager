@@ -10,9 +10,14 @@ its order. Where something is not done, it says so rather than describing the pl
 
 ## 1. Exact release candidate commit
 
-**No release candidate has been cut yet.** The integrated head is below; §8's conditions for
-calling something a release candidate are not all met, and the withdrawal fee correction of §6
-is not in it.
+**The release candidate is `b461b66`**, on `polytos-integration`, pushed. It carries the whole
+integration, both tracks' history, Phase 9, Phase 10, the withdrawal fee correction and the two
+test fixes the browser gate's failures called for.
+
+**It is a candidate, not a certified release.** §8 requires four green gates on it and
+**no gate run has yet reported green on any commit carrying the fixes.** Run 47928179646 is in
+progress on this SHA; until it is green, condition 5 is open and nothing here should be read as
+certification.
 
 | | Commit | What it is |
 | --- | --- | --- |
@@ -23,8 +28,13 @@ is not in it.
 | `524bb8c` | Phase 10 at 69 of 69 | C-04 executed rather than skipped |
 | `18169f1` · `daedf98` | the last two isolated projects | `opening-business` 19/19, `fresh-install` 12/12 |
 | `2d951dc` | **the withdrawal fee correction integrated** | §6 — two merges, and the wiring they needed |
+| `2ed7cfd` · `2177862` | the manuals' held captures | K-70–K-86 and §9.3's five, 38 files |
+| `14ebd4b` | the PDF renderer | nine manuals, proven; refuses to write into the repository unverified |
+| `043cdb3` | P7X 43/43, two suites, twelve conditions | and the stale-manifest diagnosis |
+| `49ff5c3` | the gate's two failures diagnosed and fixed | superseded as a candidate |
+| **`b461b66`** | **one helper for the main float till** | **the release candidate** — the deposit's own copy of the same defect |
 
-All are pushed. `2d951dc` is the current head and the candidate for §8, subject to the gates.
+All are pushed. `b461b66` is the current head and the candidate for §8, subject to its gates.
 
 ### The §6 integration
 
