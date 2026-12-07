@@ -106,8 +106,6 @@ const config = defineConfig({
       name: 'desktop',
       dependencies: ['setup'],
       // Polytos Phase 8. The fresh-installation suite is excluded from every
-      // ordinary project and has one of its own, below.
-      // Polytos Phase 8. The fresh-installation suite is excluded from every
       // ordinary project and has one of its own, below; the document-storage
       // suite is excluded for the same reason — it needs an object store that
       // the ordinary stack does not start.

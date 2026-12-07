@@ -106,6 +106,14 @@ export default defineConfig({
             'tests/db/agency-banking-float.test.ts',
             'tests/db/agency-commission-daily.test.ts',
             'tests/db/agency-provider-provisioning.test.ts',
+            // Integration, authorization §6. Track C's withdrawal fee mode
+            // acceptance suite, which commits providers, agent lines and
+            // posted transactions and then reverses one. It shipped with a
+            // standalone config to keep it out of this project; that config
+            // kept nothing out, because this project's glob is
+            // `tests/db/**/*.test.ts` and exceptions are named here. Without
+            // this line both run it and 37 unrelated suites fail.
+            'tests/db/withdrawal-fee-modes.acceptance.test.ts',
             // Phase 7, F16. Its own project for the same reason as the
             // provisioning suite: it commits categories and the providers
             // registered into them, and a committed category cannot be
@@ -495,6 +503,25 @@ export default defineConfig({
           // `clean-slate` have projects of their own. A suite running beside
           // it would find its policy version retired mid-test.
           testTimeout: 180_000,
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'withdrawal-fee-modes',
+          environment: 'node',
+          include: ['tests/db/withdrawal-fee-modes.acceptance.test.ts'],
+          globalSetup: ['./tests/helpers/db-global-setup.ts'],
+          fileParallelism: false,
+          // Integration, authorization §6. Decision OD-5's independent
+          // acceptance, written by Track C against the correction Track B
+          // made. Its own database and its own project for the same reason as
+          // the provisioning and category suites: it commits providers, agent
+          // lines and posted transactions and then reverses one, which is
+          // global state no suite that counts providers or reads
+          // `branch_cash_position` can tolerate.
+          testTimeout: 180_000,
+          hookTimeout: 180_000,
         },
       },
       {
