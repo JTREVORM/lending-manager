@@ -65,3 +65,22 @@ person to run a sweep will meet them:
     reader, printed in full, never seen by a sighted reader.
 Neither is reachable content extending past the viewport.
 
+
+--- re-verified after the label-collision fix (commit e27a8bd) ---
+
+The application was rebuilt and the F9-01 and F9-06 measurements taken again,
+to be sure the self-review fix changed nothing a person sees:
+
+  F9-06  48 disclosures on the Owner's /audit; the page's <main> holds
+         0 braces, 0 bare nulls, 0 quoted JSON keys.
+         First entry reads: "What changed (3) | Status open → became
+         reconciled | Variance Not set → became -2,000 | Variance written off
+         Not set → became 0 | Reason Not set | Variance journal entry Not set"
+
+  F9-01  one <main> and one <h1> on all seven combinations — the staff 404 and
+         an unmatched URL at each of desktop, tablet and phone, plus the portal
+         404. The skip link resolves to the shell's own landmark.
+
+Identical to the measurements taken before the fix, which is the result wanted:
+the fix changes what happens when two columns would share a heading, and no
+audit entry in the seeded book does.
