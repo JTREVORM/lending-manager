@@ -33,6 +33,42 @@ grounds than `RELEASE-READINESS-CHECKLIST.md` records — see `QA-RELEASE-REVIEW
 | **Build under test** | `6490772` — *"TRIAL MERGE — DO NOT PUSH"* | A disposable local merge in `/home/user/polytos-trial`, **never pushed**, per §5 of the order. Ten conflicts resolved by `INTEGRATION-HANDOVER.md` §2's rule; no functionality dropped |
 | **QA branch head** | see `git log -1 polytos-release-qa` | Contains **only** test code, fixtures, evidence and this documentation. No application file is modified on it |
 
+### Final release-candidate run, 7 December 2026 — against the **integrated** release
+
+**This is the run that certifies. The trial-merge figures below it are superseded and
+should not be quoted as certification.**
+
+| | Commit | Note |
+| --- | --- | --- |
+| **Release candidate** | `2d951dc88edfd64a76d7c54d2483fe64c3469d26` | `origin/polytos-integration`. Contains Phase 7 `3d0e2c8`, Track B's withdrawal fee correction `d05539f` and this QA branch at `e124719`. CI run **47904736694**: checks, database and security release rehearsal **success**; browser E2E cancelled when the branch moved on |
+| **Re-run at** | `9f3e9f2` | the newest integration head. **Changes no application code** — every file in `2d951dc..9f3e9f2` is under `docs/`. CI run **47910749842**: checks, database, security release rehearsal **success**; browser E2E was still running |
+| **Test code** | `polytos-release-qa` at `a1bad41` | the §7 suite, the three §6 inspections and the five OD-5 counter scenarios |
+| **Harness** | Docker-free stack, fresh seed | PostgreSQL 16 on 5433, real PostgREST 12.2.3, production Next build |
+
+**Result at `9f3e9f2`: 48 passed, 0 failed, 2.7 minutes.** All 25 §7 scenarios, the
+three §6 inspections, the five OD-5 counter scenarios and the role setup. The same
+suite passed **43 of 43** at `2d951dc` before the five were written.
+
+**Reconciled independently of the suite, with my own SQL against the database:**
+
+| Read | At `9f3e9f2` | At `2d951dc` |
+| --- | --- | --- |
+| Trial balance | **34,129,943 = 34,129,943**, difference **0**, 764 lines | **33,724,343 = 33,724,343**, difference **0**, 743 lines |
+| Entries that do not balance on their own | **0** | **0** |
+| Accounts where the stored balance disagrees with the journal | **0** | **0** |
+| Float lines sharing a ledger account | **0** of 6 | **0** of 6 |
+| Per-line low-balance floors | one provider's two lines at **500,000** and **1,000,000**, beside the kind-wide 200,000 defaults | the same |
+| Fee modes recorded at the counter | `deduct_from_payout` 1, `collect_separately` 1, NULL 15 | — |
+
+**The database-level OD-5 acceptance** (`tests/db/withdrawal-fee-modes.acceptance.test.ts`,
+run as the `withdrawal-fee-modes` project): **12 of 12 on the release candidate**,
+FM-UI included. It was 11 of 12 before Track B's screen existed.
+
+**The `db` project** on this branch: **91 files, 2,086 tests, all passed** — the
+database gate this branch broke on run 47898363182 and repaired in `93574c6`.
+
+---
+
 ### Reassessment run, 7 December 2026 — against **certified** Phase 7
 
 | | Commit | Note |
@@ -242,7 +278,9 @@ exactly where they were.
 tariff, and its body records the original wording, this deferral and the reason, so
 the history is in the test as well as in this report.
 
-### QA-D4 — a **silent** merge conflict that only `typecheck` catches · **CONFIRMED** · blocks the final integration, not the application
+### QA-D4 — a **silent** merge conflict that only `typecheck` catches · **CORRECTED in `2d951dc`, verified 7 December 2026** · blocked the final integration, not the application
+
+> **Correction verified on the release candidate.** `app/(portal)/portal/membership/page.tsx` now reads `getPaymentChannels()` and passes `paymentMethodLabels(channels)` into `PortalMembershipPanel`, which renders the fee receipt's method with `paymentMethodLabel(feeReceipt.paymentMethod, methodLabels)`. The label map is built from the register itself, retired channels included, and the historical names remain only as the fallback for a code recorded before the register existed — which is §8's requirement that an old receipt keeps reading correctly. This is the fix recommended below, not the lossy `paymentMethodLabel(code)` one. **The finding is kept, with its original wording, because the class of defect it describes — a merge that compiles on both parents and not on the merge — is the one a future integration is most likely to repeat.**
 
 Track B replaced `PAYMENT_METHOD_LABELS` in `lib/domain/payment.ts` with
 `HISTORICAL_PAYMENT_METHOD_LABELS` + `paymentMethodLabel()` / `paymentMethodLabels()`, and

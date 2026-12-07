@@ -1003,12 +1003,32 @@ excluded surface, and §11 forbids modifying `polytos-finance-agency` or pre-emp
 It is listed here so that the final integration cannot close without it, and so that whoever
 runs P7X-01 is not surprised by it.
 
+### The withdrawal fee at the counter — decision OD-5, added 7 December 2026
+
+Five scenarios of Track C's own, beyond the twenty-five. §3 of the QA order asked for
+independent acceptance of the approved withdrawal fee mode interface, to be prepared
+first and run once the correction landed. It landed in `d05539f` and is in the release
+candidate, so these were run against it.
+
+They are **browser** acceptance. `tests/db/withdrawal-fee-modes.acceptance.test.ts`
+asserts the same seven requirements against the posting function itself, and shares no
+fixture with Track B's own suites, so a pass on both sides is a genuine cross-check and
+not one measurement counted twice.
+
+| ID | Role | Workflow | Expected outcome |
+| --- | --- | --- | --- |
+| **QA-F1** | Secretary, then Owner | A withdrawal whose fee is **deducted from the payout** | **One** movement of cash, and it is the net: the customer receives the amount less the fee. The fee is still recognised as income |
+| **QA-F2** | Secretary, then Owner | The same withdrawal with the fee **collected separately** | **Two** movements of cash on the same account in opposite directions: the customer receives the whole amount and hands the fee back. Same fee income, same net drawer, different movements — which is the whole of OD-5, because the day's physical count reconciles against the movements and not the net |
+| **QA-F3** | Secretary, then Owner | A withdrawal with **no fee** | One movement of cash for the whole amount, and **no** fee income recognised. A waived fee is not a discount recorded as income |
+| **QA-F4** | Secretary | Read the fee control itself | It offers exactly three choices — no fee, and the two approved modes — and a **deposit** offers no mode at all, because a deposit's fee is always over and above the amount. An invalid mode is unreachable from the screen, which is a stronger answer than refusing one |
+| **QA-F5** | Manager | **Reverse** a separately collected fee | The contra entry mirrors the original line for line: the payout returns to the drawer, the fee leaves it again, the float is given back and the fee income is debited. The whole book still reconciles |
+
 ### Status of this section
 
 | | |
 | --- | --- |
-| Scenarios defined | 25 |
+| Scenarios defined | 25 (§7) + 3 (§6 inspections) + 5 (OD-5 at the counter) |
 | Fixtures prepared and compiling | Yes — `tests/e2e/specs/phase7-acceptance-fixtures.ts` |
-| Specs implemented | **No.** They reference interfaces that are not on this branch |
-| Executed | **No** |
-| Blocked by | Phase 7 certification on `polytos-finance-agency`, then integration |
+| Specs implemented | **Yes** — `tests/e2e/specs/phase7-acceptance.write.spec.ts`, gated behind `E2E_P7X=1` |
+| Executed | **Yes.** See `QA-HANDOVER.md` §2 for the exact commits and results |
+| Blocked by | Nothing. The interfaces they drive are in the release candidate |

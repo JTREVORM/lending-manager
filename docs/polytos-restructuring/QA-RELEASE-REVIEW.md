@@ -1,68 +1,81 @@
 # POLYTOS — Track C Independent Release-Readiness Review
 
-**Written** 7 December 2026 · **Reassessed** 7 December 2026, against certified Phase 7
-`3d0e2c8` · **Reviewer** Track C, independent QA · **Branch** `polytos-release-qa` ·
+**Written** 7 December 2026 · **Reassessed** 7 December 2026, against the **final
+integrated release candidate** `2d951dc`, re-run at `9f3e9f2` ·
+**Reviewer** Track C, independent QA · **Branch** `polytos-release-qa` ·
 **Client delivery promised** Wednesday morning, 9 December 2026
 
 This is an **independent** review of `RELEASE-READINESS-CHECKLIST.md`, not a
 countersignature of it.
 
-**What this reassessment is measured against.** Phase 7 is now certified at `3d0e2c8`
-with four green CI gates (run **47876804356**: checks, database, browser, security
-release rehearsal — all success), verified by reading the run, not by accepting the
-claim. There is still **no final integrated release**: `polytos-integration` is at
-`b6cd2ec` and does **not** contain `3d0e2c8`. Everything executed below therefore ran
-against a **disposable trial merge** of those two commits, built per
-`FINAL-INTEGRATION-RUNBOOK.md` §2 and **never pushed**.
+**What this reassessment is measured against — and it has changed.** There is now a
+final integrated release candidate. `polytos-integration` is at **`9f3e9f2`**, which
+contains:
+
+| | Commit | What it is |
+| --- | --- | --- |
+| Phase 7, certified | `3d0e2c8` | `polytos-finance-agency`, four green gates, CI run **47876804356** |
+| The withdrawal fee correction | `d05539f` | Track B's OD-5 counter control |
+| This QA branch | `e124719` | the §7 acceptance suite and the OD-5 database acceptance |
+| The integration commit | **`2d951dc`** | *"Integrate the withdrawal fee correction, and wire its acceptance in so it runs"* |
+| The newest head | **`9f3e9f2`** | Phase 9's viewport run. **Changes no application code** — every file in `2d951dc..9f3e9f2` is under `docs/` |
+
+Everything below was executed against those exact commits, on a freshly seeded
+installation, through the real screens as the real roles. The **disposable trial
+merge** the earlier version of this review used is superseded and nothing is quoted
+from it.
 
 The first version of this review is superseded by what follows. Nothing it found has
-been withdrawn: QA-D1 to QA-D5 are all still recorded, with their original wording, in
-`QA-HANDOVER.md` §5, and the defects that were corrected are marked corrected rather
-than deleted.
+been withdrawn: QA-D1 to QA-D6 are all still recorded, with their original wording, in
+`QA-HANDOVER.md` §5, and the defects that have since been corrected are marked
+corrected rather than deleted.
 
 ---
 
 ## The verdict
 
-> # NO-GO for production on Wednesday morning.
+> # NO-GO for production on Wednesday morning — and the reason is no longer the software.
 >
-> **The software has improved materially since the first review. The two conditions
-> that forbid Wednesday have not moved, and only one of them is a software problem.**
+> **Every software condition I was asked to test is now met on a real integrated
+> commit. The conditions that forbid Wednesday are the three nobody has touched.**
 >
-> 1. **There is still no final release commit.** Phase 7 is certified but **not
->    merged**. Nothing a gate, a suite or this review can certify exists yet.
-> 2. **Production has never been read, and there is no approved recovery point.**
+> 1. **Production has never been read**, and **there is no approved recovery point.**
 >    This forbids a Wednesday deployment *independently of every test result in this
->    repository*. If all eleven software conditions were green tomorrow morning, this
->    one would still be red. **It is not waived here and cannot be waived by testing.**
+>    repository*. If every software condition is green — and they now substantially
+>    are — this one is still red. **It is not waived here and cannot be waived by
+>    testing.**
+> 2. **"Production is at migration 236" is still an assumption**, not a fact anyone
+>    has established. The combined upgrade is verified against a clean cluster, which
+>    is not the same claim.
 >
-> **What did change, and it is not small.** Phase 7 is certified with four green
-> gates. Three of the five recorded defects — **QA-D1, QA-D2 and QA-D5** — are
-> corrected, and I verified each by execution rather than by reading the diff. The
-> full §7 acceptance suite now runs **43 passed, 0 failed** on the trial merge, and
-> the book it writes reconciles to the shilling. **One software defect still blocks
-> the integration step: QA-D4.**
+> **What changed, and it is the whole picture.** The final integration exists and
+> builds. **QA-D4 is corrected** — the silent merge conflict that blocked the
+> integration step is fixed in the integrated tree, and fixed the right way, through
+> the channel register. **The withdrawal fee mode interface has landed** and passes
+> independent acceptance at both levels: the database suite 12 of 12, and five new
+> browser scenarios that drive the two modes through the counter form itself. The
+> full acceptance suite passes on the release candidate and the book it writes
+> reconciles to the shilling.
+>
+> **No open release-critical software defect is known to me on `9f3e9f2`.**
 
 ---
 
 ## 1. The corrected defects, reverified
 
-Executed against the trial merge (integration `b6cd2ec` + Phase 7 `3d0e2c8`), on a
-freshly seeded installation, through the real screens as the real roles.
+Executed against the release candidate, not against a trial merge.
 
 | | Defect | Reverified by | Outcome |
 | --- | --- | --- | --- |
-| **QA-D1** | Mobile Money module decided by a category **code literal**, 4 routes | **P7X-05c**, **P7X-25**, and a fresh sweep of every `'mobile_money'` literal in `app/` and `lib/` | **CORRECTED.** All four routes resolve the module through the register — `getModuleCategoryCodes()` on the three provider routes, `categoriesForModule()` on the consolidated dashboard. `GET /agency/money/<code>` opens for a provider in an Owner-registered category, and the dashboard lists it |
-| **QA-D2** | No screen sets a low-balance floor for an **individual** float line | **P7X-06**, rewritten to set both floors through the screen | **CORRECTED.** `/settings/payments` now carries an optional account chooser that passes `p_account_id`. Two lines of one provider were given **500,000** and **1,000,000** and both landed in `finance_low_balance_thresholds` against their own `account_id` |
-| **QA-D5** | The lines screen words a Mobile Money line by the same category literal | **QA-S1** | **CORRECTED.** Each row's word is resolved from the provider's `agency_module`, so a line in an Owner-made category is addressed as a *line* |
+| **QA-D1** | Mobile Money module decided by a category **code literal**, 4 routes | **P7X-05c**, **P7X-25**, and a fresh sweep of every `'mobile_money'` literal in `app/` and `lib/` | **CORRECTED.** All four routes resolve the module through the register. `GET /agency/money/<code>` opens for a provider in an Owner-registered category, and the dashboard lists it |
+| **QA-D2** | No screen sets a low-balance floor for an **individual** float line | **P7X-06**, which sets both floors through the screen | **CORRECTED.** Two lines of one provider were given **500,000** and **1,000,000**, and I read both back from `finance_low_balance_thresholds` against their own `account_id`, beside the kind-wide defaults of 200,000 |
+| **QA-D5** | The lines screen words a Mobile Money line by the same category literal | **QA-S1** | **CORRECTED.** Each row's word is resolved from the provider's `agency_module` |
+| **QA-D4** | A **silent** merge conflict that only `typecheck` catches | Read on the release candidate | **CORRECTED, and correctly.** `app/(portal)/portal/membership/page.tsx` reads `getPaymentChannels()` and passes `paymentMethodLabels(channels)` into the panel; `paymentMethodLabel(code, labels)` falls back to the historical names only for a code recorded before the register existed. Retired channels are included, which §8 requires. This is the fix I recommended, not the lossy one |
+| **QA-D6** | The acceptance suite read registers before its own writes landed | The suite's own re-runs | **CORRECTED** on this branch, and carried into the integrated tree |
 
 **The rule, not the list.** The sign-off I asked for in the first review was that *no
-screen decides a provider's module from its category code*. I re-swept all 44
-remaining `'mobile_money'` literals in `app/` and `lib/`. **Not one is a category
-comparison.** They are module identifiers passed *into* the register lookup — which is
-correct — or comments recording the old mistake. The consolidated dashboard also now
-handles a register that cannot be read by **saying so**, rather than falling back to
-"no narrowing", which would have put the banks on a Mobile Money screen.
+screen decides a provider's module from its category code*. Not one of the remaining
+`'mobile_money'` literals is a category comparison.
 
 ---
 
@@ -74,11 +87,11 @@ shipped — no competing commission implementation was introduced.**
 
 | | Approved requirement | Verified by |
 | --- | --- | --- |
-| 1 | Manually entered transaction fees | **FM-1, FM-1b, FM-2, FM-3, FM-6** — ten real postings at 500, 600, 400 and 0 UGX |
+| 1 | Manually entered transaction fees | **FM-1, FM-1b, FM-2, FM-3, FM-6** and now **QA-F1, QA-F2, QA-F3** — fees entered at the counter and posted |
 | 2 | Correct configured provider commission terms | **P7X-15** — a real day's trading, 750,000 × 90 bps = **6,750**, to the category's own account and no other |
 | 3 | Authorized commission exceptions | **P7X-10** — `authorise_agency_commission_exception` exists, is SECURITY DEFINER, and records amount, who, reason and evidence |
 | 4 | Configurable service-specific limits | **P7X-10** (three services, three different ceilings) and **P7X-11** (one above its ceiling refused, naming the limit) |
-| 5 | Accurate historical accounting | **P7X-10** (`commission_rate_bps_applied` and the model and basis are snapshotted onto each transaction) and **P7X-17** |
+| 5 | Accurate historical accounting | **P7X-10** (`commission_rate_bps_applied`, the model and the basis snapshotted onto each transaction) and **P7X-17** |
 
 **The original finding stands.** `agency_transaction_types` still holds the limits
 alone and has no price column. That is recorded, unchanged, in `QA-HANDOVER.md` §5 and
@@ -86,59 +99,78 @@ in the P7X-10 row of the matrix, with the deferral recorded beside it.
 
 ---
 
-## 3. The withdrawal fee modes — the engine is there, the interface is not
+## 3. The withdrawal fee modes — delivered, and independently accepted
 
-Eleven of twelve independent acceptance tests pass
-(`tests/db/withdrawal-fee-modes.acceptance.test.ts`). The twelfth, **FM-UI**, fails,
-and it is the finding:
+The interface the first review recorded as missing has landed in `d05539f` and is in
+the release candidate. It is accepted here at two levels, by tests that share no
+fixture with Track B's own.
 
-- **The arithmetic is correct and already certified.** `customer_fee_mode` has existed
-  since Phase 4E (migration `20261115000500`). A deducted fee moves the net across the
-  counter in one line; a separately collected fee moves the gross out and the fee back
-  in as **two lines on the same cash account in opposite directions**, so a day of
-  separately collected fees is not booked as deductions. A reversal returns the
-  drawer, the fee income and the float exactly. An unknown mode, a mode with no fee,
-  and a mode on a deposit are each refused.
-- **No screen can reach it.** There is no mention of the fee mode anywhere in `app/`,
-  `components/`, `lib/data` or `lib/agency`. **Every withdrawal the counter posts
-  takes the NULL default.** A cashier cannot choose, so the business can record a
-  separately collected fee in the database and cannot record one at the till.
+**The database suite — `tests/db/withdrawal-fee-modes.acceptance.test.ts`, 12 of 12.**
+FM-UI, the one that failed before because no screen mentioned the fee mode, now
+passes. Eleven of the twelve passed before the interface existed: the engine was never
+the finding.
 
-**Whether that blocks the release is the client's call, not QA's.** It is not a
-financial-control weakness and it misstates nothing that is posted. It is a
-commissioned capability that is unreachable. FM-UI passes the moment Track B lands the
-form, with no change to the suite.
+**The counter — five new browser scenarios, QA-F1 … QA-F5**, in
+`tests/e2e/specs/phase7-acceptance.write.spec.ts`. They record real withdrawals
+through `/agency/record` as the Secretary, post them as the Owner, and read the
+journal back:
+
+| | What it asserts | What the ledger says |
+| --- | --- | --- |
+| **QA-F1** | the fee deducted from the payout | **one** cash line, credit **99,000** — the net. Fee income `4570` credit **1,000** |
+| **QA-F2** | the fee collected separately | **two** cash lines on the same account in opposite directions — credit **100,000** and debit **1,000**, the gross. Same fee income, **1,000**, and the same net drawer |
+| **QA-F3** | a withdrawal with no fee | one cash line of **100,000** and **no** `4570` line at all |
+| **QA-F4** | an invalid mode is unreachable | the control offers exactly three options — no fee, and the two approved modes — and a **deposit** offers no mode at all |
+| **QA-F5** | the reversal | the contra entry mirrors the original line for line: the payout returns to the drawer (**debit 100,000**), the fee leaves it again (**credit 1,000**), the float is given back and the fee income is **debited 1,000** |
+
+**Why QA-F4 is the answer to "invalid fee-mode refusal".** The database refuses an
+unknown mode (FM-4a), a mode with no fee (FM-4b) and a mode on a deposit (FM-4c). At
+the counter the stronger statement holds: the screen will not transmit a third value,
+because it does not offer one. FM-4b was also demonstrated by accident — an early
+version of QA-F1 left the fee at zero and the form refused the transaction, saying
+*"Enter the fee being deducted or collected, or say that there is no fee on this
+transaction."*
+
+**One observation, not a defect.** `lib/domain/agency.ts` now declares the OD-5
+vocabulary twice: `AGENCY_CUSTOMER_FEE_MODES` (used by the control and by the zod
+schema) and `AGENCY_FEE_MODES` with `isAgencyFeeMode` (used by nothing). The second
+predates the correction — it arrived in `861b39b` and has never had a caller on any
+branch. No behaviour depends on it. It is worth deleting so that a future third mode
+cannot be added to one list and not the other, but it is not release-critical and I
+have changed no application code to say so.
 
 ---
 
 ## 4. A defect in the measuring instrument — QA-D6
 
-**This is the finding I would most want the coordinator to read.**
+**This is the finding I would most want the coordinator to read, and it is not about
+the application.**
 
 The P7X suite itself was unreliable. Three helpers returned before the server action
-they had just submitted had committed, and one of them waited on a success sentence
-that **also matches static page copy** on `/agency/providers`
-(`/Provider registered/i` matches *"...so a provider registered on this screen had
-nothing it could actually do"*), so it never waited at all.
+they had just submitted had committed, and one waited on a success sentence that
+**also matches static page copy** on `/agency/providers`, so it never waited at all.
 
 The visible effect was five scenarios failing against a build in which nothing was
-broken — P7X-03, P7X-24, P7X-15, P7X-16, P7X-18. **The invisible effect is the
-serious one:** a suite that can report a working screen as broken can also report a
-broken one as working. Every row the suite reported missing was present in the
-database moments later, which is how it was diagnosed.
+broken. **The invisible effect is the serious one:** a suite that can report a working
+screen as broken can also report a broken one as working.
 
-**Corrected on `polytos-release-qa`.** Completion is now read from the register, never
-from the page. The suite went from **38 passed / 5 failed** to **43 passed / 0 failed**
-against the same application commit — the application did not change between those two
-runs.
+**Corrected.** Completion is read from the register, never from the page. The suite
+went from **38 passed / 5 failed** to **43 passed / 0 failed** against the same
+application commit.
 
 **Consequence for earlier results.** Any §7 figure produced before commit `6b29fe5`
-— including this review's own earlier "21 of 25 pass" — was measured with the faulty
+— including this review's own earlier *"21 of 25 pass"* — was measured with the faulty
 instrument and should not be quoted. **Residual risk, recorded and not fixed:**
 `sendForVerification` and `verifyAndPost` still wait on `/verification|sent/i` and
-`/posted/i`, which are loose enough to match incidental page text. They were left
-alone two days before delivery because the scenarios that use them assert the ledger
-independently, and changing them now would risk a new flake for no measured gain.
+`/posted/i`, which are loose enough to match incidental page text. The scenarios that
+use them assert the ledger independently.
+
+**A second instance of the same class, found today and fixed today.** Three of my own
+new scenarios failed on first run for reasons that were entirely in the tests: a fee
+field whose label changes with the direction of the service, a column that does not
+exist, and a required label whose accessible name carries `* (required)`. Each was
+found by running the test, not by reading it. **An acceptance suite is only evidence
+once it has been run against the thing it describes.**
 
 ---
 
@@ -146,21 +178,21 @@ independently, and changing them now would risk a new flake for no measured gain
 
 | # | Condition | First review | **Now** | Note |
 | --- | --- | --- | --- | --- |
-| 1 | Phase 7 certified | ❌ close | ✅ **satisfied** | **Changed.** Four green gates at `3d0e2c8`, CI run **47876804356**, read directly |
-| 2 | Final integration complete | ❌ | ❌ **not satisfied** | Phase 7 is not merged. **QA-D4 confirmed still live:** the trial merge auto-merges clean and then fails `npm run typecheck` with **exactly one** error, in `components/portal/portal-membership-panel.tsx`. The enumeration in the first review is independently confirmed — it is the only such file |
-| 3 | Phase 9 complete | ⚠️ | ⚠️ **unchanged, not re-verified** | Outside my assignment |
-| 4 | Phase 10 complete | ❌ preliminary | ❌ **not satisfied, materially advanced** | **43 passed, 0 failed** on the trial merge. Still not against a final release, which is what this row requires |
-| 5 | Four gates green on the final release | ❌ | ❌ **not satisfied** | There is no such commit. CI on `polytos-release-qa` at `6de2d05` covers the test code only |
+| 1 | Phase 7 certified | ❌ close | ✅ **satisfied** | Four green gates at `3d0e2c8`, CI run **47876804356**, read directly |
+| 2 | Final integration complete | ❌ | ✅ **satisfied** | **Changed.** `polytos-integration` `2d951dc` contains Phase 7, the fee correction and this branch. It typechecks, lints and builds; **QA-D4 is corrected in it** |
+| 3 | Phase 9 complete | ⚠️ | ⚠️ **reported complete, not verified by me** | `9f3e9f2` records the three-viewport run, 61 of 64, with the three failures attributed to an ordering dependency in a test. Outside my assignment; **I did not re-run it** |
+| 4 | Phase 10 complete | ❌ preliminary | ✅ **satisfied for the §7 scope** | **48 passed, 0 failed, 2.7 minutes** on a freshly seeded installation at `9f3e9f2` — all 25 §7 scenarios, the three §6 inspections and the five OD-5 counter scenarios. The same suite passed **43 of 43** at `2d951dc` before the five were added |
+| 5 | Four gates green on the final release | ❌ | ⚠️ **three of four, the fourth running** | At `9f3e9f2`, CI run **47910749842**: checks, database and security release rehearsal all **success**; browser E2E still in progress when this was written. **Confirm it before sign-off** |
 | 6 | Real document upload verified | ✅ | ✅ **accepted, not re-run** | Outside my assignment |
 | 7 | Fresh business setup verified | ✅ | ✅ **corroborated** | The suite provisions categories, providers, kinds, channels, services and lines from a seeded installation, and they work |
-| 8 | Financial reconciliation passed | ✅ | ✅ **independently corroborated** | My own read-back of the book the suite authored: **33,724,343 debits = 33,724,343 credits, difference 0**, over 743 lines. Per-line float segregation confirmed (one provider's two lines at 1,250,000 and 0, independent). **FM-7b** re-reconciles after ten postings and a reversal |
+| 8 | Financial reconciliation passed | ✅ | ✅ **independently corroborated** | My own read-back of the book the suite authored at `9f3e9f2`: **34,129,943 debits = 34,129,943 credits, difference 0** over 764 lines, **0** unbalanced entries, **0** accounts where the stored balance disagrees with the journal, **6** float lines each on its own ledger account and **0** shared. (At `2d951dc`, the same reads gave **33,724,343 = 33,724,343** over 743 lines.) Read with my own SQL against the database, not through the application |
 | 9 | Combined migration upgrade verified | ⚠️ | ⚠️ **unchanged — a blocker in substance** | "Production is at 236" is still an assumption. **Not waived** |
-| 10 | No unresolved critical/high defects | ⚠️ one open | ⚠️ **one open, and it is QA-D4** | QA-D1, QA-D2, QA-D5 corrected and reverified. QA-D3 deferred with an approved scope, verified. **QA-D4 open.** QA-D6 corrected in the suite |
+| 10 | No unresolved critical/high defects | ⚠️ one open | ✅ **none open to me** | QA-D1, QA-D2, QA-D4, QA-D5 corrected and reverified; QA-D6 corrected in the suite; QA-D3 deferred with an approved scope, verified; the fee mode interface delivered and accepted |
 | 11 | Production identities preserved | ❌ | ❌ **not satisfied** | Nothing about production was read by me. **Not waived** |
 | 12 | Release and recovery procedures approved | ❌ | ❌ **not satisfied, and decisive** | No recovery point exists. **Not waived** |
 
-**Count: 4 satisfied · 3 satisfied with a qualification · 5 not satisfied.** Condition
-1 moved. Nothing else did.
+**Count: 7 satisfied · 3 satisfied with a qualification · 2 not satisfied — and the
+two that are not satisfied are both about production, not about software.**
 
 ---
 
@@ -168,17 +200,19 @@ independently, and changing them now would risk a new flake for no measured gain
 
 | | Defect | Severity | Release-critical? |
 | --- | --- | --- | --- |
-| 1 | **QA-D4** — the merge conflict git does not report | **Blocking for the integration step** | **Yes for condition 2.** Confirmed today by reproduction. Costs minutes once known. Fix with `paymentMethodLabels(channels)` / `channelLabel(channels, code)`, **not** `paymentMethodLabel(code)`, which falls back to the historical labels and would show a readable *code* for a newly registered channel — the thing F17 exists to prevent |
-| 2 | **QA-D6** — the acceptance suite read registers before its own writes landed | **High, for certification** | **Corrected.** It never affected the application. It did affect what was believed about the application, which is why earlier §7 figures should not be quoted |
-| 3 | **The withdrawal fee mode interface is absent** | Medium, commissioned capability | **Client's call.** The engine is certified; no screen reaches it |
+| 1 | **QA-D4** — the merge conflict git does not report | was blocking for the integration step | **CLOSED.** Corrected in `2d951dc`, through the channel register, retired channels included |
+| 2 | **The withdrawal fee mode interface** | was a commissioned capability with no screen | **CLOSED.** Delivered in `d05539f`; 12 of 12 database acceptance and 5 of 5 counter acceptance |
+| 3 | **QA-D6** — the acceptance suite read registers before its own writes landed | High, for certification | **Corrected.** It never affected the application. It did affect what was believed about it |
 | 4 | **QA-D3** — no per-service tariff | Low, specification | **No.** Deferred by the client, with five requirements approved and verified in its place |
+| 5 | A duplicate, unused OD-5 vocabulary in `lib/domain/agency.ts` | Cosmetic | **No.** Pre-existing dead code; delete it when convenient (§3) |
 
 **No security defect, no RLS weakening and no financial-control weakening was found.**
 Every control I tried to get past refused me: self-approval (SD001), a Manager at a
 registry, a lending account as a commission account, a transaction over a service
 ceiling, a withdrawal over the float, a revision of a system category, a retired
 provider at the counter, a retired payment channel on a form, an unknown fee mode, a
-fee mode with no fee, and a fee mode on a deposit.
+fee mode with no fee, a fee mode on a deposit, and a fee mode with the fee left at
+zero.
 
 ---
 
@@ -186,15 +220,18 @@ fee mode with no fee, and a fee mode on a deposit.
 
 These are two different questions and the second is not a harder version of the first.
 
-**Software readiness — close, and improving.** One software defect (QA-D4) stands
-between here and an integration that builds. The commissioned Agency and Mobile Money
-functionality works: 43 acceptance scenarios, a trial balance that reconciles to the
-shilling, float segregated line by line, and every control refusing what it should.
+**Software readiness — established, for the scope I was given.** The integrated
+release candidate builds, passes its gates, and meets the §7 acceptance requirements
+on a real commit rather than on a trial merge. The commissioned Agency and Mobile
+Money functionality works: the acceptance scenarios pass, the trial balance reconciles
+to the shilling, float is segregated line by line, each line carries its own floor, and
+every control refuses what it should.
 
 **Deployment readiness — not established, and not a testing problem.** Three
 conditions (9, 11, 12) are about a production system **nobody in this repository has
 read**, and a recovery point **nobody has approved**. No amount of green testing
-converts into either. They are closed by a read and a decision, not by work.
+converts into either. They are closed by a read and a decision, not by work. Condition
+12 is the cheapest open item on the whole list and it is still open.
 
 **Neither is waived here.** Production was not contacted at any point in this work, no
 migration was applied, nothing was merged into `polytos-integration` or `main`, and no
@@ -205,16 +242,16 @@ other track's branch was modified.
 ## 8. What I recommend be offered on Wednesday
 
 1. **A demonstration of the integrated system on the test harness**, driven by the
-   acceptance suites — 43 §7 scenarios in under three minutes, which is the Agency
-   half of the client's original Scenario E, working.
+   acceptance suites — the §7 scenarios and the five OD-5 counter scenarios in under
+   four minutes, which is the Agency half of the client's original Scenario E,
+   working.
 2. **The two decisions only the client can make**, in writing this week:
-   `PRODUCTION-RELEASE-PLAN.md` approval, and **a recovery point**. Condition 12 is the
-   cheapest open condition on the list and it is still open.
+   `PRODUCTION-RELEASE-PLAN.md` approval, and **a recovery point**.
 3. **A read of production**, so condition 9's assumption becomes a fact. It is
    read-only and it gates everything else.
-4. **A decision on the withdrawal fee mode interface** — needed at go-live, or after.
-5. **A dated release once QA-D4 is fixed and the integration is built**, with the full
-   suite re-run against that exact commit. **That run is the only one that can certify
-   anything, and it has not happened.**
+4. **Confirmation of the fourth gate** on `9f3e9f2` before anyone signs. Three are
+   green; the browser gate was still running when this was written.
+5. **A dated release once conditions 9, 11 and 12 are closed.** The software side is
+   ready to be released on a date the client's own procedures permit.
 
-**No production readiness is declared on a preliminary or unfinished build.**
+**No production readiness is declared on an uninspected production system.**
