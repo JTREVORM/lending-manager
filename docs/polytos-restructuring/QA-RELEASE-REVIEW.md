@@ -27,7 +27,7 @@ evidence changes a row.
 >    it is the one that cannot be fixed by working harder on the code.
 >
 > **The system itself is in better shape than the checklist's count of 3 / 3 / 6 suggests.** On
-> the strength of 36 passing acceptance tests over the registries, the provisioning chain, the
+> the strength of 38 passing acceptance tests over the registries, the provisioning chain, the
 > two-officer controls, the counter, the float, the commission and the retirement path, plus a
 > trial balance that reconciles to the shilling, **the functionality the client commissioned
 > largely works.** What is missing is a certification, an integration, and a decision about
@@ -42,7 +42,8 @@ evidence changes a row.
 The checklist records the money-page defect as *"three places — `app/(app)/agency/money/[providerCode]/page.tsx`
 lines 56, 73, 79"*, confirmed by reading.
 
-**It is four routes, and I confirmed it by executing it in a browser.** The one the checklist
+**It is four routes plus two more call sites, and I confirmed all of it by executing it in a
+browser.** The one the checklist
 does not name is the widest: `app/(app)/agency/money/page.tsx:44-45`, the **consolidated Mobile
 Money dashboard**, which omits an Owner-registered provider entirely. Also
 `[providerCode]/commission/page.tsx:52` and `[providerCode]/statements/page.tsx:57`.
@@ -50,6 +51,15 @@ Money dashboard**, which omits an Owner-registered provider entirely. Also
 `GET /agency/money/XENO9U3` returned **404** for an active, fully provisioned Mobile Money
 provider, while `/agency/lines?module=mobile_money` listed the same provider correctly. Full
 root cause, file-and-line table and recommended correction: `QA-HANDOVER.md` §5, QA-D1.
+
+**And it is a pattern, not a call site.** I swept every `'mobile_money'` literal in `app/` and
+`lib/`. Two further sites compare a **category code** rather than a module:
+`app/(app)/agency/lines/page.tsx:208` and `:268`, which name the line's card and its suspend
+button. On the Mobile Money lines screen itself, a line in an Owner-registered category is
+addressed as **"Agent account Kira head office line"** — recorded as **QA-D5**, confirmed by
+QA-S1, low severity, same one-line fix. Everything else the sweep found compares an
+`agencyModule`, which is correct. **The sign-off for condition 10 should therefore be a rule,
+not a list of lines: no screen decides a provider's module from its category code.**
 
 **Consequence for the row.** I agree it is not release-affecting *today*, for the checklist's
 own reason: with Phase 7 absent no category can be registered. I disagree that it should be
@@ -59,14 +69,16 @@ money routes resolve the module through the register, re-verified by P7X-25 and 
 ### 2. Condition 4's "prepared and not executed" is no longer true
 
 The checklist records the 25 §7 scenarios as *"prepared and not executed"*. **They are now
-implemented as executable browser tests and executed end to end** — 36 tests, 4.6 minutes,
-`tests/e2e/specs/phase7-acceptance.write.spec.ts` on `polytos-release-qa`.
+implemented as executable browser tests and executed end to end** — 43 tests, 5.3 minutes,
+`tests/e2e/specs/phase7-acceptance.write.spec.ts` on `polytos-release-qa`, three of them the
+§6 inspections §7 does not reach.
 
 This does **not** satisfy condition 4, and I am not claiming it does: §2 of the order requires
 the run to be against the **final integrated release**, and there is not one. But the row's
 *risk* has changed character. It was "nobody knows whether the §7 scenarios will pass." It is
 now "**21 of 25 pass on a trial merge, and the 4 that do not are understood, root-caused and
-assigned.**" That is a materially different thing to carry into a client conversation, and it
+assigned**" — with two §6 inspections closed as no-defect alongside them. That is a materially
+different thing to carry into a client conversation, and it
 removes the possibility of a late surprise in the Agency half.
 
 ### 3. Two findings that no condition currently carries
@@ -126,8 +138,9 @@ same arithmetic as the checklist, on partly different evidence.
 | --- | --- | --- | --- |
 | 1 | **QA-D1** — the Mobile Money module decided by a category code literal, 4 routes | **High, operational** | **Yes, the moment Phase 7 lands.** Not today, because no category can be registered without Phase 7. It defeats the headline capability Phase 7 was commissioned for: a provider in a category the Owner registered is invisible to the module it belongs to |
 | 2 | **QA-D4** — the silent merge conflict | **Blocking for the integration step** | **Yes for condition 2**, and it costs minutes once known |
-| 3 | **QA-D2** — no per-line low-balance floor | Medium | **No.** An acceptance gap against §7, not a financial control |
-| 4 | **QA-D3** — no per-service fee or commission | Low, specification | **No.** Probably matrix drift. A schema change two days before delivery would be the larger risk |
+| 3 | **QA-D5** — the lines screen words a Mobile Money line by the same category literal | Low | **No**, but it should be fixed in the same change as QA-D1: it is the same mistake, and leaving it proves the fix was applied to a list of lines rather than to the rule |
+| 4 | **QA-D2** — no per-line low-balance floor | Medium | **No.** An acceptance gap against §7, not a financial control |
+| 5 | **QA-D3** — no per-service fee or commission | Low, specification | **No.** Probably matrix drift. A schema change two days before delivery would be the larger risk |
 
 **No security defect, no RLS weakening and no financial-control weakening was found.** Every
 control I tried to get past refused me: self-approval (SD001), a Manager at a registry, a
@@ -143,8 +156,8 @@ Not a production release. In the order I would put them to the client:
 
 1. **A demonstration of the integrated system on the test harness**, driven by the acceptance
    suites — including the §7 Agency scenarios, which are the ones the client's original
-   Scenario E asked for. 36 passing scenarios in under five minutes is a credible
-   demonstration of the commissioned functionality.
+   Scenario E asked for. 38 passing scenarios in five minutes is a credible demonstration of
+   the commissioned functionality.
 2. **The two decisions only the client can make**, put to them in writing this week:
    `PRODUCTION-RELEASE-PLAN.md` approval, and **a recovery point**. Condition 12 can be closed
    by a decision, not by work; it is the cheapest condition on the list and it is still open.

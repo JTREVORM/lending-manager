@@ -2672,3 +2672,156 @@ test.describe('P7X — services, commission, settlement and retirement', () => {
     });
   });
 });
+
+// ===========================================================================
+// QA-S1 … QA-S3 — §6 of the QA order: the inspections it names that §7's
+// twenty-five scenarios do not reach.
+//
+// These are not acceptance scenarios and they are not numbered as such. They
+// are the follow-up questions §6 asks — *"retired payment channels; retired
+// provider services; remaining hardcoded settlement-account filters; report
+// and export completeness"* — asked of a real browser rather than left as
+// hypotheses in a report. They run last and reuse the Mobile Money chain's
+// provider, because the question each one asks is about a provider in a
+// category an **Owner** registered, which is exactly what that chain built.
+// ===========================================================================
+
+test.describe('QA — §6 follow-up inspections', () => {
+  const PRV = 'wallet.provider';
+
+  test('[QA-S1] a Mobile Money line in an Owner-made category is worded as a line', async ({
+    browser,
+  }) => {
+    const provider = recallProvider(PRV, 'P7X-05b');
+
+    await signedIn(browser, 'owner', async (page) => {
+      await visit(page, '/agency/lines?module=mobile_money');
+      await expectNoErrorBoundary(page);
+
+      // The card is addressed the way a screen reader addresses it. The
+      // screen builds that name from `l.providerCategory === 'mobile_money'`
+      // — the category **code**, not the module — at
+      // `app/(app)/agency/lines/page.tsx:208`, with the same comparison
+      // wording the suspend button at `:268`.
+      // By the provider it belongs to, not by the till: the card's own
+      // accessible name is `l.label ?? l.tillName`, and which of the two it
+      // is depends on how the line was opened — so naming the till would be
+      // asserting the fixture rather than finding the card.
+      const card = page
+        .getByRole('group')
+        .filter({ hasText: rx(provider.name) })
+        .first();
+      await expect(card, 'the line is not on the Mobile Money lines screen').toBeVisible({
+        timeout: 20_000,
+      });
+      const name = (await card.getAttribute('aria-label')) ?? '';
+      await shot(page, 'qa-s1-line-card-wording');
+
+      expect(
+        name.startsWith('Agent line'),
+        'a Mobile Money line in an Owner-registered category is addressed as ' +
+          `an "agent account": the card is named "${name}". ` +
+          'app/(app)/agency/lines/page.tsx:208 and :268 word the card and the ' +
+          "suspend button by comparing the provider's category *code* against " +
+          "the literal 'mobile_money' instead of reading its agency_module, " +
+          `and this provider's category is "${provider.code}"'s own. ` +
+          'Same root cause as QA-D1; cosmetic and accessibility, not financial.',
+      ).toBe(true);
+    });
+  });
+
+  test('[QA-S2] a retired payment channel is offered on no form and keeps its history', async ({
+    browser,
+  }) => {
+    // Its own channel, so retiring it cannot disturb a scenario that ran
+    // earlier or a seeded method the rest of the harness depends on.
+    const code = `retire_${suffix()}`;
+    const name = `Retirable channel ${code}`;
+
+    await signedIn(browser, 'owner', async (page) => {
+      await visit(page, '/settings/payments');
+      await expectNoErrorBoundary(page);
+
+      const register = formWithButton(page, /^register the method$/i);
+      await register.getByLabel(/^Code\*/i).fill(code);
+      await register.getByLabel(/^Name\*/i).fill(name);
+      await choose(register, /^Settles into\*/i, /Cash at hand/i);
+      await register.getByLabel(/^Because\*/i).fill('QA §6 inspection.');
+      await register.getByRole('button', { name: /^register the method$/i }).click();
+      await expect(page.getByText(/Payment channel registered/i)).toBeVisible({
+        timeout: 20_000,
+      });
+
+      // Offered before it is retired, so the assertion after the retirement
+      // is about the retirement and not about a channel that was never there.
+      await visit(page, `/payments/new?loanId=${fixtures.loans.current}`);
+      await expect(page.getByText(name, { exact: true }).first()).toBeVisible({
+        timeout: 20_000,
+      });
+
+      await visit(page, '/settings/payments');
+      const retire = formWithButton(page, /^change the method.s state$/i);
+      await choose(retire, /^Method\*/i, rx(name));
+      await choose(retire, /^What to do\*/i, /^Retire it$/i);
+      await retire.getByLabel(/^Because\*/i).fill('QA §6 inspection.');
+      await retire.getByRole('button', { name: /^change the method.s state$/i }).click();
+      await expect(page.getByText(/Payment channel retired/i)).toBeVisible({
+        timeout: 20_000,
+      });
+      await shot(page, 'qa-s2-channel-retired');
+
+      // §6's question: *"retired payment channels"*. The screen's own promise
+      // is that a retired channel "is offered on no form and keeps every
+      // payment ever taken through it".
+      await visit(page, `/payments/new?loanId=${fixtures.loans.current}`);
+      await expectNoErrorBoundary(page);
+      await expect(
+        page.getByText(name, { exact: true }),
+        'a retired payment channel is still offered on the repayment form',
+      ).toHaveCount(0, { timeout: 20_000 });
+      await shot(page, 'qa-s2-retired-channel-not-offered');
+
+      await visit(page, `/savings/${fixtures.savings.saving}/deposit`);
+      await expectNoErrorBoundary(page);
+      await expect(
+        page.getByText(name, { exact: true }),
+        'a retired payment channel is still offered on the savings form',
+      ).toHaveCount(0, { timeout: 20_000 });
+    });
+
+    const row = await queryHarnessOne<{ is_active: boolean }>(
+      `select is_active from public.payment_channels where code = $1`,
+      [code],
+    );
+    expect(row.is_active, 'retirement deleted the channel instead of retiring it').toBe(
+      false,
+    );
+  });
+
+  test('[QA-S3] the agency reports reach a provider in an Owner-made category', async ({
+    browser,
+  }) => {
+    const provider = recallProvider(PRV, 'P7X-05b');
+
+    await signedIn(browser, 'owner', async (page) => {
+      // The report scopes resolve through the register —
+      // `lib/agency/reporting.ts:194` calls `categoriesForModule()` — which is
+      // what the money routes do not do. This asks the question of the screen
+      // rather than of the source.
+      await visit(page, '/agency/reports?module=mobile_money');
+      await expectNoErrorBoundary(page);
+      await shot(page, 'qa-s3-reports-mobile-money');
+
+      const offered = await offers(page.locator('body'), /^Provider/i, rx(provider.name));
+      const listed = await page.getByText(provider.name, { exact: false }).count();
+
+      expect(
+        offered || listed > 0,
+        'the Mobile Money agency reports do not reach a provider in a ' +
+          `category an Owner registered (${provider.code}). If this fails, ` +
+          'the report scope carries the same defect as QA-D1 and the fix is ' +
+          'the same: resolve the scope through getCategoriesForModule().',
+      ).toBe(true);
+    });
+  });
+});

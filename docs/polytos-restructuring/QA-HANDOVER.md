@@ -12,14 +12,15 @@ Everything needed to re-run the work is in §9 and §10. Read §1 and §4 first.
 
 The 25 Phase 7-dependent acceptance scenarios of `ACCEPTANCE-TEST-MATRIX.md` §7 — prepared but
 never executed by any track — are now **implemented as executable browser tests and executed
-end to end**: `tests/e2e/specs/phase7-acceptance.write.spec.ts`, 33 tests covering all 25
-scenarios, run in one invocation against a disposable local trial merge of integration
-`ed8b21d` + Phase 7 `3907cd1`. **36 passed, 4 failed in 4.6 minutes.** All four failures
-reproduce defects, not test faults: two are the same confirmed application defect (QA-D1), one
-is a confirmed missing screen (QA-D2) and one is a specification gap (QA-D3). A fourth defect,
-QA-D4, is a merge hazard found while building the trial merge. **The independent release
-recommendation is NO-GO** (§8), on different and partly narrower grounds than
-`RELEASE-READINESS-CHECKLIST.md` records — see `QA-RELEASE-REVIEW.md`.
+end to end**: `tests/e2e/specs/phase7-acceptance.write.spec.ts`, **43 tests** — 40 covering all
+25 scenarios, plus 3 for the §6 inspections §7 does not reach — run in one invocation against a
+disposable local trial merge of integration `ed8b21d` + Phase 7 `3907cd1`. **38 passed, 5
+failed in 5.3 minutes.** All five failures reproduce defects, not test faults: two are the same
+confirmed application defect (QA-D1), one is a confirmed missing screen (QA-D2), one is a
+specification gap (QA-D3), and one is a second instance of QA-D1's root cause found by the §6
+sweep (QA-D5). A further defect, QA-D4, is a merge hazard found while building the trial merge.
+**The independent release recommendation is NO-GO** (§8), on different and partly narrower
+grounds than `RELEASE-READINESS-CHECKLIST.md` records — see `QA-RELEASE-REVIEW.md`.
 
 ---
 
@@ -100,7 +101,19 @@ Evidence file names are under `docs/polytos-restructuring/evidence/p7x/`.
 | 25 | Dynamic Mobile Money category dashboard access | **FAIL (QA-D1)** | `GET /agency/money/XENO9U3` → **404** for an active, fully provisioned Mobile Money provider. `p7x-25-money-page-for-new-category.png` |
 | 25 | …and the consolidated dashboard | **FAIL (QA-D1)** (as 05c) | `/agency/money` **omits** the same provider, while `/agency/lines?module=mobile_money` lists it. `p7x-05c-money-dashboard.png` |
 
-**Totals: 36 tests passed, 4 failed.** `evidence/p7x/RUN-LOG.txt` is the run's own record.
+**Totals across the whole suite: 38 tests passed, 5 failed.**
+`evidence/p7x/RUN-LOG.txt` is the run's own record.
+
+### 4.1 The §6 inspections, which are not acceptance scenarios
+
+§6 of the QA order names inspections §7's twenty-five scenarios do not reach. Three of them are
+now asked of a real browser rather than left as hypotheses, and they run last in the same suite.
+
+| | Inspection | Outcome | What it found |
+| --- | --- | --- | --- |
+| QA-S1 | A Mobile Money line in an Owner-made category is worded as a line | **FAIL (QA-D5)** | The card on `/agency/lines?module=mobile_money` is named **"Agent account Kira head office line"**. A second instance of QA-D1's root cause. `qa-s1-line-card-wording.png` |
+| QA-S2 | A **retired payment channel** is offered on no form and keeps its history | **PASS** | Registered, shown offered, retired through the browser, then **gone from both the repayment form and the savings form** while `payment_channels.is_active = false` — retired, not deleted. `qa-s2-*.png` |
+| QA-S3 | The agency **reports** reach a provider in an Owner-made category | **PASS** | They do. The report scopes resolve through the register (`lib/agency/reporting.ts:194` calls `categoriesForModule()`), which is exactly what the money routes fail to do. `qa-s3-reports-mobile-money.png` |
 
 ### Legitimate refusals exercised, not just successes
 
@@ -182,6 +195,28 @@ should decide which: a per-service tariff is a schema change plus a counter chan
 screen tweak, and two days before delivery is not when to make it. **Recorded, not recommended
 for correction before release. Owner: the client, then Track B.**
 
+### QA-D5 — the lines screen words a Mobile Money line by the same category literal · **CONFIRMED, reproduced in a browser** · low: wording and accessibility
+
+Found by the §6 literal sweep, confirmed by QA-S1. `app/(app)/agency/lines/page.tsx:208` builds
+the card's accessible name as
+`` `Agent ${l.providerCategory === 'mobile_money' ? 'line' : 'account'} …` ``, and `:268` words
+the suspend button the same way — both comparing the provider's **category code** against the
+literal, exactly as QA-D1 does. So on the Mobile Money lines screen itself, a line in an
+Owner-registered category is addressed as **"Agent account Kira head office line"**, and its
+button offers to suspend an "agent account".
+
+This is not financial and it is not a 404. It is the same mistake in a second place, which is
+the useful part: **QA-D1 is a pattern, not a single call site.** The correction is the same —
+read `agency_module`, or resolve through `getCategoriesForModule()`. Both lines already have
+the module available on the page (`agencyModule` at `:40` and `:145`). **Owner: Track B.**
+
+**What the sweep cleared.** Of the 41 remaining `'mobile_money'` literals in `app/` and `lib/`,
+all but these compare an **`agencyModule`** — a two-value enum — which is correct and is not a
+category code. `lib/data/agency.ts:1294` and `:2153` fall back to `'mobile_money'` only when
+`isAgencyProviderCategoryCode()` rejects the value, and that guard accepts any registry-shaped
+code (`lib/domain/agency.ts:848-852`), so the fallback fires on malformed data alone. **No
+other category-code literal was found in the agency or settlement paths.**
+
 ### QA-D4 — a **silent** merge conflict that only `typecheck` catches · **CONFIRMED** · blocks the final integration, not the application
 
 Track B replaced `PAYMENT_METHOD_LABELS` in `lib/domain/payment.ts` with
@@ -210,9 +245,9 @@ exists to prevent. Pass the channel register down to the panel and use
 
 | | Status |
 | --- | --- |
-| **Retired payment channels** | Not reached through the browser. P7X-08/09 cover registration and settlement; retirement of a channel was not exercised |
-| **Remaining hardcoded settlement-account filters** | Not swept. QA-D1 establishes the pattern exists in the money routes; whether settlement screens carry the same literal is **unverified** |
-| **Report and export completeness** for a registered category | Partially covered by P7X-18 (a retired provider still appears in reports). A systematic sweep of every report and export against an Owner-made category was **not** done |
+| **Retired payment channels** | **CLOSED — no defect.** Exercised in a browser by QA-S2: retired, offered on no form, history kept, `is_active = false` |
+| **Remaining hardcoded settlement-account filters** | **CLOSED — swept, and it found QA-D5.** Every `'mobile_money'` literal in `app/` and `lib/` was read. Two more call sites compare a category code (`agency/lines/page.tsx:208`, `:268`); the rest compare an `agencyModule`, which is correct. See QA-D5 |
+| **Report and export completeness** for a registered category | **Largely closed.** QA-S3: the Mobile Money agency reports do reach a provider in an Owner-made category, because the report scopes resolve through the register. **Not** closed: a file-by-file check of every CSV/PDF export was not done |
 | **Historical commission preservation** across a retirement | P7X-18 and P7X-19 show transactions and the payable survive; a long-horizon check across a period close was not run |
 | **Per-line electronic float balances** | **Verified**, and they are correct: each line has its own `1320.<CODE>.<BRANCH>.T<n>` account, and P7X-12/13 show one line moving while the other does not |
 | **Dynamic low-balance configurations** | Resolved into QA-D2 |
@@ -316,13 +351,14 @@ E2E_P7X=1 npx playwright test --project=desktop \
 a shim from a previous attempt is still listening. `bash tests/e2e/harness/stack.sh down`, then
 `pkill -f shim.mjs`, then `up` again.
 
-**Expected on an unfixed build:** 36 passed, 4 failed — P7X-05c, P7X-25 (QA-D1), P7X-06
-(QA-D2), P7X-10 (QA-D3). **Any other failure is new and must be triaged before it is reported.**
+**Expected on an unfixed build:** **38 passed, 5 failed** — P7X-05c and P7X-25 (QA-D1), P7X-06
+(QA-D2), P7X-10 (QA-D3), QA-S1 (QA-D5). **Any other failure is new and must be triaged before
+it is reported.**
 
 ### 9.4 What to do next, in order
 
-1. **Wait for Track B** to correct QA-D1 (and ideally QA-D2), then re-run — P7X-25 and P7X-05c
-   are the acceptance tests for the fix.
+1. **Wait for Track B** to correct QA-D1 and QA-D5 (and ideally QA-D2), then re-run — P7X-25,
+   P7X-05c and QA-S1 are the acceptance tests for the fix.
 2. **Hand these commits to Claude 1** for controlled integration (§10). Do **not** merge into
    `polytos-integration`.
 3. **After Claude 1 authorizes it,** re-run the whole suite against the final integrated
