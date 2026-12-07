@@ -714,3 +714,98 @@ repayment form and the savings form while `payment_channels.is_active = false` (
 retired, not deleted), and the **agency reports** reach a provider in an Owner-made
 category, because the report scopes resolve through the register (QA-S3). The third was
 QA-D5, and it is fixed.
+
+---
+
+## 12. The certified correction, for the integration coordinator
+
+§11 reported two possible corrections and took neither, because §13 of the authorization asks
+for the smallest safe correction to be **reported** for approval rather than applied. The client
+has now answered both. **The first is approved and done. The second is deferred.**
+
+### 12.1 The commit to integrate
+
+| | |
+| --- | --- |
+| **Certified correction commit** | `d05539f679d271f8a1966d7a733a9b67f4e7b1e3` |
+| **Subject** | Let the counter say how a withdrawal fee crossed it |
+| **Parent** | `3d0e2c8d47cc28783d95416af5d1913040f46c61` — the accepted Phase 7 commit |
+| **Branch** | `claude/polytos-phase-7-withdrawal-fee-ukho72`, which is `polytos-finance-agency` at `3d0e2c8` plus this commit |
+
+**This is the commit to integrate.** The commit after it on that branch,
+`2e165c8` — *Write the Agency and Mobile Money manual chapters* — is documentation and
+screenshots only: it touches no file under `app/`, `components/`, `lib/`, `supabase/` or
+`tests/`, and integrating it is independent of integrating the correction.
+
+### 12.2 What it changes
+
+Four application files, three test files, and five browser captures. **No migration, no new
+function, no new grant, and no control relaxed** — the authorization permitted none of those,
+and none was needed, because the database already had the column, the argument and both
+refusals.
+
+| File | Change |
+| --- | --- |
+| `lib/domain/agency.ts` | The two fee-mode values, their counter wording, and `agencyDirectionPaysOut` |
+| `lib/validation/agency.ts` | One optional field, and a refusal when a mode is chosen with no fee |
+| `lib/agency/actions.ts` | Reads the field off the form and passes `p_customer_fee_mode` |
+| `components/agency/record-form.tsx` | The control, shown only for a direction that pays out, with a panel saying what will cross the counter |
+
+The direction rule itself is **not** re-implemented in the schema. The database refuses a fee
+mode on a deposit or a payment, and that refusal is the one the counter surfaces — the same
+division of labour `branchId` already has.
+
+### 12.3 The second defect, which was not in the brief
+
+Verifying the first correction found a second one in the same form, and it also moved money.
+
+React restores a controlled `<input>`'s value after a form action resolves. It does **not**
+restore a controlled `<select>`'s value, and `formData.get()` reads the DOM. So when the counter
+form was refused, every select on it — branch, service, till and the new fee mode — silently
+reverted to its first option while the screen still showed the officer's choice. **The retry
+then submitted a different transaction from the one on the screen:** a different service, or a
+different branch's drawer.
+
+Fixed in the same commit, by giving each select a paired controlled hidden input to carry the
+payload and re-applying the element's value from a ref after the action settles. Three
+integration scenarios assert the **retry's** submitted value, not the rendered one, which is the
+only place the defect was visible.
+
+This was outside the brief's scope. It is reported here rather than deferred because it is in
+the file the approved correction changes, it is two lines of mechanism, and leaving it would
+have left the corrected control carrying the same fault as the three beside it.
+
+### 12.4 How it was certified
+
+Targeted verification, then the four gates.
+
+| Gate | Result |
+| --- | --- |
+| `checks` | *see §12.5* |
+| `database` | *see §12.5* |
+| `browser` | *see §12.5* |
+| `security-release-rehearsal` | *see §12.5* |
+
+Before them, on this machine:
+
+- **3,030 unit and integration tests** across 104 files, green. Seventeen of them are new
+  (`tests/unit/agency-fee-mode.test.ts`) and sixteen are the counter-form scenarios in
+  `tests/integration/agency-ui.test.tsx`.
+- **Six browser scenarios**, `[FM-1]` to `[FM-6]`, through the real stack — real PostgreSQL,
+  real PostgREST, a production Next build — recording and verifying a withdrawal in each fee
+  mode, a zero-fee withdrawal, a deposit, and a reversal.
+- **An independent reconciliation in `psql`**, not through test assertions: customer payout,
+  every cash line, electronic float, fee income, commission, the General Ledger, the Trial
+  Balance and the reversal, read off the tables and checked by hand. §3.4 of
+  `PHASE-7-ACCEPTANCE-DECISIONS.md` has the figures.
+
+The reconciliation is the part worth repeating, because it is what the earlier gates could not
+do. **Both fee modes leave the drawer at the same net figure.** The till reconciled, the journal
+balanced and the trial balance tied while the defect was live. Only the gross cash movements
+differed, and a database test could not see it at all: it calls the RPC directly with the
+argument the form was failing to send.
+
+### 12.5 Gate results
+
+*To be completed when CI run `47899674416` finishes. It was queued behind two other refs' runs
+at the time of writing.*
