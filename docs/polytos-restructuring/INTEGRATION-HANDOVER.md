@@ -16,6 +16,10 @@ acceptance order expressly approved, which is §9 below.
 
 **Client delivery is promised for the morning of Wednesday 9 December 2026.**
 
+**Read §12 first if you are picking this up.** It records what the accelerated acceptance
+order of 7 December 2026 produced: Phase 10 executed in preliminary form, the production
+release procedure, and a release readiness verdict of **NO-GO**.
+
 ---
 
 ## 1. The exact commits integrated
@@ -285,6 +289,8 @@ separate from borrowing and whom to speak to.
 | 1 | **Phase 7 is not complete.** Claude 2 is finishing it on `polytos-finance-agency` | This integration is preliminary by definition. The final Phase 7 changes merge separately, after certification |
 | 2 | **F17 — payment methods are hardcoded** | 7 database CHECK constraints and 23 TypeScript modules. Two of the affected tables are Track A's, so F17 will touch the merged result, not just Track B's half |
 | 3 | Phase 6 is delivered and **not yet approved by the client** | The Agency rail's shape, and with it fifteen screenshots the manuals need — `CLIENT-DOCUMENTATION-PLAN.md` §9.2 |
+| 4 | **The 25 Phase 7-dependent acceptance scenarios cannot be run** | Specified and fixtured — `ACCEPTANCE-TEST-MATRIX.md` §7, `tests/e2e/specs/phase7-acceptance-fixtures.ts` — but they address interfaces that do not exist on this branch: `agency_provider_categories`, `cash_account_kinds`, `payment_channels`. Nothing was stubbed to make them pass |
+| 5 | **Track B's own four-gate failure is diagnosed but not fixed** | `PHASE-7-INDEPENDENT-REVIEW.md` is a read-only analysis, forwardable to Claude 2. The database security gate and the browser gate both fail on `f0aa6f7`. Track B was not modified |
 
 ---
 
@@ -430,3 +436,92 @@ before declaring Phase 9 complete.** Neither has been done.
 - That the Phase 9 corrections are finished work. They are through CI — run **47760349538** on
   `ef46797`, all four gates — but §14 of the acceptance order stops short of declaring Phase 9
   complete without approval, and this document does not declare it.
+
+---
+
+## 12. The accelerated acceptance order of 7 December 2026
+
+Authorization: *POLYTOS — Accelerated Operational Acceptance and Release Preparation*, against
+the certified checkpoint `3aba281`. What follows is what it produced, and what it did not.
+
+### 12.1 Phase 10, executed in preliminary form
+
+Scenarios A–G are no longer a checklist. They are
+`tests/e2e/specs/phase10-lifecycle.write.spec.ts` — **69 serial tests** in a Playwright project
+of its own (`phase-10`), guarded by `E2E_PHASE_10=1`, which begins by asserting that the
+installation holds exactly one non-client role and that the Owner still owes a password
+change. If the database is not empty, the suite refuses to run.
+
+| | Scenario | Tests | Result |
+| --- | --- | --- | --- |
+| A | Business setup, from the bootstrap Owner outward | 16 | 16 passed |
+| B | Capital: recorded by one officer, verified by another | 6 | 6 passed |
+| C | Customer management and data isolation | 6 | 5 passed, **1 skipped** |
+| D | Ordinary lending, draft to cleared | 11 | 11 passed |
+| E | Membership, enrolment to member loan repayment | 10 | 10 passed |
+| F | Security and financial controls — nine refusals, each exercised | 9 | 9 passed |
+| G | Financial reconciliation against the authoritative records | 11 | 11 passed |
+
+**68 passed, 1 skipped, 0 failed**, across thirteen runs of the whole suite, each failure
+root-caused before the next. It builds the business from nothing each time: the Owner changes
+the bootstrap password, configures the company, creates the Manager and the Secretary, answers
+the membership and lending decisions, and only then is there anything to lend.
+
+**Ten corrections were needed to get there, and seven of them were corrections to the tests.**
+Each of those seven is a place where the application refused correctly and the test had assumed
+otherwise — a guarantor undertaking that cannot be recorded until the guarantor accepts it, a
+loan that cannot be approved while a guarantor is missing a National Identification Number, a
+payment form whose disabled Continue button *is* the refusal. They are written up individually
+rather than silently fixed, because the refusals are the controls working.
+
+**Three facts about the system came out of the run and are now documented:**
+
+1. `1200 Loans Receivable` carries **principal only**; interest reaches `4100 Interest Income`
+   on receipt. A reconciliation that expects receivables to equal total amount owed will be
+   short by exactly the accrued interest, and will be wrong to complain.
+2. The member loan product `ML` ships **inactive**. Membership can be fully configured and a
+   member fully eligible, and the application still cannot be opened. This is now a numbered
+   step in the setup manual (`manuals/D6-opening-a-business.md` §6a) and a test (A-16).
+3. `approve_loan` **freezes** the membership reference rather than carrying it forward, so a
+   draft member loan shows `membership = null` until approval.
+
+**The one skip is C-04**, attaching a supporting document, which needs the object-storage
+stack the `document-storage` project runs on its own; that project passes 22 tests on this
+head. It is recorded as a skip in `ACCEPTANCE-TEST-MATRIX.md` §5, not as a pass. Two other
+scenarios — F-08, a deactivated staff account, and F-09, an authorized reversal — skipped
+themselves on their first implementation because they looked for the wrong control. Both were
+made to run rather than accepted, because a skip is not an acceptance.
+
+### 12.2 What this does not make true
+
+**Phase 10 is not complete, and is not certified.** §2 of the order: *"Every preliminary
+scenario must be rerun against the final integrated release."* The suite ran against the
+preliminary integrated build, which does not contain Phase 7.
+
+**The release verdict is NO-GO.** `RELEASE-READINESS-CHECKLIST.md` holds twelve conditions:
+three satisfied, three qualified, six not. The six that are not cannot be closed from this
+branch — they wait on Phase 7's completion, its certification, and the client's own
+acceptance. §8 of that document sets out three things that *can* honestly be offered on
+Wednesday morning, and recommends a demonstration of the verified core system rather than a
+go-live.
+
+### 12.3 The other deliverables of that order
+
+| Document | What it is |
+| --- | --- |
+| `PHASE-7-INDEPENDENT-REVIEW.md` | Read-only analysis of Track B's failure on `f0aa6f7` / CI run 47758533223. Confirmed findings kept separate from hypotheses. Forwardable to Claude 2 as it stands |
+| `PRODUCTION-RELEASE-PLAN.md` | The procedure for all fifteen items §5 names. Its §0 is the distinction the plan exists to make: **redeploying an older application does not reverse a database migration.** 251 migrations on disk, 15 pending against the believed production baseline. Production was not contacted, no backup was taken, no migration was applied, nothing was deployed |
+| `RELEASE-READINESS-CHECKLIST.md` | The twelve go/no-go conditions, with evidence against each and a stated verdict |
+| `ACCEPTANCE-TEST-MATRIX.md` | §5 is now the real Scenario A–G results, test by test. §7 is the 25 Phase 7-dependent scenarios |
+| `manuals/D7`, `D8`, `D9` | Staff training checklist, troubleshooting guide by on-screen message, and the client demonstration running order |
+| `DECISION-LOG.md` | Q7, Q8 and Q9 with their effect on Wednesday's delivery, and what the client must agree to defer |
+
+### 12.4 Still stopped, and deliberately
+
+Per §11 of the order and §14 of the one before it, and not done:
+
+- Phase 7 is not merged. Neither development branch has been modified.
+- Phase 9 is not declared complete.
+- Phase 10 is not certified.
+- Nothing is deployed, nothing is merged to `main`, production has not been contacted.
+- **Final production readiness is not declared.**

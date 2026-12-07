@@ -2,7 +2,7 @@
 
 Status of every phase, task, defect, migration and outstanding requirement.
 
-**Last updated** 7 December 2026 · **Branch** `polytos-integration` · **Commit at last update** `ef46797`
+**Last updated** 7 December 2026 · **Branch** `polytos-integration` · **Commit at last update** `e7af5bd`, plus the continuity commit that carries this line
 
 **Phase 8 is accepted. The preliminary integration is accepted.** The client verified CI run
 **47677944259** on `4bc1570` independently on 7 December 2026 and all four gates passed. It is
@@ -11,6 +11,15 @@ integration or production acceptance.** Phase 7 is still being completed by Clau
 `polytos-finance-agency` and merges separately after certification.
 
 **Client delivery is promised for the morning of Wednesday 9 December 2026.**
+
+**Phase 10 has been executed in preliminary form, and it is not certified.** The accelerated
+acceptance order of 7 December 2026 authorized Scenarios A–G against the certified preliminary
+build. They are now an executable suite — `tests/e2e/specs/phase10-lifecycle.write.spec.ts`,
+**69 tests**, built from nothing on a freshly migrated database holding only the bootstrap
+Owner — and the suite stands at **68 passed, 1 skipped, 0 failed**. That is a *preliminary*
+result by the order's own terms: every scenario must be rerun against the final integrated
+release, and §11 of the order forbids declaring final production readiness. The release
+readiness checklist is **NO-GO** — `RELEASE-READINESS-CHECKLIST.md`.
 
 **The consolidated head is certified.** `ef46797` carries the preliminary integration plus the Phase 9 corrections, and CI run **47760349538** returned **all four gates green** on it — checks/unit/integration/build 3m34s, security release rehearsal 3m54s, database 6m37s, browser E2E 38m55s. That is the figure to quote for the integration branch as it stands. It does not make Phase 9 complete, and §14 of the acceptance order says not to declare it so without approval.
 
@@ -61,8 +70,8 @@ because 2,584 passing tests coexisted with a system nobody could use.
 | 7 — Dynamic providers and services | **In progress (Track B)** | Track B is proceeding with it. **F17 should be planned against the combined schema, not Track B's branch alone:** dynamic payment methods touch 7 database CHECK constraints and 23 TypeScript modules, and two of the affected tables are Track A's. `INTEGRATION-CONFLICT-MATRIX.md`. |
 | 8 — Simplified membership settings | **Accepted** | Track A. Authorized by the client 5 Dec 2026 with Phase 4's acceptance; completed 6 Dec 2026 on `polytos-customer-lending`. One Membership Settings screen in five sections; the seven policy-workflow concepts §2 of the order names are gone from the interface; the five required decisions asked as business questions with no pre-selected answer; the monthly repayment convention answered as a business decision with worked examples; two migrations (`20261204020000`, `20261204030000`); all **30** acceptance scenarios accounted for in a browser; **ten** defects found and corrected, one of which — a settings save closing the programme to every existing member — was not in the brief and would have shipped. **PASS** with seven stated limitations — see `PHASE-8-HANDOVER.md` §16, §18. **Accepted by the client 6 December 2026** on the four green gates of run 47623610062. Four of the seven limitations are since closed and one is reviewed — §16.8 of that handover. |
 | — Integration preparation | **Done; integration not authorized** | Track A, 6 Dec 2026. The two outstanding verification gaps closed through a browser (document upload against a real object store, 22 tests; a genuine opening-business scenario, 19 tests); three harness defects corrected; the membership-acceptance limitation measured and put to the client as five options; the integration measured on a disposable local trial merge that was never pushed — 10 conflicts with known resolutions, 250 migrations, 2,981 unit and integration tests and all 19 database projects passing. Five deliverables under `docs/polytos-restructuring/`. **Nothing about the integrated application is verified**, and `FINAL-OPERATIONAL-TEST-PLAN.md` keeps it that way. |
-| 9 — Professional usability and navigation | **Not started** | — |
-| 10 — Real-world operational acceptance testing | **Blocked** | Scenario A–G definitions missing from the repository (Q4). |
+| 9 — Professional usability and navigation | **In progress; not complete** | Authorized 7 Dec 2026. F9-01 and F9-04 corrected and re-verified; **F9-05 re-verified as already corrected**; F9-02 and F9-03 **deliberately deferred** to the final Phase 7 integration because both sit on the provider-category interface, which the order excludes. `PHASE-9-AUDIT.md` §§4, 7.5–7.7, 8. Not declared complete — §11 of the accelerated order withholds that. |
+| 10 — Real-world operational acceptance testing | **In progress — preliminary execution passed; not certified** | Q4 is closed: §1 of the accelerated order of 7 Dec 2026 supplied the scope and named `FINAL-OPERATIONAL-TEST-PLAN.md` as the requirement source. Scenarios A–G implemented as **69 executable browser tests** on an empty installation — **68 passed, 1 skipped, 0 failed**. Ten corrections were needed to reach that, **seven of them corrections to the tests**, where the application had refused correctly. 25 further Phase 7-dependent scenarios are specified and fixtured but not runnable. `ACCEPTANCE-TEST-MATRIX.md` §§5, 7; `FINAL-OPERATIONAL-TEST-PLAN.md` §10. |
 
 ---
 
@@ -332,7 +341,7 @@ that lose nothing recorded as such rather than quietly dropped.
 | # | Requirement | Why it is blocked |
 | --- | --- | --- |
 | Q3 | The original restructuring specification, verbatim | Supplied in conversation; never committed. Phases 3–10 of `MASTER-ROADMAP.md` are reconstructed from the Phase 1 audit's citations. |
-| Q4 | Acceptance Scenarios A–G | Referenced by the audit, enumerated nowhere. Phase 10 cannot be scoped without them. |
+| ~~Q4~~ | ~~Acceptance Scenarios A–G~~ | **Closed 7 December 2026.** §1 of the accelerated acceptance order enumerated all seven scenarios and named `FINAL-OPERATIONAL-TEST-PLAN.md` as the source of requirements. Implemented and executed — see Phase 10 in §1. |
 | Q2 | Whether capital or agency transactions exist in production | Production was never contacted, by instruction. Changes the Decision A migration and back-fill plan. |
 | ~~Q1~~ | Confirmation of Decision D4 | **Closed.** The client approved D4 in the Phase 6 authorization of 5 December 2026 and it is implemented by `20261204140000` — narrower than its wording, as §4 of that authorization required: the Manager holds `agency:provider_registration`, not `agency:providers`. See `PHASE-6-HANDOVER.md` §4. |
 | Q7 | Whether members must record acceptance of changed terms, and on what footing | A contractual question, not a technical one. Options A–E in `INTEGRATION-READINESS-REPORT.md` §4.4; C and D recommended. Raised 6 Dec 2026. |
@@ -340,3 +349,33 @@ that lose nothing recorded as such rather than quietly dropped.
 | Q9 | The scope of the existing-portfolio import, and the six questions it depends on | `EXISTING-PORTFOLIO-IMPORT-ASSESSMENT.md` §B.6. Raised 6 Dec 2026. |
 | Q10 | Whether F17 is planned against the combined schema rather than Track B's branch alone | 7 CHECK constraints and 23 TypeScript modules, two of the affected tables Track A's. Raised 6 Dec 2026. |
 | ~~Q5~~ | ~~Phase 8 policy architecture design approval~~ | **Answered.** The client's work order of 5 December 2026 authorized Phase 8 directly and specified the interface — *"Replace them with a straightforward Membership Settings interface"* — and named the five sections, the five required decisions and the thirty acceptance scenarios. |
+
+---
+
+## 8. The accelerated acceptance order of 7 December 2026, section by section
+
+What was asked, and what state each part is actually in. Nothing here is recorded as finished
+on the strength of having been written; where something was run, the run is named.
+
+| § | What it asked for | State |
+| --- | --- | --- |
+| 1 | Implement and execute Phase 10 Scenarios A–G against the certified preliminary build, from an empty installation | **Executed, preliminary.** 69 tests; 68 passed, 1 skipped, 0 failed. `tests/e2e/specs/phase10-lifecycle.write.spec.ts`, Playwright project `phase-10` |
+| 2 | Prepare — not implement — the Phase 7-dependent acceptance tests | **Prepared.** 25 scenarios P7X-01…P7X-25 in `ACCEPTANCE-TEST-MATRIX.md` §7, with data-only fixtures in `tests/e2e/specs/phase7-acceptance-fixtures.ts`. No Phase 7 functionality implemented |
+| 3 | Independent read-only investigation of Track B's four-gate failure | **Delivered.** `PHASE-7-INDEPENDENT-REVIEW.md`, confirmed findings separated from hypotheses. Track B not modified |
+| 4 | Resolve F9-05 if it can be done safely; review the outstanding Phase 9 findings | **Done.** F9-05 was already corrected and is re-verified; F9-02 and F9-03 remain deferred by instruction. `PHASE-9-AUDIT.md` §§7.6, 8 |
+| 5 | A production release procedure, prepared only | **Delivered.** `PRODUCTION-RELEASE-PLAN.md`, 15 items, with the application-rollback versus migration-recovery distinction as its §0. Production not contacted; no migration applied; nothing deployed |
+| 6 | A go/no-go checklist of twelve conditions | **Delivered, and the verdict is NO-GO.** 3 satisfied, 3 qualified, 6 not. `RELEASE-READINESS-CHECKLIST.md` |
+| 7 | Nine client documents | **Delivered as drafts.** Six continued, three new (D7 training, D8 troubleshooting, D9 demonstration). PDF generation deliberately held. `manuals/README.md` |
+| 8 | Record the delivery impact of the three outstanding business decisions | **Delivered.** `DECISION-LOG.md`, and §6/§7 of this tracker. None implemented |
+| 9 | Verification strategy; do not trade financial or authorization coverage for the deadline | **Observed.** Every executed test and its actual result is recorded in `ACCEPTANCE-TEST-MATRIX.md` and `SESSION-HANDOVER.md`, including the one skip |
+| 10 | Maintain nine continuity documents so another session can resume without the conversation | **Done.** All nine are current as of this commit |
+| 11 | Restrictions | **Observed.** Neither development branch touched; no merge to `main`; no deployment; no production contact; no migration applied; no control or RLS weakened; final production readiness **not** declared |
+| 12 | Handover report | Delivered to the client in the session reply, and recorded in `SESSION-HANDOVER.md` |
+
+### What is still owed before Phase 10 can be certified
+
+1. Phase 7 completes on `polytos-finance-agency` and is certified; then it is merged **with
+   approval**, which §11 withholds.
+2. All 69 preliminary scenarios are rerun against that final integrated release.
+3. The 25 Phase 7-dependent scenarios are implemented against the real interfaces and run.
+4. F9-02 and F9-03 are corrected on the merged provider-category screens.

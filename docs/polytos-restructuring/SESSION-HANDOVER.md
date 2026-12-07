@@ -3,35 +3,51 @@
 **Read this first.** It is written so that a Claude account with no conversation history can
 pick the project up from here.
 
-**Last updated** 7 December 2026
-**Updated at commit** `ef46797` on **`polytos-integration`** — **Phases 1, 2, 3, 4 and 8 are
-accepted by the client, and so is the preliminary integration.** Phase 8 was accepted on 6 December 2026 on the four green gates of
-run 47623610062. Track B passed **Phase 5** (PASS on `6039b97`, run 47511207385), has
-delivered **Phase 6** (`1c66576`) and is completing **Phase 7** on its own branch.
+**Last updated** 7 December 2026, late
+**Updated at commit** `e7af5bd` on **`polytos-integration`**
 
-**The preliminary integration is accepted.** The client verified CI run **47677944259** on
-`4bc1570` independently on 7 December 2026 and all four gates passed. `polytos-integration`
-carries Track A `23e084d` merged with the certified Track B checkpoint `e12e811` — both
-histories preserved in full, neither development branch touched, Claude 2 still free on
-`polytos-finance-agency`. It is *preliminary*, and the acceptance order says so in terms:
-**this is not final Phase 7 integration or production acceptance.** Phase 7 is not finished,
-and its final changes merge separately after certification.
+## The state of things, in six lines
 
-**Client delivery is promised for the morning of Wednesday 9 December 2026.**
+| | |
+| --- | --- |
+| **Accepted by the client** | Phases 1, 2, 3, 4, 8, and the preliminary integration (CI run 47677944259 on `4bc1570`, verified by the client on 7 December) |
+| **Track B** | Phase 5 passed, Phase 6 delivered, **Phase 7 not finished** — `polytos-finance-agency` at `f0aa6f7` with **two of four gates red**. Claude 2 hit a session limit |
+| **Phase 9** | Four findings corrected and re-verified. Two held **by the client's own instruction** until Phase 7 integrates |
+| **Phase 10** | **Implemented and run, preliminarily.** 69 browser scenarios, 68 passed, 1 skipped, 0 failed, on an installation that began empty. **Not certified** |
+| **Release readiness** | **NO-GO.** `RELEASE-READINESS-CHECKLIST.md`: three of twelve conditions satisfied, three qualified, six not |
+| **Client delivery** | Promised for the morning of **Wednesday 9 December 2026** |
 
-**The consolidated head is certified.** `ef46797` carries the preliminary integration plus the Phase 9 corrections, and CI run **47760349538** returned **all four gates green** on it — checks/unit/integration/build 3m34s, security release rehearsal 3m54s, database 6m37s, browser E2E 38m55s. That is the figure to quote for the integration branch as it stands. It does not make Phase 9 complete, and §14 of the acceptance order says not to declare it so without approval.
+**The honest position on Wednesday** is in `RELEASE-READINESS-CHECKLIST.md` §8: demonstrate
+the preliminary integration rather than release it, and say plainly that the Agency
+provider-registration work is not in it. `manuals/D9-demonstration-checklist.md` is the running
+order for doing that.
+
+**Two standing stops, from the acceptance order.** Stop for approval before the final Phase 7
+integration, before final Phase 10 certification, and before production deployment. **None has
+been done.**
 
 ### Where to pick it up
 
-1. **`INTEGRATION-HANDOVER.md`** — the exact commits, the thirteen conflicts and their
-   resolutions, the combined database, what has and has not been run, how the Track A blocker
-   was cleared (§9), and where the work stands (§10).
-2. **`PHASE-9-AUDIT.md`** — six findings, three corrected, three held, with the evidence for
-   each and §8's list of what Phase 9 still owes.
-3. **`FINAL-OPERATIONAL-TEST-PLAN.md` §9** — the executable Phase 10 scenarios, twelve stages
-   of fourteen. Every row NOT VERIFIED, and §9.14 says why running them on the preliminary
-   integration would not count.
-4. **`manuals/`** — six first-draft user manuals with 39 real screenshots.
+Read these four, in this order. They are written to be read without any conversation history.
+
+1. **`RELEASE-READINESS-CHECKLIST.md`** — one page. The twelve conditions, which are satisfied,
+   and **§7's ordered list of what has to happen next**. Start here: it tells you what matters
+   and what does not.
+2. **`PHASE-7-INDEPENDENT-REVIEW.md`** — why Track B's two gates are red, root-caused, with
+   §11's recommended order of work. **Forwardable to Claude 2 as it stands.** The database gate
+   is bookkeeping, not a security defect; twelve of the fourteen browser failures are
+   explained, ten of them order-dependence rather than anything about Phase 7.
+3. **`ACCEPTANCE-TEST-MATRIX.md` §5 and §7** — §5 is the 69 Phase 10 scenarios with their
+   actual outcomes, including the seven places the application refused something and the test
+   was wrong. §7 is the 25 Phase 7-dependent scenarios, prepared with compiling fixtures and
+   not executed.
+4. **`PRODUCTION-RELEASE-PLAN.md` §0** — the one distinction the release turns on: an
+   application rollback does not reverse a migration, and §0 counts why.
+
+Then `INTEGRATION-HANDOVER.md` for the merge itself, `PHASE-9-AUDIT.md` for the usability
+work, `FINAL-OPERATIONAL-TEST-PLAN.md` §10 for the stage-by-stage mapping, `DECISION-LOG.md`
+for the three business decisions the client owes an answer on, and `manuals/` for the nine
+client documents.
 
 **Two standing stops, from §14 of the acceptance order.** Stop for approval before merging the
 completed Phase 7 implementation, and before declaring Phase 9 complete. Neither has been done.
@@ -795,3 +811,115 @@ Full text in `DECISION-LOG.md`. In brief:
    defects, blockers, next steps. A handover that says "tests pass" without a count is not a
    handover.
 6. **Do not classify a phase as PASS if a critical workflow it owns remains broken.**
+
+---
+
+# Session of 7 December 2026 — accelerated operational acceptance
+
+**Branch** `polytos-integration` · **From** `3aba281` · **To** `e7af5bd` · **Seven commits**
+
+What the accelerated acceptance order asked for, and what happened. Written for a session with
+no conversation history.
+
+## The commits
+
+| | What |
+| --- | --- |
+| `a56fb33` | `PHASE-7-INDEPENDENT-REVIEW.md` — read-only investigation of Track B's two red gates |
+| `55561a5` | The Phase 10 lifecycle suite: 69 browser tests, a new `phase-10` Playwright project, 55 screenshots |
+| `56a8926` | `ACCEPTANCE-TEST-MATRIX.md` §5 rewritten with the real A–G results; §7 added with 25 Phase 7-dependent scenarios; `tests/e2e/specs/phase7-acceptance-fixtures.ts` |
+| `ea4e2d8` | Phase 9 review: F9-05 re-verified, the 404 tab title measured |
+| `1a3ba05` | `PRODUCTION-RELEASE-PLAN.md` |
+| `dfb636d` | `RELEASE-READINESS-CHECKLIST.md` — the NO-GO |
+| `78a478f` | `manuals/D7`, `D8`, `D9`, plus three corrections to existing documents |
+| `e7af5bd` | `DECISION-LOG.md` — the three business decisions, and Q4 closed |
+
+## Everything that was executed, with its actual result
+
+**120 browser scenarios, none against a mock, none using a service-role shortcut.** Every one
+signs in through the real login form.
+
+| What | How | Result |
+| --- | --- | --- |
+| Phase 10 lifecycle, empty installation | `E2E_PHASE_10=1 npx playwright test --project=phase-10` | **68 passed, 1 skipped, 0 failed** |
+| Real document upload, real object store | `E2E_STORAGE=1 … --project=document-storage` | **22 passed** |
+| Opening a business from nothing | `E2E_OPENING_BUSINESS=1 … --project=opening-business` | **19 passed** |
+| Fresh installation, membership | `--project=fresh-install` | **11 passed** |
+| Financial book | `npm run certify:financial` | **41 identities: 39 pass, 2 explained, 0 vacuous, 0 fail** |
+| Audit action labels (F9-05) | `npx vitest run tests/unit/audit-action-labels.test.ts` | **7 passed** |
+| Typecheck, lint, format | `tsc --noEmit`, `eslint`, `prettier --check` | clean |
+| CI | run 47812616081 on `1a3ba05` | checks ✅ · database ✅ · security release rehearsal ✅ · browser E2E — check it |
+
+## How to run the Phase 10 suite
+
+The three lines before the fourth are **not optional**. The guard refuses a populated database,
+which is it working.
+
+```bash
+bash tests/e2e/harness/stack.sh down
+rm -f .e2e/state/phase10-*.json
+E2E_OPENING_BUSINESS=1 E2E_PG_DB=lending_phase10_e2e bash tests/e2e/harness/stack.sh up
+source <(E2E_OPENING_BUSINESS=1 E2E_PG_DB=lending_phase10_e2e bash tests/e2e/harness/stack.sh env)
+E2E_PHASE_10=1 npx playwright test --project=phase-10
+```
+
+## Three things about this container, found the hard way
+
+| | |
+| --- | --- |
+| **Docker is installed but not running.** `document-storage` needs it | Start `dockerd` by hand, wait about fifteen seconds, then `docker info` answers. The handover already said this and it is worth repeating |
+| **A test database name must end `_test` or `_e2e`.** | `tests/helpers/test-targets.ts` refuses anything else, and the refusal looks like a harness fault. `lending_ob_check` was rejected; `lending_ob_e2e` was fine |
+| **`stack.sh up` type-checks the whole repository** | So an unused constant in a half-written spec stops the stack coming up. Write the spec completely, then run it |
+
+## What was deliberately not done, and why
+
+| | |
+| --- | --- |
+| **Track B not touched.** | §11. The Phase 7 investigation was read-only. `polytos-finance-agency` is unmoved and Claude 2 is free on it |
+| **Phase 7 not implemented, and not merged.** | §2 and §11. The 25 dependent scenarios are prepared as fixtures and requirements only |
+| **F9-02 and F9-03 not corrected.** | §4 instructs that they stay deferred. Both strings are still at their recorded lines |
+| **P7X-25 not corrected** — the agency money page's category-code literals | A confirmed latent defect on this head, on F16's excluded surface. Recorded in `PHASE-7-INDEPENDENT-REVIEW.md` §6 and as checklist condition 10, and it **must** be fixed before Phase 10 is rerun |
+| **Production not contacted. No backup, no migration, no deployment.** | §5 and §11. `PRODUCTION-RELEASE-PLAN.md` is a procedure and nothing in it has been run |
+| **No PDF generated.** | A printed manual naming payment methods Phase 7 is about to change would put wrong instructions on a desk permanently |
+| **Phase 10 not certified. Production readiness not declared.** | §11 forbids both, and neither is claimed anywhere |
+
+## The findings worth carrying forward
+
+1. **`1200 Loans Receivable` holds principal only.** Interest reaches `4100` when received.
+   G-05 first ran 3,750 short and the books were right. Any future reconciliation must assert
+   both halves — the control account against the principal, **and** that uncollected interest
+   is not on the balance sheet.
+2. **`ML` ships `inactive`, by design.** Its price comes from the membership policy. This is a
+   setup step, now A-16 and §6a of the setup manual. It was found by execution, not review.
+3. **A draft member loan carries no `membership_id`.** `approve_loan` freezes it, so an
+   application cannot assert whose savings it is lent against.
+4. **The terminal loan status is `cleared`, not `closed`.**
+5. **The screenshot register had a numbering collision** — K-47 to K-53 were both held and
+   delivered. The held captures are now K-70 to K-84. Capturing against the old numbers would
+   have overwritten approved screenshots and the manuals would have shown wrong pictures.
+6. **A `metadata` export in a route group's `not-found.tsx` does nothing** in Next 16.4.6.
+   Measured, with a clean rebuild, and the probe reverted. Do not spend that build again.
+7. **Measure the DOM at `load`, not `domcontentloaded`.** The in-application 404 reports zero
+   landmarks before hydration, which looks like a serious accessibility regression and is not.
+
+## Exact next steps
+
+In this order. The first is not this session's to do.
+
+1. **Claude 2 finishes Phase 7.** Forward `PHASE-7-INDEPENDENT-REVIEW.md`; §11 has the order
+   of work. The database gate needs `node scripts/check-database-security.mjs --update` after
+   review, not a security fix.
+2. **Ask the client Q9** — does the business already have customers and live loans? It decides
+   whether the system can go live at all before an import exists. `DECISION-LOG.md`, the
+   section on the three decisions.
+3. **Ask the client to choose a recovery mechanism** — `PRODUCTION-RELEASE-PLAN.md` §7. There
+   is **no recovery point today**, and this does not wait for Phase 7.
+4. **Wednesday: demonstrate, do not release.** `manuals/D9-demonstration-checklist.md`, and
+   §10 of it for the questions that will be asked.
+5. **After Phase 7 certifies:** integrate properly, correct **P7X-25**, rerun all 69 Phase 10
+   scenarios plus the 25 P7X ones, name a release commit, confirm four gates on that SHA, and
+   re-assess `RELEASE-READINESS-CHECKLIST.md` against it.
+6. **Then** the release, by `PRODUCTION-RELEASE-PLAN.md` start to finish, with its §15 record.
+
+**Stop for approval before the final Phase 7 integration, before final Phase 10 certification,
+and before production deployment.**

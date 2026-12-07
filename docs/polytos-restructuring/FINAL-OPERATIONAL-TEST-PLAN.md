@@ -22,6 +22,7 @@ contents.
 | --- | --- |
 | `NOT VERIFIED` | Not run against an integrated build. The default, and the current value of every row. |
 | `PER-TRACK` | Verified on one branch in isolation, with evidence on that branch. Useful, and **not** a substitute: it says nothing about the combined build. |
+| `PRELIM-PASS` | **Added 7 December 2026.** Run, and passed, against the **preliminary** integrated build, on an installation freshly migrated from zero. Stronger than `PER-TRACK`, because the combined build really was exercised. **Still not acceptance:** §2 of the accelerated order requires every scenario to be rerun against the **final** integrated release, and the Phase 7 half of the system is not in the build that passed. |
 | `PASS` / `FAIL` | Only after a run against the integrated branch, with a log or screenshot named. |
 
 Where a row says `PER-TRACK`, the evidence is named so a reader can see what *is* already
@@ -666,7 +667,8 @@ code has to be rewritten.
 
 ### 9.14 What §9 does not claim
 
-- **That any of it has been run.** None of it has. Every row is `NOT VERIFIED`.
+- **That any of it has been run.** *(Superseded — see §10. Most of it has now been run against
+  the preliminary integrated build. The rest of this section's cautions stand unchanged.)*
 - **That running it on the preliminary integration would count.** It would not. §8 of the
   acceptance order is explicit, and so is this section: acceptance is run on the final
   integrated release or it is not acceptance.
@@ -674,3 +676,91 @@ code has to be rewritten.
   taken from the suites that assert them, so that a person running this can search for the
   words they will actually see. Phase 7 and Phase 9 may change some. A label that has moved is
   not a failure of the step; it is a line in this document to correct.
+
+
+---
+
+## 10. What has actually been run — the preliminary Phase 10 execution
+
+**Added 7 December 2026.** §1 of the accelerated acceptance order authorized implementing and
+executing the Phase 10 scenarios against the certified preliminary integrated application,
+using this document as the source of requirements, and asked for *"executable, repeatable
+browser scenarios rather than … manual checklists alone."*
+
+### What was built
+
+`tests/e2e/specs/phase10-lifecycle.write.spec.ts` — **69 tests**, in a Playwright project of
+its own, `phase-10`.
+
+| | |
+| --- | --- |
+| **Starting state** | An installation holding nothing but the bootstrapped Owner account. Not a seeded fixture |
+| **The guard** | `beforeAll` refuses to run unless that is actually true: exactly one non-client `user_roles` row, and the Owner still owing a password change. **The suite cannot quietly certify a database somebody else wrote** |
+| **Roles** | Owner, Manager, Secretary/Treasurer, a customer and a member — each signing in through the real login form, each with their own session |
+| **Result** | **68 passed · 1 skipped · 0 failed**, in about three minutes |
+| **Evidence** | 55 screenshots, `evidence/phase-10/scenario-a` … `scenario-g` |
+| **Commit** | `55561a5` |
+
+### How this document's stages map to the scenarios that were run
+
+| §9 stage | Phase 10 scenario | Tests | Status |
+| --- | --- | --- | --- |
+| 9.1 Stage 1 — the business opens | **A-01 … A-04**, and **A-07** (the ordinary lending requirements) | 5 | `PRELIM-PASS` |
+| 9.2 Stage 2 — the staff exist | **A-05, A-06**, and `B-01`, `C-01` for their first sign-ins | 4 | `PRELIM-PASS` |
+| 9.3 Stage 3 — the books open | **A-08** (the applicable financial accounts), **A-09** (the chart of accounts, every cash account postable), **B-02 … B-06** | 7 | `PRELIM-PASS` |
+| 9.4 Stage 4 — membership is configured | **A-10 … A-16** | 7 | `PRELIM-PASS` — and A-16 is a step this document did not have; see below |
+| 9.5 Stage 6 — the first customer | **C-02 … C-06** | 5 | `PRELIM-PASS`, with C-04 skipped |
+| 9.6 Stage 7 — the first member | **E-01, E-02** | 2 | `PRELIM-PASS` |
+| 9.7 Stage 8 — ordinary lending, end to end | **D-01 … D-11** | 11 | `PRELIM-PASS` |
+| 9.8 Stage 9 — member lending and savings | **E-03 … E-10** | 8 | `PRELIM-PASS` |
+| 9.9 Stage 10 — benefits | — | 0 | **NOT RUN.** A-14 saves the benefit decisions; no claim is lifecycled. The benefit path is covered by `phase4-*` on the seeded stack |
+| 9.10 Stage 12 — the books close | **G-01 … G-11** | 11 | `PRELIM-PASS` |
+| 9.11 Stage 13 — the boundaries hold | **F-01 … F-09** | 9 | `PRELIM-PASS` |
+| 9.12 Stage 14 — on a phone and a tablet | — | 0 | **NOT RUN in this suite.** The `phase-10` project is desktop only, deliberately: the lifecycle is serial and tripling it would triple a three-minute run to no new purpose. Viewport coverage is the `tablet` and `mobile` projects', which run in CI |
+| 9.13 the two unprepared stages | — | — | Unchanged |
+
+**The column adds to 69**: 5 + 4 + 7 + 7 + 5 + 2 + 11 + 8 + 11 + 9. Every test in the suite is
+accounted for against a stage of this plan, and the two stages with none are named above with
+the reason.
+
+### The one step this document was missing
+
+**Stage 4 needed one more step than it listed:** the Owner must put the member loan product on
+offer. `ML` ships `inactive` because `interest_source = 'membership_policy'` — until the
+membership decisions exist the product has no price, so a business that could offer it earlier
+could write a member loan on terms nobody had chosen.
+
+This was found by execution, not by review: E-05 failed on a correctly configured installation
+with every policy decision made, and the screen said why — *"The member loan product is still
+inactive, so it cannot be applied for — activating it on the Loan Products screen is the last
+step."* It is now **A-16**, and it has been added to the client's setup manual as §6a of
+[*Opening a business*](manuals/D6-opening-a-business.md).
+
+### Seven refusals, and why each was the application being right
+
+Getting to green took ten corrections. **Seven were corrections to the tests**, and in every
+one of those cases the application refused something correctly. They are tabulated with their
+reasons in `ACCEPTANCE-TEST-MATRIX.md` §5. The one worth repeating here, because it is a
+financial-control finding rather than a test bug:
+
+> **G-05 first ran 3,750 short, and the books were right.** `1200 Loans Receivable` holds
+> principal only; interest reaches `4100 Interest Income` when it is received. Booking
+> contractual interest as a receivable would record as an asset money the business has not
+> earned and may never collect, and would report a profit on a loan the day it was written. The
+> reconciliation now asserts both halves: the control account agrees with the principal, **and**
+> uncollected interest is not on the balance sheet.
+
+### What is still required before Phase 10 can be certified
+
+1. **Rerun all 69 against the final integrated release.** Not this build — the one with Phase 7
+   in it. This is §2 of the order and it is not negotiable.
+2. **Implement and run the 25 Phase 7-dependent scenarios** — `ACCEPTANCE-TEST-MATRIX.md` §7.
+   Fixtures are prepared and compile today; the specs cannot be written against interfaces that
+   are not on the branch.
+3. **Run C-04's upload** on a stack with an object store, or accept the separately certified
+   `document-storage` project (22 passed, re-run 7 December) as its evidence.
+4. **Correct P7X-25** before step 1 — the agency money page decides a provider's module by
+   comparing its category code against literals, which F16 made a column to avoid.
+
+**Phase 10 is NOT complete**, and `RELEASE-READINESS-CHECKLIST.md` records it as condition 4,
+not satisfied.
