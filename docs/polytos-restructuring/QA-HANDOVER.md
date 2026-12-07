@@ -33,6 +33,28 @@ grounds than `RELEASE-READINESS-CHECKLIST.md` records — see `QA-RELEASE-REVIEW
 | **Build under test** | `6490772` — *"TRIAL MERGE — DO NOT PUSH"* | A disposable local merge in `/home/user/polytos-trial`, **never pushed**, per §5 of the order. Ten conflicts resolved by `INTEGRATION-HANDOVER.md` §2's rule; no functionality dropped |
 | **QA branch head** | see `git log -1 polytos-release-qa` | Contains **only** test code, fixtures, evidence and this documentation. No application file is modified on it |
 
+### Reassessment run, 7 December 2026 — against **certified** Phase 7
+
+| | Commit | Note |
+| --- | --- | --- |
+| **Integration head** | `b6cd2ec34a6612f565a676838c1372676d77c8f4` | `origin/polytos-integration`. **Does not contain Phase 7** |
+| **Phase 7, certified** | `3d0e2c8d47cc28783d95416af5d1913040f46c61` | `origin/polytos-finance-agency`. Four green CI gates, run **47876804356** — checks, database, browser, security release rehearsal, all success. Read directly, not accepted on report |
+| **Build under test** | `ef85a4911f66beaac18e78c733f2d3f2d73cd438` — *"DISPOSABLE trial merge"* | Local worktree `/home/user/polytos-trial`, branch `qa-trial-local`, **never pushed**. Ten conflicts resolved by `FINAL-INTEGRATION-RUNBOOK.md` §2; QA-D4 fixed with `channelLabel(channels, code)` so the build typechecks. `npm run typecheck` clean |
+| **Test code** | `polytos-release-qa` at `6b29fe5` and later | The suite's own defects (QA-D6) corrected first — see §5 |
+
+**Result: 43 passed, 0 failed, 2.4 minutes**, on a freshly seeded installation.
+All 25 §7 scenarios, the three §6 inspections and the role setup.
+
+**Independent financial reconciliation of that run:** **33,724,343 debits =
+33,724,343 credits, difference 0**, over 743 journal lines. Float segregated line by
+line, with one provider's two lines independently at 1,250,000 and 0.
+
+**Withdrawal fee modes:** 11 of 12 independent acceptance tests pass; **FM-UI** fails
+because no screen reaches the fee mode. Ten real postings and one reversal.
+
+**This is still not a certification.** It is a trial merge. The final integrated
+release does not exist, and §2 of the order requires the run to be against it.
+
 **The suite has not been run against a final integrated release, because there is not one.**
 Every result below is against the trial merge and must be re-run after Claude 1 integrates
 certified Phase 7 (§10).
@@ -194,6 +216,31 @@ for limits only. **This may be a matrix drift rather than a missing feature**, a
 should decide which: a per-service tariff is a schema change plus a counter change, not a
 screen tweak, and two days before delivery is not when to make it. **Recorded, not recommended
 for correction before release. Owner: the client, then Track B.**
+
+**Scope clarified by the client, 7 December 2026. The finding above is not
+withdrawn.** The per-service tariff is **deferred**: it is a schema change plus a
+counter change, and the client has decided it is not work for this release. In its
+place five requirements were approved as the acceptance scope for a transaction
+service, and all five are met by mechanisms Phase 4E and Phase 7 already shipped —
+**no competing commission implementation was introduced to satisfy them:**
+
+| | Approved requirement | Where it is met | Verified by |
+| --- | --- | --- | --- |
+| 1 | Manually entered transaction fees | `agency_transactions.customer_fee`, entered per transaction at the counter | **FM-1, FM-1b, FM-2, FM-3, FM-6** — real postings at 500, 600, 400 and 0 UGX |
+| 2 | Correct configured provider commission terms | The provider's approved `commission_rate_bps`, in force once the terms are approved and the provider is no longer provisional | **P7X-15** — a real day's trading, 750,000 × 90 bps = **6,750**, credited to the category's own 4500-series account and to no other |
+| 3 | Authorized commission exceptions | `authorise_agency_commission_exception(…)`, SECURITY DEFINER, recording `commission_exception_amount`, `_by`, `_reason` and `_evidence` | **P7X-10** — the authorized route exists and every column an audit needs is on the transaction |
+| 4 | Configurable service-specific limits | `agency_transaction_types.max_single_transaction`, per service | **P7X-10** (three services, three directions, three different ceilings) and **P7X-11** (a transaction outside one is refused, naming the limit) |
+| 5 | Accurate historical accounting | `commission_rate_bps_applied`, `commission_model_applied` and `commission_basis_applied` are snapshotted onto each transaction as it posts | **P7X-10** (the snapshot columns exist) and **P7X-17** (the agency position reconciles against the authoritative records) |
+
+**Independent financial reconciliation of the revised scope.** The book these
+transactions were written into balances to the shilling — see §7 — and **FM-7b**
+re-asserts it after the fee-mode scenarios, which post and then reverse real money.
+**FM-7** proves a reversal returns the drawer, the fee income and the float to
+exactly where they were.
+
+**P7X-10 now asserts the five approved requirements** rather than the per-service
+tariff, and its body records the original wording, this deferral and the reason, so
+the history is in the test as well as in this report.
 
 ### QA-D4 — a **silent** merge conflict that only `typecheck` catches · **CONFIRMED** · blocks the final integration, not the application
 

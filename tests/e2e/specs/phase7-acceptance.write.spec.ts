@@ -303,6 +303,44 @@ const DIRECTIONS: Readonly<Record<string, RegExp>> = {
  * registered "Insurance premiums" would offer two identical options and a
  * chooser would silently take the first.
  */
+/**
+ * Wait until a registry write has actually landed, by reading the register.
+ *
+ * Completion is read from the database, never from the page, because every
+ * DOM signal available here is unreliable for this purpose:
+ *
+ *   * a success *sentence* can be matched by static prose. `/Provider
+ *     registered/i` also matches the copy on `/agency/providers` -- "...so a
+ *     provider registered on this screen had nothing it could actually do" --
+ *     so it was satisfied the instant the page loaded, and P7X-03 read
+ *     `agency_service_providers` about half a second before the row existed;
+ *   * the submit button settling is defeated by revalidation, which
+ *     re-renders the panel and can replace or duplicate the form the locator
+ *     was resolved against.
+ *
+ * The register is the thing the scenario is actually asserting about, and it
+ * is the one place neither copy nor a re-render can move. A helper that
+ * returns before its own submission lands is a measuring instrument that
+ * cannot be trusted in either direction, which is the whole of the problem.
+ */
+async function waitForRegister(
+  sql: string,
+  params: readonly unknown[],
+  what: string,
+): Promise<void> {
+  const deadline = Date.now() + 30_000;
+  for (;;) {
+    const rows = await queryHarness(sql, params);
+    if (rows.length > 0) return;
+    if (Date.now() > deadline) {
+      throw new Error(`${what} did not reach the register within 30s`);
+    }
+    await new Promise((resolve) => {
+      setTimeout(resolve, 250);
+    });
+  }
+}
+
 async function registerCategory(
   page: Page,
   fixture: typeof NEW_CATEGORY,
@@ -346,6 +384,18 @@ async function registerCategory(
   await form.getByLabel(/^Because\*/i).fill('P7X acceptance scenario.');
   await form.getByRole('button', { name: /^register the category$/i }).click();
 
+  // Without this the helper returned while the action was still in flight,
+  // the next scenario loaded `/agency/providers` before the category
+  // committed, and its `<select>` was rendered without the option -- which no
+  // amount of waiting on that already-rendered page could ever fix. That is
+  // what failed P7X-19: the category existed, 15 seconds after the chooser
+  // had been built without it.
+  await waitForRegister(
+    `select code from public.agency_provider_categories where code = $1`,
+    [code],
+    `category ${code}`,
+  );
+
   return { code, name };
 }
 
@@ -376,7 +426,11 @@ async function registerProvider(
   await form.getByLabel(/^Agreement reference/i).fill(`${code}-AGR`);
 
   await form.getByRole('button', { name: /^register provider$/i }).click();
-  await expect(page.getByText(/Provider registered/i)).toBeVisible({ timeout: 20_000 });
+  await waitForRegister(
+    `select id from public.agency_service_providers where code = $1`,
+    [code],
+    `provider ${code}`,
+  );
 
   const row = await queryHarnessOne<{ id: string }>(
     `select id::text as id from public.agency_service_providers where code = $1`,
@@ -480,7 +534,11 @@ async function registerService(
   await form.getByLabel(/^Because/i).fill('P7X acceptance scenario.');
 
   await form.getByRole('button', { name: /^register the service$/i }).click();
-  await expect(page.getByText(/Service registered/i)).toBeVisible({ timeout: 20_000 });
+  await waitForRegister(
+    `select code from public.agency_transaction_types where code = $1`,
+    [code],
+    `service ${code}`,
+  );
   return code;
 }
 
@@ -562,6 +620,11 @@ async function topUpFloat(
   await choose(form, /^Funded from$/i, /Cash at Hand|Cash at hand/i);
   await form.getByLabel(/^Provider reference$/i).fill(reference);
   await form.getByRole('button', { name: /^record top-up$/i }).click();
+  await waitForRegister(
+    `select id from public.agency_float_replenishments where provider_reference = $1`,
+    [reference],
+    `float top-up ${reference}`,
+  );
 }
 
 /**
@@ -580,6 +643,14 @@ async function recordAtCounter(
     readonly fee?: number;
     readonly reference: string;
     readonly till?: RegExp;
+    /**
+     * What the form is expected to do with this. `recorded` (the default)
+     * waits for the draft to reach the register; `refused` must not, because
+     * a scenario that asks the counter to break a rule is asserting that no
+     * row is ever written — waiting for one would always time out, and the
+     * refusal it is testing would be reported as a failure.
+     */
+    readonly outcome?: 'recorded' | 'refused';
   },
 ): Promise<void> {
   await visit(page, '/agency/record');
@@ -609,6 +680,19 @@ async function recordAtCounter(
   await form.getByLabel(/^Provider reference/i).fill(options.reference);
 
   await form.getByRole('button', { name: /^record transaction$/i }).click();
+
+  // The same unwaited submission that cost P7X-03 and P7X-19. Here it cost
+  // P7X-15: the draft had not been written when `sendForVerification` looked
+  // for it in `/agency/history`, so a day of trading that posted perfectly
+  // well was reported as a transaction that never happened — and P7X-16 and
+  // P7X-18 then failed behind it for want of the commission it earns.
+  if ((options.outcome ?? 'recorded') === 'recorded') {
+    await waitForRegister(
+      `select id from public.agency_transactions where provider_reference = $1`,
+      [options.reference],
+      `transaction ${options.reference}`,
+    );
+  }
 }
 
 /** Send a recorded draft for verification, from the register. */
@@ -1731,49 +1815,101 @@ test.describe('P7X — multiple accounts, electronic float and its floor', () =>
      * would make the two indistinguishable."*
      *
      * The fixture gives the two accounts floors of 500,000 and 1,000,000.
-     * `finance_low_balance_thresholds` has an `account_id` column and
-     * `set_low_balance_threshold()` takes `p_account_id`, so the database can
-     * hold a floor per account. The screen is what this scenario asks about.
+     *
+     * ## What changed here, and why
+     *
+     * This scenario used to ask only whether a floor form *offered* either
+     * line, against a field labelled `Cash account*`. That recorded QA-D2:
+     * `/settings/payments` set a floor per cash account **kind**, every
+     * provider float line shares the kind `agency_float`, and so two lines of
+     * one provider could not be given different floors —
+     * `set_low_balance_threshold(p_cash_kind, p_account_id, …)` took an
+     * account and no screen passed one.
+     *
+     * Track B has since added the account chooser. It is **optional** and
+     * labelled **"One account only"**, not required and labelled "Cash
+     * account", so the old locator could never match it and the scenario
+     * would have gone on reporting a corrected defect as open. Rather than
+     * re-point the locator and still assert nothing, this now does the thing
+     * the requirement is about: it sets **two different floors through the
+     * screen** and reads them back from the register. That is a stronger
+     * test than the one it replaces, and it is the one that can tell a fixed
+     * QA-D2 from an unfixed one.
      */
     const provider = recallProvider(PRV, 'P7X-06a');
     const till1 = required(T1, 'P7X-06a');
     const till2 = required(T2, 'P7X-06a');
 
-    const reachable = await signedIn(browser, 'owner', async (page) => {
-      await visit(page, '/settings/payments');
-      await expectNoErrorBoundary(page);
+    const lines = await queryHarness<{
+      till_name: string;
+      code: string;
+      account_id: string;
+    }>(
+      `select a.till_name, la.code, la.id::text as account_id
+         from public.agency_provider_float_accounts a
+         join public.ledger_accounts la on la.id = a.ledger_account_id
+        where a.provider_id = $1 order by a.till_name`,
+      [provider.id],
+    );
+    expect(lines.length, 'P7X-06a did not leave two lines on the provider').toBe(2);
+
+    const wanted = new Map<string, number>([
+      [till1, PROVIDER_ACCOUNTS[0]!.lowBalanceThreshold],
+      [till2, PROVIDER_ACCOUNTS[1]!.lowBalanceThreshold],
+    ]);
+
+    await signedIn(browser, 'owner', async (page) => {
+      for (const line of lines) {
+        const threshold = wanted.get(line.till_name);
+        expect(threshold, `no fixture floor for till ${line.till_name}`).toBeDefined();
+
+        await visit(page, '/settings/payments');
+        await expectNoErrorBoundary(page);
+
+        const form = formWithButton(page, /^set the floor$/i);
+        expect(
+          await form.count(),
+          'no screen sets a low-balance floor at all: /settings/payments ' +
+            'offers no "Set the floor" form',
+        ).toBeGreaterThan(0);
+
+        await choose(form, /^Cash account kind/i, /agency_float/i);
+        // The optional account chooser QA-D2 asked for. Matched on the
+        // ledger account's own code, which begins the option's label, so
+        // this does not depend on how the line was named.
+        await choose(form, /^One account only/i, rx(line.code));
+        await form.getByLabel(/^Running low below/i).fill(String(threshold));
+        await form.getByLabel(/^Because/i).fill('P7X acceptance scenario.');
+        await form.getByRole('button', { name: /^set the floor$/i }).click();
+
+        await waitForRegister(
+          `select id from public.finance_low_balance_thresholds
+            where account_id = $1 and threshold = $2`,
+          [line.account_id, threshold],
+          `floor of ${String(threshold)} on ${line.till_name}`,
+        );
+      }
+
       await shot(page, 'p7x-06-low-balance-register');
-
-      const form = formWithButton(page, /^set the floor$/i);
-      if ((await form.count()) === 0) return false;
-      // Can either line be named on the floor form at all?
-      return (
-        (await offers(form, /^Cash account\*/i, rx(till1))) ||
-        (await offers(form, /^Cash account\*/i, rx(till2)))
-      );
     });
-
-    expect(
-      reachable,
-      'no screen sets a low-balance floor for an individual agency float ' +
-        'line: /settings/payments offers a floor per cash account *kind*, and ' +
-        'every provider float line in the business shares the kind ' +
-        '`agency_float`, so the two lines of one provider cannot be given ' +
-        'different floors. set_low_balance_threshold(p_cash_kind, p_account_id, ' +
-        '…) accepts an account, and no screen passes one.',
-    ).toBe(true);
 
     const floors = await queryHarness<{ till_name: string; threshold: string }>(
       `select a.till_name, t.threshold::text as threshold
          from public.agency_provider_float_accounts a
-         join public.finance_low_balance_thresholds t on t.account_id = a.ledger_account_id
+         join public.finance_low_balance_thresholds t
+           on t.account_id = a.ledger_account_id
         where a.provider_id = $1 order by a.till_name`,
       [provider.id],
     );
+    expect(floors.length, 'the two lines do not both carry a floor of their own').toBe(2);
     expect(
       new Set(floors.map((f) => f.threshold)).size,
-      'the two lines do not carry different floors',
+      'the two lines do not carry different floors, so a warning on one ' +
+        'could not be told from a warning on the other',
     ).toBe(2);
+    for (const floor of floors) {
+      expect(Number(floor.threshold)).toBe(wanted.get(floor.till_name));
+    }
   });
 
   test('[P7X-13] trading draws the float down line by line', async ({ browser }) => {
@@ -2131,7 +2267,7 @@ test.describe('P7X — services, commission, settlement and retirement', () => {
   const TILL = 'trade.till';
   const SVC = 'trade.services';
 
-  test('[P7X-10] three services on one provider, each with its own ceiling', async ({
+  test('[P7X-10] three services, their own ceilings, and the QA-D3 revised scope', async ({
     browser,
   }) => {
     forget('trade.');
@@ -2218,24 +2354,113 @@ test.describe('P7X — services, commission, settlement and retirement', () => {
       expect(Number(row?.ceiling)).toBe(service.maximumAmount);
     }
 
-    // §7 also asks for a fee and a commission *per service*. The register
-    // holds neither: `agency_transaction_types` carries
+    // ===================================================================
+    // QA-D3 — the approved scope clarification
+    //
+    // THE ORIGINAL FINDING STANDS AND IS NOT WITHDRAWN. §7 as written asks
+    // each service to carry "its own fee, commission and limits".
+    // `agency_transaction_types` carries the limits alone: it has
     // `max_single_transaction` and `requires_approval_above` and no price
-    // column, and the counter takes the customer fee per transaction while
-    // the commission rate is the provider's. Asserted here so the gap is a
-    // recorded outcome rather than an omission.
-    const priced = await queryHarness<{ column_name: string }>(
-      `select column_name from information_schema.columns
-        where table_schema = 'public' and table_name = 'agency_transaction_types'
-          and (column_name like '%fee%' or column_name like '%commission%')`,
+    // column of any kind. A per-service tariff is a schema change plus a
+    // counter change, and QA-D3 recorded it as a specification gap of low
+    // severity, probably matrix drift.
+    //
+    // The client has since DEFERRED the per-service tariff and approved a
+    // revised acceptance scope of five requirements in its place. This test
+    // now asserts those five. The deferral is a decision about what the
+    // release must do, not a finding that was wrong, so QA-D3 stays in
+    // `QA-HANDOVER.md` §5 and in `QA-RELEASE-REVIEW.md` with its original
+    // wording and this clarification recorded beside it.
+    //
+    // No competing commission implementation is introduced here: every
+    // mechanism asserted below is the one Phase 4E and Phase 7 already
+    // shipped.
+    // ===================================================================
+    const columnsOf = async (table: string): Promise<readonly string[]> => {
+      const rows = await queryHarness<{ column_name: string }>(
+        `select column_name from information_schema.columns
+          where table_schema = 'public' and table_name = $1`,
+        [table],
+      );
+      return rows.map((r) => r.column_name);
+    };
+
+    const onTransaction = await columnsOf('agency_transactions');
+    const onType = await columnsOf('agency_transaction_types');
+
+    // 1. Manually entered transaction fees. Entered per transaction at the
+    //    counter, which is where the clarification puts them.
+    expect(
+      onTransaction,
+      'QA-D3.1: a transaction carries no manually entered customer fee',
+    ).toContain('customer_fee');
+
+    // 2. Correct configured provider commission terms. The provider's
+    //    approved terms are the ones in force; P7X-15 proves the arithmetic
+    //    on a real day's trading (750,000 × 90 bps = 6,750) and P7X-17
+    //    reconciles it against the authoritative records.
+    const terms = await queryHarnessOne<{
+      bps: string | null;
+      provisional: boolean;
+    }>(
+      `select commission_rate_bps::text as bps, is_provisional as provisional
+         from public.agency_service_providers where id = $1`,
+      [provider.id],
     );
     expect(
-      priced.map((c) => c.column_name),
-      'a service carries no fee and no commission of its own: §7 asks each ' +
-        'service to carry "its own fee, commission and limits", and the ' +
-        'register holds the limits alone — the customer fee is entered per ' +
-        "transaction at the counter and the commission rate is the provider's",
-    ).not.toEqual([]);
+      Number(terms.bps),
+      'QA-D3.2: the provider does not carry the commission terms approved for it',
+    ).toBe(MONEY.commissionBps);
+    expect(terms.provisional, 'QA-D3.2: the approved provider is still provisional').toBe(
+      false,
+    );
+
+    // 3. Authorized commission exceptions. An exception is a named, evidenced
+    //    act by somebody entitled to make it, not an editable number.
+    const exceptionRpc = await queryHarness<{ proname: string }>(
+      `select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+        where n.nspname = 'public'
+          and p.proname = 'authorise_agency_commission_exception'
+          and p.prosecdef`,
+    );
+    expect(
+      exceptionRpc.map((r) => r.proname),
+      'QA-D3.3: there is no authorized route to a commission exception',
+    ).toEqual(['authorise_agency_commission_exception']);
+    for (const column of [
+      'commission_exception_amount',
+      'commission_exception_by',
+      'commission_exception_reason',
+      'commission_exception_evidence',
+    ]) {
+      expect(
+        onTransaction,
+        `QA-D3.3: an exception does not record ${column}, so it could not be audited`,
+      ).toContain(column);
+    }
+
+    // 4. Configurable service-specific limits. Already proved above: three
+    //    services, three directions, three different ceilings, and P7X-11
+    //    refuses a transaction outside one and names the limit.
+    expect(onType, 'QA-D3.4: a service carries no limit of its own').toContain(
+      'max_single_transaction',
+    );
+
+    // 5. Accurate historical accounting. The terms in force are written onto
+    //    each transaction as it posts, so a later change of rate cannot
+    //    restate what was already earned — which is what makes the history
+    //    accurate rather than merely stored.
+    for (const column of [
+      'commission_rate_bps_applied',
+      'commission_model_applied',
+      'commission_basis_applied',
+    ]) {
+      expect(
+        onTransaction,
+        `QA-D3.5: ${column} is not snapshotted, so a change of terms would ` +
+          'restate commission already earned on posted transactions',
+      ).toContain(column);
+    }
   });
 
   test('[P7X-11] a transaction outside a service limit is refused, naming the limit', async ({
@@ -2257,6 +2482,9 @@ test.describe('P7X — services, commission, settlement and retirement', () => {
         amount: ceiling + 1,
         reference,
         till: rx(till),
+        // The service ceiling is checked as the draft is written, so this
+        // one never reaches the register — which is the assertion.
+        outcome: 'refused',
       });
 
       // §7: *"Refused, naming the limit that was exceeded and which service
