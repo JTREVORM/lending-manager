@@ -1418,13 +1418,33 @@ test.describe('the operating branch', () => {
       await cashier.page.getByLabel(/provider reference/i).fill(refMix);
       // Now move the branch back to Head Office without touching the till,
       // which React would normally re-render away.
-      await cashier.page
+      const headOffice = await cashier.page
         .getByLabel('Branch', { exact: true })
         .evaluate((select, value) => {
           const field = select as HTMLSelectElement;
           const option = [...field.options].find((o) => o.text.startsWith(value));
-          if (option !== undefined) field.value = option.value;
+          if (option === undefined) return null;
+          field.value = option.value;
+          return option.value;
         }, HEAD_OFFICE);
+      expect(
+        headOffice,
+        'Head Office is not offered in the branch picker',
+      ).not.toBeNull();
+
+      // The select alone is no longer what the action reads. The withdrawal-fee
+      // correction (`d05539f`) added `<input type="hidden" name="branchId">`
+      // beside it, carrying React state, and the form submits that — so moving
+      // the select on its own now sends a *consistent* branch and till, which
+      // the database has no reason to refuse, and this test would pass through
+      // the very path it exists to close. A stale page or a hand-made request
+      // carries the mismatched value here, so this is where it has to be put.
+      await cashier.page
+        .locator('form input[name="branchId"]')
+        .first()
+        .evaluate((input, value) => {
+          (input as HTMLInputElement).value = value!;
+        }, headOffice);
       await cashier.page.getByRole('button', { name: /record transaction/i }).click();
 
       await expect(

@@ -21,18 +21,20 @@ certified"*. Phase 7 is now merged, and that condition has moved.
 >
 > The three that are not satisfied are of two different kinds, and the distinction matters:
 >
-> - **Condition 5** is mechanical. Three of the four gates are green on `9f3e9f2`; the `browser`
->   gate is still running, and three documentation commits are not yet pushed, so **the final
->   release commit does not exist yet**. This closes by itself, with a gate run and no further
->   work.
+> - **Condition 5** is the only one left that is not the client's. Three of the four gates are
+>   green on `9f3e9f2`; the `browser` gate came back **red on two tests**, both of them test
+>   defects caused by the withdrawal fee correction rather than faults in the application. Both
+>   are reproduced, fixed and under verification. **It is not closed until a gate run on the
+>   pushed release commit is green.**
 > - **Conditions 11 and 12 are the client's**, and neither can be closed from here. Condition 12
 >   is approval of the release and recovery procedures. Condition 11 is measured *at* the
 >   release, not before it.
 >
-> **Nothing on this list is now waiting on development work.** The integration is complete, both
+> **No application code is waiting to be written.** The integration is complete, both
 > development histories are preserved, Phase 9 and Phase 10 are finished, and the P7X acceptance
-> suite passes 43 of 43 on this head. What remains is one gate run, two client decisions, and a
-> production database that has still never been read.
+> suite passes 43 of 43 on this head. The two gate failures were in tests and the fixes are in
+> tests. What remains is one green gate run, two client decisions, and a production database
+> that has still never been read.
 
 ### What a release on Wednesday morning would actually mean
 
@@ -49,11 +51,11 @@ certified"*. Phase 7 is now merged, and that condition has moved.
 
 | # | Condition | State | Evidence, or what is missing |
 | --- | --- | --- | --- |
-| 1 | **Phase 7 certified** | ⚠️ **SATISFIED IN SUBSTANCE — the last gate is still running** | Phase 7 is merged into `polytos-integration`, F16 and F17 both. On this head: typecheck, lint and formatting clean; **3094** unit and integration tests pass; **23 database projects, 115 files, 2885 tests, 0 failures**; production build passes; and the **P7X acceptance suite passes 43 of 43**, against Track C's 38-of-43 on a trial merge. Three of the four CI gates are green on `9f3e9f2`; the `browser` gate is in progress. **Formal certification of the Phase 7 branch was Claude 2's to declare and was never declared**; what is evidenced here is the integrated result, not that declaration |
+| 1 | **Phase 7 certified** | ⚠️ **SATISFIED IN SUBSTANCE — the last gate is still running** | Phase 7 is merged into `polytos-integration`, F16 and F17 both. On this head: typecheck, lint and formatting clean; **3094** unit and integration tests pass; **23 database projects, 115 files, 2885 tests, 0 failures**; production build passes; and the **P7X acceptance suite passes 43 of 43**, against Track C's 38-of-43 on a trial merge. Three of the four CI gates are green on `9f3e9f2`; the **`browser` gate came back red — 2 failed of 1557**, and both failures were test defects caused by the withdrawal fee correction, reproduced locally and fixed in the tests, not the application (`integration/STEP-6-WITHDRAWAL-FEE.md`). **No gate has yet run on a commit carrying those fixes.** And **formal certification of the Phase 7 branch was Claude 2's to declare and was never declared**; what is evidenced here is the integrated result, not that declaration |
 | 2 | **Final integration complete** | ✅ **SATISFIED** | Both tracks merged per `FINAL-INTEGRATION-RUNBOOK.md`. The **ten conflicts** resolved and recorded one by one in `integration/STEP-1-2-MERGE-RESOLUTION.md`; **neither track's history was overwritten** — both are reachable; **257 migrations, no duplicate timestamps**; Track C's test commits and the QA-D4 portal graft incorporated; the withdrawal fee correction integrated with its own record in `integration/STEP-6-WITHDRAWAL-FEE.md`. One genuine merge-introduced defect was found and fixed: P4-25 read a `cash_at_hand` column that F17 had replaced with a row |
 | 3 | **Phase 9 complete** | ✅ **SATISFIED** | F9-02 and F9-03 — the two the client's earlier order held until this integration — are done, and `PHASE-9-AUDIT.md` records the verdict as **PASS**. F9-01, F9-04, F9-05 and F9-06 were already corrected and are re-verified here. The 404 tab title remains measured and immovable without a 31-file change, and is recorded rather than hidden |
 | 4 | **Phase 10 complete** | ✅ **SATISFIED** | **69 scenarios, 69 passed, 0 skipped, 0 failed** on the integrated head. C-04 was **executed rather than reported as covered by proxy** — the earlier 68-and-1-skipped run had it behind a guard. §5's exact coverage, and the one thing no single run reaches, are set out in `FINAL-INTEGRATION-HANDOVER.md` §5 |
-| 5 | **All four CI gates green on the final release** | ❌ **NOT SATISFIED — mechanical, and closing** | On `9f3e9f2`: security release rehearsal ✅, checks/unit/integration/build ✅, database ✅, **browser E2E in progress**. Three documentation commits are held locally and unpushed, deliberately, so that pushing them does not cancel the running gate under the branch's `cancel-in-progress` concurrency group. **So the final release commit does not yet exist, and a gate green on an earlier SHA does not speak for it.** One further run after the push closes this |
+| 5 | **All four CI gates green on the final release** | ❌ **NOT SATISFIED — mechanical, and closing** | On `9f3e9f2`: security release rehearsal ✅, checks/unit/integration/build ✅, database ✅, **browser E2E ❌ — 2 failed, 1555 passed, 41.3m**. Both failures are now diagnosed, reproduced locally and fixed in the tests. **No gate has run on a commit carrying the fixes, so the release candidate is still unverified by CI.** This is the last condition that is not the client's |
 | 6 | **Real document upload verified** | ✅ **SATISFIED** | `--project=document-storage`, **23 passed, 0 failed**, on this head against the real `supabase/storage-api:v1.28.3` with a live object store. An authorized upload, a retrieval, a refused file type and a refused cross-customer read — not a mock |
 | 7 | **Fresh business setup verified** | ✅ **SATISFIED** | Three independent runs on this head, each on its own isolated database: `opening-business` **19 passed**; `fresh-install` **12 passed**; and Phase 10 Scenario A, which takes a bootstrap-only installation to a business that can lend |
 | 8 | **Financial reconciliation passed** | ✅ **SATISFIED** | **46 identities: 44 pass, 2 explained, 0 vacuous, 0 failures**, on a coherent end-to-end book in its own database. The two explained are composition differences, not discrepancies, and are named |
@@ -197,13 +199,17 @@ No condition is marked satisfied by whoever did the work on it alone.
 
 Steps 1 to 6 of the previous version of this list are done. What is left:
 
-1. **The `browser` gate reports on `9f3e9f2`.** Running now; the other three are green.
-2. **The three held documentation commits are pushed**, and the resulting SHA is named the
-   release candidate. They are held rather than pushed so that they do not cancel the running
-   gate under the branch's `cancel-in-progress` concurrency group — the client's §2 says not to
-   cancel CI through unnecessary documentation pushes.
+1. **The two test defects the `browser` gate found are verified fixed.** Diagnosed, reproduced
+   locally and corrected; a full local `desktop` run is the verification. Both were caused by
+   the withdrawal fee correction and neither is a fault in the application —
+   `integration/STEP-6-WITHDRAWAL-FEE.md`.
+2. **The held commits are pushed**, and the resulting SHA is named the release candidate. They
+   were held while the gate on `9f3e9f2` ran, so as not to cancel it under the branch's
+   `cancel-in-progress` concurrency group — the client's §2 says not to cancel CI through
+   unnecessary documentation pushes.
 3. **The four gates are confirmed green on that SHA**, and condition 5 closes. This is the last
-   item that is anyone's but the client's.
+   item that is anyone's but the client's. Until that run is green, the release candidate is
+   unverified by CI, whatever the local runs say.
 4. **The client decides the recovery point** — `PRODUCTION-RELEASE-PLAN.md` §7. This has been
    available to start since before the integration began and is still not done. It is the item
    protecting the **28 live function bodies** that redeploying cannot restore.

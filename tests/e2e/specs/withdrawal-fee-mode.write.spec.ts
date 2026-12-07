@@ -169,8 +169,27 @@ async function recordWithdrawal(
 
   const till = form.getByLabel(/^Float till$/i);
   if ((await till.count()) > 0) {
-    const first = await till.locator('option').first().getAttribute('value');
-    await till.selectOption(first ?? '');
+    // The *main* till, by name — not whichever option happens to come first.
+    //
+    // Every assertion in this suite names `1320.DEMO_MTN.BR2601`, and that is
+    // the main till's float account: `open_agency_provider_float_account`
+    // leaves the first till's code unsuffixed and gives every later one a
+    // `.T<n>`. Taking the first option was the same answer only while this
+    // provider had one till at this branch — true when this suite ran on its
+    // own, and false in the full browser run, where the Agency specs open six
+    // more at DEMO_MTN/BR2601 before this file is reached. The posting was
+    // never wrong; the expectation was reading a different till's account.
+    const mainTill = await till.evaluate((element) => {
+      const select = element as HTMLSelectElement;
+      // Options read "<till name> — <branch code> (holds N)".
+      const option = [...select.options].find((o) => /^main\s+—/.test(o.text));
+      return option?.value ?? null;
+    });
+    expect(
+      mainTill,
+      'the main DEMO_MTN till at BR2601 is not offered, so the account codes this suite asserts cannot be the ones it posts to',
+    ).not.toBeNull();
+    await till.selectOption(mainTill ?? '');
   }
 
   await form.getByLabel(/^Amount \(UGX\)/i).fill(String(options.principal));

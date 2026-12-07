@@ -131,3 +131,84 @@ The one thing I would note without fixing, because it is not release-critical an
 limits this to genuine defects: the screen could say *why* the preview is blank rather than
 simply blanking it. The counter still gets a clear message, just at post time rather than while
 typing. **Recorded as a nit, not a defect, and not changed.**
+
+---
+
+## Two defects the full browser gate found, and the correction caused both
+
+The `browser` gate on `9f3e9f2` reported **2 failed, 1555 passed**. Both failures trace to this
+correction, and **neither is a fault in the application**. The isolated `withdrawal-fee-modes`
+project and the `[FM-UI]` checks were green throughout, which is exactly why these two survived
+to the gate: each only appears when the correction's code and the Agency suite run together.
+
+### 1. `[FM-2]` asserted one till's account code and posted into another
+
+The failure read:
+
+```
+- "code": "1320.DEMO_MTN.BR2601"
++ "code": "1320.DEMO_MTN.BR2601.T7"
+```
+
+`recordWithdrawal` chose the till like this:
+
+```ts
+const first = await till.locator('option').first().getAttribute('value');
+await till.selectOption(first ?? '');
+```
+
+— **whichever option came first** — while all nine assertions in the suite name
+`1320.DEMO_MTN.BR2601`, which is the *main* till's float account.
+`open_agency_provider_float_account` leaves the first till of a provider-and-branch pair
+unsuffixed and gives every later one a `.T<n>`, so those two agree only while DEMO_MTN has a
+single till at BR2601. That was true when this suite ran on its own and false in the full run.
+Measured on a local reproduction at test 122 of 946:
+
+| Code | Till |
+| --- | --- |
+| `1320.DEMO_MTN.BR2601` | `main` |
+| `1320.DEMO_MTN.BR2601.T2` … `.T7` | six opened by the Agency specs |
+
+All seven active, `main` included, so the main till is still offered. **The posting was correct
+every time** — the money went to the float account of the till the officer selected. The
+expectation was reading a different till's account.
+
+Fixed in the test, by selecting the main till by name and failing loudly if it is not offered.
+Deriving the expected code from the selection instead would have meant threading it through the
+`WATCHED` constant and eight balance-delta assertions — a redesign of the suite, which §1
+excludes, for no gain in what is actually being tested: fee modes at the ordinary counter till.
+
+### 2. The correction silently disabled `agency-money`'s only route to a database guard
+
+`agency-money.write.spec.ts:1328` drives a deliberate branch-and-till mismatch past the screen —
+*"which is what a stale page or a hand-made request would do"* — and expects the database to
+refuse it. It did so by setting the Branch `<select>`'s DOM value directly.
+
+`d05539f`, this correction, added a line beside that select:
+
+```tsx
+<input type="hidden" name="branchId" value={branchId} />
+```
+
+That hidden input carries React state and **it is what the action reads**. Moving the select no
+longer changes what is submitted, so the form sent a *consistent* branch and till, the database
+had nothing to refuse, and the test failed waiting for a refusal that should not have come.
+
+**This is worth separating into two findings.**
+
+The change itself is an improvement: the browser can no longer send a mismatched branch at all,
+which is defence in depth, and the database guard behind it —
+
+> *Float account % belongs to a different branch than the till claiming it.*
+
+— is present and unchanged. Nothing regressed.
+
+But **it removed the browser suite's only exercise of that guard, and nothing failed to say so**
+until the full gate ran. Fixed by poking the hidden input as well as the select, which is what a
+stale page or hand-made request would now carry, restoring the test's intent against the new
+form. The guard is exercised again.
+
+The second finding is the general one, and it is for the client rather than for me to act on: a
+correction scoped to one screen moved a value from a `<select>` into a hidden field, and the only
+thing that noticed was a 41-minute browser gate. The isolated project that was built to verify
+this correction could not have caught it, because the test it broke belongs to another suite.

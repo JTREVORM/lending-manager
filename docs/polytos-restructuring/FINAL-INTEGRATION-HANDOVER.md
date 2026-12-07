@@ -416,8 +416,38 @@ Locally on the same tree: typecheck, lint, format, **3059 unit and integration t
 skipped, 0 failed), **all 22 database projects**, the production build, `audit:money`,
 `check:security` and `certify:financial` all pass.
 
-**The two later commits have no CI result at all.** They were held so as not to cancel the
-browser gate.
+### Run 47910749842, on `9f3e9f2` — the browser gate red again, on two different tests
+
+| Gate | Result |
+| --- | --- |
+| checks, unit/integration, build | **success** |
+| database (real PostgreSQL) | **success** |
+| security release rehearsal (PostgreSQL 17, real Auth) | **success** |
+| browser E2E (production build, fresh seed) | **failure** — 2 failed, 1555 passed, 194 skipped, 41.3m |
+
+The two were `agency-money.write.spec.ts:1328` and `[FM-2]`, and **both trace to the withdrawal
+fee correction**, which is why neither appeared on either track alone. Full diagnosis in
+`integration/STEP-6-WITHDRAWAL-FEE.md`; in short:
+
+- **`[FM-2]`** chose whichever float till came first in the picker and then asserted the *main*
+  till's account code. The same answer only while DEMO_MTN had one till at BR2601 — and the
+  Agency specs open six more before that file is reached. The posting was correct; the
+  expectation read a different till's account. **Reproduced locally**, including the seven-till
+  state the gate saw.
+- **`agency-money:1328`** drives a branch-and-till mismatch past the screen to prove the
+  database refuses it. The correction added `<input type="hidden" name="branchId">`, which is
+  what the action now reads, so moving the `<select>` submitted a consistent pair and there was
+  nothing to refuse. The guard is intact; the test's route to it was gone. **Reproduced
+  locally.**
+
+Both fixed in the tests, neither in the application. **One finding for the client beyond the
+fix:** a correction scoped to one screen moved a submitted value into a hidden field, and the
+only thing that noticed was a 41-minute browser gate — the isolated project built to verify that
+correction could not catch it, because the test it broke belongs to another suite.
+
+**No gate has yet run on a commit carrying these fixes.** The release candidate still needs its
+own four-gate run; that is condition 5, and it is the last item on the list that is not the
+client's.
 
 ---
 
