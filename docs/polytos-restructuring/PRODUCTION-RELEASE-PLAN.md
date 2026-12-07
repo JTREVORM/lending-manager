@@ -52,12 +52,13 @@ The migrations in this release are **forward-only**. There are no down migration
 `20261018000400_installment_coverage_pushdown.sql`) are pushdowns of computation, not
 reversals.
 
-What the fifteen pending migrations actually do to the database, counted from the files:
+What the **twenty-one** pending migrations actually do to the database, counted from the
+files on the merged head `8f58905` (the figure was fifteen before Phase 7 was integrated):
 
 | Change | Count | Reversed by redeploying the old application? |
 | --- | --- | --- |
-| Functions created or **replaced** | 55 | **No.** `create or replace function` overwrites the old body. The old body is gone from the database |
-| Views **replaced** | 11 | **No.** Same reason |
+| Functions created or **replaced** | **88** | **No.** `create or replace function` overwrites the old body. The old body is gone from the database. Measured on the merged head: 88 distinct functions are written, and the catalogue grows by 60, so **28 overwrite a body that is currently live in production** |
+| Views **replaced** | **11** | **No.** Same reason. 19 distinct views are written and the catalogue grows by 8 |
 | Triggers dropped (and re-created) | 14 | **No** |
 | Policies dropped (and re-created) | 4 | **No.** These are **RLS policies** |
 | Functions dropped outright | 1 — `client_portal_account_state(uuid)` | **No.** It is gone |
@@ -170,8 +171,9 @@ comm -13 /tmp/production-versions.txt /tmp/repository-versions.txt
 | Figure | Value |
 | --- | --- |
 | Migrations in the repository at preparation | **251** |
-| Expected to be pending, if production is at 236 | **15** — listed in `COMBINED-MIGRATION-PLAN.md` §4 and in §0 above |
-| Expected to be pending if Phase 7 lands first | **more.** Phase 7's remaining migrations occupy `20261204150000`–`20261204200000` and are not all on this branch |
+| Migrations in the repository on the merged head `8f58905` | **257** |
+| Expected to be pending, if production is at 236 | **21** — the fifteen of `COMBINED-MIGRATION-PLAN.md` §4 plus Phase 7's six. Enumerated in §0 above and proven to apply in order to a 236-baseline database |
+| Expected to be pending now that Phase 7 has landed | **21.** Phase 7's migrations `20261204170000`–`20261204220000` are on this branch and counted above |
 
 **The second list is the release.** Print it, attach it to the release record, and count it.
 If its length is not the number the checklist expects, the release stops and the difference
@@ -316,7 +318,7 @@ returned to, taken after §6's figures were recorded and before any migration is
 | **Supabase Point-in-Time Recovery** | Restore to any second in the retention window | A **paid** add-on on most plans | Only if the client already has it. **Do not enable it** — that is introducing a paid service |
 | **Supabase daily backup** | The last automatic snapshot | Included on paid plans | **Not sufficient alone.** A backup taken last night loses today's trading |
 | **`pg_dump` to a file the client holds** | A complete logical copy, restorable to a new database | Free. Needs somewhere safe to put it, and it is a **file containing every customer's financial records** | **The likely answer**, with the client's agreement on where it is stored |
-| **Nothing** | — | — | **Not acceptable.** §0 shows the fifteen migrations cannot be reversed by redeploying |
+| **Nothing** | — | — | **Not acceptable.** §0 shows the twenty-one migrations cannot be reversed by redeploying |
 
 ### What the client must decide, before the release date
 
@@ -501,8 +503,8 @@ diff /tmp/financial-before.txt /tmp/financial-after.txt
 | `trial_balance_debit` vs `credit` | **Equal.** Always |
 | `unbalanced_entries` | **0.** Always |
 
-**A migration must not change a financial total.** None of the fifteen writes to a financial
-table; they create functions, views, policies and three new tables. If a total moved and no
+**A migration must not change a financial total.** None of the twenty-one writes to a financial
+table; they create functions, views, policies and seven new tables. If a total moved and no
 staff member moved it, **stop and treat it as §14**, not as a discrepancy to investigate
 later.
 
@@ -526,7 +528,7 @@ later.
 | --- | --- |
 | **State** | The previous deployment is still serving. The database has moved |
 | **Do** | Leave the previous deployment in place. Confirm with §10 that it is serving and healthy |
-| **Note** | The old application is now running against the new schema. The fifteen migrations are additive in structure, but **55 functions and 11 views were replaced**, so this is a configuration nobody has tested. Treat it as a degraded state to be left as briefly as possible, not as a safe resting place |
+| **Note** | The old application is now running against the new schema. The twenty-one migrations are additive in structure, but **88 functions are written (28 of them overwriting a live body) and 11 views replaced**, so this is a configuration nobody has tested. Treat it as a degraded state to be left as briefly as possible, not as a safe resting place |
 | **Resolve** | Fix forward and redeploy |
 
 ### 13.3 Something is wrong and it is not clear what

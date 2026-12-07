@@ -225,8 +225,9 @@ export default async function AgencyProviderCategoriesPage({
         A category is not a label. It names the income account every commission earned on
         its providers is recognised in, the liability their customers&rsquo; money is owed
         on, and which of the two Agency modules their transactions belong to. Registering
-        one needs no migration; what it may be mapped to is constrained by the chart of
-        accounts, and anything else is refused by the database rather than by this screen.
+        one is something you can do yourself. It may only point at accounts that are
+        already in the chart of accounts, and that limit is enforced underneath rather
+        than only on this screen.
       </Alert>
 
       <Card>
@@ -341,7 +342,7 @@ export default async function AgencyProviderCategoriesPage({
       <Card>
         <CardHeader
           title="Register a category"
-          description="No migration, and no developer. What the Owner chooses here is constrained to the chart of accounts the business already has."
+          description="Add a category yourself, at any time. You can only point it at accounts that are already in the business's chart of accounts."
           as="h2"
         />
         {accounts.ok ? null : (
@@ -641,7 +642,7 @@ export default async function AgencyProviderCategoriesPage({
                       </TableCell>
                       <TableCell>{revision.action}</TableCell>
                       <TableCell wrap="wrap">
-                        {revision.changedByName ?? 'Installed with the schema'}
+                        {revision.changedByName ?? 'Set up when the system was installed'}
                       </TableCell>
                       <TableCell wrap="wrap">
                         {revision.changes.length === 0 ? (
