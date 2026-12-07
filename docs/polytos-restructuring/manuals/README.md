@@ -97,11 +97,32 @@ What is ready for generation, and what is not:
 | Relative image paths | **Ready**, all pointing into `../evidence/` |
 | Cross-document links | **Ready**, relative, so they survive being rendered together |
 | Line length and table widths | **Checked** against Prettier, so nothing overruns an A4 column |
-| The held chapters | **Outstanding.** D1, D2, D3 need their Agency sections, and D7 needs Sheet 6 |
-| The payment-method screens | **Outstanding.** Five captures to retake |
-| Client approval of the wording | **Outstanding.** These are drafts |
+| The held chapters | **Closed.** D1 §10, D2 §7, D3 §10 and D7 Sheet 6 are written |
+| The payment-method screens | **Closed.** F17 landed and all five are retaken; see §9.3 of the documentation plan |
+| The Agency captures K-70 to K-86 | **Closed.** All seventeen taken, 25 files |
+| Client approval of the wording | **Outstanding.** These are drafts, and only the client can close this |
+| A renderer | **Ready.** `scripts/build-manual-pdfs.mjs` |
 
-**When those three are closed**, generate in this order, so the result is reviewable:
+**Two of the three are closed.** The third is not ours to close, and it is the only thing left.
+
+### The renderer
+
+`scripts/build-manual-pdfs.mjs` renders all nine, in the order below, with pandoc for the
+Markdown and Chromium's own print-to-PDF for the page — there is no LaTeX engine in the build
+container, and the browser is the one the screenshots were measured in, so the images land at
+the size they were taken at. Each page footer carries the date and the commit, which is this
+file's own requirement rather than a decoration.
+
+It **requires** `--out` and has no default, deliberately: generating into this directory would
+imply the wording is approved. Proven end to end on 7 December 2026 into a scratch directory —
+nine of nine, A4, D1 at 23 pages, D8 at 6 — so when approval lands this is one command, not a
+project.
+
+```
+node scripts/build-manual-pdfs.mjs --out /tmp/manual-pdfs
+```
+
+Generate in this order, so the result is reviewable:
 
 1. D6, then D1, D2, D3 — the three desk manuals and the setup guide, as one bound document
    per role.
