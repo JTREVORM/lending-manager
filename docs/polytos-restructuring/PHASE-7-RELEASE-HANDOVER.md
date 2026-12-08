@@ -25,7 +25,9 @@ and `main` were not modified.
 | `ca1f56f` | Two further future-date fixtures; the boundary suite's own guard loosened | `a2f8e73` |
 | `cfb4fa2` | Prettier formatting of the new suite | — |
 | `c7b78a1` | This handover, and a stale figure citation in the acceptance decisions | — |
-| the last commit on the branch | A fifth client-number assertion, the one CI found — see §5 | `a509106` |
+| `ec597ec` | A fifth client-number assertion, the one CI found — see §5 | `a509106` |
+| `a5daaf8` | The handover's evidence: the schema diff, the revalidation proof, the reconciliation | — |
+| `bd51580` | Formatting of one line in `concurrency-clients` — **the certified commit** | — |
 
 `a2f8e73` is the only commit that changes the schema. It adds one migration,
 `supabase/migrations/20261208000000_business_date_boundaries.sql`, and touches no
@@ -339,14 +341,42 @@ The window was opened at midday, not waited for:
 Also green locally on `cfb4fa2`: `eslint`, `prettier --check`, the unit and
 integration projects (**104 files, 3,030 tests**), and `next build`.
 
-The four GitHub Actions gates were last confirmed green on `3aa2ae4`
-(run **47991117921**), which is the commit that carries FM-7.
+**All four GitHub Actions gates are green on `bd51580`** — run
+**48007457038**, started 2026-12-08T07:04:17Z, conclusion `success`:
 
-Run **48005008053**, on `cfb4fa2`, returned `checks, unit/integration, build`
-and `security release rehearsal` green, and failed `database` on the fifth
-client-number assertion described in §5 — the pre-existing defect, not the
-business-date work. That assertion is corrected in the last commit on the
-branch, and the gates are re-run on it.
+| Gate | |
+| --- | --- |
+| `checks, unit/integration, build` | success |
+| `database (real PostgreSQL)` | success |
+| `browser E2E (production build, fresh seed)` | success |
+| `security release rehearsal (PostgreSQL 17, real Auth)` | success |
+
+`bd51580` is the certified commit.
+
+Two earlier runs on the way there, recorded because each found something:
+
+- **48005008053** (`cfb4fa2`) failed `database` on the fifth client-number
+  assertion of §5 — the pre-existing defect, found by CI and not by grep, after
+  the same project had gone green locally.
+- **48006523252** (`a5daaf8`) failed `checks` on the formatting of one line in
+  the test file corrected for that assertion. `prettier --check` is part of that
+  gate; it was run on this handover and not on the file edited in the same
+  commit. Corrected in `bd51580`.
+
+`3aa2ae4`, the commit carrying FM-7, was also green on all four
+(run **47991117921**).
+
+### What the gates do not certify
+
+Run 48007457038 started at **07:04 UTC**, and every run on this branch has
+started outside 21:00–24:00 UTC. The gates therefore exercise the business-date
+correction only in the hours where `current_date` and `business_date()` agree —
+they cannot, on their own, show that the defect is fixed.
+
+That is what `tests/db/business-date-boundaries.test.ts` is for: it pins its own
+clock, so it tests the window whatever hour CI runs in, and it is inside the
+`db` project that this run's `database` gate just passed. The full in-window
+evidence is the local run above — 21 projects, 2,852 tests, both directions.
 
 ### The financial reconciliation
 
