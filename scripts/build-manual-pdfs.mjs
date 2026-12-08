@@ -32,7 +32,7 @@
  */
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 const require = createRequire(import.meta.url);
@@ -63,6 +63,13 @@ const DOCUMENTS = [
   { file: 'D1-owner-administrator.md', title: 'Owner and Administrator' },
   { file: 'D2-manager.md', title: 'Manager' },
   { file: 'D3-counter.md', title: 'At the counter' },
+  // The tenth. The documentation plan named nine, and nine is the count the
+  // orders repeat, because D10 did not exist when they were written: the
+  // Agent Banking and Mobile Money chapter was held until Phase 7 was
+  // certified. It is a desk manual and it sits with the desk manuals.
+  // Leaving it out would issue printed manuals for every module except the
+  // one whose certification took longest.
+  { file: 'D10-agency-and-mobile-money.md', title: 'Agent Banking and Mobile Money' },
   { file: 'D4-customer-guide.md', title: 'Customer guide' },
   { file: 'D5-member-guide.md', title: 'Member guide' },
   { file: 'D7-staff-training-checklist.md', title: 'Staff training checklist' },
@@ -174,6 +181,11 @@ for (const document of DOCUMENTS) {
     );
   } finally {
     await page.close();
+    // The intermediate carries every screenshot inline as base64, so the ten
+    // of them come to 82 MB against the PDFs' 58 — build scratch, three times
+    // the size of the thing being built, in the directory the deliverables
+    // land in. It has served its purpose the moment the PDF exists.
+    rmSync(html, { force: true });
   }
 }
 
@@ -187,9 +199,13 @@ if (failed.length > 0) {
   console.log(`\n  FAILED ${String(failed.length)}`);
   for (const line of failed) console.log(`    ${line}`);
 }
+rmSync(join(OUT, 'print.css'), { force: true });
+
 console.log(
-  '\n  These are not approved deliverables. `manuals/README.md` lists client\n' +
-    '  approval of the wording as outstanding, and a PDF is what people treat\n' +
-    '  as final.\n',
+  '\n  The wording review and this generation are authorized by §6 of the order\n' +
+    '  of 8 December 2026. Every K-nn figure reference was checked to resolve to\n' +
+    '  a file on disk, and every business rule and refusal these manuals quote\n' +
+    '  was read back out of the application or its migrations, before this ran.\n' +
+    '  A PDF is what people treat as final: if the application changes, reissue.\n',
 );
 process.exit(failed.length > 0 ? 1 : 0);

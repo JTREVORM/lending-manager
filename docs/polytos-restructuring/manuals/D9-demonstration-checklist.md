@@ -143,7 +143,7 @@ Use the second device, so the client sees it is genuinely separate.
 
 | Question | Answer |
 | --- | --- |
-| *"Is this finished?"* | "The lending, membership, savings, customer portal and accounting are built and verified. The Agent Banking and Mobile Money provider setup is not finished. I will not show you that part today, because it is still changing." |
+| *"Is this finished?"* | "The lending, membership, savings, customer portal, accounting, and Agent Banking and Mobile Money are all built and verified, and you will see each of them today. Two things are named and not built: loading your existing portfolio as history, and three decisions that are yours to take. I will show you where each of those stands rather than talk around them." |
 | *"Can we start using it on Monday?"* | **Do not say yes.** "The system works, as you have seen. Going live is a separate step with its own checks, and one decision is still outstanding — how we take a recovery point before the change, so that if anything went wrong we could put it back. That decision is yours and I would like to settle it this week." |
 | *"Will our existing data survive?"* | "We have rehearsed the upgrade and every existing staff account, role and setting came through byte-for-byte identical. We have not yet read your live system's own records, and that reading is the first step of the release, before anything is changed." |
 | *"What happens if it breaks after we go live?"* | "If the application is at fault we put the previous version back in minutes. If the database were at fault it is slower and it needs the recovery point in the answer above — which is why that decision matters." |

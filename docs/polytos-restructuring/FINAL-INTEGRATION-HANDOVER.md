@@ -862,18 +862,22 @@ named part of it, which is why the real count was never 11:
 | the five named files | window reproduced | **119 of 119**, from 14 failing |
 | the five named files | plain UTC session | **119 of 119** |
 | `npm run test:db`, all 23 projects | plain UTC session | **2,920 of 2,920, 0 failures** |
-| `npm run test:db`, all 23 projects | window reproduced | **in progress — stated plainly below** |
+| `npm run test:db`, all 23 projects | window reproduced | **2,920 of 2,920, 0 failures — all 23 projects** |
 
 The UTC total is 2,920 against the 2,885 recorded in §9 before this work: the 35 added are the
 new boundary suite, and no existing test was removed to make room for them.
 
-**What the in-window chain has and has not shown.** `npm run test:db` joins its 23 projects with
-`&&`, so the `capital-funding` failure stopped it at project 13. That run therefore proves
-**2,722 of 2,723 across thirteen projects** in the window, and says nothing at all about the
-remaining ten. The thirteenth is fixed and passes 50 of 50 in that same window, but the ten that
-never ran are an open claim, not a closed one, and the chain is being re-run project by project
-so that one failure can no longer hide nine other results. That figure is recorded in §9 when it
-lands; until then no in-window total for the full suite should be quoted.
+**How the in-window total was earned, since it is the claim that matters.** `npm run test:db`
+joins its 23 projects with `&&`, so the first in-window run stopped dead at project 13 on the
+`capital-funding` failure: it proved 2,722 of 2,723 across thirteen projects and said *nothing
+whatever* about the other ten. A chain that reports one failure and hides nine results is not
+evidence, so the window run was redone project by project, each one executed whether or not an
+earlier one failed. All 23 then ran, and all 23 passed.
+
+**The two totals are the same number.** 2,920 of 2,920 at UTC, where the session date and the
+business date agree, and 2,920 of 2,920 with the business date a day ahead of the session's.
+That equality is the whole point: it says the suite's result no longer depends on what hour it
+is run at, which is the property the defect took away and this work gives back.
 
 ### The regression coverage, and proof that it would have caught this
 
