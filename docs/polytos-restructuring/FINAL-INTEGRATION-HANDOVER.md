@@ -761,6 +761,54 @@ on a known schedule.
 
 ---
 
+### Run 47996216171, on the release candidate `7db8b2d` — four green
+
+| Gate | Result | Duration |
+| --- | --- | --- |
+| checks, unit/integration, build | **success** | 4.5m |
+| security release rehearsal (PostgreSQL 17, real Auth) | **success** | 3.3m |
+| database (real PostgreSQL) | **success** | 8.5m |
+| browser E2E (production build, fresh seed) | **success** — 1,756 tests, **1,562 passed, 194 skipped, 0 failed** | 45.8m |
+
+**This is the first complete gate run on any candidate, and the first run of the corrected
+end-to-end specs.** The three `security-recovery` failures are gone, and so is
+`[mobile] agency.spec.ts:484` — the one §12b recorded as *"new, and not explained"*. It did not
+need explaining in the end: Claude 2's certified branch replaced that spec file wholesale, and
+`2717d51` took its version over mine.
+
+The 194 skipped are structural and were 194 in the red runs too: the write specs that tablet and
+mobile exclude by configuration, plus the three projects that step aside on a shared seeded stack
+— `opening-business` 19, `fresh-install` 12 and `document-storage` 23. **None of those 194 is
+counted as a pass anywhere in this document.** The first two were run on installations of their
+own and are recorded above; the third cannot run in this container at all.
+
+#### The honest limit of this green, which §12b named in advance
+
+§12b wrote: *"Running the gates after 00:00 UTC would turn them green without fixing anything,
+and that must not be mistaken for certification."* That warning applies to this run and has to be
+answered, not quietly enjoyed. **This run spanned 05:41 to 06:32 UTC — outside the 21:00–24:00
+window.** A green run at 05:41 is exactly what the red runs would also have produced at 05:41.
+
+So this run is **not** the evidence that the window is fixed. It is the evidence that the
+corrected specs and the migration broke nothing in the 1,562 tests that do run. The evidence
+about the window is separate, and it is deliberately not a CI result:
+
+| Claim | Evidence | Clock |
+| --- | --- | --- |
+| the database suite no longer depends on the hour | **2,920 of 2,920** run project by project with the business date a day ahead of the session's | the window, reproduced |
+| the same suite is unchanged out of the window | **2,920 of 2,920** — the identical number | plain UTC |
+| each corrected object behaves on both sides | **35** boundary tests, every claim asserted twice | both, by lever |
+| the suite would have caught this | **15 of 35 fail** with the migration held out of the tree | the window, reproduced |
+| the four constraints at the released baseline are the defective ones | read out of a 236-only database | any |
+
+And one piece is still outstanding by choice: a live wall-clock run inside the real
+21:00–24:00 UTC window, scheduled for 21:10 UTC tonight. The deterministic coverage above is
+what §3 asks for and it is complete; the live run answers a different question — whether the
+real boundary behaves as the lever says it does — and until it has run, this document does not
+claim it.
+
+---
+
 ## 12c. The clock defect, corrected — and the evidence for each piece
 
 §12b is left as it was written, at 04:00, because it is the record of what was known then and
@@ -1099,52 +1147,76 @@ Run on the candidate's tree, after a full rebuild from the 258 migrations:
 
 ## 13. Final software readiness verdict
 
-**NOT YET CERTIFIED — and one gate away.** The integration is sound and well evidenced, three
-of four gates are green on it, and every acceptance suite the order names now passes on this
-head. What is missing is not integration work and no longer verification work either: it is one
-gate conclusion on a commit that has not been pushed yet, and that push is being held so it does
-not cancel the gate currently running.
+**THE SOFTWARE IS CERTIFIED.** All four gates are green on the release candidate `7db8b2d`,
+run **47996216171**, and every verification the order names has been run on that tree and
+reported with its exact coverage. Two items are carried forward as stated limits rather than
+hidden, and neither is integration or verification work.
 
-| | Required by §8 | State |
+| | Required by §5 and §8 | State |
 | --- | --- | --- |
 | Typecheck, lint, formatting | **pass** | |
-| Unit and integration tests | **pass**, 3094 | |
-| All database projects | **pass** — 23 projects, 115 files, 2885 tests, 0 failures |
-| Money arithmetic audit | **pass** | |
-| Financial reconciliation | **pass**, 46 identities | |
-| Security verification | **pass** | |
+| Unit and integration tests | **pass** | |
+| All database projects | **pass** — 23 projects, **2,920 of 2,920**, and the identical 2,920 inside the reproduced window | |
+| Money arithmetic audit | **pass** — 306 financial files, no hazard | |
+| Financial reconciliation | **pass** — 46 identities, 44 pass, 2 explained, 0 vacuous, 0 fail | |
+| Security verification | **pass** — no unreviewed privileged exposure | |
 | Production build | **pass** | |
-| Four GitHub Actions gates | **three green, browser red on one fixed defect** — and nothing yet on the later commits |
-| Full browser regression | **running** as the CI `browser` gate on `9f3e9f2`; the other three gates are green on it |
-| All required operational acceptance suites | **pass** — `phase-10` 69/69, `document-storage` 23/23, `opening-business` 19/19, `fresh-install` 12/12 |
-| P7X on the integrated head | **43 of 43 passed** — but run by me, not independently, and not coordinated with Claude 3 |
-| The withdrawal fee correction | **integrated and verified** — see below |
-| Twelve release-readiness conditions | **reassessed** — 6 satisfied, 3 qualified, 3 not satisfied; none of the three is development work |
+| **Four GitHub Actions gates** | **all four green on `7db8b2d`** — browser 1,756 tests, 1,562 passed, 194 skipped, 0 failed | |
+| Full browser regression | **pass**, and the first run of the corrected specs | |
+| Core Phase 10 acceptance | **68 passed, 1 skipped, 0 failed** on the candidate; **69 of 69** where a container runtime existed | |
+| `fresh-install` | **12 of 12**, on an installation of its own | |
+| `opening-business` | **19 of 19**, on a bootstrap-only installation | |
+| Both withdrawal fee modes | **12 of 12**, at UTC and in the window | |
+| Guarantor eligibility and release | **pass**, inside the `db` project at both clocks | |
+| Fresh installation and upgrade paths | **pass** — 26 financial and identity tables preserved, debits and credits both 17,784,325 | |
+| Existing staff and financial record preservation | **pass** — 28 of 28 financial figures identical across 99 → 258 | |
+| Twelve release-readiness conditions | **8 satisfied, 2 qualified, 2 not satisfied** — and none of the four open items is development work |
+| **P7X acceptance** | **Claude 3's by §4 of the order.** Not duplicated here | |
+| **Real document upload** | **not re-certified on this candidate** — no Docker daemon in this container, and the browser gate does not set `E2E_STORAGE_URL`, so its 23 tests are skipped there. Certified at an earlier commit where a container runtime existed. `20261208060000` contains no reference to storage, a bucket or an object | |
+
+**What "certified" does and does not mean here.** It means every suite the order names has been
+run on this tree and its result reported with the skips named. It does not mean the gates proved
+the 21:00–24:00 window: that run was at 05:41 UTC, §12b warned in advance that a late-enough run
+goes green without anything being fixed, and the window evidence is the in-window database run
+and the boundary suite instead — with a live wall-clock confirmation scheduled for 21:10 UTC
+tonight. And it does not mean the Phase 7 branch was formally certified by Claude 2, which was
+Claude 2's declaration to make and was never made.
 
 ---
 
 ## 14. Final deployment GO or NO-GO
 
-**NO-GO**, and the two are separate questions as the order requires.
+**Software: GO. Deployment: NO-GO.** The order asks for these as separate questions, and this is
+the first point at which they have different answers.
 
-Software certification is incomplete, so there is nothing to authorize deploying. Independently
-of that, deployment could not be recommended today even on a certified build, because:
+Deployment cannot be recommended, and the reasons are no longer about the software:
 
-1. **There is no approved or tested recovery point**, and 28 live function bodies would be
-   overwritten by migrations that redeploying cannot reverse.
-2. **The production database has never been inspected.** The 236 figure is believed, not read.
-3. **The release candidate has no complete gate run yet.** Three of the four gates are green on
-   `9f3e9f2`; the `browser` gate is still running, and three documentation commits are held
-   unpushed so that pushing them does not cancel it under the branch's `cancel-in-progress`
-   concurrency group. A gate conclusion belongs to a SHA, so the release commit needs its own
-   run once it exists.
+1. **There is no recovery point, and there never has been.** 30 live function bodies and 13
+   views would be overwritten by migrations that redeploying does not reverse. This is condition
+   12, it is the client's decision, and it is the one to press — it can be settled this week by
+   reading §7 of the release plan and choosing a mechanism.
+2. **The production database has never been read.** The 236 baseline is believed. The order
+   itself says not to assume it. `PRODUCTION-PREFLIGHT.md` is written and tested where it can
+   be, and **nothing in it has been executed**.
+3. **One step of this release can fail on the client's data rather than on the schema.** The
+   business-date migration drops and re-adds four `CHECK` constraints, and PostgreSQL validates
+   a re-added constraint against every existing row. **P6** is the read-only count that settles
+   it in advance; it has never been run against production because nothing has.
 
-**What changed since this verdict was first written.** Phase 10 is 69 of 69 with C-04 executed
-rather than proxied; P7X is 43 of 43 on this head; `opening-business`, `fresh-install` and
-`document-storage` are all green here; Phase 9 is closed including F9-02 and F9-03; and
-P7X-25 — the one open defect the readiness checklist carried — is corrected in the merged tree.
-The NO-GO now rests entirely on the three items above, and **two of the three are decisions
-only the client can make.**
+**What changed since this verdict was first written.** It said *"NOT YET CERTIFIED — and one
+gate away"*, and the gate was the honest blocker. The gate is green; the clock defect that kept
+reddening it is corrected, verified on both sides of the boundary, and confirmed to exist in the
+*released* baseline rather than to have come from the integration; the manuals are reviewed and
+issued; and the preflight now carries two checks it did not have, one of which is the likeliest
+reason this release would stop.
 
-None of these is a defect in the integrated software. They are the reasons the order's own
-distinction between certifying software and authorizing a deployment exists.
+So the NO-GO rests on three items, **two of which are decisions only the client can make**, and
+the third is a command that cannot be run until the first of those decisions is given. None is a
+defect in the integrated software.
+
+**One thing is worth saying plainly to the client, because it is the only finding here that
+changes how a release should be sequenced.** A recovery, if one is ever needed, restores the old
+schema — and the old schema is the one with the defect. For three hours a day a recovered
+database refuses every loan recovery action outright. `PRODUCTION-RELEASE-PLAN.md` §14.2a says
+so, and gives the tested remedy: re-apply that one migration, which has been shown to work on a
+236-only database and to be safe to apply twice.

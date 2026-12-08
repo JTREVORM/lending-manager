@@ -62,11 +62,11 @@ certified"*. Phase 7 is now merged, and that condition has moved.
 
 | # | Condition | State | Evidence, or what is missing |
 | --- | --- | --- | --- |
-| 1 | **Phase 7 certified** | ⚠️ **SATISFIED IN SUBSTANCE — the last gate is still running** | Phase 7 is merged into `polytos-integration`, F16 and F17 both. On this head: typecheck, lint and formatting clean; **3094** unit and integration tests pass; **23 database projects, 115 files, 2885 tests, 0 failures**; production build passes; and the **P7X acceptance suite passes 43 of 43**, against Track C's 38-of-43 on a trial merge. Three of the four CI gates are green on `9f3e9f2`; the **`browser` gate came back red — 2 failed, 1555 passed**; both were test defects caused by the withdrawal fee correction, reproduced locally and fixed in the tests, not the application (`integration/STEP-6-WITHDRAWAL-FEE.md`). **On the candidate `b461b66` those two are gone and the passing count rose to 1557**, but the gate is red again on the timezone defect of condition 10. And **formal certification of the Phase 7 branch was Claude 2's to declare and was never declared**; what is evidenced here is the integrated result, not that declaration |
+| 1 | **Phase 7 certified** | ⚠️ **SATISFIED IN SUBSTANCE — one declaration was never made** | Phase 7 is merged into `polytos-integration`, F16 and F17 both. On this head: typecheck, lint and formatting clean; **3094** unit and integration tests pass; **23 database projects, 115 files, 2885 tests, 0 failures**; production build passes; and the **P7X acceptance suite passes 43 of 43**, against Track C's 38-of-43 on a trial merge. **All four gates are now green on the release candidate `7db8b2d`, run 47996216171** — checks 4.5m, security rehearsal 3.3m, database 8.5m, browser 1,756 tests / 1,562 passed / 194 skipped / 0 failed in 45.8m. The browser gate's earlier reds are accounted for one at a time: the two withdrawal-fee test defects (fixed in the tests, not the application), the three `security-recovery` failures (the timezone defect of condition 10, now corrected) and `[mobile] agency.spec.ts:484`, which `2717d51` resolved by taking Claude 2's certified version of that spec file. The remaining open item is a declaration, not a result: **formal certification of the Phase 7 branch was Claude 2's to declare and was never declared.** What is evidenced here is the integrated result, not that declaration |
 | 2 | **Final integration complete** | ✅ **SATISFIED** | Both tracks merged per `FINAL-INTEGRATION-RUNBOOK.md`. The **ten conflicts** resolved and recorded one by one in `integration/STEP-1-2-MERGE-RESOLUTION.md`; **neither track's history was overwritten** — both are reachable; **258 migrations, no duplicate timestamps**; Track C's test commits and the QA-D4 portal graft incorporated; the withdrawal fee correction integrated with its own record in `integration/STEP-6-WITHDRAWAL-FEE.md`. One genuine merge-introduced defect was found and fixed: P4-25 read a `cash_at_hand` column that F17 had replaced with a row |
 | 3 | **Phase 9 complete** | ✅ **SATISFIED** | F9-02 and F9-03 — the two the client's earlier order held until this integration — are done, and `PHASE-9-AUDIT.md` records the verdict as **PASS**. F9-01, F9-04, F9-05 and F9-06 were already corrected and are re-verified here. The 404 tab title remains measured and immovable without a 31-file change, and is recorded rather than hidden |
 | 4 | **Phase 10 complete** | ✅ **SATISFIED** | **69 scenarios, 69 passed, 0 skipped, 0 failed** on the integrated head. C-04 was **executed rather than reported as covered by proxy** — the earlier 68-and-1-skipped run had it behind a guard. §5's exact coverage, and the one thing no single run reaches, are set out in `FINAL-INTEGRATION-HANDOVER.md` §5 |
-| 5 | **All four CI gates green on the final release** | ❌ **NOT SATISFIED — mechanical, and closing** | On `9f3e9f2`: security release rehearsal ✅, checks/unit/integration/build ✅, database ✅, **browser E2E ❌ — 2 failed, 1555 passed, 41.3m**. Both failures are now diagnosed, reproduced locally and fixed in the tests. On the candidate `b461b66`, run 47928179646: checks ✅, security ✅, **database ❌ — 11 tests across 5 files**, **browser ❌ — 4 failed, 1557 passed**. Three of the four browser failures are the condition 10 defect, confirmed on CI inside the 21:00–24:00 UTC window; the fourth, `[mobile] agency.spec.ts:484`, is new and unexplained. Those 11 are the timezone defect in condition 10, not a regression: **zero files under `supabase/`, `lib/`, `app/` or `components/` differ from the commit whose database gate was green.** **Running the gates after 00:00 UTC would turn them green without fixing anything, and that must not be mistaken for certification** |
+| 5 | **All four CI gates green on the final release** | ✅ **SATISFIED — run 47996216171 on `7db8b2d`** | checks/unit/integration/build ✅ 4.5m, security release rehearsal ✅ 3.3m, database ✅ 8.5m, **browser E2E ✅ — 1,756 tests, 1,562 passed, 194 skipped, 0 failed, 45.8m.** The first complete gate run on any candidate, and the first run of the corrected end-to-end specs. The history is kept rather than tidied: `9f3e9f2` was 3 green / browser red on 2 withdrawal-fee test defects; `b461b66` was 2 green / database red on 11 and browser red on 4. All of those are accounted for individually in `FINAL-INTEGRATION-HANDOVER.md` §12b. **One limit of this green is stated rather than left to be noticed: the run spanned 05:41–06:32 UTC, outside the 21:00–24:00 window, so it is not by itself evidence that the window is fixed** — §12b warned in advance that a late-enough run would go green without anything being fixed. The window evidence is separate and deliberately not a CI result: the whole database suite is **2,920 of 2,920 both inside the reproduced window and at plain UTC**, the same number, and a 35-test boundary suite fails 15 of 35 with the migration held out. The 194 skipped are structural, were 194 in the red runs too, and **none of them is counted as a pass anywhere**: `opening-business` 19 and `fresh-install` 12 were run on installations of their own instead, and `document-storage` 23 cannot run in this container |
 | 6 | **Real document upload verified** | ✅ **SATISFIED** | `--project=document-storage`, **23 passed, 0 failed**, on this head against the real `supabase/storage-api:v1.28.3` with a live object store. An authorized upload, a retrieval, a refused file type and a refused cross-customer read — not a mock |
 | 7 | **Fresh business setup verified** | ✅ **SATISFIED** | Three independent runs on this head, each on its own isolated database: `opening-business` **19 passed**; `fresh-install` **12 passed**; and Phase 10 Scenario A, which takes a bootstrap-only installation to a business that can lend |
 | 8 | **Financial reconciliation passed** | ✅ **SATISFIED** | **46 identities: 44 pass, 2 explained, 0 vacuous, 0 failures**, on a coherent end-to-end book in its own database. The two explained are composition differences, not discrepancies, and are named |
@@ -79,20 +79,29 @@ certified"*. Phase 7 is now merged, and that condition has moved.
 
 | | |
 | --- | --- |
-| ✅ Satisfied | **6** — conditions 2, 3, 4, 6, 7, 8 |
+| ✅ Satisfied | **8** — conditions 2, 3, 4, 5, 6, 7, 8, 10 |
 | ⚠️ Satisfied with a stated qualification | **2** — conditions 1, 9 |
-| ❌ Not satisfied | **4** — conditions 5, 10, 11, 12 |
+| ❌ Not satisfied | **2** — conditions 11, 12 |
 
-Previously: 3 satisfied, 3 qualified, 6 not satisfied. The six that were not satisfied were
-blocked, directly or transitively, on Phase 7 not being certified.
+The sequence, kept rather than tidied: 3 satisfied / 3 qualified / 6 not satisfied, then
+6 / 3 / 3, then 6 / 2 / 4, now **8 / 2 / 2**. The six originally unsatisfied were blocked,
+directly or transitively, on Phase 7 not being certified.
 
-**One of the four remaining is development work, and it is condition 10** — the timezone
-defect, which also keeps condition 5 open. Condition 5 cannot close until that is fixed, because
-the only way to a green `database` gate today is to run it in the hours when the defect is
-dormant. Condition 12 can be satisfied this week by the client reading and
-approving the release plan and choosing a recovery mechanism — and it should be, because it is
-the condition protecting the 28 function bodies. Condition 11 can only be satisfied during the
-release itself.
+**Nothing on this list is development work any more.** Conditions 5 and 10 moved together, as
+they always would: the timezone defect is corrected by one forward-only migration and the four
+gates are green on the candidate. What remains:
+
+| | What it needs | Whose decision |
+| --- | --- | --- |
+| **1** | a declaration Claude 2 never made about its own branch. The integrated result is evidenced; the declaration is not a thing this track can issue on another's behalf | Claude 2's, or the client's, to waive |
+| **9** | **reading production**. The 236 baseline is believed, not read, and the order says not to assume it. `PRODUCTION-PREFLIGHT.md` is written, tested where it can be, and **not executed** | the client authorizes read-only contact |
+| **11** | measured **at** the release by its nature. The queries are tested verbatim against a local database at the full migration count | happens during the release |
+| **12** | **a recovery point.** There is still none at all, against 30 live function bodies and 13 views that redeploying cannot restore | the client's, and the one that matters most |
+
+Condition 12 is the one to press. It can be satisfied this week — the client reads the release
+plan, chooses a mechanism from §7's table, and the point is taken and tested — and until it is,
+a release has no remedy. Conditions 9 and 11 both become answerable the moment condition 12's
+sibling authorization, read-only contact, is given.
 
 ---
 
