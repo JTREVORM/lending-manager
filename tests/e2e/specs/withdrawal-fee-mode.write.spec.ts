@@ -780,4 +780,73 @@ test.describe.serial('OD-5 — a withdrawal fee, deducted and collected', () => 
     const { debits, credits } = await trialBalance();
     expect(debits).toBe(credits);
   });
+
+  test('[FM-7] hands the seeded float reading back the account it describes', async ({
+    browser,
+  }) => {
+    /*
+      Housekeeping, and an assertion that it happened.
+
+      The seed leaves an open float reconciliation on this very account: a
+      provider statement 4,000 below the books, recorded by the Owner so that a
+      Manager is the second officer who may certify it. A reading may not be
+      certified once its account has moved — `balance_moved` in
+      `agency_float_reconciliation_register` is
+      `coalesce(bal.balance, 0) <> r.system_closing_balance` — and the screen
+      then says so instead of offering the write-off.
+
+      This file posts four transactions on that account and FM-5 reverses one,
+      so it used to walk away leaving the account three postings from its
+      reading. Nothing here noticed, because the desktop project runs
+      `agency.spec` before this file: alphabetically `agency` precedes
+      `withdrawal`. The mobile project runs it afterwards and ignores every
+      `*.write.spec.ts`, so `agency.spec`'s "writing a difference off is the
+      Owner's" lost its subject and failed there alone — this file's
+      housekeeping becoming another scenario's failure, which is the very
+      thing `releaseCash` above is careful about.
+
+      So the postings still standing are reversed, and the invariant is
+      asserted here rather than left for the mobile project to discover.
+    */
+
+    // The deposit first, and with the drawer topped up: reversing a deposit
+    // pays the customer back in cash, and the withdrawals above have spent
+    // what FM-1 funded.
+    await fundTheDrawer(DEPOSIT.principal + DEPOSIT.fee);
+
+    for (const ref of [deposited, deducted, free]) {
+      const row = await postedRow(ref);
+      await signedIn(browser, 'manager', async (page) => {
+        await visit(page, `/agency/history/${row.id}`);
+        await expectNoErrorBoundary(page);
+        const form = formWithButton(page, /^reverse$/i);
+        await form
+          .getByLabel(/^Reason\*/i)
+          .fill('housekeeping: this spec leaves the seeded float reading intact');
+        await form.getByRole('button', { name: /^reverse$/i }).click();
+        await expect(page.getByText(/Reversed by contra entry/i).first()).toBeVisible({
+          timeout: 20_000,
+        });
+      });
+    }
+
+    // The float account is back where FM-1 found it ...
+    const restored = await snapshot();
+    expect(restored['1320.DEMO_MTN.BR2601']).toBe(before['1320.DEMO_MTN.BR2601']);
+
+    // ... so the seeded reading still describes it, and the screen that offers
+    // its certification still has a difference to offer.
+    const reading = await queryHarnessOne<{ moved: string; status: string }>(
+      `select r.balance_moved::text as moved, r.status
+         from public.agency_float_reconciliation_register r
+        where r.account_code = $1 and r.status = 'open'`,
+      ['1320.DEMO_MTN.BR2601'],
+    );
+    expect(reading.status).toBe('open');
+    expect(
+      reading.moved,
+      'the seeded float reading no longer describes its account, so the float ' +
+        'reconciliation screen has nothing for a second officer to certify',
+    ).toBe('false');
+  });
 });

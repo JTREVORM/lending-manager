@@ -854,7 +854,41 @@ morning in Kampala. But it should be fixed, by giving the tests the same source 
 product uses, and until it is, **run the gates outside 21:00–24:00 UTC** — the accepted Phase 7
 run `47876804356` was green at 17:16 UTC for this reason and no other.
 
-One further thing seen once and not reproducible: `agency.spec.ts:484` on the mobile project
-(*"is told that writing a difference off is the Owner's"*) failed in one run and passed in the
-run before it, and passes in isolation on both this branch and `3d0e2c8`. Treat it as a flake
-until it recurs.
+### 12.7 One further failure, which was this correction's and is fixed
+
+`agency.spec.ts:484` on the mobile project (*"is told that writing a difference off is the
+Owner's"*) failed on this branch. An earlier revision of this section called it a flake. **That
+was wrong**, and the correction matters more than the error: it was a defect introduced by this
+phase's own new spec, and it is now fixed.
+
+**What it was.** The seed leaves one open float reconciliation on `1320.DEMO_MTN.BR2601` — a
+provider statement 4,000 below the books, recorded by the Owner so that a Manager is the second
+officer who may certify it. A reading may not be certified once its account has moved;
+`balance_moved` in `agency_float_reconciliation_register` is
+`coalesce(bal.balance, 0) <> r.system_closing_balance`, and where it is true the screen says so
+instead of offering the write-off. `tests/e2e/specs/withdrawal-fee-mode.write.spec.ts`, which is
+new in `d05539f`, posts four transactions on that account and reverses one, leaving it 59,700
+away from its reading — 47,300 deducted, plus 31,100 free, less 18,700 deposited.
+
+**Why only the mobile project saw it.** With `workers: 1` and `fullyParallel: false` the
+projects run in order. The desktop project runs `agency.spec` before this file, because
+`agency` precedes `withdrawal`; the mobile project runs it afterwards and ignores every
+`*.write.spec.ts`. So the assertion lost its subject at the one width that reads it last, which
+is why `[desktop]` never failed and `[mobile]` did — and why it looked intermittent.
+
+**How it was established.** On a fresh stack the reading is `open`, `balance_moved` `f`,
+variance 4,000. Running the fee-mode spec with the new `[FM-7]` excluded moves the account to
+789,700 against a frozen 730,000 and flips `balance_moved` to `t`; `agency.spec.ts:484` then
+fails locally with the same assertion and the same timeout as CI, and the captured page carries
+the other sentence verbatim — *"account has moved since this reading was taken, so its
+difference no longer describes anything."*
+
+**The fix** is `[FM-7]`, in that same spec: it reverses the three postings left standing, then
+asserts that the float account is back where `[FM-1]` found it and that the seeded reading is
+still `open` with `balance_moved` false. It is test-only — no application file, no migration, no
+privilege — and it states the invariant so the next write spec on that account inherits the
+assertion rather than the defect.
+
+This is the one place where the four green gates on `3d0e2c8` and the gates on this branch
+disagree for a reason that belongs to this phase. The timezone failures in §12.6 are not this
+phase's; this one was.
