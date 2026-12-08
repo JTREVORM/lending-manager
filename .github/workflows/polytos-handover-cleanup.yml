@@ -1,0 +1,312 @@
+name: Polytos handover cleanup
+
+# ===========================================================================
+# Runs scripts/handover-cleanup.mjs against the Polytos production database:
+# discards the demonstration book and keeps the three real staff accounts.
+#
+# MANUAL ONLY, and deliberately so. There is no `push`, `pull_request`,
+# `schedule` or `repository_dispatch` trigger and there must never be one —
+# a commit must not be able to empty a production financial database. The
+# job refuses any other event, so adding a trigger by accident fails closed.
+#
+# WHY THIS WORKFLOW EXISTS
+# The cleanup was rehearsed and certified as a script run with DATABASE_URL
+# set, which assumes an operator holding the production database password.
+# This workflow is the same script, unmodified, run where that password
+# already lives — the repository secrets — so the credential is never copied
+# anywhere new to execute an authorized procedure. It adds no cleanup logic
+# of its own: every guard, refusal and verification is the script's.
+#
+# The connection is resolved exactly as polytos-production-migrations.yml
+# resolves it, for the same reason: the project's direct host is IPv6-only on
+# the free plan and unreachable from a GitHub runner, and Supavisor routes by
+# the tenant encoded in the username `postgres.<project-ref>`, so a connection
+# that authenticates at all has reached this project and no other.
+# ===========================================================================
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'dry-run reports what it would remove and writes nothing. execute performs the cleanup.'
+        type: choice
+        required: true
+        default: dry-run
+        options:
+          - dry-run
+          - execute
+      confirm_project_ref:
+        description: 'Required for execute only: type the project ref lbmgfummtfqivjrjdcbx'
+        type: string
+        required: false
+        default: ''
+      keep_profile_ids:
+        description: 'Comma-separated profile UUIDs to preserve (the three staff).'
+        type: string
+        required: true
+        default: '96e5812f-df40-4fd3-a403-3b7f25349fa9,b1aff2fd-a9a7-4270-83fc-b4bad22b96a7,30d1cd39-f587-429d-a627-d5777bf00137'
+
+permissions:
+  contents: read
+
+# One cleanup at a time. cancel-in-progress is false and load-bearing:
+# cancelling mid-run would abandon the transaction part-way through.
+concurrency:
+  group: polytos-production-cleanup
+  cancel-in-progress: false
+
+env:
+  SUPABASE_CLI_VERSION: '3.4.0'
+  POLYTOS_PROJECT_REF: 'lbmgfummtfqivjrjdcbx'
+  FORBIDDEN_PROJECT_REF: 'fszgwemtgyrbhngajpzm'
+  POOLER_PORT: '5432'
+  NODE_VERSION: '22'
+
+jobs:
+  cleanup:
+    name: ${{ inputs.mode }} against lbmgfummtfqivjrjdcbx
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Refuse any trigger other than a manual dispatch
+        env:
+          ACTOR: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" != "workflow_dispatch" ]; then
+            echo "::error::This workflow ran on '${{ github.event_name }}'. The production cleanup is manual only."
+            exit 1
+          fi
+          echo "Trigger: manual dispatch by $ACTOR."
+
+      - name: Confirm the target before anything else
+        env:
+          MODE: ${{ inputs.mode }}
+          CONFIRM: ${{ inputs.confirm_project_ref }}
+        run: |
+          set -euo pipefail
+          case "$MODE" in
+            dry-run)
+              echo "Mode: dry-run. Nothing will be written."
+              ;;
+            execute)
+              if [ "$CONFIRM" != "$POLYTOS_PROJECT_REF" ]; then
+                echo "::error::Mode 'execute' needs confirm_project_ref set to $POLYTOS_PROJECT_REF. Got '${CONFIRM}'. Nothing was written."
+                exit 1
+              fi
+              echo "Mode: execute, confirmed for $POLYTOS_PROJECT_REF."
+              ;;
+            *)
+              echo "::error::Unknown mode '$MODE'."
+              exit 1
+              ;;
+          esac
+          if [ "$POLYTOS_PROJECT_REF" = "$FORBIDDEN_PROJECT_REF" ]; then
+            echo "::error::The target ref is the superseded testing project. Refusing."
+            exit 1
+          fi
+
+      - name: Validate the keep list is three UUIDs
+        env:
+          KEEP: ${{ inputs.keep_profile_ids }}
+        run: |
+          set -euo pipefail
+          n=0
+          IFS=',' read -ra ids <<< "$KEEP"
+          for id in "${ids[@]}"; do
+            trimmed="$(echo "$id" | tr -d '[:space:]')"
+            if ! echo "$trimmed" | grep -qiE '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'; then
+              echo "::error::'$trimmed' is not a UUID."
+              exit 1
+            fi
+            n=$((n+1))
+          done
+          if [ "$n" -ne 3 ]; then
+            echo "::error::Expected exactly 3 profile UUIDs to keep, got $n."
+            exit 1
+          fi
+          echo "Keeping $n profiles."
+
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install the pinned Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: ${{ env.SUPABASE_CLI_VERSION }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Resolve the session pooler URL for the target project
+        id: resolve
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.POLYTOS_SUPABASE_ACCESS_TOKEN }}
+          DB_PASSWORD: ${{ secrets.POLYTOS_SUPABASE_DB_PASSWORD }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.POLYTOS_SUPABASE_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          # No `set -x` anywhere: the composed URL carries the database password.
+          if [ -z "${SUPABASE_ACCESS_TOKEN:-}" ]; then
+            echo "::error::Secret POLYTOS_SUPABASE_ACCESS_TOKEN is not set."
+            exit 1
+          fi
+          if [ -z "${DB_PASSWORD:-}" ]; then
+            echo "::error::Secret POLYTOS_SUPABASE_DB_PASSWORD is not set."
+            exit 1
+          fi
+
+          link_ok=no
+          if supabase link --project-ref "$POLYTOS_PROJECT_REF" --yes; then
+            link_ok=yes
+          else
+            echo "::warning::supabase link did not complete. Falling back to the Management API for the pooler hostname; the ref guards below still apply."
+          fi
+
+          if [ -f supabase/.temp/project-ref ]; then
+            linked="$(tr -d '[:space:]' < supabase/.temp/project-ref)"
+            echo "Linked project ref: $linked"
+            if [ "$linked" != "$POLYTOS_PROJECT_REF" ]; then
+              echo "::error::Linked to '$linked', expected '$POLYTOS_PROJECT_REF'. Refusing."
+              exit 1
+            fi
+          elif [ "$link_ok" = "yes" ]; then
+            echo "::warning::link reported success but wrote no supabase/.temp/project-ref."
+          fi
+
+          host=""
+          if [ -f supabase/.temp/pooler-url ]; then
+            host="$(grep -oE '[a-z0-9-]+\.pooler\.supabase\.com' supabase/.temp/pooler-url | head -1 || true)"
+            [ -n "$host" ] && echo "Pooler host from supabase/.temp/pooler-url (written by link)"
+          fi
+
+          if [ -z "$host" ]; then
+            api="$(curl -fsS --retry 4 --retry-delay 3 --retry-all-errors \
+                    -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+                    "https://api.supabase.com/v1/projects/$POLYTOS_PROJECT_REF/config/database/pooler" || true)"
+            if [ -n "$api" ]; then
+              host="$(printf '%s' "$api" | grep -oE '[a-z0-9-]+\.pooler\.supabase\.com' | head -1 || true)"
+              [ -n "$host" ] && echo "Pooler host from the Management API"
+            fi
+          fi
+
+          if [ -z "$host" ]; then
+            echo "::error::Could not determine the connection pooler hostname for $POLYTOS_PROJECT_REF. Refusing to guess: a wrong host is what the tenant-not-found failure looks like."
+            exit 1
+          fi
+          echo "Pooler host: $host"
+
+          if ! getent ahostsv4 "$host" >/dev/null 2>&1; then
+            echo "::error::$host has no IPv4 address from this runner."
+            exit 1
+          fi
+
+          user="postgres.$POLYTOS_PROJECT_REF"
+          pw_enc="$(jq -rn --arg p "$DB_PASSWORD" '$p|@uri')"
+          db_url="postgresql://$user:$pw_enc@$host:$POOLER_PORT/postgres"
+
+          echo "::add-mask::$pw_enc"
+          echo "::add-mask::$db_url"
+
+          case "$db_url" in
+            *"$FORBIDDEN_PROJECT_REF"*)
+              echo "::error::The composed connection string references the superseded testing project. Refusing."
+              exit 1
+              ;;
+          esac
+          case "$db_url" in
+            *"://postgres.$POLYTOS_PROJECT_REF:"*) ;;
+            *)
+              echo "::error::The composed connection string does not carry the expected tenant user."
+              exit 1
+              ;;
+          esac
+
+          echo "Target: user=$user host=$host port=$POOLER_PORT db=postgres (password redacted)"
+          echo "db_url=$db_url" >> "$GITHUB_OUTPUT"
+          echo "pooler_host=$host" >> "$GITHUB_OUTPUT"
+
+      - name: Preconditions - 258 migrations applied and storage already empty
+        id: pre
+        env:
+          DATABASE_URL: ${{ steps.resolve.outputs.db_url }}
+        run: |
+          set -euo pipefail
+          mkdir -p work/polytos-cleanup
+          node -e '
+            const pg = require("pg");
+            (async () => {
+              const c = new pg.Client({ connectionString: process.env.DATABASE_URL });
+              await c.connect();
+              const q = async (s) => (await c.query(s)).rows[0];
+              const m = await q("select count(*)::int n, md5(string_agg(version, chr(44) order by version)) fp from supabase_migrations.schema_migrations");
+              const s1 = await q("select count(*)::int n from storage.objects");
+              const p1 = await q("select count(*)::int n from public.profiles");
+              console.log("applied migrations:", m.n);
+              console.log("applied fingerprint:", m.fp);
+              console.log("storage objects:", s1.n);
+              console.log("profiles:", p1.n);
+              await c.end();
+              if (m.n !== 258) { console.error("::error::Expected 258 applied migrations, found " + m.n + ". Apply the migrations before the cleanup."); process.exit(1); }
+              if (s1.n !== 0) { console.error("::error::storage.objects holds " + s1.n + " row(s). Remove the files through the Storage API first; the cleanup refuses while any remain."); process.exit(1); }
+            })().catch((e) => { console.error(e.message); process.exit(1); });
+          ' | tee work/polytos-cleanup/preconditions.txt
+
+      - name: Dry run
+        env:
+          DATABASE_URL: ${{ steps.resolve.outputs.db_url }}
+          KEEP: ${{ inputs.keep_profile_ids }}
+        run: |
+          set -euo pipefail
+          node scripts/handover-cleanup.mjs --keep "$KEEP" | tee work/polytos-cleanup/dry-run.txt
+
+      - name: Execute
+        if: inputs.mode == 'execute'
+        env:
+          DATABASE_URL: ${{ steps.resolve.outputs.db_url }}
+          KEEP: ${{ inputs.keep_profile_ids }}
+          POLYTOS_HANDOVER_CLEANUP: yes-discard-the-demonstration-book
+        run: |
+          set -euo pipefail
+          node scripts/handover-cleanup.mjs --keep "$KEEP" --execute | tee work/polytos-cleanup/execute.txt
+
+      - name: Report
+        if: always()
+        env:
+          MODE: ${{ inputs.mode }}
+        run: |
+          set -euo pipefail
+          {
+            echo "# Polytos handover cleanup"
+            echo
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Mode | \`$MODE\` |"
+            echo "| Target project | \`$POLYTOS_PROJECT_REF\` |"
+            echo "| Connection | session pooler \`${{ steps.resolve.outputs.pooler_host }}:$POOLER_PORT\` (IPv4) |"
+            echo "| Profiles kept | \`${{ inputs.keep_profile_ids }}\` |"
+            if [ "$MODE" = "execute" ]; then
+              echo "| Written | the cleanup ran; see the Execute step |"
+            else
+              echo "| Written | nothing (dry run) |"
+            fi
+            echo
+            echo "The superseded testing project \`$FORBIDDEN_PROJECT_REF\` was not contacted."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the cleanup evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: polytos-handover-cleanup-${{ inputs.mode }}-${{ github.run_number }}
+          path: work/polytos-cleanup/
+          if-no-files-found: warn
+          retention-days: 30
