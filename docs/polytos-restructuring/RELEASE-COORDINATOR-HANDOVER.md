@@ -196,6 +196,61 @@ unreachable from here, and the evidence is recorded rather than asserted.
   release operator takes the actual list by hand to wherever the recovery artefact is stored,
   which is what `PRODUCTION-PREFLIGHT.md` P5 already instructed.
 
+### The dispatchability constraint, found after the workflow was written
+
+`workflow_dispatch` only fires for a workflow that exists **on the default branch**. That has
+three consequences, and they decide what is possible today.
+
+| Workflow | On `main`? | Dispatchable now? |
+| --- | --- | --- |
+| `polytos-production-backup.yml` | **yes** | **yes** |
+| `polytos-production-migrations.yml` | **yes** | **yes**, and with a `ref`, so it can act on the release branch |
+| `polytos-production-preflight.yml` (new) | **no** — it is on the coordinator's branch | **no** |
+
+The dispatch endpoint itself is reachable from this session: a probe against the unregistered
+preflight workflow returned **404 from GitHub**, not 403 from the proxy, which distinguishes
+*"not registered"* from *"not permitted"*.
+
+**So the new preflight workflow cannot be run until it is on `main` — and putting it there is
+not free.** `deploymentEnabled.main = true` means *any* push to `main` triggers a Vercel
+production deployment. It would deploy `main`'s own application code, which is what is already
+live, so the effect is a redeploy of unchanged code rather than a release of the new one — but it
+is still a deployment event, and §10 of the order forbids deploying. **That is a decision for the
+client, not an incidental step.**
+
+### What can be read from production today, with nothing merged and no new code
+
+Two workflows already on `main` answer a large part of condition 9 between them:
+
+| Route | What it answers | Writes to production? |
+| --- | --- | --- |
+| `polytos-production-backup.yml`, `allow_unstored_test: true` | `pg_dump` and `psql` counts: **applied migration count**, `auth.users`, public table count, RLS policy count, **`storage.objects` count**, `audit_log` rows — and it proves the restore pipeline in the same run. Keeps nothing | **no.** `pg_dump` and `SELECT` only |
+| `polytos-production-migrations.yml`, `mode: dry-run`, dispatched on the release branch | The **exact applied count** and the **exact pending list** — P1, definitively | **no**, by the flag |
+
+**What neither answers, and what therefore still needs the preflight sheet:** P3 (anything in
+flight), P5 (the identity digest), P6 (the timezone and the business's settings), **P8 (the four
+re-added `CHECK` constraints)** and P9 (the clock).
+
+> **P8 is the gap that matters.** It is the one check that can stop the release, because it is the
+> one failure mode that depends on the client's **data** rather than on the schema: a single row
+> with a date in the business future aborts `20261208060000` and rolls it back. It must be
+> answered before the apply, and it cannot be answered by either route above. Either the preflight
+> workflow goes to `main`, or an operator runs that one query by hand. It is four `SELECT count(*)`
+> statements and `PRODUCTION-PREFLIGHT.md` P8 has them verbatim.
+
+### A sequencing judgement this session made and did not act against
+
+No recovery point exists. The preflight sheet's own authorization order puts read-only contact
+*before* the recovery point, so a `psql` `SELECT` against production is sanctioned now. But
+`supabase db push --dry-run` is a **migration tool** invoked against a live financial database,
+not a `SELECT`, and the project's own design keeps the two apart: the sheet uses `psql` only, and
+the migration tool does not appear until release plan §8, after the recovery point. **With no
+recovery point in existence, this session did not invoke the migration tool against production,
+in any mode.** The dry-run is almost certainly harmless; "almost certainly" is the wrong standard
+when the remedy for being wrong does not exist yet. The recommendation is the backup workflow's
+unstored test first — it is `pg_dump` and `SELECT`, it is read-only by nature rather than by
+flag, and it creates the remedy as a side effect of proving it.
+
 **Everything the order asked to be verified in production — the migration inventory, schema
 divergence, staff and roles, company and branch configuration, clients and members, loans and
 repayments, savings and capital, agency transactions, the ledger and trial balance, storage
@@ -379,9 +434,9 @@ open polytos/docs/polytos-restructuring/manuals/pdf/
 | # | Blocker | Owner | Can it be done today? |
 | --- | --- | --- | --- |
 | 1 | **A recovery-point destination**: a private repository and three secrets — §6 steps 1–2 | **the client** | yes |
-| 2 | **The unstored proof run** — §6 step 3. Costs nothing, stores nothing, needs no new secret, and settles whether the restore test passes | **the client authorizes; then anyone dispatches** | **yes, and it should be first** |
+| 2 | **The unstored proof run** — §6 step 3. Costs nothing, stores nothing, needs no new secret, settles whether the restore test passes, **and answers a large part of condition 9 as a side effect** (§5). The workflow is on `main` and dispatchable now | **the client authorizes; then anyone dispatches** | **yes, and it should be first** |
 | 3 | **The recovery point itself** — §6 step 4. Condition 12 | **the client** | yes, once 1 and 2 are done |
-| 4 | **Authorization to dispatch the read-only preflight**, or an operator to run `PRODUCTION-PREFLIGHT.md` by hand. Condition 9 | **the client** | yes |
+| 4 | **Condition 9, in two halves.** The half that can be read today needs only a dispatch of the backup workflow's unstored test — already on `main`, already dispatchable. The other half — **P8 above all**, plus P3, P5, P6, P9 — needs either the new preflight workflow put on `main` (which triggers a Vercel redeploy of `main`'s unchanged code, so it is the client's call) or an operator running four `SELECT count(*)` statements by hand | **the client** | yes, for the first half |
 | 5 | **A reviewer paging through the ten PDFs** — §8 | the client, or any reviewer | yes |
 | 6 | **Approval of the release plan** — the rest of condition 12 | **the client** | yes |
 | 7 | **Separate authorization to apply migrations**, and a **separate** one to deploy | **the client** | not yet given |

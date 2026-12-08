@@ -275,7 +275,10 @@ done inside this repository. In order:
    P1–P9 is run — the read that turns "production is at 236 migrations" from an assumption into
    a fact. Nothing in it has been executed. **P8 is the one that can stop the release**: it
    counts the rows that would fail the four re-added `CHECK` constraints, and a single row with a
-   date in the business future aborts the migration.
+   date in the business future aborts the migration. Note the split recorded in
+   `RELEASE-COORDINATOR-HANDOVER.md` §5: the migration ledger and the object counts can be read
+   today by the already-dispatchable backup workflow, but **P3, P5, P6, P8 and P9 cannot** — they
+   need either the drafted preflight workflow placed on `main` or an operator at a `psql` prompt.
 5. **The client reads and approves the release plan** — the rest of condition 12.
 6. **The client approves the manual wording**, if the printed manuals are part of the delivery.
    All **ten** are generated and committed under `docs/polytos-restructuring/manuals/pdf/`.
