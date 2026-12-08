@@ -52,7 +52,7 @@ The migrations in this release are **forward-only**. There are no down migration
 `20261018000400_installment_coverage_pushdown.sql`) are pushdowns of computation, not
 reversals.
 
-What the **twenty-one** pending migrations actually do to the database, counted from the
+What the **twenty-two** pending migrations actually do to the database, counted from the
 files on the merged head `8f58905` (the figure was fifteen before Phase 7 was integrated):
 
 | Change | Count | Reversed by redeploying the old application? |
@@ -171,7 +171,7 @@ comm -13 /tmp/production-versions.txt /tmp/repository-versions.txt
 | Figure | Value |
 | --- | --- |
 | Migrations in the repository at preparation | **251** |
-| Migrations in the repository on the merged head `8f58905` | **257** |
+| Migrations in the repository on the merged head `8f58905` | **257** — the tree is now at **258**, and the pending count at **22**, since the business-date correction `20261208060000` |
 | Expected to be pending, if production is at 236 | **21** — the fifteen of `COMBINED-MIGRATION-PLAN.md` §4 plus Phase 7's six. Enumerated in §0 above and proven to apply in order to a 236-baseline database |
 | Expected to be pending now that Phase 7 has landed | **21.** Phase 7's migrations `20261204170000`–`20261204220000` are on this branch and counted above |
 
@@ -318,7 +318,7 @@ returned to, taken after §6's figures were recorded and before any migration is
 | **Supabase Point-in-Time Recovery** | Restore to any second in the retention window | A **paid** add-on on most plans | Only if the client already has it. **Do not enable it** — that is introducing a paid service |
 | **Supabase daily backup** | The last automatic snapshot | Included on paid plans | **Not sufficient alone.** A backup taken last night loses today's trading |
 | **`pg_dump` to a file the client holds** | A complete logical copy, restorable to a new database | Free. Needs somewhere safe to put it, and it is a **file containing every customer's financial records** | **The likely answer**, with the client's agreement on where it is stored |
-| **Nothing** | — | — | **Not acceptable.** §0 shows the twenty-one migrations cannot be reversed by redeploying |
+| **Nothing** | — | — | **Not acceptable.** §0 shows the twenty-two migrations cannot be reversed by redeploying |
 
 ### What the client must decide, before the release date
 
@@ -332,6 +332,28 @@ returned to, taken after §6's figures were recorded and before any migration is
 
 **A release performed without an approved and tested recovery point is a release with no
 remedy for §14.** That should be said to the client in those words.
+
+### What the business-date correction adds to this exposure, measured
+
+`20261208060000_the_calendar_date_is_the_business_date.sql` is the twenty-second pending
+migration, and it changes the figures above by exactly four objects. Counted, not estimated:
+
+| | Objects | Checked how |
+| --- | --- | --- |
+| Functions it replaces | `guarantor_candidates`, `loan_guarantors_check_eligibility` | each defined by exactly one migration at or before the 236 baseline, so each body is **live in production** |
+| Views it replaces | `loan_recovery_register`, `loan_recovery_status` | the same |
+| Written by any other pending migration | **none of the four** | the other twenty-one were searched for `create or replace function|view public.<name>` and none writes any of them |
+
+So the exposure goes from 88 functions / 28 overwritten / 11 views to **90 / 30 / 13**, and not
+by more. It adds **no new object of any kind**: the schema counted 105 tables, 81 views, 502
+functions, 373 triggers and 151 policies at 257 and the identical five figures at 258.
+
+**It also adds a kind of exposure this section did not previously have to describe.** The other
+twenty-one migrations write bodies; this one additionally **drops and re-adds four `CHECK`
+constraints**, and PostgreSQL validates a re-added constraint against every existing row. That
+is the one step in the release that can fail on the client's data rather than on the schema, and
+it fails by aborting — which is the safe direction, but it is a failure. `PRODUCTION-PREFLIGHT.md`
+**P6** is the read-only count that settles it in advance, and it must be run before §8.
 
 ---
 
@@ -503,7 +525,7 @@ diff /tmp/financial-before.txt /tmp/financial-after.txt
 | `trial_balance_debit` vs `credit` | **Equal.** Always |
 | `unbalanced_entries` | **0.** Always |
 
-**A migration must not change a financial total.** None of the twenty-one writes to a financial
+**A migration must not change a financial total.** None of the twenty-two writes to a financial
 table; they create functions, views, policies and seven new tables. If a total moved and no
 staff member moved it, **stop and treat it as §14**, not as a discrepancy to investigate
 later.
@@ -528,7 +550,7 @@ later.
 | --- | --- |
 | **State** | The previous deployment is still serving. The database has moved |
 | **Do** | Leave the previous deployment in place. Confirm with §10 that it is serving and healthy |
-| **Note** | The old application is now running against the new schema. The twenty-one migrations are additive in structure, but **88 functions are written (28 of them overwriting a live body) and 11 views replaced**, so this is a configuration nobody has tested. Treat it as a degraded state to be left as briefly as possible, not as a safe resting place |
+| **Note** | The old application is now running against the new schema. The twenty-two migrations are additive in structure, but **90 functions are written (30 of them overwriting a live body) and 13 views replaced**, so this is a configuration nobody has tested. Treat it as a degraded state to be left as briefly as possible, not as a safe resting place |
 | **Resolve** | Fix forward and redeploy |
 
 ### 13.3 Something is wrong and it is not clear what

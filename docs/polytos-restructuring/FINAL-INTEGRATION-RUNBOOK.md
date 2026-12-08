@@ -108,7 +108,7 @@ branch plus six of Track B's: `20261204170000_payment_channel_registry`,
 `…220000_restore_bank_transfer_label`).
 
 ```bash
-ls supabase/migrations | wc -l                       # expect 257
+ls supabase/migrations | wc -l                       # expect 258 (257 before 20261208060000)
 ls supabase/migrations | sed 's/_.*//' | sort | uniq -d   # expect no output
 ```
 
@@ -117,7 +117,7 @@ Three upgrade paths, each proven separately, because they are different question
 | Path | What it proves | How |
 | --- | --- | --- |
 | **Empty → head** | A new installation migrates cleanly | `bash tests/e2e/harness/stack.sh up` on a fresh database, then the `fresh-install` project |
-| **Production baseline → head** | The 21 pending migrations apply in order to a database that already holds data | `scripts/pg-local.sh` against a database migrated to the believed baseline, then forward. `PRODUCTION-RELEASE-PLAN.md` §0 counts them; the baseline is **believed, not read** — production has never been contacted |
+| **Production baseline → head** | The 22 pending migrations apply in order to a database that already holds data | `scripts/pg-local.sh` against a database migrated to the believed baseline, then forward. `PRODUCTION-RELEASE-PLAN.md` §0 counts them; the baseline is **believed, not read** — production has never been contacted |
 | **Accepted checkpoint → head** | Nothing merged breaks a database already running the accepted build | Migrate to `4bc1570`'s inventory, then forward |
 
 With Track B's six, the production-pending count becomes **21**, not 15. Update

@@ -62,16 +62,17 @@ both ancestors of the head.
 
 ## 2. Final migration inventory
 
-**257 migrations. No duplicate versions.**
+**258 migrations. No duplicate versions.** It was 257 until the business-date correction
+(`20261208060000`) was added; where an older sheet says 257, this is the newer number.
 
 | Check | Result |
 | --- | --- |
-| Total | **257** |
+| Total | **258** |
 | Duplicate version prefixes | **none** |
 | Track B's six present | all six, `20261204170000`–`20261204220000` |
-| Empty → head | all 257 applied to a clean database |
-| Released 236 baseline → head | **21 pending**, every one applied in order |
-| Older baseline → head, with a seeded book | 99 existing + 158 new; **28 of 28 financial figures identical** |
+| Empty → head | all 258 applied to a clean database |
+| Released 236 baseline → head | **22 pending**, every one applied in order |
+| Older baseline → head, with a seeded book | 99 existing + 159 new; **28 of 28 financial figures identical**, re-run on the candidate |
 
 One probe correction, so the raw log is not misread: my inventory probe looked for a
 `capital_cash_vouchers` **table** and reported it missing. There is no such table and none was
@@ -79,13 +80,18 @@ intended — migration `20261204120000_capital_cash_vouchers.sql` widens the
 `capital_fundings_evidence_kind_valid` CHECK constraint to admit `internal_voucher` and rewrites
 two functions. The probe was wrong, not the schema.
 
-The pending count is **21, not 15**. `PRODUCTION-RELEASE-PLAN.md` quoted fifteen and has been
-corrected, because the runbook warned that a stale figure there understates the recovery
-exposure.
+The pending count is **22**, not 15 and no longer 21. `PRODUCTION-RELEASE-PLAN.md` quoted
+fifteen and has been corrected, because the runbook warned that a stale figure there understates
+the recovery exposure; the same reasoning applies to 21 now.
 
 ### Measured on a 236-baseline database upgraded to the head
 
-| | At 236 | At 257 |
+The right-hand column was measured at 257 and **re-measured at 258**: every figure is the same,
+because `20261208060000` replaces function bodies, view bodies and constraint definitions and
+creates no new object. That is a useful property for the release — it means the new migration
+changes nothing P2 counts — and it is read, not assumed.
+
+| | At 236 | At 257, and again at 258 |
 | --- | --- | --- |
 | Base tables | 98 | 105 |
 | Views | 73 | 81 |

@@ -120,7 +120,7 @@ psql "$PRODUCTION_DATABASE_URL" -c \
 
 For reference, measured on a 236-baseline database upgraded to this head:
 
-| | At 236 | At 257 |
+| | At 236 | At 257, and again at 258 |
 | --- | --- | --- |
 | Base tables | 98 | 105 |
 | Views | 73 | 81 |
