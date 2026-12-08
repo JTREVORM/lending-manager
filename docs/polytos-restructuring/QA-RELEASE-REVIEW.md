@@ -65,8 +65,8 @@ corrected rather than deleted.
 > red**, so condition 5 is not met.
 >
 > 3. **One release-critical application defect is now open: QA-D8.** Four table
->    constraints bound a user-supplied date against `CURRENT_DATE` — the UTC day —
->    while every form and every write path in the application uses the *business* day,
+>    constraints and two views judge a date by `CURRENT_DATE` — the UTC day — while
+>    every form and every write path in the application uses the *business* day,
 >    `Africa/Kampala`. Between **21:00 and 24:00 UTC**, which is **midnight to 3 a.m.
 >    in Kampala**, the two clocks disagree by a day and the database refuses dates the
 >    application itself produced. For those three hours an officer cannot record a
@@ -229,7 +229,7 @@ test, and it was found after the release candidate was certified.
 | 3 | **QA-D6** — the acceptance suite read registers before its own writes landed | High, for certification | **Corrected.** It never affected the application. It did affect what was believed about it |
 | 4 | **QA-D3** — no per-service tariff | Low, specification | **No.** Deferred by the client, with five requirements approved and verified in its place |
 | 5 | **QA-D7** — the browser gate is red on two **test** defects | **Blocking for condition 5** | **Yes, until the gate is green.** Neither is an application defect. Both are Track B's or the integration's to fix; see §7 |
-| 6 | **QA-D8** — four constraints judge a business date by the UTC clock | **High. An application defect** | **Yes.** For three hours of every Kampala morning the recovery file refuses every write, and tells the officer only that *"the loan does not satisfy the rules configured for it"*. One migration fixes it; §6 of my order forbids me to apply it. See §8 |
+| 6 | **QA-D8** — four constraints and two views judge a business date by the UTC clock | **High. An application defect** | **Yes.** For three hours of every Kampala morning the recovery file refuses every write, and tells the officer only that *"the loan does not satisfy the rules configured for it"*. One migration fixes it; §6 of my order forbids me to apply it. See §8 |
 | 7 | **QA-D9** — the database gate's fixtures date their writes with `current_date` | High, for certification | **Corrected here, in four lines.** Took the gate from 11 failures to 1 inside the window; the last one is QA-D8. 42 of 91 test files carry the same latent mix. See §9 |
 | 8 | A duplicate, unused OD-5 vocabulary in `lib/domain/agency.ts` | Cosmetic | **No.** Pre-existing dead code; delete it when convenient (§3) |
 
@@ -396,6 +396,24 @@ and with the business clock pinned to midday
 (`PGOPTIONS="-c app.business_now=2026-12-07T12:00:00Z"`, the override
 `public.business_now()` already honours for a table-owner session) the identical
 insert is accepted.
+
+### The same mix-up in two views, which misreport instead of refusing
+
+I swept every constraint, default, view, policy and function in the schema. Two views
+read `CURRENT_DATE` as well:
+
+- `loan_recovery_register.promise_status` decides `pending` against `broken` with
+  `ra.promised_on >= CURRENT_DATE`, while its own `kept` arm correctly compares
+  payments by `payment_business_date(...)`. Two clocks inside one `CASE`. For three
+  hours a day a promise that **fell due yesterday** in Kampala still reads `pending`.
+- `loan_recovery_status` derives `next_follow_up_on` and `overdue_follow_up_on` by
+  `follow_up_on >= CURRENT_DATE`, so an **overdue** follow-up counts as the next one.
+
+Both understate recovery work in the first three hours of the Kampala working day —
+the hours an officer would be working the overdue list. **No money moves on either
+reading**, so this is an operational misstatement and not a financial one. Being
+views, they can call `public.business_date()` directly; only the constraints need the
+inline form.
 
 ### The correction, which is one line and is not mine to apply
 

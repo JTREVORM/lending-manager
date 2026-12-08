@@ -327,7 +327,7 @@ evidence for it has lapsed.
 Neither was changed by me** — §6 of the QA order forbids modifying another track's
 branch. **Condition 5 of the release checklist is not met until this gate is green.**
 
-### QA-D8 — four constraints judge a business date by the **UTC** clock · **CONFIRMED, reproduced and attributed, 7–8 December 2026** · release-critical, and the only open defect in the application
+### QA-D8 — four constraints and two views judge a business date by the **UTC** clock · **CONFIRMED, reproduced and attributed, 7–8 December 2026** · release-critical, and the only open defect in the application
 
 **Found by accident, which is worth stating.** The `database (real PostgreSQL)` gate went
 red on **`dbee677`**, a commit of mine that changed two documentation files and nothing
@@ -398,6 +398,27 @@ PGOPTIONS="-c app.business_now=2026-12-08T22:30:00Z" \
 With `tests/db/security-and-recovery.test.ts:625` dated `public.business_date()` — the date
 the application sends — the insert is refused. Pinned to midday, the identical insert is
 accepted.
+
+**It is not only the constraints: two views read the same wrong clock, and these ones
+misreport rather than refuse.** I swept every constraint, default, view, policy and
+function in the schema for `CURRENT_DATE`. Besides the four constraints above:
+
+| Object | Expression | What it does for three hours a day |
+| --- | --- | --- |
+| `loan_recovery_register.promise_status` | `when ra.promised_on >= CURRENT_DATE then 'pending' else 'broken'` | A promise that fell due **yesterday** in Kampala still reads `pending` instead of `broken` |
+| `loan_recovery_status` | `min(follow_up_on) filter (where follow_up_on >= CURRENT_DATE)` as `next_follow_up_on`, and the complement as `overdue_follow_up_on` | A follow-up that is **overdue** counts as the *next* one instead |
+
+The register's own `kept` arm gets it right — it compares payments with
+`payment_business_date(lp.received_at)` — so the two clocks are mixed **inside one
+`CASE` expression**. The effect is understated recovery work in the first three hours
+of the Kampala working day, which is precisely the hours an officer would work the
+overdue list. No ledger impact: no money moves on either reading. Unlike the
+constraints, these are views, so they can call `public.business_date()` directly.
+
+`guarantor_candidates` and `loan_guarantors_check_eligibility` also use `current_date`,
+for a minimum-age test. A one-day skew on an age threshold is immaterial — it would
+admit or refuse somebody on their exact birthday a day early — and I am recording it
+only so the sweep reads as complete rather than selective.
 
 **The fix, which is one migration and is not mine to apply.** `public.business_date()`
 cannot be called from a `CHECK` (it is not `IMMUTABLE`), so copy the inline form the other
