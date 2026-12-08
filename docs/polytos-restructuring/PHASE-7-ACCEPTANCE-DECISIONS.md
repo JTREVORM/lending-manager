@@ -286,7 +286,7 @@ edit, ready to apply.
   interfaces have landed, which was the remaining condition. Released.
 - **§9.3 — anything showing a payment method, until F17.** The plan called this *"the largest
   single reason the manuals cannot be finished today"*, because the method list was hardcoded to
-  MTN and Airtel. It is now a register — `/settings/payments`, figure K-86 — so a business that
+  MTN and Airtel. It is now a register — `/settings/payments`, figure K-85 — so a business that
   uses neither network is no longer shown them. Released for K-77 and K-78, the two agency rows
   of §9.3; the other six rows are outside this chapter.
 
