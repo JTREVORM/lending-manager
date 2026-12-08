@@ -24,6 +24,8 @@ and `main` were not modified.
 | `a509106` | Four client-number assertions widened — a **pre-existing** gate defect, see §5 | — |
 | `ca1f56f` | Two further future-date fixtures; the boundary suite's own guard loosened | `a2f8e73` |
 | `cfb4fa2` | Prettier formatting of the new suite | — |
+| `c7b78a1` | This handover, and a stale figure citation in the acceptance decisions | — |
+| the last commit on the branch | A fifth client-number assertion, the one CI found — see §5 | `a509106` |
 
 `a2f8e73` is the only commit that changes the schema. It adds one migration,
 `supabase/migrations/20261208000000_business_date_boundaries.sql`, and touches no
@@ -178,11 +180,61 @@ branch's later work present and no clock pinned, fails `rls-clients.test.ts:253`
 with `'CL261015'` against `/^CL\d{5}$/`. It predates the business-date work and
 is independent of it.
 
-The four now use the tolerant form already established in `behaviour.test.ts`
-rather than a new one. **No product change is proposed**: a lender registering a
-thousand clients in a year is a lender doing well, and the schema already
-accommodates it. If a fixed-width client number is wanted, that is a product
-decision and a separate piece of work.
+**A fifth assertion of the same family was found by CI, not by grep.**
+`concurrency-clients.test.ts` also asserted the *length*,
+`toHaveLength(2 + 2 + format.padding)` — exactly 7 — which no search for a
+pattern would turn up. CI run **48005008053** failed on it with `'CL261000'`
+having length 8, after the same run's local equivalent had gone green: the
+assertions that notice the crossing differ from run to run, which is the whole
+character of this defect. It is now `toBeGreaterThanOrEqual`, since the sequence
+is padded to *at least* `padding` digits.
+
+All five now read the widening correctly, and the two assertions that are
+deliberately narrow still are, because each constructs the state it asserts:
+
+| Assertion | `CL26001` | `CL26999` | `CL261000` | `CL261015` |
+| --- | --- | --- | --- | --- |
+| `client-audit`, `rls-clients` ×2, `behaviour` — `/^CL\d{2}\d{3,}$/` | yes | yes | yes | yes |
+| `concurrency-clients` — length `>= 7` | yes | yes | yes | yes |
+| `policy-reference:18` — `/^CL[0-9]{2}1000$/`, deliberate | no | no | **yes** | no |
+| `clean-slate:655` — `/^CL\d+1$/`, deliberate | yes | no | no | no |
+| schema `clients_client_number_shape` | yes | yes | yes | yes |
+
+Forcing the crossing by hand is awkward and worth knowing about: each of the four
+suites resets `reference_sequences` for the client scope during its own setup, so
+setting the counter to 1,200 and running one file does not reproduce it. That
+self-cleaning is precisely why the failure only ever appeared in a full run and
+why it moved between files.
+
+### The product observation, which is a decision for the client and not a fix
+
+`client` is the **only** scope with a padding below 4:
+
+| Padding | Scopes |
+| --- | --- |
+| 2 | `branch` |
+| **3** | **`client`** |
+| 4 | `loan`, `payment`, `membership`, `membership_card`, `membership_fee`, `membership_meeting`, `membership_policy_transition`, `savings_account` |
+| 5 | the remaining fifteen |
+
+Clients are the most numerous entity in the system and the narrowest-numbered.
+One full database run consumes **1,094** client references against **2,761**
+loan, **2,123** journal and **409** payment — and `client` is the only one of
+the four that crosses its own width. A lender registering a thousand clients in a
+year is a lender doing well, and `CL261000` is then eight characters where
+`CL26999` was seven.
+
+Nothing breaks: `lpad` does not truncate, the schema's `{5,}` allows it, and no
+column is fixed-width. But client numbers become variable-width where loan
+numbers do not until the ten-thousandth loan, and anything downstream that aligns
+them in a column, exports them to a fixed-width file or prints them on a card
+should be looked at before a business passes its thousandth client.
+
+**No product change is proposed here.** Changing the client padding to 4 or 5
+would be a one-line seed-data change, but it alters the shape of every client
+number minted afterwards while leaving the existing ones as they are, which is a
+decision about the client's records and not a test correction. It is raised for
+the decision, not taken.
 
 ---
 
@@ -248,8 +300,13 @@ Also green locally on `cfb4fa2`: `eslint`, `prettier --check`, the unit and
 integration projects (**104 files, 3,030 tests**), and `next build`.
 
 The four GitHub Actions gates were last confirmed green on `3aa2ae4`
-(run **47991117921**), which is the commit that carries FM-7. The run for
-`cfb4fa2` is **48005008053**.
+(run **47991117921**), which is the commit that carries FM-7.
+
+Run **48005008053**, on `cfb4fa2`, returned `checks, unit/integration, build`
+and `security release rehearsal` green, and failed `database` on the fifth
+client-number assertion described in §5 — the pre-existing defect, not the
+business-date work. That assertion is corrected in the last commit on the
+branch, and the gates are re-run on it.
 
 ### FM-7 and the reconciliation fixture are preserved
 

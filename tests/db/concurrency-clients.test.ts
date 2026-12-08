@@ -95,8 +95,14 @@ describeDb('client operations under concurrency', () => {
 
       expect(row.client_number.startsWith(format.prefix)).toBe(true);
       expect(row.client_number.slice(2, 4)).toBe(year.yy);
-      // Prefix + two year digits + padded sequence.
-      expect(row.client_number).toHaveLength(2 + 2 + format.padding);
+      // Prefix + two year digits + the sequence, padded to at least
+      // `format.padding` digits. At least, not exactly: `lpad` pads a short
+      // number and leaves a long one alone, so the thousandth client of a
+      // year with a padding of 3 is `CL261000` and carries one digit more.
+      // The schema agrees — `clients_client_number_shape` is `^CL[0-9]{5,}$`.
+      expect(row.client_number.length).toBeGreaterThanOrEqual(
+        2 + 2 + format.padding,
+      );
     });
   });
 
