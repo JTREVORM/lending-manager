@@ -629,6 +629,12 @@ Two things follow for whoever is running the recovery.
    | Applying only `20261208060000` on top | **exit 0**, and its own verification block passed |
    | The four constraints afterwards | all four `<= business_date()` |
    | Session-date expressions left anywhere in `public` | **none** |
+   | Applying it a **second** time, on top of itself | **exit 0**, verification block passed again |
+
+   That last row matters here specifically: an operator working a recovery under pressure may
+   not be certain whether it has already been applied. Applying it twice is safe — every
+   statement in it is `create or replace`, or a `drop constraint` of a constraint that exists
+   either way.
 
    So re-applying that one migration after a restore removes the reintroduced defect without
    re-applying the release. Run `PRODUCTION-PREFLIGHT.md` **P6** against the restored copy
