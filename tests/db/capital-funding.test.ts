@@ -231,7 +231,7 @@ describeDb('capital introduced into the business', () => {
       const attempt = await asUser(
         clerk,
         `select public.record_capital_funding('equity', 1000000::bigint, $1, $2,
-           'Someone', current_date, 'cash_deposit', 'X-1', gen_random_uuid())`,
+           'Someone', public.business_date(), 'cash_deposit', 'X-1', gen_random_uuid())`,
         [bankAccountId, equityAccountId],
       );
       expect(attempt.ok).toBe(false);
@@ -265,7 +265,7 @@ describeDb('capital introduced into the business', () => {
       const attempt = await asUser(
         recorder,
         `select public.record_capital_funding('equity', 1000000::bigint, $1, $2,
-           'Someone', current_date, 'bank_transfer', 'X-2', gen_random_uuid(), 1200, '2027-01-01'::date)`,
+           'Someone', public.business_date(), 'bank_transfer', 'X-2', gen_random_uuid(), 1200, '2027-01-01'::date)`,
         [bankAccountId, equityAccountId],
       );
       expect(attempt.ok).toBe(false);
@@ -280,7 +280,7 @@ describeDb('capital introduced into the business', () => {
         const attempt = await asUser(
           recorder,
           `select public.record_capital_funding('borrowing', 1000000::bigint, $1, $2,
-             'A Lender', current_date, 'bank_transfer', 'X-3', gen_random_uuid())`,
+             'A Lender', public.business_date(), 'bank_transfer', 'X-3', gen_random_uuid())`,
           [bankAccountId, account],
         );
         expect(attempt.ok, `a borrowing must not credit ${label}`).toBe(false);
@@ -292,7 +292,7 @@ describeDb('capital introduced into the business', () => {
       const attempt = await asUser(
         recorder,
         `select public.record_capital_funding('equity', 1000000::bigint, $1, $2,
-           'Someone', current_date, 'bank_transfer', 'X-4', gen_random_uuid())`,
+           'Someone', public.business_date(), 'bank_transfer', 'X-4', gen_random_uuid())`,
         [bankAccountId, borrowingAccountId],
       );
       expect(attempt.ok).toBe(false);
@@ -312,7 +312,7 @@ describeDb('capital introduced into the business', () => {
       const attempt = await asUser(
         recorder,
         `select public.record_capital_funding('equity', 1000000::bigint, $1, $2,
-           'Someone', current_date, 'bank_transfer', 'X-5', gen_random_uuid())`,
+           'Someone', public.business_date(), 'bank_transfer', 'X-5', gen_random_uuid())`,
         [transit.id, equityAccountId],
       );
       expect(attempt.ok).toBe(false);
@@ -323,7 +323,7 @@ describeDb('capital introduced into the business', () => {
       const attempt = await asUser(
         recorder,
         `select public.record_capital_funding('equity', 1000000::bigint, $1, $2,
-           'Someone', current_date + 1, 'bank_transfer', 'X-6', gen_random_uuid())`,
+           'Someone', public.business_date() + 1, 'bank_transfer', 'X-6', gen_random_uuid())`,
         [bankAccountId, equityAccountId],
       );
       expect(attempt.ok).toBe(false);
@@ -334,7 +334,7 @@ describeDb('capital introduced into the business', () => {
       const noFunder = await asUser(
         recorder,
         `select public.record_capital_funding('equity', 1000000::bigint, $1, $2,
-           '  ', current_date, 'bank_transfer', 'X-7', gen_random_uuid())`,
+           '  ', public.business_date(), 'bank_transfer', 'X-7', gen_random_uuid())`,
         [bankAccountId, equityAccountId],
       );
       expect(noFunder.ok).toBe(false);
@@ -343,7 +343,7 @@ describeDb('capital introduced into the business', () => {
       const noEvidence = await asUser(
         recorder,
         `select public.record_capital_funding('equity', 1000000::bigint, $1, $2,
-           'Someone', current_date, 'bank_transfer', '  ', gen_random_uuid())`,
+           'Someone', public.business_date(), 'bank_transfer', '  ', gen_random_uuid())`,
         [bankAccountId, equityAccountId],
       );
       expect(noEvidence.ok).toBe(false);
@@ -355,14 +355,14 @@ describeDb('capital introduced into the business', () => {
       const once = await asUserCommitted(recorder, [
         {
           sql: `select public.record_capital_funding('equity', 7000000::bigint, $1, $2,
-                  'Twice', current_date, 'bank_transfer', $3, $4::uuid)::text as id`,
+                  'Twice', public.business_date(), 'bank_transfer', $3, $4::uuid)::text as id`,
           params: [bankAccountId, equityAccountId, ref('IDEM'), key.k],
         },
       ]);
       const twice = await asUserCommitted(recorder, [
         {
           sql: `select public.record_capital_funding('equity', 7000000::bigint, $1, $2,
-                  'Twice', current_date, 'bank_transfer', $3, $4::uuid)::text as id`,
+                  'Twice', public.business_date(), 'bank_transfer', $3, $4::uuid)::text as id`,
           params: [bankAccountId, equityAccountId, ref('IDEM'), key.k],
         },
       ]);
@@ -663,7 +663,7 @@ describeDb('capital introduced into the business', () => {
 
       // Lend it out, as a disbursement would.
       await query(
-        `select public.post_journal($1, current_date, 'Lent out', 'adjustment',
+        `select public.post_journal($1, public.business_date(), 'Lent out', 'adjustment',
            null, null, null,
            jsonb_build_array(
              jsonb_build_object('account_id', public.ledger_account_by_code('1200'),

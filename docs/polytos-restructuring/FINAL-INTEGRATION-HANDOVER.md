@@ -831,7 +831,7 @@ value was lowered, no assertion removed, no tolerance introduced and nothing ski
 assertions are the ones that were there; the dates the fixtures write are now the dates the
 product writes.
 
-Two more failures outside those five files were found by running the whole suite rather than the
+Three more failures outside those five files were found by running the whole suite rather than the
 named part of it, which is why the real count was never 11:
 
 * `dashboard-attention` — *"counts a promise for today and not one for later"*. Its own helper
@@ -845,6 +845,15 @@ named part of it, which is why the real count was never 11:
   `current_date + 1`, which in the window is that same day, so the duplicate refusal fired
   instead of the future one. This one would have failed in the window with or without the
   migration.
+* `capital-funding` — *"refuses evidence dated in the future"*. Found only by the full
+  23-project chain inside the window, after the other eleven were closed. The guard in
+  `record_capital_funding` was **already** correct — it has compared against
+  `public.business_date()` since it was written, and was never one of the ten objects this
+  migration touches. The fixture offered `current_date + 1` as its future date, which in the
+  window is the business today, and the function rightly accepted it. All eleven evidence dates
+  in that file are the `p_funded_on` argument of a business transaction or a `post_journal`
+  entry date, so all eleven now read `public.business_date()`. Reproduced at 05:27 UTC as
+  1 failed / 49 passed, then **50 of 50** in the same window, and **50 of 50** again at UTC.
 
 ### Where the suites stand
 
@@ -853,10 +862,18 @@ named part of it, which is why the real count was never 11:
 | the five named files | window reproduced | **119 of 119**, from 14 failing |
 | the five named files | plain UTC session | **119 of 119** |
 | `npm run test:db`, all 23 projects | plain UTC session | **2,920 of 2,920, 0 failures** |
-| `npm run test:db`, all 23 projects | window reproduced | the `db` project 2,086 of 2,086; the full 23-project chain re-run after the `agency-settlement` fixture correction, recorded in §9 |
+| `npm run test:db`, all 23 projects | window reproduced | **in progress — stated plainly below** |
 
 The UTC total is 2,920 against the 2,885 recorded in §9 before this work: the 35 added are the
 new boundary suite, and no existing test was removed to make room for them.
+
+**What the in-window chain has and has not shown.** `npm run test:db` joins its 23 projects with
+`&&`, so the `capital-funding` failure stopped it at project 13. That run therefore proves
+**2,722 of 2,723 across thirteen projects** in the window, and says nothing at all about the
+remaining ten. The thirteenth is fixed and passes 50 of 50 in that same window, but the ten that
+never ran are an open claim, not a closed one, and the chain is being re-run project by project
+so that one failure can no longer hide nine other results. That figure is recorded in §9 when it
+lands; until then no in-window total for the full suite should be quoted.
 
 ### The regression coverage, and proof that it would have caught this
 
