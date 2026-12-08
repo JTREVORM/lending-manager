@@ -112,7 +112,7 @@ function payoutOf(
   return [
     {
       sql: `select public.post_journal(
-              $1, current_date, 'Payout under test', $4, gen_random_uuid(), null, null,
+              $1, public.business_date(), 'Payout under test', $4, gen_random_uuid(), null, null,
               jsonb_build_array(
                 jsonb_build_object('account_id', public.ledger_account_by_code('1200'),
                                    'debit', $3::bigint, 'credit', 0),
@@ -131,7 +131,7 @@ async function receiveCash(
 ): Promise<string> {
   const row = await queryOne<{ id: string }>(
     `select public.post_journal(
-       $1, current_date, 'Receipt under test', $4, gen_random_uuid(), null, null,
+       $1, public.business_date(), 'Receipt under test', $4, gen_random_uuid(), null, null,
        jsonb_build_array(
          jsonb_build_object('account_id', $2::uuid, 'debit', $3::bigint, 'credit', 0),
          jsonb_build_object('account_id', public.ledger_account_by_code('4100'),
@@ -278,7 +278,7 @@ describeDb('Decision A — no unfunded payouts', () => {
       // is being taken out of.
       await query(
         `select public.post_journal(
-           $1, current_date, 'Bank capital', 'opening_balance', null, null, null,
+           $1, public.business_date(), 'Bank capital', 'opening_balance', null, null, null,
            jsonb_build_array(
              jsonb_build_object('account_id', $2::uuid, 'debit', 900000, 'credit', 0),
              jsonb_build_object('account_id', $3::uuid, 'debit', 0, 'credit', 900000)))`,
@@ -295,7 +295,7 @@ describeDb('Decision A — no unfunded payouts', () => {
       const other = await queryOne<{ id: string; code: string }>(
         `insert into public.branches (branch_code, name, location, opened_on, status)
          values (public.next_reference('branch'), 'Sufficiency Branch', 'Kampala',
-                 current_date, 'active')
+                 public.business_date(), 'active')
          returning id, branch_code as code`,
       );
       const otherTill = await queryOne<{ id: string }>(
@@ -443,10 +443,12 @@ describeDb('Decision A — no unfunded payouts', () => {
           manager.authUserId,
         ]);
         await client.query('set local role authenticated');
-        // The deposit's own date, not `current_date`: the deposit is stamped
-        // with the business date (Kampala), which runs ahead of the server's
-        // clock for the last three hours of every UTC day, and a value date
-        // before the deposit is refused.
+        // The deposit's own date, read back, rather than today's date computed
+        // afresh: the deposit is stamped with the business date when it is
+        // recorded, and a value date before the deposit is refused. Computing
+        // "today" again here would be right until the business date moved on
+        // between the two statements, which is the defect the next test but
+        // one reproduces on purpose.
         await client.query(
           `select public.verify_bank_deposit($1, 'BNKREF001', $2::date, null, null)`,
           [deposit, await depositDateOf(deposit)],
@@ -673,7 +675,7 @@ describeDb('Decision A — no unfunded payouts', () => {
 
       try {
         const raisedId = await queryOne<{ id: string }>(
-          `select public.record_transfer($1, $2, 400000, current_date,
+          `select public.record_transfer($1, $2, 400000, public.business_date(),
                                          'Banking the takings') as id`,
           [till, bank],
         );

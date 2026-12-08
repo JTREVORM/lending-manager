@@ -305,7 +305,7 @@ describeDb('separation of duties has its own SQLSTATE (L7)', () => {
 
       const code = await sqlstateFrom(
         checker.authUserId,
-        `select public.verify_bank_deposit($1, 'L7REF0001', current_date, null, null)`,
+        `select public.verify_bank_deposit($1, 'L7REF0001', public.business_date(), null, null)`,
         [deposit],
       );
       expect(code, 'a different Manager must be able to clear it').toBeNull();
@@ -332,7 +332,7 @@ describeDb('separation of duties has its own SQLSTATE (L7)', () => {
 
       const code = await sqlstateFrom(
         recorder.authUserId,
-        `select public.verify_bank_deposit($1, 'L7SELF001', current_date, null, null)`,
+        `select public.verify_bank_deposit($1, 'L7SELF001', public.business_date(), null, null)`,
         [deposit],
       );
 
@@ -375,7 +375,7 @@ describeDb('separation of duties has its own SQLSTATE (L7)', () => {
 
       const code = await sqlstateFrom(
         secretary.authUserId,
-        `select public.verify_bank_deposit($1, 'L7CAP0001', current_date, null, null)`,
+        `select public.verify_bank_deposit($1, 'L7CAP0001', public.business_date(), null, null)`,
         [deposit],
       );
 
@@ -427,7 +427,7 @@ describeDb('separation of duties has its own SQLSTATE (L7)', () => {
       await fundBranchTill(branch, 4_000_000);
       const requested = await asOfficerCommitted(officer.authUserId, [
         {
-          sql: `select public.record_transfer($1, $2, 2500000, current_date,
+          sql: `select public.record_transfer($1, $2, 2500000, public.business_date(),
                   'L7 self-approved transfer', null) as id`,
           params: [till, bank],
         },

@@ -1,4 +1,5 @@
 import {
+  businessDay,
   expect,
   expectNoErrorBoundary,
   fixtures,
@@ -143,7 +144,7 @@ test.describe('security against a loan', () => {
       .getByLabel(/^Description/)
       .fill('Blue Bajaj Boxer, registration UEH 221K');
     await security.getByLabel(/^Estimated value/).fill('1750000');
-    await security.getByLabel(/^Valued on/).fill(businessYesterday());
+    await security.getByLabel(/^Valued on/).fill(await businessDay(-1));
     await security.getByLabel(/^Where it is kept/).fill('Kyebando office store');
 
     await security.getByRole('button', { name: /Record the item/i }).click();
@@ -188,7 +189,7 @@ test.describe('working a loan in arrears', () => {
 
     await recovery.getByLabel(/^What was done/).selectOption('call');
     await recovery.getByLabel(/^What came of it/).selectOption('no_answer');
-    await recovery.getByLabel(/^Follow up on/).fill(businessTomorrow());
+    await recovery.getByLabel(/^Follow up on/).fill(await businessDay(1));
     await recovery
       .getByLabel(/^What happened/)
       .fill('Phone off all morning; will try the shop this afternoon');
@@ -229,7 +230,7 @@ test.describe('working a loan in arrears', () => {
     ).toBeVisible();
 
     await recovery.getByLabel(/^Amount promised/).fill('60000');
-    await recovery.getByLabel(/^Promised by/).fill(businessTomorrow());
+    await recovery.getByLabel(/^Promised by/).fill(await businessDay(1));
     await recovery
       .getByLabel(/^What happened/)
       .fill('Came to the office; will pay 60,000 tomorrow after the market');
@@ -412,17 +413,3 @@ test.describe('the collection summary', () => {
     await expect(page.getByRole('heading', { name: 'Collection summary' })).toBeVisible();
   });
 });
-
-/** Yesterday, as a date input wants it. Valuations may not be in the future. */
-function businessYesterday(): string {
-  const at = new Date();
-  at.setUTCDate(at.getUTCDate() - 1);
-  return at.toISOString().slice(0, 10);
-}
-
-/** Tomorrow, for a follow-up or a promise, both of which look forward. */
-function businessTomorrow(): string {
-  const at = new Date();
-  at.setUTCDate(at.getUTCDate() + 1);
-  return at.toISOString().slice(0, 10);
-}

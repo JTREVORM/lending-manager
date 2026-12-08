@@ -64,7 +64,7 @@ async function fundOn(cashKind: string, amount: number, daysAgo: number): Promis
 
   await query(
     `select public.post_journal(
-       $1, current_date - $6::int, $2, 'opening_balance', null, null, null,
+       $1, public.business_date() - $6::int, $2, 'opening_balance', null, null, null,
        jsonb_build_array(
          jsonb_build_object('account_id', $3::uuid, 'debit', $4::bigint, 'credit', 0),
          jsonb_build_object('account_id', $5::uuid, 'debit', 0, 'credit', $4::bigint)
@@ -101,9 +101,9 @@ describeDb('the as-of reading itself', () => {
       after: string;
       now: string;
     }>(
-      `select public.ledger_account_balance_as_of($1, current_date - 4)::text  as before,
-              public.ledger_account_balance_as_of($1, current_date - 3)::text  as on,
-              public.ledger_account_balance_as_of($1, current_date)::text      as after,
+      `select public.ledger_account_balance_as_of($1, public.business_date() - 4)::text  as before,
+              public.ledger_account_balance_as_of($1, public.business_date() - 3)::text  as on,
+              public.ledger_account_balance_as_of($1, public.business_date())::text      as after,
               public.ledger_account_balance($1)::text                          as now`,
       [bank],
     );
@@ -125,7 +125,7 @@ describeDb('the as-of reading itself', () => {
     );
 
     const row = await queryOne<{ b: string }>(
-      `select public.ledger_account_balance_as_of($1, current_date)::text as b`,
+      `select public.ledger_account_balance_as_of($1, public.business_date())::text as b`,
       [equity.id],
     );
 
@@ -137,7 +137,7 @@ describeDb('the as-of reading itself', () => {
   it('refuses an account that does not exist', async () => {
     await expect(
       query(
-        `select public.ledger_account_balance_as_of(gen_random_uuid(), current_date)`,
+        `select public.ledger_account_balance_as_of(gen_random_uuid(), public.business_date())`,
       ),
     ).rejects.toThrow(/No such ledger account/);
   });
@@ -153,7 +153,7 @@ describeDb('a count entered after the fact', () => {
 
     // Counted 995,000 on the day the books said 1,000,000: a 5,000 shortage.
     await query(
-      `select public.submit_reconciliation($1, current_date - 10, 995000, 'Counted Friday, entered Monday')`,
+      `select public.submit_reconciliation($1, public.business_date() - 10, 995000, 'Counted Friday, entered Monday')`,
       [cash],
     );
 
@@ -175,7 +175,7 @@ describeDb('a count entered after the fact', () => {
     const cash = await accountId('cash_at_hand');
 
     const submitted = await queryOne<{ id: string }>(
-      `select public.submit_reconciliation($1, current_date - 10, 995000, 'Drawer short') as id`,
+      `select public.submit_reconciliation($1, public.business_date() - 10, 995000, 'Drawer short') as id`,
       [cash],
     );
     await query(`select public.approve_reconciliation($1, 'Signed off')`, [submitted.id]);
@@ -195,13 +195,13 @@ describeDb('a count entered after the fact', () => {
     const cash = await accountId('cash_at_hand');
 
     const submitted = await queryOne<{ id: string }>(
-      `select public.submit_reconciliation($1, current_date - 10, 990000, 'Short') as id`,
+      `select public.submit_reconciliation($1, public.business_date() - 10, 990000, 'Short') as id`,
       [cash],
     );
     await query(`select public.approve_reconciliation($1, 'Signed off')`, [submitted.id]);
 
     const entry = await queryOne<{ same: boolean }>(
-      `select e.entry_date = current_date - 10 as same
+      `select e.entry_date = public.business_date() - 10 as same
          from public.journal_entries e
          join public.account_reconciliations r on r.adjustment_entry_id = e.id`,
     );
@@ -217,7 +217,7 @@ describeDb('a count entered after the fact', () => {
     const bank = await accountId('bank');
 
     await query(
-      `select public.submit_reconciliation($1, current_date - 8, 700000, 'Statement agrees')`,
+      `select public.submit_reconciliation($1, public.business_date() - 8, 700000, 'Statement agrees')`,
       [bank],
     );
 
@@ -237,7 +237,7 @@ describeDb('a count entered after the fact', () => {
     const cash = await accountId('cash_at_hand');
 
     await query(
-      `select public.submit_reconciliation($1, current_date, 985000, 'Drawer short')`,
+      `select public.submit_reconciliation($1, public.business_date(), 985000, 'Drawer short')`,
       [cash],
     );
 
@@ -257,7 +257,10 @@ describeDb('a count entered after the fact', () => {
     const bank = await accountId('bank');
 
     await expect(
-      query(`select public.submit_reconciliation($1, current_date + 1, 0, null)`, [bank]),
+      query(
+        `select public.submit_reconciliation($1, public.business_date() + 1, 0, null)`,
+        [bank],
+      ),
     ).rejects.toThrow(/future/);
   });
 });

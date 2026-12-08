@@ -77,7 +77,7 @@ async function fund(cashKind: string, amount: number): Promise<void> {
 
   await query(
     `select public.post_journal(
-       $1, current_date, $2, 'opening_balance', null, null, null,
+       $1, public.business_date(), $2, 'opening_balance', null, null, null,
        jsonb_build_array(
          jsonb_build_object('account_id', $3::uuid, 'debit', $4::bigint, 'credit', 0),
          jsonb_build_object('account_id', $5::uuid, 'debit', 0, 'credit', $4::bigint)
@@ -117,7 +117,7 @@ describeDb('a transfer moves money without creating or destroying any', () => {
     const bank = await accountId('bank');
 
     await query(
-      `select public.record_transfer($1, $2, 500000, current_date, 'Banking the takings', 'DEP-1')`,
+      `select public.record_transfer($1, $2, 500000, public.business_date(), 'Banking the takings', 'DEP-1')`,
       [cash, bank],
     );
 
@@ -141,10 +141,10 @@ describeDb('a transfer moves money without creating or destroying any', () => {
     const bank = await accountId('bank');
 
     await expect(
-      query(`select public.record_transfer($1, $2, 100, current_date, 'Should fail')`, [
-        airtel,
-        bank,
-      ]),
+      query(
+        `select public.record_transfer($1, $2, 100, public.business_date(), 'Should fail')`,
+        [airtel, bank],
+      ),
     ).rejects.toThrow(/less than/i);
 
     // And nothing was written: a refused transfer is not a pending one.
@@ -172,7 +172,7 @@ describeDb('a transfer moves money without creating or destroying any', () => {
     try {
       await expect(
         query(
-          `select public.record_transfer($1, $2, 100000, current_date, 'Deliberate overdraft')`,
+          `select public.record_transfer($1, $2, 100000, public.business_date(), 'Deliberate overdraft')`,
           [airtel, bank],
         ),
       ).rejects.toThrow(/less than the/i);
@@ -197,14 +197,16 @@ describeDb('a transfer moves money without creating or destroying any', () => {
     const interest = await accountByCode('4100');
 
     await expect(
-      query(`select public.record_transfer($1, $2, 1000, current_date, 'No')`, [
+      query(`select public.record_transfer($1, $2, 1000, public.business_date(), 'No')`, [
         cash,
         interest,
       ]),
     ).rejects.toThrow(/not a cash account/i);
 
     await expect(
-      query(`select public.record_transfer($1, $1, 1000, current_date, 'No')`, [cash]),
+      query(`select public.record_transfer($1, $1, 1000, public.business_date(), 'No')`, [
+        cash,
+      ]),
     ).rejects.toThrow(/two different accounts/i);
   });
 });
@@ -219,7 +221,7 @@ describeDb('approval is a control, not paperwork', () => {
     const before = await balance(cash);
 
     await query(
-      `select public.record_transfer($1, $2, 2500000, current_date, 'Large float top-up')`,
+      `select public.record_transfer($1, $2, 2500000, public.business_date(), 'Large float top-up')`,
       [cash, mtn],
     );
 
@@ -242,7 +244,7 @@ describeDb('approval is a control, not paperwork', () => {
     const mtn = await accountId('mtn_mobile_money');
 
     const id = await queryOne<{ id: string }>(
-      `select public.record_transfer($1, $2, 2500000, current_date, 'Float top-up') as id`,
+      `select public.record_transfer($1, $2, 2500000, public.business_date(), 'Float top-up') as id`,
       [cash, mtn],
     );
 
@@ -264,7 +266,7 @@ describeDb('approval is a control, not paperwork', () => {
     const mtn = await accountId('mtn_mobile_money');
 
     const id = await queryOne<{ id: string }>(
-      `select public.record_transfer($1, $2, 2500000, current_date, 'Float top-up') as id`,
+      `select public.record_transfer($1, $2, 2500000, public.business_date(), 'Float top-up') as id`,
       [cash, mtn],
     );
 
@@ -287,7 +289,7 @@ describeDb('approval is a control, not paperwork', () => {
     const mtn = await accountId('mtn_mobile_money');
 
     const id = await queryOne<{ id: string }>(
-      `select public.record_transfer($1, $2, 2500000, current_date, 'Float top-up') as id`,
+      `select public.record_transfer($1, $2, 2500000, public.business_date(), 'Float top-up') as id`,
       [cash, mtn],
     );
 
@@ -303,7 +305,7 @@ describeDb('approval is a control, not paperwork', () => {
     await fund('cash_at_hand', 10_000_000);
 
     await query(
-      `select public.record_transfer($1, $2, 9000000, current_date, 'No threshold set')`,
+      `select public.record_transfer($1, $2, 9000000, public.business_date(), 'No threshold set')`,
       [await accountId('cash_at_hand'), await accountId('bank')],
     );
 
@@ -322,7 +324,7 @@ describeDb('a reversal cancels, it does not erase', () => {
     const bank = await accountId('bank');
 
     const id = await queryOne<{ id: string }>(
-      `select public.record_transfer($1, $2, 400000, current_date, 'Mistaken banking') as id`,
+      `select public.record_transfer($1, $2, 400000, public.business_date(), 'Mistaken banking') as id`,
       [cash, bank],
     );
 
@@ -356,7 +358,7 @@ describeDb('a reversal cancels, it does not erase', () => {
   it('will not reverse the same transfer twice', async () => {
     await fund('cash_at_hand', 5_000_000);
     const id = await queryOne<{ id: string }>(
-      `select public.record_transfer($1, $2, 100000, current_date, 'One') as id`,
+      `select public.record_transfer($1, $2, 100000, public.business_date(), 'One') as id`,
       [await accountId('cash_at_hand'), await accountId('bank')],
     );
 
@@ -373,15 +375,15 @@ describeDb('a reversal cancels, it does not erase', () => {
     const bank = await accountId('bank');
 
     const id = await queryOne<{ id: string }>(
-      `select public.record_transfer($1, $2, 1000000, current_date, 'All of it') as id`,
+      `select public.record_transfer($1, $2, 1000000, public.business_date(), 'All of it') as id`,
       [cash, bank],
     );
 
     // The bank account pays a supplier, so the money to send back is gone.
-    await query(`select public.record_expense($1, $2, 1000000, current_date, 'Rent')`, [
-      await accountByCode('5010'),
-      bank,
-    ]);
+    await query(
+      `select public.record_expense($1, $2, 1000000, public.business_date(), 'Rent')`,
+      [await accountByCode('5010'), bank],
+    );
 
     await expect(
       query(`select public.reverse_transfer($1, 'Too late')`, [id.id]),
@@ -397,7 +399,7 @@ describeDb('an expense consumes money; a loan does not', () => {
     const rent = await accountByCode('5010');
 
     await query(
-      `select public.record_expense($1, $2, 300000, current_date, 'October rent', 'Kyebando Properties')`,
+      `select public.record_expense($1, $2, 300000, public.business_date(), 'October rent', 'Kyebando Properties')`,
       [rent, cash],
     );
 
@@ -413,14 +415,14 @@ describeDb('an expense consumes money; a loan does not', () => {
     const cash = await accountId('cash_at_hand');
 
     await expect(
-      query(`select public.record_expense($1, $2, 1000, current_date, 'No')`, [
+      query(`select public.record_expense($1, $2, 1000, public.business_date(), 'No')`, [
         await accountByCode('5000'),
         cash,
       ]),
     ).rejects.toThrow(/heading/i);
 
     await expect(
-      query(`select public.record_expense($1, $2, 1000, current_date, 'No')`, [
+      query(`select public.record_expense($1, $2, 1000, public.business_date(), 'No')`, [
         await accountByCode('4300'),
         cash,
       ]),
@@ -433,7 +435,7 @@ describeDb('an expense consumes money; a loan does not', () => {
     const salaries = await accountByCode('5020');
 
     const id = await queryOne<{ id: string }>(
-      `select public.record_expense($1, $2, 1500000, current_date, 'October salaries') as id`,
+      `select public.record_expense($1, $2, 1500000, public.business_date(), 'October salaries') as id`,
       [salaries, cash],
     );
 
@@ -460,7 +462,7 @@ describeDb('an expense consumes money; a loan does not', () => {
     const fuel = await accountByCode('5090');
 
     const id = await queryOne<{ id: string }>(
-      `select public.record_expense($1, $2, 80000, current_date, 'Fuel') as id`,
+      `select public.record_expense($1, $2, 80000, public.business_date(), 'Fuel') as id`,
       [fuel, cash],
     );
 
@@ -487,7 +489,7 @@ describeDb('fee income is income; recovered principal is not', () => {
     const applicationFees = await accountByCode('4300');
 
     await query(
-      `select public.record_other_income($1, $2, 20000, current_date, 'Application fee')`,
+      `select public.record_other_income($1, $2, 20000, public.business_date(), 'Application fee')`,
       [applicationFees, cash],
     );
 
@@ -504,7 +506,7 @@ describeDb('fee income is income; recovered principal is not', () => {
     for (const code of ['4100', '4200']) {
       await expect(
         query(
-          `select public.record_other_income($1, $2, 5000, current_date, 'Should fail')`,
+          `select public.record_other_income($1, $2, 5000, public.business_date(), 'Should fail')`,
           [await accountByCode(code), cash],
         ),
         code,
@@ -522,7 +524,7 @@ describeDb('fee income is income; recovered principal is not', () => {
     const fees = await accountByCode('4310');
 
     const id = await queryOne<{ id: string }>(
-      `select public.record_other_income($1, $2, 50000, current_date, 'Processing fee') as id`,
+      `select public.record_other_income($1, $2, 50000, public.business_date(), 'Processing fee') as id`,
       [fees, cash],
     );
 
@@ -545,7 +547,7 @@ describeDb('a count that disagrees is never resolved by moving the ledger', () =
     const bank = await accountId('bank');
 
     await query(
-      `select public.submit_reconciliation($1, current_date, 500000, 'Statement agrees')`,
+      `select public.submit_reconciliation($1, public.business_date(), 500000, 'Statement agrees')`,
       [bank],
     );
 
@@ -564,7 +566,7 @@ describeDb('a count that disagrees is never resolved by moving the ledger', () =
     const cash = await accountId('cash_at_hand');
 
     await query(
-      `select public.submit_reconciliation($1, current_date, 985000, 'Drawer short')`,
+      `select public.submit_reconciliation($1, public.business_date(), 985000, 'Drawer short')`,
       [cash],
     );
 
@@ -584,7 +586,7 @@ describeDb('a count that disagrees is never resolved by moving the ledger', () =
     const cash = await accountId('cash_at_hand');
 
     const id = await queryOne<{ id: string }>(
-      `select public.submit_reconciliation($1, current_date, 985000, 'Drawer short') as id`,
+      `select public.submit_reconciliation($1, public.business_date(), 985000, 'Drawer short') as id`,
       [cash],
     );
 
@@ -602,7 +604,7 @@ describeDb('a count that disagrees is never resolved by moving the ledger', () =
     const cash = await accountId('cash_at_hand');
 
     const id = await queryOne<{ id: string }>(
-      `select public.submit_reconciliation($1, current_date, 1007000, 'Found extra') as id`,
+      `select public.submit_reconciliation($1, public.business_date(), 1007000, 'Found extra') as id`,
       [cash],
     );
 
@@ -620,7 +622,7 @@ describeDb('a count that disagrees is never resolved by moving the ledger', () =
     const cash = await accountId('cash_at_hand');
 
     const id = await queryOne<{ id: string }>(
-      `select public.submit_reconciliation($1, current_date, 900000, 'Unexplained') as id`,
+      `select public.submit_reconciliation($1, public.business_date(), 900000, 'Unexplained') as id`,
       [cash],
     );
 
@@ -643,14 +645,16 @@ describeDb('a count that disagrees is never resolved by moving the ledger', () =
     await fund('bank', 100_000);
     const bank = await accountId('bank');
 
-    await query(`select public.submit_reconciliation($1, current_date, 100000, null)`, [
-      bank,
-    ]);
+    await query(
+      `select public.submit_reconciliation($1, public.business_date(), 100000, null)`,
+      [bank],
+    );
 
     await expect(
-      query(`select public.submit_reconciliation($1, current_date, 100000, null)`, [
-        bank,
-      ]),
+      query(
+        `select public.submit_reconciliation($1, public.business_date(), 100000, null)`,
+        [bank],
+      ),
     ).rejects.toThrow();
   });
 
@@ -658,7 +662,10 @@ describeDb('a count that disagrees is never resolved by moving the ledger', () =
     const bank = await accountId('bank');
 
     await expect(
-      query(`select public.submit_reconciliation($1, current_date + 1, 0, null)`, [bank]),
+      query(
+        `select public.submit_reconciliation($1, public.business_date() + 1, 0, null)`,
+        [bank],
+      ),
     ).rejects.toThrow(/future/i);
   });
 });
@@ -672,21 +679,21 @@ describeDb('every movement is in the books exactly once', () => {
     const mtn = await accountId('mtn_mobile_money');
 
     await query(
-      `select public.record_transfer($1, $2, 1000000, current_date, 'Banking')`,
+      `select public.record_transfer($1, $2, 1000000, public.business_date(), 'Banking')`,
       [cash, bank],
     );
-    await query(`select public.record_transfer($1, $2, 500000, current_date, 'Float')`, [
-      cash,
-      mtn,
-    ]);
-    await query(`select public.record_expense($1, $2, 250000, current_date, 'Rent')`, [
-      await accountByCode('5010'),
-      cash,
-    ]);
-    await query(`select public.record_other_income($1, $2, 30000, current_date, 'Fee')`, [
-      await accountByCode('4300'),
-      cash,
-    ]);
+    await query(
+      `select public.record_transfer($1, $2, 500000, public.business_date(), 'Float')`,
+      [cash, mtn],
+    );
+    await query(
+      `select public.record_expense($1, $2, 250000, public.business_date(), 'Rent')`,
+      [await accountByCode('5010'), cash],
+    );
+    await query(
+      `select public.record_other_income($1, $2, 30000, public.business_date(), 'Fee')`,
+      [await accountByCode('4300'), cash],
+    );
 
     const { debits, credits } = await trialBalance();
     expect(debits).toBe(credits);
@@ -709,7 +716,7 @@ describeDb('every movement is in the books exactly once', () => {
   it('refuses a second journal for the same document', async () => {
     await fund('cash_at_hand', 2_000_000);
     const id = await queryOne<{ id: string }>(
-      `select public.record_transfer($1, $2, 100000, current_date, 'One') as id`,
+      `select public.record_transfer($1, $2, 100000, public.business_date(), 'One') as id`,
       [await accountId('cash_at_hand'), await accountId('bank')],
     );
 
@@ -731,7 +738,7 @@ describeDb('every movement is in the books exactly once', () => {
   it('refuses a hand-typed duplicate journal for a document', async () => {
     await fund('cash_at_hand', 2_000_000);
     const id = await queryOne<{ id: string }>(
-      `select public.record_transfer($1, $2, 100000, current_date, 'One') as id`,
+      `select public.record_transfer($1, $2, 100000, public.business_date(), 'One') as id`,
       [await accountId('cash_at_hand'), await accountId('bank')],
     );
 
@@ -742,7 +749,7 @@ describeDb('every movement is in the books exactly once', () => {
     await expect(
       query(
         `select public.post_journal(
-           $1, current_date, 'Forged duplicate', 'transfer', $2, null, null,
+           $1, public.business_date(), 'Forged duplicate', 'transfer', $2, null, null,
            jsonb_build_array(
              jsonb_build_object('account_id', $3::uuid, 'debit', 1, 'credit', 0),
              jsonb_build_object('account_id', $4::uuid, 'debit', 0, 'credit', 1)
@@ -766,7 +773,7 @@ describeDb('every movement is in the books exactly once', () => {
     try {
       await expect(
         query(
-          `select public.record_transfer($1, $2, 100000, current_date, 'Should roll back')`,
+          `select public.record_transfer($1, $2, 100000, public.business_date(), 'Should roll back')`,
           [cash, bank],
         ),
       ).rejects.toThrow(/not active/i);
@@ -788,7 +795,7 @@ describeDb('the registers agree with the ledger', () => {
     const cash = await accountId('cash_at_hand');
 
     await query(
-      `select public.record_expense($1, $2, 120000, current_date, 'Stationery')`,
+      `select public.record_expense($1, $2, 120000, public.business_date(), 'Stationery')`,
       [await accountByCode('5050'), cash],
     );
 
@@ -811,10 +818,10 @@ describeDb('the registers agree with the ledger', () => {
     const cash = await accountId('cash_at_hand');
     const mtn = await accountId('mtn_mobile_money');
 
-    await query(`select public.record_transfer($1, $2, 600000, current_date, 'Float')`, [
-      cash,
-      mtn,
-    ]);
+    await query(
+      `select public.record_transfer($1, $2, 600000, public.business_date(), 'Float')`,
+      [cash, mtn],
+    );
 
     // Scoped to the branch these two accounts belong to. The view carries a
     // row per branch, so naming the branch is what makes this a statement

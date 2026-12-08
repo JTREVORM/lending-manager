@@ -56,7 +56,7 @@ describeDb('Phase 4C — agency settlement and reconciliation', () => {
     await query(
       `select public.post_journal(
           (select branch_id from public.ledger_accounts where code = $1),
-          current_date, $3, 'opening_balance', null, null, null,
+          public.business_date(), $3, 'opening_balance', null, null, null,
           jsonb_build_array(
             jsonb_build_object('account_id',
               (select id from public.ledger_accounts where code = $1),
@@ -247,7 +247,7 @@ describeDb('Phase 4C — agency settlement and reconciliation', () => {
     branchB = (
       await queryOne<{ id: string }>(
         `insert into public.branches (branch_code, name, location, status, opened_on)
-         values ('BRSET9','Settlement Branch B','Testing','active',current_date)
+         values ('BRSET9','Settlement Branch B','Testing','active',public.business_date())
          returning id`,
       )
     ).id;
@@ -1124,7 +1124,7 @@ describeDb('Phase 4C — agency settlement and reconciliation', () => {
       const branch = (
         await queryOne<{ id: string }>(
           `insert into public.branches (branch_code, name, location, status, opened_on)
-           values ($1, $1, 'Testing', 'active', current_date) returning id`,
+           values ($1, $1, 'Testing', 'active', public.business_date()) returning id`,
           [code],
         )
       ).id;
@@ -1348,7 +1348,7 @@ describeDb('Phase 4C — agency settlement and reconciliation', () => {
 
       const future = await asUserCommitted(maker, [
         {
-          sql: `select public.submit_agency_cash_reconciliation($1,$2,current_date + 1)`,
+          sql: `select public.submit_agency_cash_reconciliation($1,$2,public.business_date() + 1)`,
           params: [t.account, 100_000],
         },
       ]);
@@ -1782,7 +1782,7 @@ describeDb('Phase 4C — agency settlement and reconciliation', () => {
       const branch = (
         await queryOne<{ id: string }>(
           `insert into public.branches (branch_code, name, location, status, opened_on)
-           values ('BRCRX','Correction Branch','Testing','active',current_date)
+           values ('BRCRX','Correction Branch','Testing','active',public.business_date())
            returning id`,
         )
       ).id;
@@ -1830,7 +1830,7 @@ describeDb('Phase 4C — agency settlement and reconciliation', () => {
 
       // The branch spends the commission on an expense, emptying the till.
       await query(
-        `select public.post_journal($1, current_date, 'spent it',
+        `select public.post_journal($1, public.business_date(), 'spent it',
             'expense', null, null, null,
             jsonb_build_array(
               jsonb_build_object('account_id', public.ledger_account_by_code('5900'),
@@ -2703,7 +2703,7 @@ describeDb('Phase 4C — agency settlement and reconciliation', () => {
       const branch = (
         await queryOne<{ id: string }>(
           `insert into public.branches (branch_code, name, location, status, opened_on)
-           values ('BRC3','Race Branch C3','Testing','active',current_date)
+           values ('BRC3','Race Branch C3','Testing','active',public.business_date())
            returning id`,
         )
       ).id;

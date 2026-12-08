@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 
 import {
+  businessDay,
   expect,
   expectNoErrorBoundary,
   fixtures,
@@ -206,9 +207,7 @@ test.describe('a new loan', () => {
 
     // The intended disbursement date is required and has no default: the
     // officer states when the money is meant to leave the drawer.
-    await page
-      .getByLabel('Intended disbursement date')
-      .fill(new Date().toISOString().slice(0, 10));
+    await page.getByLabel('Intended disbursement date').fill(await businessDay());
 
     await page.getByRole('button', { name: /start application/i }).click();
 

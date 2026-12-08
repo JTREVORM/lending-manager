@@ -1,6 +1,7 @@
 import type { Browser, Page } from '@playwright/test';
 
 import {
+  businessDay,
   expect,
   expectNoErrorBoundary,
   queryHarness,
@@ -689,6 +690,11 @@ test.describe('reconciling the drawer', () => {
  *
  * Walks back from yesterday. Twenty tries is far more than a test run needs
  * and still fails loudly rather than looping if something is wrong.
+ *
+ * It walks back from the day the *business* is having, not the runner's UTC
+ * day: between 21:00 and 24:00 UTC those are different days, and a count
+ * dated by the runner's clock would be a count for a day the screens have
+ * already closed.
  */
 async function freeCountDate(): Promise<Date> {
   const taken = new Set(
@@ -700,8 +706,9 @@ async function freeCountDate(): Promise<Date> {
     ).map((r) => r.on),
   );
 
+  const business = new Date(`${await businessDay()}T00:00:00Z`);
   for (let back = 1; back <= 20; back += 1) {
-    const candidate = new Date();
+    const candidate = new Date(business);
     candidate.setUTCDate(candidate.getUTCDate() - back);
     if (!taken.has(candidate.toISOString().slice(0, 10))) return candidate;
   }
@@ -1262,8 +1269,9 @@ async function freeStatementDate(tillId: string): Promise<Date> {
     ).map((r) => r.on),
   );
 
+  const business = new Date(`${await businessDay()}T00:00:00Z`);
   for (let back = 0; back <= 20; back += 1) {
-    const candidate = new Date();
+    const candidate = new Date(business);
     candidate.setUTCDate(candidate.getUTCDate() - back);
     if (!taken.has(candidate.toISOString().slice(0, 10))) return candidate;
   }

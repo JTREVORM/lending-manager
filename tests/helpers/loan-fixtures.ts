@@ -134,7 +134,7 @@ export async function createDraftLoan(
         loan_term_months, repayment_frequency, min_loan_amount_applied,
         grace_period_days_applied, penalty_rate_bps_applied, proposed_disbursement_date)
      values ($1, $2, 1500, 'reducing_balance_monthly', $3, $4, 100000, 3, 5000,
-             current_date)
+             public.business_date())
      returning id`,
     [
       clientId,
@@ -388,7 +388,7 @@ export async function fundBranchCash(
 
   await query(
     `select public.post_journal(
-       $1, current_date, 'Fixture capital', 'opening_balance', null, null, null,
+       $1, public.business_date(), 'Fixture capital', 'opening_balance', null, null, null,
        jsonb_build_array(
          jsonb_build_object('account_id', $2::uuid, 'debit', $3::bigint, 'credit', 0),
          jsonb_build_object('account_id', public.ledger_account_by_code('3000'),
@@ -902,7 +902,7 @@ export async function createMemberLoanDraft(
      values ($1,
              (select id from public.loan_products where product_code = 'ML'),
              $2, 500, 'reducing_balance_monthly', $3, $4, $5::int, 100000, 3, 5000,
-             current_date)
+             public.business_date())
      returning id`,
     [
       clientId,

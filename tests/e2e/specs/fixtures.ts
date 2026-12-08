@@ -461,6 +461,26 @@ export async function queryHarnessOne<Row extends Record<string, unknown>>(
   return rows[0]!;
 }
 
+/**
+ * A business day, as a `<input type="date">` wants it: `YYYY-MM-DD`.
+ *
+ * `offsetDays` moves it: `-1` for yesterday, `1` for tomorrow.
+ *
+ * Asked of the database rather than computed in Node, because the two do not
+ * agree. `new Date().toISOString().slice(0, 10)` is the UTC day, and between
+ * 21:00 and 24:00 UTC the business is already on the next one — so a spec
+ * that typed its own "tomorrow" into a form was typing the business's today
+ * for the last three hours of every UTC day, and the screens, which work in
+ * `public.business_date()`, judged it accordingly.
+ */
+export async function businessDay(offsetDays = 0): Promise<string> {
+  const row = await queryHarnessOne<{ day: string }>(
+    `select (public.business_date() + $1::int)::text as day`,
+    [offsetDays],
+  );
+  return row.day;
+}
+
 export async function signIn(page: Page, who: Who): Promise<void> {
   const phone =
     who === 'borrower'

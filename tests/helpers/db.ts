@@ -121,6 +121,24 @@ export async function queryOne<Row extends QueryResultRow = QueryResultRow>(
 }
 
 /**
+ * The business day the database is having, as `YYYY-MM-DD`.
+ *
+ * For the handful of fixtures that need today's date in TypeScript rather
+ * than inside a statement. `new Date().toISOString().slice(0, 10)` is the UTC
+ * day, and the UTC day is not the business day between 21:00 and 24:00 UTC —
+ * midnight to 3:00 AM in Kampala — so a fixture built that way dates its
+ * transaction to yesterday for three hours every night. Asking the database
+ * costs one round trip and gives the same answer the product would give,
+ * `app.business_now` override included.
+ */
+export async function businessToday(): Promise<string> {
+  const row = await queryOne<{ today: string }>(
+    'select public.business_date()::text as today',
+  );
+  return row.today;
+}
+
+/**
  * Run `work` inside a transaction that is always rolled back.
  *
  * Lets a test insert whatever it needs without leaving the database dirty for

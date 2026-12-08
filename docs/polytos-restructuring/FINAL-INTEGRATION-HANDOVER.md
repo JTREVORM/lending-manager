@@ -698,6 +698,208 @@ on a known schedule.
 
 ---
 
+## 12c. The clock defect, corrected — and the evidence for each piece
+
+§12b is left as it was written, at 04:00, because it is the record of what was known then and
+what was deliberately not touched. This section is what happened next. Every claim below was
+produced by a command in this session, and where a claim is weaker than it looks, it says so.
+
+### The window, reproduced at 05:00 instead of waited for
+
+The whole difficulty of this defect is that it is invisible for twenty-one hours a day. It was
+not waited for. A UTC session during the window is nothing more than *a session whose own date
+is one day behind the business date*, and that is one statement away at any hour:
+
+```
+set time zone 'Etc/GMT+12';
+select current_date, public.business_date(), public.business_date() - current_date as apart;
+ 2026-12-07 | 2026-12-08 | 1
+```
+
+Applied to the throwaway cluster's role, every connection in every suite then runs in the
+window. That is how the numbers below were obtained at 05:00–05:30 UTC, and the same lever is
+what the new regression suite uses so that CI can catch this at any hour rather than only
+between 21:00 and 24:00.
+
+### Ten objects, not eight — and the two extra are the ones that date money
+
+§12b counted eight. A sweep of the catalogue for *every* spelling of a session date — functions,
+views, materialised views, CHECK constraints, column defaults and index expressions — found
+**eleven expressions in ten objects**. The two §12b missed are column defaults, and they are
+the two that decide which business day a transaction belongs to:
+
+| # | Object | Kind | What it decided | Verdict |
+| --- | --- | --- | --- | --- |
+| 1 | `guarantor_candidates(uuid, text)` | function | whether a candidate is old enough | **defect** |
+| 2 | `loan_guarantors_check_eligibility()` | trigger function | whether a guarantor may be attached | **defect** |
+| 3 | `loan_recovery_register.promise_status` | view | `pending` or `broken` | **defect** |
+| 4 | `loan_recovery_status.next_follow_up_on` | view | a follow-up still to come | **defect** |
+| 5 | `loan_recovery_status.overdue_follow_up_on` | view | a follow-up missed | **defect** |
+| 6 | `loan_recovery_actions_action_date_not_future` | CHECK | an action date in the future | **defect** |
+| 7 | `loan_collateral_valued_not_future` | CHECK | a valuation date in the future | **defect** |
+| 8 | `loan_business_trading_since_past` | CHECK | a trading-since date in the future | **defect** |
+| 9 | `loan_salary_employment_started_past` | CHECK | an employment start in the future | **defect** |
+| 10 | `loan_recovery_actions.action_date` | default | the day an action belongs to | **defect, latent** |
+| 11 | `agency_transactions.transaction_date` | default | the day a transaction belongs to | **defect, latent** |
+
+Every one of the eleven was evaluated both ways inside the reproduced window before anything was
+changed, and each gave a different answer. The four CHECK constraints refused a row dated the
+business today. The two age tests called somebody whose eighteenth birthday was today underage.
+`promise_status` read a promise whose day had passed as `pending`. The follow-up split counted a
+missed follow-up among those still to come. The two defaults dated a row to 2026-12-07 when the
+business was having 2026-12-08.
+
+**"Latent" is not "harmless", and it is not "fixed by accident" either.** The two defaults are
+reached only by a direct insert that omits the column: `create_agency_transaction` already
+writes `coalesce(p_transaction_date, public.business_date())` and is the only function that
+inserts into `agency_transactions`, and `lib/recovery/actions.ts` always sends `action_date`.
+So no screen could reach them today. They are still the wrong statement about what the column
+means, and the database suites do reach them.
+
+### Two more that were read and left alone, with reasons
+
+`20261010000200_ledger_backfill.sql:303` and `20261013000300_loan_guarantors.sql:530` use
+`current_date` in one-time DML that has already run — the ledger backfill's opening-balance date
+(where it is only the fallback for a database with no disbursement at all, and is then reduced
+by a day) and the first guarantor undertaking's `effective_from`. Rewriting a historical
+migration is not on the table, and neither is a defect.
+
+Four CHECK constraints — `clients_date_of_birth_adult`, `guarantors_date_of_birth_adult`,
+`benefit_claim_event_date_plausible` and `memberships_applied_on_plausible` — spell the business
+date as `(now() at time zone 'Africa/Kampala')::date`. They are **correct today**, which is why
+they are not in the migration. They also hardcode what `company_settings.timezone` configures,
+and would not follow a business that moved. That is recorded here rather than folded into a
+release correction.
+
+Worth noting for what it says about intent: those four were already counting an age in Kampala's
+calendar while objects 1 and 2 counted it in UTC, and `promise_status`'s `kept` branch already
+compares `public.payment_business_date(lp.received_at)` while the branch immediately below it
+asked the host. The schema had decided; eleven expressions had not been told.
+
+### The migration, and the four things it was checked not to break
+
+`supabase/migrations/20261208060000_the_calendar_date_is_the_business_date.sql`, forward-only,
+258th in the tree. Both functions and both views are the committed definitions with one
+expression changed and nothing else; the constraints are dropped and re-added, which validates
+every existing row.
+
+1. **Existing data cannot fail the new constraints.** Africa/Kampala is UTC+3 with no daylight
+   saving, so `business_date()` is `current_date` or `current_date + 1` and never less. Each of
+   the four constraints is therefore *weakened* by at most one day, so any row that satisfied
+   the old one satisfies the new one — and the `add constraint` validates them all rather than
+   installing anything `not valid`.
+2. **No new privilege.** A CHECK expression is evaluated as the inserting role, and EXECUTE on a
+   function it calls is checked at insert time rather than at definition time. That was not
+   assumed: a role without the grant was created and its insert refused with *"permission denied
+   for function business_date"*. `business_date()`, `business_timezone()` and `business_now()`
+   are already granted to `authenticated` and `service_role`; `anon` holds none of the three, and
+   also holds no INSERT or UPDATE on any of the four tables, every INSERT and UPDATE policy on
+   them naming `authenticated` alone. So the migration grants nothing.
+3. **A dump still restores.** A CHECK that calls a function is a new kind of dependency for this
+   schema. `pg_dump --schema-only` puts `CREATE FUNCTION public.business_date()` at line 10,073
+   and the table carrying the constraint at line 44,909, so the dependency sort handles it.
+4. **Volatility, security standing, grants, RLS and the trigger binding are unchanged.**
+   `guarantor_candidates` is still STABLE and SECURITY INVOKER with `search_path=''`;
+   `loan_guarantors_check_eligibility` is still SECURITY DEFINER with `search_path=''` and still
+   bound to `loan_guarantors`; both views are still `security_invoker=true` with SELECT to
+   `authenticated` and nothing to `anon`. The migration asserts all of this itself, and
+   `scripts/check-database-security.mjs` reports *"No unreviewed privileged exposure."*
+
+The migration ends with a sweep that raises if any function, view, CHECK constraint or column
+default in `public` still carries a session date, so a twelfth cannot be added quietly.
+
+### The failing database assertions, traced one at a time
+
+Inside the reproduced window, on the tree as it stood, the five named files failed **14** tests,
+identically across two consecutive runs. §12b and Claude 2's §12.6 both counted 11; the three
+they did not have are the `loan_recovery_actions` CHECK refusing the suite's own inserts.
+
+The migration alone took 14 to 11. Those three were the constraint, and they needed no test
+change. The remaining 11 were traced individually:
+
+| Failure | Cause | What was done |
+| --- | --- | --- |
+| `cash-sufficiency` ×7 | `receiveCash` posts dated `current_date`, and `register_receipt_restrictions` creates no confirmation for a receipt dated before the business today — *"History, not a receipt"*, in the function's own words. So the suite's receipts arrived pre-settled, and the confirmation rule it exists to test never engaged | fixture dated `public.business_date()` |
+| `money-movement` ×1 | offers `current_date + 1` as "a date in the future"; in the window that is the business today, and the guard correctly declines to refuse it | fixture dated `public.business_date() + 1` |
+| `reconciliation-as-of` ×1 | the same expression, the same guard | same |
+| `security-and-recovery` ×1 | a promise dated `current_date` read `broken` rather than `pending`, because the view now judges by the business date and the fixture still wrote the host's | fixture dated `public.business_date()` |
+| `separation-of-duties` ×1 | a bank clearance with `current_date` as the value date, refused as preceding a deposit stamped with the business date | fixture dated `public.business_date()` |
+
+Not one of them was an arithmetic error and not one was a product defect: in every case the rule
+under test was working and the fixture was describing the wrong day. **No expected financial
+value was lowered, no assertion removed, no tolerance introduced and nothing skipped.** The
+assertions are the ones that were there; the dates the fixtures write are now the dates the
+product writes.
+
+Two more failures outside those five files were found by running the whole suite rather than the
+named part of it, which is why the real count was never 11:
+
+* `dashboard-attention` — *"counts a promise for today and not one for later"*. Its own helper
+  counted `open_promise_on = current_date`, so before the migration the fixture and the helper
+  were wrong together and the test passed. The real dashboard uses
+  `businessToday(new Date(), branding.timezone)`, so during the window it would have counted
+  **nothing** as due today. The product defect was real and the test was blind to it precisely
+  because it shared the fault.
+* `agency-settlement` — *"refuses a duplicate date, a future date and a second approval"*. The
+  earlier count defaults to `business_date()`; the "future date" the test then offers is
+  `current_date + 1`, which in the window is that same day, so the duplicate refusal fired
+  instead of the future one. This one would have failed in the window with or without the
+  migration.
+
+### Where the suites stand
+
+| Run | Clock | Result |
+| --- | --- | --- |
+| the five named files | window reproduced | **119 of 119**, from 14 failing |
+| the five named files | plain UTC session | **119 of 119** |
+| `npm run test:db`, all 23 projects | plain UTC session | **2,920 of 2,920, 0 failures** |
+| `npm run test:db`, all 23 projects | window reproduced | the `db` project 2,086 of 2,086; the full 23-project chain re-run after the `agency-settlement` fixture correction, recorded in §9 |
+
+The UTC total is 2,920 against the 2,885 recorded in §9 before this work: the 35 added are the
+new boundary suite, and no existing test was removed to make room for them.
+
+### The regression coverage, and proof that it would have caught this
+
+`tests/db/business-date-boundary.test.ts`, 35 tests. It does not wait for an hour, move a clock,
+or change the product's semantics. It asserts every behavioural claim **twice** — once where the
+session date and the business date agree, once where the business date is a day ahead — so a
+correction that merely inverted the defect would fail the first half.
+
+Putting the business date ahead of the session date needs a different lever at different hours,
+and the suite picks whichever works, asserts that the condition it wanted actually holds before
+testing anything on it, and fails loudly naming both dates if neither did. Nothing is skipped:
+
+* **the session's own timezone**, which works from 21:00 to 12:00 UTC, and is the production
+  condition exactly;
+* **the configured business timezone**, which works from 10:00 to 24:00, and proves the stronger
+  statement that these objects read `company_settings.timezone` rather than a hardcoded Kampala.
+
+Every statement runs in a transaction that is rolled back, and one test exists only to check
+that neither timezone is left changed behind it.
+
+**The proof it is worth anything:** with the migration held out of the tree and the suite run at
+05:17 UTC — hours outside the window — **15 of its 35 tests fail**, including every
+"business a day ahead" claim and both static sweeps. With the migration in place it is 35 of 35,
+at UTC and in the reproduced window alike. That is the property that was missing: the defect is
+now detectable at any hour, by CI, without anybody being awake at midnight in Kampala.
+
+### What the browser tests were doing with dates, and what is still outstanding
+
+`security-recovery.write.spec.ts` computed its own `businessYesterday()` and
+`businessTomorrow()` from `new Date().getUTCDate()`. Those are the three browser failures §12.6
+attributed to the window. They, and three more UTC date fixtures found by sweeping the specs
+(`loan-lifecycle.write`'s intended disbursement date, `agency-money.write`'s statement period,
+and `agency.write`'s two free-date walks), now go through one helper, `businessDay(offset)` in
+`tests/e2e/specs/fixtures.ts`, which asks the database. `reports.spec.ts` was already correct —
+it computes the day in `Africa/Kampala` with `Intl` — and is untouched.
+
+**Still outstanding, and stated plainly:** the browser gate has not yet been run with the
+corrected specs, in the window or out of it. Until it has, the three `security-recovery`
+failures are explained and addressed but not demonstrated closed, and this section does not
+claim otherwise.
+
+---
+
 ## 13. Final software readiness verdict
 
 **NOT YET CERTIFIED — and one gate away.** The integration is sound and well evidenced, three

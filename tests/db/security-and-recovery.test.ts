@@ -20,7 +20,14 @@ import {
   postPayment,
   reversePayment,
 } from '../helpers/payment-fixtures';
-import { closePool, hasDatabase, query, queryOne, skipReason } from '../helpers/db';
+import {
+  businessToday,
+  closePool,
+  hasDatabase,
+  query,
+  queryOne,
+  skipReason,
+} from '../helpers/db';
 
 /**
  * Phase 14: the security a loan is written against, the chase recorded against
@@ -107,7 +114,7 @@ async function recordItem(
   const row = await queryOne<{ id: string }>(
     `insert into public.loan_collateral
        (loan_id, item_type, description, estimated_value, valued_on, serial_number)
-     values ($1, $2, $3, $4, current_date - 1, $5)
+     values ($1, $2, $3, $4, public.business_date() - 1, $5)
      returning id`,
     [
       loanId,
@@ -152,7 +159,7 @@ describeDb('security and recovery', () => {
         {
           sql: `insert into public.loan_collateral
                   (loan_id, item_type, description, estimated_value, valued_on)
-                values ($1, 'motorcycle', 'Red Bajaj Boxer', 1500000, current_date)`,
+                values ($1, 'motorcycle', 'Red Bajaj Boxer', 1500000, public.business_date())`,
           params: [loanId],
         },
         {
@@ -187,7 +194,7 @@ describeDb('security and recovery', () => {
         borrower,
         `insert into public.loan_collateral
            (loan_id, item_type, description, estimated_value, valued_on)
-         values ($1, 'motorcycle', 'Red Bajaj Boxer', 1500000, current_date)`,
+         values ($1, 'motorcycle', 'Red Bajaj Boxer', 1500000, public.business_date())`,
         [loanId],
       );
 
@@ -387,7 +394,7 @@ describeDb('security and recovery', () => {
         scenario.secretary,
         `insert into public.loan_recovery_actions
            (loan_id, action_kind, notes, action_date)
-         values ($1, 'call', 'Rang about the arrears', current_date)`,
+         values ($1, 'call', 'Rang about the arrears', public.business_date())`,
         [loanId],
       );
 
@@ -405,7 +412,7 @@ describeDb('security and recovery', () => {
           sql: `insert into public.loan_recovery_actions
                   (loan_id, action_kind, outcome, notes, action_date, created_by_label)
                 values ($1, 'call', 'no_answer', 'Phone off all morning',
-                        current_date, 'Somebody Else')`,
+                        public.business_date(), 'Somebody Else')`,
           params: [loanId],
         },
         {
@@ -429,7 +436,7 @@ describeDb('security and recovery', () => {
       const actionId = await recordAction(loanId, {
         kind: 'visit',
         notes: 'Shop closed, neighbour says he travelled',
-        actionDate: new Date().toISOString().slice(0, 10),
+        actionDate: await businessToday(),
       });
 
       const update = await asUser(
@@ -461,7 +468,7 @@ describeDb('security and recovery', () => {
       const scenario = await createLoanScenario();
       const loanId = await createDraftLoan(scenario.clientId);
       await disburseLoan(loanId, scenario);
-      const today = new Date().toISOString().slice(0, 10);
+      const today = await businessToday();
 
       const original = await recordAction(loanId, {
         kind: 'call',
@@ -501,7 +508,7 @@ describeDb('security and recovery', () => {
       await disburseLoan(first, scenario);
       await disburseLoan(second, other);
 
-      const today = new Date().toISOString().slice(0, 10);
+      const today = await businessToday();
       const actionId = await recordAction(first, {
         kind: 'note',
         notes: 'Borrower moved to Gulu',
@@ -512,7 +519,7 @@ describeDb('security and recovery', () => {
         scenario.owner,
         `insert into public.loan_recovery_actions
            (loan_id, action_kind, notes, action_date, corrects_action_id)
-         values ($1, 'correction', 'Wrong file', current_date, $2)`,
+         values ($1, 'correction', 'Wrong file', public.business_date(), $2)`,
         [second, actionId],
       );
 
@@ -529,7 +536,7 @@ describeDb('security and recovery', () => {
         scenario.owner,
         `insert into public.loan_recovery_actions
            (loan_id, action_kind, notes, action_date, promised_amount)
-         values ($1, 'promise', 'Said he would pay', current_date, 200000)`,
+         values ($1, 'promise', 'Said he would pay', public.business_date(), 200000)`,
         [loanId],
       );
       expect(amountOnly.ok).toBe(false);
@@ -538,7 +545,7 @@ describeDb('security and recovery', () => {
         scenario.owner,
         `insert into public.loan_recovery_actions
            (loan_id, action_kind, notes, action_date, promised_on)
-         values ($1, 'promise', 'Said he would pay', current_date, current_date + 3)`,
+         values ($1, 'promise', 'Said he would pay', public.business_date(), public.business_date() + 3)`,
         [loanId],
       );
       expect(dateOnly.ok).toBe(false);
@@ -553,8 +560,8 @@ describeDb('security and recovery', () => {
         scenario.owner,
         `insert into public.loan_recovery_actions
            (loan_id, action_kind, notes, action_date, promised_amount, promised_on)
-         values ($1, 'note', 'A note with a promise in it', current_date,
-                 200000, current_date + 3)`,
+         values ($1, 'note', 'A note with a promise in it', public.business_date(),
+                 200000, public.business_date() + 3)`,
         [loanId],
       );
 
@@ -570,7 +577,7 @@ describeDb('security and recovery', () => {
         scenario.owner,
         `insert into public.loan_recovery_actions
            (loan_id, action_kind, outcome, notes, action_date)
-         values ($1, 'note', 'reached', 'An internal note', current_date)`,
+         values ($1, 'note', 'reached', 'An internal note', public.business_date())`,
         [loanId],
       );
 
@@ -585,7 +592,7 @@ describeDb('security and recovery', () => {
       const loanId = await createDraftLoan(scenario.clientId);
       await disburseLoan(loanId, scenario);
 
-      const today = new Date().toISOString().slice(0, 10);
+      const today = await businessToday();
       await recordAction(loanId, {
         kind: 'promise',
         notes: 'Will pay on Friday after the market',
@@ -598,8 +605,8 @@ describeDb('security and recovery', () => {
       await query(
         `insert into public.loan_recovery_actions
            (loan_id, action_kind, notes, action_date, promised_amount, promised_on)
-         values ($1, 'promise', 'Will pay on Friday', current_date, 200000,
-                 current_date + 4)`,
+         values ($1, 'promise', 'Will pay on Friday', public.business_date(), 200000,
+                 public.business_date() + 4)`,
         [loanId],
       );
 
@@ -622,8 +629,8 @@ describeDb('security and recovery', () => {
       await query(
         `insert into public.loan_recovery_actions
            (loan_id, action_kind, notes, action_date, promised_amount, promised_on)
-         values ($1, 'promise', 'Will pay 50,000 today', current_date, 50000,
-                 current_date)`,
+         values ($1, 'promise', 'Will pay 50,000 today', public.business_date(), 50000,
+                 public.business_date())`,
         [loanId],
       );
 
@@ -676,8 +683,8 @@ describeDb('security and recovery', () => {
       await query(
         `insert into public.loan_recovery_actions
            (loan_id, action_kind, notes, action_date, promised_amount, promised_on)
-         values ($1, 'promise', 'Said he would pay last week', current_date - 10,
-                 80000, current_date - 3)`,
+         values ($1, 'promise', 'Said he would pay last week', public.business_date() - 10,
+                 80000, public.business_date() - 3)`,
         [loanId],
       );
 
@@ -698,24 +705,24 @@ describeDb('security and recovery', () => {
       await query(
         `insert into public.loan_recovery_actions
            (loan_id, action_kind, notes, action_date, follow_up_on)
-         values ($1, 'visit', 'Shop open, promised to come in', current_date - 8,
-                 current_date - 2)`,
+         values ($1, 'visit', 'Shop open, promised to come in', public.business_date() - 8,
+                 public.business_date() - 2)`,
         [loanId],
       );
 
       await query(
         `insert into public.loan_recovery_actions
            (loan_id, action_kind, notes, action_date, promised_amount, promised_on)
-         values ($1, 'promise', 'First promise', current_date - 6, 40000,
-                 current_date - 5)`,
+         values ($1, 'promise', 'First promise', public.business_date() - 6, 40000,
+                 public.business_date() - 5)`,
         [loanId],
       );
 
       await query(
         `insert into public.loan_recovery_actions
            (loan_id, action_kind, notes, action_date, promised_amount, promised_on)
-         values ($1, 'promise', 'Re-promised, higher', current_date - 1, 90000,
-                 current_date + 2)`,
+         values ($1, 'promise', 'Re-promised, higher', public.business_date() - 1, 90000,
+                 public.business_date() + 2)`,
         [loanId],
       );
 

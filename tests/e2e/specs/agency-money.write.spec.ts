@@ -1,6 +1,7 @@
 import type { Browser, Locator, Page } from '@playwright/test';
 
 import {
+  businessDay,
   expect,
   expectNoErrorBoundary,
   PASSWORD,
@@ -516,7 +517,7 @@ test.describe('certifying a provider statement', () => {
     }
 
     const statement = unique('STMT');
-    const today = new Date().toISOString().slice(0, 10);
+    const today = await businessDay();
 
     // A Manager submits: our books recognised nothing on a line opened a
     // moment ago, and the provider's statement claims 7,500. That difference
