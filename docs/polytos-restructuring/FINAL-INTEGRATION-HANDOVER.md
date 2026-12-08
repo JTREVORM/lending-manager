@@ -1058,6 +1058,37 @@ configuration production actually runs.
 What the live run adds, precisely: it says the lever was telling the truth. What it does not add
 is any new coverage — it is the same 2,920 assertions. That is the point of reporting both.
 
+### And the gates themselves, green inside the window — on CI, not locally
+
+This is the claim §12b said could not be made and Claude 3 said was impossible. Its words:
+*"A release cut in that window cannot get four green gates at all."* That was true when it was
+written. The push recording the live run above happened at **21:18 UTC**, inside the window, so
+run **48163749524** executed there rather than at a comfortable hour.
+
+| Gate | Conclusion | Completed |
+| --- | --- | --- |
+| security release rehearsal (PostgreSQL 17, real Auth) | **success** | 21:23:27 UTC |
+| checks, unit/integration, build | **success** | 21:24:04 UTC |
+| **database (real PostgreSQL)** | **success** | **21:26:41 UTC** |
+
+The `database` gate is the one that matters: it went red in this window **twice**, on two of
+Claude 3's commits that changed documentation and nothing else. It is now green in the same
+hours, and its own log says what clock it was reading when it passed:
+
+```
+ok    the business time zone is Africa/Kampala
+      business_timezone() = Africa/Kampala, session TimeZone = Etc/UTC, business_date() = 2026-12-09
+```
+
+`session TimeZone = Etc/UTC`, `business_date() = 2026-12-09`, and the runner's own date
+2026-12-08. The gate was inside the boundary, in production's configuration, reading the
+business date a day ahead of its host — and it passed with no failures. That line is from the
+gate's log, not from a local run, which is the whole point of quoting it.
+
+**So the trap §12b warned about is closed, not sidestepped.** It warned that a late-enough run
+would go green without anything being fixed. The answer is not an argument: the run was early
+enough to be red under the old schema, and it was green.
+
 ### What the browser tests were doing with dates, and what is still outstanding
 
 `security-recovery.write.spec.ts` computed its own `businessYesterday()` and
