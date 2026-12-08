@@ -237,7 +237,7 @@ any of them — §9.4 rules 1 and 2 of the documentation plan.
 They are re-capturable with `node scripts/manuals/capture-agency-manuals.mjs` against the
 end-to-end stack. The script is read-only: it fills forms to photograph them and submits nothing.
 
-### 5.2 The documentation plan needs sixteen rows added
+### 5.2 The documentation plan needs fourteen rows added
 
 §9.2 of `CLIENT-DOCUMENTATION-PLAN.md` reserved **K-70 to K-84** for the held agency screens, and
 all fifteen are captured under exactly those numbers and captions. Writing the chapters showed
@@ -245,16 +245,25 @@ that fifteen screens do not cover the module: the services form, the payment-cha
 the two fee modes, both reconciliations, the three retirements, the two approval screens and the
 verification queue are each the subject of a section.
 
-Those are captured as **K-85 to K-100**, which is clear of everything delivered and of
-everything §9.1 reserves. The plan's register needs these sixteen rows:
+**Renumbered 8 December 2026, after re-reading the plan on the integration branch.** The
+chapter first took K-85 onward as free. It is not: integration extended the plan on 7 December
+with **K-85 Payment method register** and **K-86 Float reconciliation**, so the reserved range is
+**K-70 to K-86**, and this chapter captures both of those screens itself. Two of the numbers
+below therefore collided, and one of them — K-85 — named a different screen in each document,
+which is the kind of collision that puts the wrong picture in a manual.
+
+Resolved by honouring the plan: the payment-method register takes the plan's **K-85** and the
+float reconciliation its **K-86**, this chapter issues no second number for either, and
+*Register a service* moves to the vacated **K-89**. **K-87 and K-88, the two withdrawal fee
+modes, do not move** — they are the correction's own evidence and are cited by §9 of the chapter.
+
+So the new numbers are **K-87 to K-100**, and the plan's register needs these fourteen rows:
 
 | # | Screen | As |
 | --- | --- | --- |
-| K-85 | Register a service | Owner |
-| K-86 | Payment method register | Owner |
 | K-87 | Withdrawal fee deducted from the payout | Secretary |
 | K-88 | Withdrawal fee collected separately | Secretary |
-| K-89 | Float reconciliation | Manager |
+| K-89 | Register a service | Owner |
 | K-90 | Cash reconciliation | Manager |
 | K-91 | Agent lines registered | Owner |
 | K-92 | Provider payables / money overview | Owner |

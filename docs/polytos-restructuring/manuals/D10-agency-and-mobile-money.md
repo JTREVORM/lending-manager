@@ -213,7 +213,7 @@ Opening the account is the plumbing. §4 is the decision.
 
 ## 6. Provider services
 
-![Registering a service](../evidence/manuals/K-85-register-a-service.png)
+![Registering a service](../evidence/manuals/K-89-register-a-service.png)
 
 A **service** is a thing a customer can actually ask for: *Cash in to a wallet*, *Cash out of a
 wallet*, *Water bill*, *DStv Subscription*. The provider is the partner; the service is the
@@ -243,7 +243,7 @@ place where getting the service's direction wrong changes the books rather than 
 
 ## 7. Payment channels
 
-![Registering a payment method](../evidence/manuals/K-86-payment-method-register.png)
+![Registering a payment method](../evidence/manuals/K-85-payment-method-register.png)
 
 **Settings → Payment methods and cash accounts.**
 
@@ -395,7 +395,7 @@ till, the fee mode and the figures. Correct the one field at fault and record ag
 
 ## 10. Buying float, selling float, moving it between lines
 
-![Float and till balances](../evidence/manuals/K-89-float-reconciliation.png)
+![Float and till balances](../evidence/manuals/K-86-float-reconciliation.png)
 
 **Float & cash → Float top-ups**, and **Account transfers.**
 
@@ -557,7 +557,7 @@ Two reconciliations, and they work the same way: **a reading is a reading, not a
 
 ## 14. Electronic float reconciliation
 
-![Float reconciliation](../evidence/manuals/K-89-float-reconciliation.png)
+![Float reconciliation](../evidence/manuals/K-86-float-reconciliation.png)
 
 **Float & cash → Float reconciliation.** For the Manager.
 
@@ -693,11 +693,11 @@ them, and no credential appears in any of them.
 | K-82 | Commission run | Owner |
 | K-83 | Settlement | Owner |
 | K-84 | Agency reports, scoped | Owner |
-| K-85 | Register a service | Owner |
-| K-86 | Payment method register | Owner |
+| K-85 | Payment method register | Owner |
+| K-86 | Float reconciliation | Manager |
 | K-87 | **Withdrawal fee deducted from the payout** | Secretary |
 | K-88 | **Withdrawal fee collected separately** | Secretary |
-| K-89 | Float reconciliation | Manager |
+| K-89 | Register a service | Owner |
 | K-90 | Cash reconciliation | Manager |
 | K-91 | Agent lines registered | Owner |
 | K-92 | Provider payables / money overview | Owner |
@@ -710,9 +710,15 @@ them, and no credential appears in any of them.
 | K-99 | Pending verification | Secretary |
 | K-100 | Register a cash account | Owner |
 
-**K-70 to K-84** are the numbers §9.2 of the documentation plan reserved. **K-85 to K-100** are
-new, and the plan's register needs sixteen rows added for them — see the note in
-`PHASE-7-ACCEPTANCE-DECISIONS.md` §5.
+**K-70 to K-86** are the numbers the documentation plan reserves. The plan was extended at
+integration on 7 December 2026: it added **K-85 Payment method register** and **K-86 Float
+reconciliation**, both of which this chapter also captures, so this register uses the plan's
+numbers for them rather than issuing second ones. *Register a service*, which held K-85 in the
+first draft of this chapter, has moved to **K-89** to make room.
+
+**K-87 to K-100** are new. The plan's register needs **fourteen** rows added for them — see the
+note in `PHASE-7-ACCEPTANCE-DECISIONS.md` §5. K-87 and K-88, the two withdrawal fee modes, are
+the correction's own evidence and keep the numbers they were captured under.
 
 The screens are re-capturable at any time with `node scripts/manuals/capture-agency-manuals.mjs`
 against the end-to-end stack. Nothing in that script writes to the database.
