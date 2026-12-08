@@ -427,8 +427,21 @@ alter table public.loan_recovery_actions
 ```
 
 `public.business_date()` cannot be called from a `CHECK` (it is not `IMMUTABLE`), so
-the inline `AT TIME ZONE` form the other four constraints already use is the shape to
-copy. **§6 of my order forbids me to apply a migration, and I have not.** Two
+either copy the inline `AT TIME ZONE` form the other four constraints already use, or
+move the guard into a `before insert or update` trigger that can call the function
+properly. The trigger is the larger change and the better one — one definition of
+"today" in the schema, and a sentence the officer can act on instead of `23514`.
+
+**I could not verify either, and I am not going to pretend otherwise.** The `db` gate
+rebuilds the database from the migrations before every run
+(`tests/helpers/db-global-setup.ts`), so DDL applied by hand to a throwaway copy — which
+is what I tried — is wiped before the first test runs, silently restoring
+`CHECK (action_date <= CURRENT_DATE)` underneath the suite. The fix has to land as a
+migration to be testable at all, and §6 of my order forbids me to write one. A further
+wrinkle for whoever does: the `app.business_now` override that makes QA-D9 reproducible
+at any hour **cannot** reach a `CHECK` constraint, so the constraint half has to be
+verified inside the real 21:00–24:00 UTC window. The two views can be verified under the
+pin, because a view may call `public.business_date()`. **§6 of my order forbids me to apply a migration, and I have not.** Two
 columns also default to `CURRENT_DATE` — `loan_recovery_actions.action_date` and
 `agency_transactions.transaction_date`; the agency counter always passes
 `public.business_date()` explicitly (`20261115000500_agency_customer_fee_mode.sql:601`)

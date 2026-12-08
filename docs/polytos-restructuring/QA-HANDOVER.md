@@ -425,13 +425,78 @@ cannot be called from a `CHECK` (it is not `IMMUTABLE`), so copy the inline form
 four constraints already use:
 
 ```sql
+-- The four constraints, each restated against the business day. The timezone
+-- literal is the one the other four constraints in this schema already use;
+-- read it from company_settings.timezone if that is ever meant to vary.
 alter table public.loan_recovery_actions
   drop constraint loan_recovery_actions_action_date_not_future,
   add  constraint loan_recovery_actions_action_date_not_future
        check (action_date <= (now() at time zone 'Africa/Kampala')::date);
+
+alter table public.loan_collateral
+  drop constraint loan_collateral_valued_not_future,
+  add  constraint loan_collateral_valued_not_future
+       check (valued_on <= (now() at time zone 'Africa/Kampala')::date);
+
+alter table public.loan_salary_details
+  drop constraint loan_salary_employment_started_past,
+  add  constraint loan_salary_employment_started_past
+       check (employment_started_on is null
+              or employment_started_on <= (now() at time zone 'Africa/Kampala')::date);
+
+alter table public.loan_business_details
+  drop constraint loan_business_trading_since_past,
+  add  constraint loan_business_trading_since_past
+       check (trading_since is null
+              or trading_since <= (now() at time zone 'Africa/Kampala')::date);
 ```
 
-and the same for the other three. Two columns also default to `CURRENT_DATE`:
+The two views are easier, because a view *can* call the function: in
+`loan_recovery_register` replace `ra.promised_on >= CURRENT_DATE` with
+`ra.promised_on >= public.business_date()`, and in `loan_recovery_status` replace both
+`follow_up_on` filters the same way. Re-emit them with `create or replace view` and
+their existing grants and `security_invoker` settings unchanged.
+
+**Two things about verifying this, both found the hard way, and both worth knowing
+before you start.**
+
+*First, the pinned clock will not exercise a `CHECK`.* The `app.business_now` override
+lives inside `public.business_now()`, and a constraint cannot call it, so under the pin
+the two disagree by construction:
+
+```
+business_date | utc_date   | what an inline AT TIME ZONE constraint sees
+2026-12-09    | 2026-12-08 | 2026-12-08
+```
+
+So the pinned-clock trick that proves QA-D9 **cannot** prove the constraint half of
+QA-D8. That half has to be verified inside the real 21:00–24:00 UTC window — or by
+pinning the container's own clock, which the gate does not do. The views are different:
+they can call `public.business_date()`, so the pin does exercise them.
+
+*Second, the `db` gate rebuilds the database from the migrations before every run*
+(`tests/helpers/db-global-setup.ts`, wired into every database project in
+`vitest.config.mts`). Hand-applied DDL is therefore wiped before the first test, which
+is how I established that **I could not verify either variant above** — I tried, on a
+throwaway copy, and the rebuild silently restored `CHECK (action_date <= CURRENT_DATE)`
+underneath me. Both variants are therefore **recommendations I have read but not run**.
+Say so if you quote them. The fix has to land as a migration to be testable at all,
+which is the one thing §6 of my order forbids me to do.
+
+*That second point bears on which variant to choose.* If the constraint is restated
+inline, it will still disagree with `public.business_date()` in any test that pins the
+clock — the defect's shape survives in miniature. A `before insert or update` trigger
+calling `public.business_date()` has no such limitation, can carry a sentence an officer
+can act on rather than `23514`, and keeps one definition of "today" in the schema. It is
+the larger change and the better one; the inline restatement is the smaller change and
+fixes what the officer actually hits. That choice is the schema owner's, not mine.
+
+Whichever is chosen, `tests/db/security-and-recovery.test.ts:625` should move from
+`current_date` to `public.business_date()` in the same change, because that is the date
+the application sends and the test should assert against it. I have left it alone so the
+suite's one remaining failure keeps pointing at this defect.
+
+Two columns also default to `CURRENT_DATE`:
 `loan_recovery_actions.action_date` and `agency_transactions.transaction_date`. The agency
 counter always passes `public.business_date()` explicitly
 (`20261115000500_agency_customer_fee_mode.sql:601`), so that default is dead weight rather
