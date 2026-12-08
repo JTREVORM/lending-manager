@@ -305,7 +305,7 @@ describeDb('separation of duties has its own SQLSTATE (L7)', () => {
 
       const code = await sqlstateFrom(
         checker.authUserId,
-        `select public.verify_bank_deposit($1, 'L7REF0001', current_date, null, null)`,
+        `select public.verify_bank_deposit($1, 'L7REF0001', public.business_date(), null, null)`,
         [deposit],
       );
       expect(code, 'a different Manager must be able to clear it').toBeNull();

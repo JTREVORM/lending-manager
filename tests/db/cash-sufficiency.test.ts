@@ -131,7 +131,7 @@ async function receiveCash(
 ): Promise<string> {
   const row = await queryOne<{ id: string }>(
     `select public.post_journal(
-       $1, current_date, 'Receipt under test', $4, gen_random_uuid(), null, null,
+       $1, public.business_date(), 'Receipt under test', $4, gen_random_uuid(), null, null,
        jsonb_build_array(
          jsonb_build_object('account_id', $2::uuid, 'debit', $3::bigint, 'credit', 0),
          jsonb_build_object('account_id', public.ledger_account_by_code('4100'),

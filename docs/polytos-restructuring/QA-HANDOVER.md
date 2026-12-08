@@ -184,7 +184,9 @@ system category revision (20), and a retired provider at the counter (18).
 
 ## 5. Confirmed defects
 
-Severity is operational, not security. None of the four weakens RLS or a financial control.
+Severity is operational, not security. None weakens RLS or a financial control — though
+**QA-D8** denies one its use for three hours of every Kampala morning, which is a
+different thing from weakening it and no less worth fixing.
 
 ### QA-D1 — the Mobile Money module is decided by a category **code literal**, not by `agency_module` · **CONFIRMED, reproduced in a browser** · release-critical once Phase 7 lands
 
@@ -316,12 +318,157 @@ and no cross-branch record exists.**
 different branch than the one named"* — asserts both the refusal and that no row
 survives; `agency-foundation.test.ts` asserts the same message at :512 and :609. They
 run in the `agency-engine` and `agency` projects inside `npm run test:db`, and the
-**database gate is green at `9f3e9f2`**. The branch control holds; the browser evidence
-for it has lapsed.
+**database gate was green at `9f3e9f2`** when that run was made, at 14:51 UTC. It has
+since gone red twice on later commits, for a reason that has nothing to do with any
+commit — see **QA-D8** and **QA-D9** below. The branch control holds; the browser
+evidence for it has lapsed.
 
 **Owner: Track B for FM-2, the integration coordinator for the branch scenario.
 Neither was changed by me** — §6 of the QA order forbids modifying another track's
 branch. **Condition 5 of the release checklist is not met until this gate is green.**
+
+### QA-D8 — four constraints judge a business date by the **UTC** clock · **CONFIRMED, reproduced and attributed, 7–8 December 2026** · release-critical, and the only open defect in the application
+
+**Found by accident, which is worth stating.** The `database (real PostgreSQL)` gate went
+red on **`dbee677`**, a commit of mine that changed two documentation files and nothing
+else, and again on **`7bd8a45`**, the same. Both runs started after 21:00 UTC. Eleven
+tests failed in five files, identically in both runs.
+
+**Root cause.** The business day is `Africa/Kampala`. `public.business_date()` returns
+`(timezone(business_timezone(), business_now()))::date`
+(`20261007000200_business_date.sql:214`), every write path stamps rows with it, and every
+form pre-fills it. Four table constraints instead bound the same user-supplied dates
+against **`CURRENT_DATE`**, the UTC day:
+
+| Table | Constraint | Definition |
+| --- | --- | --- |
+| `loan_recovery_actions` | `..._action_date_not_future` | `CHECK (action_date <= CURRENT_DATE)` |
+| `loan_collateral` | `..._valued_not_future` | `CHECK (valued_on <= CURRENT_DATE)` |
+| `loan_salary_details` | `..._employment_started_past` | `CHECK (employment_started_on <= CURRENT_DATE)` |
+| `loan_business_details` | `..._trading_since_past` | `CHECK (trading_since <= CURRENT_DATE)` |
+
+Between **21:00 and 24:00 UTC** — **00:00 to 03:00 in Kampala** — `business_date()` is a
+day ahead of `CURRENT_DATE`, read live at 21:46 UTC on 7 December:
+
+```
+ utc_now                       | utc_date   | tz             | business_date
+ 2026-12-07 21:46:04.267641+00 | 2026-12-07 | Africa/Kampala | 2026-12-08
+```
+
+Four other constraints in the same schema already do it the right way, comparing against
+`now() AT TIME ZONE 'Africa/Kampala'`: `clients_date_of_birth_adult`,
+`guarantors_date_of_birth_adult`, `memberships_applied_on_plausible`,
+`benefit_claim_event_date_plausible`. The pattern exists; these four missed it.
+
+**What it costs.** `loan_recovery_actions` is the severe one because the officer is given
+no choice. `components/loans/loan-recovery-panel.tsx:314` submits
+`<input type="hidden" name="actionDate" value={today} />`; `today` is `businessToday()`
+from `app/(app)/loans/[loanId]/page.tsx:586`; `businessDateSchema`
+(`lib/validation/common.ts:470`) checks the **format only**. So for those three hours the
+form submits the business date, the database refuses it, and no recovery action can be
+recorded at all — no call, no visit, no promise to pay, no correction — with a raw
+constraint violation rather than a business message:
+
+```
+error: new row for relation "loan_recovery_actions"
+       violates check constraint "loan_recovery_actions_action_date_not_future"
+```
+
+`loan_collateral.valued_on` is typed rather than pre-filled, so it needs the officer to
+enter their own calendar date, which is the natural thing to enter. The two loan
+application dates are narrower: they bite only somebody entering *today* as the day
+employment or trading began.
+
+**Reproduce it in one command, at any hour.** `public.business_now()` honours
+`app.business_now` for a table-owner session, so:
+
+```bash
+# inside the window, whatever the wall clock says
+PGOPTIONS="-c app.business_now=2026-12-08T22:30:00Z" \
+  PGLOCAL_PORT=5434 DATABASE_URL="postgresql://lending@127.0.0.1:5434/lending_test" \
+  npx vitest run --project db tests/db/security-and-recovery.test.ts
+```
+
+With `tests/db/security-and-recovery.test.ts:625` dated `public.business_date()` — the date
+the application sends — the insert is refused. Pinned to midday, the identical insert is
+accepted.
+
+**The fix, which is one migration and is not mine to apply.** `public.business_date()`
+cannot be called from a `CHECK` (it is not `IMMUTABLE`), so copy the inline form the other
+four constraints already use:
+
+```sql
+alter table public.loan_recovery_actions
+  drop constraint loan_recovery_actions_action_date_not_future,
+  add  constraint loan_recovery_actions_action_date_not_future
+       check (action_date <= (now() at time zone 'Africa/Kampala')::date);
+```
+
+and the same for the other three. Two columns also default to `CURRENT_DATE`:
+`loan_recovery_actions.action_date` and `agency_transactions.transaction_date`. The agency
+counter always passes `public.business_date()` explicitly
+(`20261115000500_agency_customer_fee_mode.sql:601`), so that default is dead weight rather
+than a defect — but it should go the same way, before some later path relies on it and
+stamps a counter transaction into the wrong business day.
+
+**Owner: whoever owns the schema. §6 of the QA order forbids me to apply a migration, and
+I have not.** Condition 10 of the release checklist is not met while this is open.
+
+### QA-D9 — the `database` gate's fixtures date their writes with `current_date` · **CONFIRMED, attributed and corrected here** · was hiding QA-D8
+
+The test-side half of the same boundary, and the reason the gate was red rather than
+amber. Ten of the eleven failures were the tests' own fault; the eleventh is QA-D8.
+
+**Attribution, measured rather than argued.** Same tree, same database, same commit, only
+the business clock changed:
+
+| Files | Business clock | Result |
+| --- | --- | --- |
+| the five failing files, **before** the corrections | pinned `2026-12-08T22:30:00Z` | **11 failed**, 108 passed |
+| the five failing files, **after** them | the same pin | **1 failed**, 118 passed — the one is QA-D8 |
+| the whole `db` project, after them | real, 21:54 UTC, **inside** the window | **1 failed**, 2,085 passed of 2,086 across 91 files |
+| the whole `db` project, after them | real, 04:42 UTC, **outside** the window | **2,086 passed, 0 failed** across 91 files |
+
+**Why ten of them failed.**
+
+1. `public.register_receipt_restrictions` (`20261120000100_cash_availability.sql:248`)
+   returns 0 when `p_entry_date < public.business_date()` — deliberately, so a backfill of
+   historical receipts is not frozen behind a confirmation queue nobody alive can clear.
+   After 21:00 UTC a receipt a fixture posts on `current_date` *is* dated before the
+   business day, so no `cash_receipt_confirmations` row is written, `pending` reads 0, and
+   every assertion that turns on the confirmation queue fails. The function is right.
+2. `public.submit_reconciliation` refuses `v_date > public.business_date()`. Two tests pass
+   `current_date + 1` and expect a refusal; after 21:00 UTC that *is* the business date,
+   which is not in the future, so the call properly succeeds. The guard is right.
+3. `public.verify_bank_deposit` refuses a value date that precedes the deposit
+   (`20261120000300_bank_deposits.sql`). The deposit is stamped `business_date()`; the test
+   cleared it with `current_date`, a day earlier. The guard is right.
+
+**Corrected on this branch, one date expression per file:**
+
+| File | Line | Was | Now |
+| --- | --- | --- | --- |
+| `tests/db/cash-sufficiency.test.ts` | 134 | `current_date` | `public.business_date()` |
+| `tests/db/money-movement.test.ts` | 662 | `current_date + 1` | `public.business_date() + 1` |
+| `tests/db/reconciliation-as-of.test.ts` | 261 | `current_date + 1` | `public.business_date() + 1` |
+| `tests/db/separation-of-duties.test.ts` | 308 | `current_date` | `public.business_date()` |
+
+I did not touch `tests/db/security-and-recovery.test.ts`: its failure is QA-D8 and cannot be
+fixed from the test side, because the date the application would send is the date the
+constraint refuses. Four lines, four files, nothing else — decline them without unpicking
+anything.
+
+**The skew cuts both ways.** A control run pinned to midday on 7 December crossed real
+midnight UTC while still going, leaving the business clock a day *behind* `current_date`. A
+**different** 8 tests failed, in `ledger-posting`, `member-loan-approval`,
+`member-loan-concurrency` and `membership-hardening` — none of which fail inside the
+window. Same defect in the fixtures, opposite direction.
+
+**The latent part, which is the finding worth keeping.** `current_date` appears in **42 of
+the 91** database test files. Only five fail today, because only eleven assertions happen to
+straddle the boundary; the rest are one edit away. The convention this suite needs is
+*a fixture dates its writes with `public.business_date()`, never `current_date`* — and a
+nightly or pinned-clock run inside the window would have caught all of this months ago.
 
 ### QA-D4 — a **silent** merge conflict that only `typecheck` catches · **CORRECTED in `2d951dc`, verified 7 December 2026** · blocked the final integration, not the application
 

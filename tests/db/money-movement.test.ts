@@ -658,7 +658,10 @@ describeDb('a count that disagrees is never resolved by moving the ledger', () =
     const bank = await accountId('bank');
 
     await expect(
-      query(`select public.submit_reconciliation($1, current_date + 1, 0, null)`, [bank]),
+      query(
+        `select public.submit_reconciliation($1, public.business_date() + 1, 0, null)`,
+        [bank],
+      ),
     ).rejects.toThrow(/future/i);
   });
 });

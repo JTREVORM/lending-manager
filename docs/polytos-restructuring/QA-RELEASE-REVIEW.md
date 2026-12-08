@@ -1,6 +1,6 @@
 # POLYTOS — Track C Independent Release-Readiness Review
 
-**Written** 7 December 2026 · **Reassessed** 7 December 2026, against the **final
+**Written** 7 December 2026 · **Reassessed** 7–8 December 2026, against the **final
 integrated release candidate** `2d951dc`, re-run at `9f3e9f2` ·
 **Reviewer** Track C, independent QA · **Branch** `polytos-release-qa` ·
 **Client delivery promised** Wednesday morning, 9 December 2026
@@ -58,12 +58,24 @@ corrected rather than deleted.
 > full acceptance suite passes on the release candidate and the book it writes
 > reconciles to the shilling.
 >
-> **No open release-critical *application* defect is known to me on `9f3e9f2`.** The
-> browser gate is red on two tests, and I have reproduced and diagnosed both: one
-> expects a float account code that per-line segregation has superseded, and one is
-> an assertion that can no longer fail for the reason it was written. **QA-D7.**
-> Neither is a defect in the application, and **the gate is still red**, so condition
-> 5 is not met.
+> **The browser gate is red on two *test* defects**, both of which I reproduced and
+> diagnosed: one expects a float account code that per-line segregation has
+> superseded, and one is an assertion that can no longer fail for the reason it was
+> written. **QA-D7.** Neither is a defect in the application, and **the gate is still
+> red**, so condition 5 is not met.
+>
+> 3. **One release-critical application defect is now open: QA-D8.** Four table
+>    constraints bound a user-supplied date against `CURRENT_DATE` — the UTC day —
+>    while every form and every write path in the application uses the *business* day,
+>    `Africa/Kampala`. Between **21:00 and 24:00 UTC**, which is **midnight to 3 a.m.
+>    in Kampala**, the two clocks disagree by a day and the database refuses dates the
+>    application itself produced. For those three hours an officer cannot record a
+>    recovery action at all — no call, no visit, no promise to pay, no correction —
+>    and what they see is a raw constraint violation. I found it because the
+>    `database` gate went red on a commit of mine that changed two documentation
+>    files; **QA-D9** is the test-side half of the same boundary, and I have corrected
+>    that half here, in four lines. The fix for QA-D8 is a one-line migration, which
+>    §6 of my order forbids me to apply. See **§8** and **§9**.
 
 ---
 
@@ -188,19 +200,22 @@ once it has been run against the thing it describes.**
 | 2 | Final integration complete | ❌ | ✅ **satisfied** | **Changed.** `polytos-integration` `2d951dc` contains Phase 7, the fee correction and this branch. It typechecks, lints and builds; **QA-D4 is corrected in it** |
 | 3 | Phase 9 complete | ⚠️ | ⚠️ **reported complete, not verified by me** | `9f3e9f2` records the three-viewport run, 61 of 64, with the three failures attributed to an ordering dependency in a test. Outside my assignment; **I did not re-run it** |
 | 4 | Phase 10 complete | ❌ preliminary | ✅ **satisfied for the §7 scope** | **48 passed, 0 failed, 2.7 minutes** on a freshly seeded installation at `9f3e9f2` — all 25 §7 scenarios, the three §6 inspections and the five OD-5 counter scenarios. The same suite passed **43 of 43** at `2d951dc` before the five were added |
-| 5 | Four gates green on the final release | ❌ | ❌ **not satisfied — three of four** | At `9f3e9f2`, CI run **47910749842**: checks, database and security release rehearsal **success**; **browser E2E failed**, 2 of 1,557. Both failures are defects in tests, not in the application — see **§7** — but the condition reads *four green gates* and it is **not met** |
+| 5 | Four gates green on the final release | ❌ | ❌ **not satisfied — three of four, and the fourth is now hour-dependent** | At `9f3e9f2`, CI run **47910749842**: checks, database and security release rehearsal **success**; **browser E2E failed**, 2 of 1,557, both test defects — see **§7**. Since then the **`database`** gate has also failed twice (**47920649409**, **47925735247**), on commits that changed documentation only, because both ran after 21:00 UTC — see **§9**. A release cut in that window cannot get four green gates at all |
 | 6 | Real document upload verified | ✅ | ✅ **accepted, not re-run** | Outside my assignment |
 | 7 | Fresh business setup verified | ✅ | ✅ **corroborated** | The suite provisions categories, providers, kinds, channels, services and lines from a seeded installation, and they work |
 | 8 | Financial reconciliation passed | ✅ | ✅ **independently corroborated** | My own read-back of the book the suite authored at `9f3e9f2`: **34,129,943 debits = 34,129,943 credits, difference 0** over 764 lines, **0** unbalanced entries, **0** accounts where the stored balance disagrees with the journal, **6** float lines each on its own ledger account and **0** shared. (At `2d951dc`, the same reads gave **33,724,343 = 33,724,343** over 743 lines.) Read with my own SQL against the database, not through the application |
 | 9 | Combined migration upgrade verified | ⚠️ | ⚠️ **unchanged — a blocker in substance** | "Production is at 236" is still an assumption. **Not waived** |
-| 10 | No unresolved critical/high defects | ⚠️ one open | ✅ **none open to me** | QA-D1, QA-D2, QA-D4, QA-D5 corrected and reverified; QA-D6 corrected in the suite; QA-D3 deferred with an approved scope, verified; the fee mode interface delivered and accepted |
+| 10 | No unresolved critical/high defects | ⚠️ one open | ❌ **not satisfied — QA-D8 is open** | QA-D1, QA-D2, QA-D4, QA-D5 corrected and reverified; QA-D6 corrected in the suite; QA-D3 deferred with an approved scope, verified; the fee mode interface delivered and accepted. **But QA-D8 is a release-critical application defect, found 7 December: four constraints judge a business date by the UTC clock, and for three hours of every Kampala morning the recovery file cannot be written to at all (§8).** Its fix is one migration |
 | 11 | Production identities preserved | ❌ | ❌ **not satisfied** | Nothing about production was read by me. **Not waived** |
 | 12 | Release and recovery procedures approved | ❌ | ❌ **not satisfied, and decisive** | No recovery point exists. **Not waived** |
 
-**Count: 6 satisfied · 3 satisfied with a qualification · 3 not satisfied.** Two of
-the three are about production and not about software. The third is condition 5,
-and it is open on two red tests rather than on a red application — which is a
-distinction for the coordinator to act on, not one that makes the gate green.
+**Count: 5 satisfied · 3 satisfied with a qualification · 4 not satisfied.**
+**This is worse than my last reading, and the change is condition 10.** Two of the
+four are about production and not about software. Condition 5 is open on red tests
+rather than on a red application — a distinction for the coordinator to act on, not
+one that makes a gate green — and it is now also hour-dependent. Condition 10 has
+turned from green to red because **QA-D8** is a defect in the application, not in a
+test, and it was found after the release candidate was certified.
 
 ---
 
@@ -213,9 +228,12 @@ distinction for the coordinator to act on, not one that makes the gate green.
 | 3 | **QA-D6** — the acceptance suite read registers before its own writes landed | High, for certification | **Corrected.** It never affected the application. It did affect what was believed about it |
 | 4 | **QA-D3** — no per-service tariff | Low, specification | **No.** Deferred by the client, with five requirements approved and verified in its place |
 | 5 | **QA-D7** — the browser gate is red on two **test** defects | **Blocking for condition 5** | **Yes, until the gate is green.** Neither is an application defect. Both are Track B's or the integration's to fix; see §7 |
-| 6 | A duplicate, unused OD-5 vocabulary in `lib/domain/agency.ts` | Cosmetic | **No.** Pre-existing dead code; delete it when convenient (§3) |
+| 6 | **QA-D8** — four constraints judge a business date by the UTC clock | **High. An application defect** | **Yes.** For three hours of every Kampala morning the recovery file refuses every write, with a raw constraint violation. One migration fixes it; §6 of my order forbids me to apply it. See §8 |
+| 7 | **QA-D9** — the database gate's fixtures date their writes with `current_date` | High, for certification | **Corrected here, in four lines.** Took the gate from 11 failures to 1 inside the window; the last one is QA-D8. 42 of 91 test files carry the same latent mix. See §9 |
+| 8 | A duplicate, unused OD-5 vocabulary in `lib/domain/agency.ts` | Cosmetic | **No.** Pre-existing dead code; delete it when convenient (§3) |
 
 **No security defect, no RLS weakening and no financial-control weakening was found.**
+QA-D8 denies a control its use for three hours a day; it does not weaken one.
 Every control I tried to get past refused me: self-approval (SD001), a Manager at a
 registry, a lending account as a commission account, a transaction over a service
 ceiling, a withdrawal over the float, a revision of a system category, a retired
@@ -308,7 +326,189 @@ and a QA finding is not worth less for being reported instead of patched.
 
 ---
 
-## 8. Software readiness is not deployment readiness
+## 8. QA-D8 — the day boundary: three hours a day in which the books refuse work
+
+**Found while explaining a red `database` gate on a commit of mine that changed two
+documentation files and nothing else.** It is not a regression of anyone's change. It
+is a standing defect that only shows between **21:00 and 24:00 UTC**, which is
+**00:00–03:00 in Kampala** — the first three hours of the Ugandan business day.
+
+### What is wrong
+
+The business day is `Africa/Kampala` (`company_settings.timezone`, with that default
+baked into `public.business_timezone()`). Every write path in the application stamps
+its rows with `public.business_date()`, and every form pre-fills the business date.
+But four table constraints bound those same user-supplied dates against
+**`CURRENT_DATE`**, which is the *UTC* day:
+
+| Table | Constraint | Definition |
+| --- | --- | --- |
+| `loan_recovery_actions` | `..._action_date_not_future` | `CHECK (action_date <= CURRENT_DATE)` |
+| `loan_collateral` | `..._valued_not_future` | `CHECK (valued_on <= CURRENT_DATE)` |
+| `loan_salary_details` | `..._employment_started_past` | `CHECK (employment_started_on <= CURRENT_DATE)` |
+| `loan_business_details` | `..._trading_since_past` | `CHECK (trading_since <= CURRENT_DATE)` |
+
+Between 21:00 and 24:00 UTC, `business_date()` is **one day ahead of**
+`CURRENT_DATE`. Read live in the test database at 21:46 UTC on 7 December:
+
+```
+ utc_now                       | utc_date   | tz             | business_date
+ 2026-12-07 21:46:04.267641+00 | 2026-12-07 | Africa/Kampala | 2026-12-08
+```
+
+So a date the application itself produced is rejected by the database as being *in
+the future*.
+
+The same codebase already knows the right pattern and uses it in four other
+constraints — `clients_date_of_birth_adult`, `guarantors_date_of_birth_adult`,
+`memberships_applied_on_plausible`, `benefit_claim_event_date_plausible` all compare
+against `now() AT TIME ZONE 'Africa/Kampala'`. The four above were written against
+`CURRENT_DATE` instead. That is the whole defect.
+
+### What it costs, at the counter
+
+`loan_recovery_actions` is the severe one, because the user is given no choice:
+`components/loans/loan-recovery-panel.tsx:314` submits
+`<input type="hidden" name="actionDate" value={today} />`, and `today` is
+`businessToday()` from `app/(app)/loans/[loanId]/page.tsx:586`. `businessDateSchema`
+validates the **format only** (`lib/validation/common.ts:470`). So between midnight
+and 3 a.m. Kampala time the form submits the business date, the database refuses it,
+and the officer cannot record a telephone call, a field visit, a promise to pay or a
+correction **at all**. The failure they see is a constraint violation, not a business
+message.
+
+`loan_collateral.valued_on` is typed by the user rather than pre-filled, so the same
+refusal needs the officer to enter their own calendar date — which is the natural
+thing to enter. The two loan-application dates are narrower again: they only bite
+somebody entering *today* as the day employment or trading began.
+
+Reproduced, not reasoned: with the promise in
+`tests/db/security-and-recovery.test.ts:625` dated `public.business_date()` — which is
+what the application would send — PostgreSQL answers
+
+```
+error: new row for relation "loan_recovery_actions"
+       violates check constraint "loan_recovery_actions_action_date_not_future"
+```
+
+and with the business clock pinned to midday
+(`PGOPTIONS="-c app.business_now=2026-12-07T12:00:00Z"`, the override
+`public.business_now()` already honours for a table-owner session) the identical
+insert is accepted.
+
+### The correction, which is one line and is not mine to apply
+
+A migration that re-states the four constraints against the business day, e.g.
+
+```sql
+alter table public.loan_recovery_actions
+  drop constraint loan_recovery_actions_action_date_not_future,
+  add  constraint loan_recovery_actions_action_date_not_future
+       check (action_date <= (now() at time zone 'Africa/Kampala')::date);
+```
+
+`public.business_date()` cannot be called from a `CHECK` (it is not `IMMUTABLE`), so
+the inline `AT TIME ZONE` form the other four constraints already use is the shape to
+copy. **§6 of my order forbids me to apply a migration, and I have not.** Two
+columns also default to `CURRENT_DATE` — `loan_recovery_actions.action_date` and
+`agency_transactions.transaction_date`; the agency counter always passes
+`public.business_date()` explicitly (`20261115000500_agency_customer_fee_mode.sql:601`)
+so that default is dead weight rather than a defect, but it should go the same way.
+
+**Severity: release-critical.** It is a defect in the application, found in the
+application, that denies staff a whole function for three hours of every day — and it
+is three hours that Kyanja's own staff will be awake for before the others, because
+those three hours are its morning. It is also the cheapest fix in this document.
+
+---
+
+## 9. QA-D9 — the `database` gate cannot go green when the release is cut after 21:00 UTC
+
+The same day boundary, on the test side. This is what made the gate red, and it is
+separate from QA-D8 because ten of the eleven failures were the tests' own fault.
+
+**Evidence that it is the clock and nothing else.** CI run **47920649409**
+(`dbee677`, two documentation files, started 21:16 UTC) and run **47925735247**
+(`7bd8a45`, started 21:41 UTC) both failed the gate with the *same* **11 failed,
+2,075 passed** over the same five files and the same eleven test names. I reproduced
+all eleven locally on the same tree at 21:42 UTC, then re-ran the identical files,
+database and commit with only the business clock changed:
+
+| Run | Business clock | Result |
+| --- | --- | --- |
+| `tests/db/{cash-sufficiency,money-movement,reconciliation-as-of}` | real, 21:42 UTC | **9 failed**, 64 passed |
+| the same three files | pinned to midday | **73 passed, 0 failed** |
+| `tests/db/{security-and-recovery,separation-of-duties}` | real, 21:48 UTC | **2 failed**, 44 passed |
+| the same two files | pinned to midday | **46 passed, 0 failed** |
+| all five files, **before** the four corrections below | pinned to `2026-12-08T22:30:00Z` | **11 failed**, 108 passed |
+| all five files, **after** them | the same pin | **1 failed**, 118 passed — and the one is QA-D8 |
+| the whole `db` project, after them | real, 04:42 UTC, **outside** the window | **2,086 passed, 0 failed** across 91 files |
+
+Nothing else differed in any pair. The gate is a function of the hour it runs in.
+
+**It reproduces on demand, without waiting for the clock.** `public.business_now()`
+already honours a session override for a table-owner session
+(`20261007000200_business_date.sql`), so
+
+```bash
+PGOPTIONS="-c app.business_now=2026-12-08T22:30:00Z" npm run test:db
+```
+
+puts the suite inside the window at any hour. That is how the last two rows above
+were measured, and it is the cheapest way for the coordinator to check the fix
+without scheduling a build for midnight.
+
+**The skew cuts both ways.** A run I pinned to midday on 7 December crossed real
+midnight UTC while it was still going, which left the business clock a day *behind*
+`current_date` — the mirror image. A **different** set of 8 tests failed in 4 other
+files (`ledger-posting`, `member-loan-approval`, `member-loan-concurrency`,
+`membership-hardening`), none of which fail in the window. Both skews are the same
+defect in the fixtures, and the suite has no guard against either.
+
+**Why.** The fixtures post with `current_date` — the UTC day — while the functions
+under test use `business_date()`. Two guards then disagree with the tests:
+
+1. `public.register_receipt_restrictions`
+   (`20261120000100_cash_availability.sql:248`) returns 0 when
+   `p_entry_date < public.business_date()`, deliberately, so that a backfill of
+   historical receipts is not frozen behind a confirmation queue. After 21:00 UTC a
+   receipt the fixture posts on `current_date` *is* dated before the business day, so
+   no `cash_receipt_confirmations` row is written, `pending` is 0, and the nine
+   assertions that turn on the confirmation queue fail. **The function is right. The
+   fixture is wrong.**
+2. `public.submit_reconciliation` refuses `v_date > public.business_date()`. Two
+   tests pass `current_date + 1` and expect a refusal; after 21:00 UTC
+   `current_date + 1` *is* the business date, which is not in the future, and the call
+   properly succeeds. **The guard is right. The assertion is wrong.**
+
+**Corrected here, in four lines.** One date expression per file, on this branch:
+
+| File | Line | Was | Now |
+| --- | --- | --- | --- |
+| `tests/db/cash-sufficiency.test.ts` | 134 | `current_date` | `public.business_date()` |
+| `tests/db/money-movement.test.ts` | 662 | `current_date + 1` | `public.business_date() + 1` |
+| `tests/db/reconciliation-as-of.test.ts` | 261 | `current_date + 1` | `public.business_date() + 1` |
+| `tests/db/separation-of-duties.test.ts` | 308 | `current_date` | `public.business_date()` |
+
+With those four, the whole `db` project run at 21:54 UTC — inside the window that was
+failing — is **2,085 passed, 1 failed of 2,086 across 91 files**. The one that
+remains is `security-and-recovery.test.ts:617`, and it is **QA-D8**: it cannot be
+fixed from the test side, because the date the application would send is the date the
+constraint refuses. Fix the constraint and the gate is green at every hour.
+
+I changed only the four date expressions. I did not rewrite the suites, and I did not
+touch `tests/db/security-and-recovery.test.ts` at all, so the coordinator can decline
+the four lines without unpicking anything else.
+
+**The latent part, which is the finding worth keeping.** `current_date` appears in
+**42** of the 91 database test files. Only five fail today because only eleven
+assertions happen to straddle the boundary; the rest are one edit away from doing the
+same. A convention — *test fixtures date their writes with `public.business_date()`,
+never `current_date`* — is worth more to this suite than these four lines.
+
+---
+
+## 10. Software readiness is not deployment readiness
 
 These are two different questions and the second is not a harder version of the first.
 
@@ -331,7 +531,7 @@ other track's branch was modified.
 
 ---
 
-## 9. What I recommend be offered on Wednesday
+## 11. What I recommend be offered on Wednesday
 
 1. **A demonstration of the integrated system on the test harness**, driven by the
    acceptance suites — the §7 scenarios and the five OD-5 counter scenarios in under
@@ -341,11 +541,22 @@ other track's branch was modified.
    `PRODUCTION-RELEASE-PLAN.md` approval, and **a recovery point**.
 3. **A read of production**, so condition 9's assumption becomes a fact. It is
    read-only and it gates everything else.
-4. **The fourth gate made green** on whatever commit is signed. It is red today on
-   two test defects, diagnosed in §7, both of which are an hour's work for the track
-   that owns them. Nobody should sign condition 5 on three gates and an explanation —
-   least of all on mine.
-5. **A dated release once conditions 5, 9, 11 and 12 are closed.** The application
-   side is ready to be released on a date the client's own procedures permit.
+4. **The one-line migration for QA-D8**, which I rank first among the software items
+   because it is the only open defect in the application and the cheapest to correct.
+   Four constraints have to judge a business date by the business clock. Until they
+   do, the system refuses a whole function for the first three hours of every Kampala
+   working day — and a Wednesday-morning handover in Kampala is close enough to that
+   window to be worth saying out loud.
+5. **The fourth gate made green** on whatever commit is signed. The browser gate is
+   red on two test defects, diagnosed in §7, both an hour's work for the track that
+   owns them. The database gate is red **whenever the release is cut after 21:00
+   UTC**; four lines on this branch take it from eleven failures to one, and the one
+   is QA-D8 (§9). Nobody should sign condition 5 on three gates and an explanation —
+   least of all on mine. **Do not cut the release between 21:00 and 24:00 UTC** until
+   QA-D8 is fixed; before that, a red database gate there means nothing about the
+   commit.
+6. **A dated release once conditions 5, 9, 10, 11 and 12 are closed.** The application
+   side is ready to be released on a date the client's own procedures permit, with
+   QA-D8 corrected.
 
 **No production readiness is declared on an uninspected production system.**
