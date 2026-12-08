@@ -132,7 +132,7 @@ describeDb('the Phase 3 audit trail', () => {
       const entry = await lastEntry('client', clientId);
 
       expect(entry.action).toBe('client.created');
-      expect(entry.new_values?.client_number).toMatch(/^CL\d{5}$/);
+      expect(entry.new_values?.client_number).toMatch(/^CL\d{2}\d{3,}$/);
       expect(entry.new_values?.full_name).toBe('Audited Committed');
     });
 

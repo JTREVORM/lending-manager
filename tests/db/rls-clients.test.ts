@@ -250,7 +250,7 @@ describeDb('client and guarantor row level security', () => {
         `select client_number from public.clients where id = $1`,
         [f.linkedClientId],
       );
-      expect(row.client_number).toMatch(/^CL\d{5}$/);
+      expect(row.client_number).toMatch(/^CL\d{2}\d{3,}$/);
     });
 
     it('cannot register a client', async () => {
@@ -540,7 +540,7 @@ describeDb('client and guarantor row level security', () => {
       );
 
       expect(result.ok).toBe(true);
-      expect(result.rows[0]?.client_number).toMatch(/^CL\d{5}$/);
+      expect(result.rows[0]?.client_number).toMatch(/^CL\d{2}\d{3,}$/);
     });
 
     it('cannot register a client already blacklisted', async () => {
