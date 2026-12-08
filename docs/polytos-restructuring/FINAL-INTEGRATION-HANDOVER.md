@@ -307,6 +307,25 @@ it is not offered as one.
 | with a real object store | an environment with a container runtime | **69 of 69**, nothing skipped |
 | on the release candidate | this container, no Docker daemon | **68 passed, 1 skipped, 0 failed** — the skip is C-04's upload |
 
+### The two projects that step aside on the shared stack, re-run on the candidate
+
+`fresh-install` and `opening-business` both answer the write-once monthly collection
+convention, so each skips itself on a database where that question is already answered. The
+`browser` CI gate runs on the ordinary seeded stack, so **it reports both as skipped, not
+passed.** Neither is covered by that gate, and neither may be counted from it.
+
+| Project | Installation | Result |
+| --- | --- | --- |
+| `fresh-install` | `lending_fresh_e2e`, ordinary seed | **12 of 12 passed**, 14.1s |
+| `opening-business` | `lending_opening_e2e`, bootstrap-only | **19 of 19 passed**, 46.8s |
+
+**The first attempt at `opening-business` reported 19 skipped, and that is worth recording
+rather than quietly re-running.** The stack was brought up with `E2E_PG_DB` but without
+`E2E_OPENING_BUSINESS=1`, so it seeded a full book and the suite correctly stepped aside. A
+skipped suite prints a reassuring green `19` and asserts nothing. The 19 above are from the
+second attempt, on a genuinely bootstrap-only installation, and the sixteen
+`evidence/opening-business/` captures in this commit were written by that run.
+
 | Suite | State |
 | --- | --- |
 | `phase-10`, 69 scenarios | **69 passed, 0 skipped, 0 failed** |
