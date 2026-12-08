@@ -524,6 +524,16 @@ figure (P1, and P2 independently), whether there are operational records (P4, P5
 an application rollback reverses the migrations — **it does not**, and the exposure is 28
 overwritten function bodies and 11 replaced views.
 
+**Two checks were added for the business-date migration, and one of them is the likeliest reason
+this release would stop.** P1's pending count moves from 21 to 22. More importantly, the new
+migration **drops and re-adds four `CHECK` constraints**, and PostgreSQL validates a re-added
+constraint against every existing row: one row with a date in the business future aborts the
+migration. **P6** counts those rows read-only, per table, before anything is authorized, and says
+in terms that the remedy is a client decision and not the operator's. **P7** reports whether
+production's own clock is inside the 21:00–24:00 UTC window at the moment of the release. Both
+were executed against a database built from these migrations — P6 returns four zeros there — so
+the SQL is known to be valid; neither has touched production.
+
 Needed before the first command: authorization for read-only contact; the chosen recovery-point
 method; where a dump may be stored and who may restore it; a maintenance window; separate
 authorization to apply migrations and to deploy; a production connection string, preferably
@@ -918,6 +928,94 @@ it computes the day in `Africa/Kampala` with `Intl` — and is untouched.
 corrected specs, in the window or out of it. Until it has, the three `security-recovery`
 failures are explained and addressed but not demonstrated closed, and this section does not
 claim otherwise.
+
+---
+
+## 12d. The same defect, found twice independently — and where the two findings differ
+
+§5 asks for the candidate commit to be coordinated with Claude 3 for independent verification.
+There is no session channel to Claude 3 open from here, so the coordination is through the
+repository, which is the channel both tracks actually use. `origin/polytos-release-qa` carries
+Claude 3's QA handover, and it contains the same defect, found a different way.
+
+**It was found twice, from opposite directions, and the two sweeps agree.** Claude 3 found it by
+accident: the `database` gate went red on `dbee677` and again on `7bd8a45`, two of its own
+commits that changed documentation and nothing else, both started after 21:00 UTC. It then swept
+every constraint, default, view, policy and function in the schema for `CURRENT_DATE`. This track
+found it from the failing assertions and swept the same ground. The two object lists are the
+same ground covered twice:
+
+| Object | Claude 3 (QA-D8) | This track (§12c) |
+| --- | --- | --- |
+| the four `CHECK` constraints | found, named | found, corrected |
+| `loan_recovery_register.promise_status` | found, named | found, corrected |
+| `loan_recovery_status`, both follow-up filters | found, named | found, corrected |
+| `guarantor_candidates`, `loan_guarantors_check_eligibility` | found, recorded as immaterial "so the sweep reads as complete rather than selective" | found, corrected anyway |
+| `loan_recovery_actions.action_date` default | found, "dead weight rather than a defect" | found, corrected |
+| `agency_transactions.transaction_date` default | found, same | found, corrected |
+
+Ten objects, eleven expressions, from both directions. Neither sweep found an eleventh object,
+and Claude 3 separately swept the TypeScript and found it clean — thirty call sites take
+`businessToday()`, and the four that slice a UTC string build the date at noon UTC first, so they
+cannot drift. **That bounds the defect to the schema**, which is a conclusion this track did not
+have to reach a second time.
+
+### Two places where the implementation departs from Claude 3's recommendation
+
+Claude 3 wrote its recommendation with the care to label it *"recommendations I have read but not
+run"*, because §6 of its order forbids it to apply a migration and an unmigrated `ALTER TABLE` is
+wiped by the suite's own rebuild before the first test. Both departures are consequences of
+actually running it.
+
+**1. The constraints call `public.business_date()` rather than restating the timezone inline.**
+Claude 3's note says the function *"cannot be called from a `CHECK` (it is not `IMMUTABLE`)"* and
+proposes `check (action_date <= (now() at time zone 'Africa/Kampala')::date)`. PostgreSQL does
+not in fact enforce volatility on a `CHECK` expression, and the migration applies and the
+constraints behave; that is now demonstrated rather than argued, by four tests in
+`tests/db/business-date-boundary.test.ts` that offer each constraint the business today and the
+business tomorrow on both sides of the boundary.
+
+Claude 3 also saw the cost of the inline form and said so plainly: *"the defect's shape survives
+in miniature"* — an inline constraint still disagrees with `public.business_date()` under a
+pinned clock, and a hardcoded `'Africa/Kampala'` makes `company_settings.timezone` a lie for the
+four constraints that ignore it. Calling the function avoids both, and keeps one definition of
+today in the schema, which is the property Claude 3 said the better fix should have.
+
+**2. The constraint half is verified deterministically, which Claude 3 concluded it could not be.**
+Its note says the pinned-clock trick *"cannot prove the constraint half of QA-D8"* — correct, for
+the reason it gives: `app.business_now` is read inside `public.business_now()`, so a constraint
+restating the timezone inline cannot see it. That conclusion is sound for the inline form and
+does not hold for this one. And the lever this track uses is different anyway: setting the
+**session's** timezone behind the business timezone moves `current_date` without touching
+`business_date()`, needs no override, and works at any hour. So the three-hour window does not
+have to be waited for. It is still being waited for, separately, because a deterministic
+reproduction and a live one answer different questions.
+
+**Claude 3's third finding stands and is not corrected here.** When the constraint did fire, the
+officer was shown *"The loan does not satisfy the rules configured for it."* — SQLSTATE `23514`
+mapped through `lib/db-errors.ts`. Claude 3 is right that this is *"the right instinct about
+leaking row values and the wrong sentence for this case"*, and right that it is why nobody
+reported the defect. It is not corrected in this change: the cause is gone, so the sentence no
+longer appears for this reason, and rewriting the `23514` mapping would change what every other
+check constraint in the schema says to every other user. That is a redesign, and the order
+restricts this work to genuine integration and release-critical usability defects. It is recorded
+here as a real finding with a known cause, not as a closed one.
+
+### What §5's other named verifications report on the candidate
+
+Run on the candidate's tree, after a full rebuild from the 258 migrations:
+
+| §5 asks for | Result |
+| --- | --- |
+| Financial reconciliation | **46 identities: 44 pass, 2 explained, 0 vacuous, 0 fail.** The two explained are composition differences named as such — expense GL accounts also carry benefit payouts and fine write-offs; income GL accounts also carry loan interest and penalties |
+| Money arithmetic | **306 financial files scanned, no hazard.** All five engines reach only integer/BigInt money helpers; six exemptions each verified present; the scanner checked against a positive control |
+| Security and recovery operations | **no unreviewed privileged exposure** |
+| All database projects | **2,920 of 2,920 at UTC and 2,920 of 2,920 in the reproduced window** — see §12c |
+| Both withdrawal fee modes | **12 of 12**, at UTC and in the window |
+| Existing staff and financial record preservation | **28 of 28 financial figures identical** across the upgrade from 99 migrations to 258, with 33 new accounts all at zero and 3 new audit rows all configuration |
+| Fresh installation and upgrade paths | **26 existing financial and identity tables verified**; debits and credits both 17,784,325; all balances and historical approvals preserved |
+| Core Phase 10 acceptance | run on its own isolated stack — recorded in §9 |
+| P7X acceptance | Claude 3's, by its order; this track does not duplicate it |
 
 ---
 

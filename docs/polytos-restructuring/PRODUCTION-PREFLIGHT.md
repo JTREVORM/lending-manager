@@ -89,7 +89,9 @@ ls supabase/migrations/*.sql | sed 's|.*/||; s|_.*||' | sort > repo-versions.txt
 comm -23 production-versions.txt repo-versions.txt
 
 # In the repository but not yet applied — this is the release, and its length
-# is the number to compare against the expected 21.
+# is the number to compare against the expected 22. It was 21 until the
+# business-date correction (20261208060000) was added; if a sheet elsewhere
+# still says 21, this is the newer number.
 comm -13 production-versions.txt repo-versions.txt | tee pending.txt | wc -l
 ```
 
@@ -97,7 +99,7 @@ comm -13 production-versions.txt repo-versions.txt | tee pending.txt | wc -l
 | --- | --- |
 | First `comm` prints **nothing** | Production is an ancestor of the release. Proceed |
 | First `comm` prints **anything** | Somebody applied a migration by hand, or production is ahead. **Stop and investigate** |
-| Second `comm` prints **21** lines | Matches this head's expectation |
+| Second `comm` prints **22** lines | Matches this head's expectation |
 | Second `comm` prints any other number | The baseline is not 236. Re-run the rehearsal from the real number before proceeding |
 
 ### P2 — how much of the schema the migrations will overwrite
@@ -207,6 +209,84 @@ curl -fsS https://<the-production-domain>/api/health
 
 Records which commit is live before the release, so "the old application" is a SHA and not a
 memory.
+
+---
+
+### P6 — whether the four re-added CHECK constraints will validate on production's rows
+
+**This check is new, it is the one most likely to stop the release, and no earlier sheet asked
+for it.** Read-only, and it must be run before migrations are authorized.
+
+`20261208060000_the_calendar_date_is_the_business_date.sql` does not only replace function and
+view bodies. It **drops and re-adds four `CHECK` constraints**, which is a different kind of
+production exposure from everything P2 sizes: PostgreSQL validates a re-added constraint against
+**every existing row**, and a single row that fails it aborts the migration and rolls the
+transaction back. The constraints moved from the UTC day to the business day, so the new bound is
+**a day later** than the old one — a row that satisfied the old constraint satisfies the new one,
+which is why this is expected to pass. "Expected to pass" on a schema built from the repository
+is not the same statement as "passes on the client's data", and this is the command that turns
+one into the other.
+
+```bash
+psql "$PRODUCTION_DATABASE_URL" -c "
+  select 'loan_recovery_actions.action_date' as col, count(*) as would_fail
+    from public.loan_recovery_actions
+   where action_date > (now() at time zone
+           coalesce((select timezone from public.company_settings limit 1),
+                    'Africa/Kampala'))::date
+  union all
+  select 'loan_collateral.valued_on', count(*)
+    from public.loan_collateral
+   where valued_on > (now() at time zone
+           coalesce((select timezone from public.company_settings limit 1),
+                    'Africa/Kampala'))::date
+  union all
+  select 'loan_salary_details.employment_started_on', count(*)
+    from public.loan_salary_details
+   where employment_started_on > (now() at time zone
+           coalesce((select timezone from public.company_settings limit 1),
+                    'Africa/Kampala'))::date
+  union all
+  select 'loan_business_details.trading_since', count(*)
+    from public.loan_business_details
+   where trading_since > (now() at time zone
+           coalesce((select timezone from public.company_settings limit 1),
+                    'Africa/Kampala'))::date"
+```
+
+| Outcome | Meaning |
+| --- | --- |
+| Every `would_fail` is **0** | The four constraints will validate. Proceed |
+| Any `would_fail` is **above 0** | The migration **will abort** on that table. Stop. Those rows are real records with a date in the business future, and what to do with them is a client decision — correct the dates, or the constraint has to be added `not valid` and the existing rows grandfathered. Do not decide this unilaterally |
+
+**Both commands were run against a database built from these migrations before being written
+here**, which is the only part of this sheet that has been executed anywhere. P6 returned 0, 0, 0,
+0 — so the SQL is valid and the expected answer is known — and P7 returned `utc_date` and
+`business_date` equal, at 05:45 UTC, outside the window. Neither has touched production, and
+neither tells anyone what production's own rows will say.
+
+Two things about this command. It reads `company_settings.timezone` rather than hardcoding
+Kampala, because that is what `public.business_date()` does and the answer has to be the one the
+constraint will actually compute. And it is **deliberately not** the same expression as the
+constraint: the constraint calls `public.business_date()`, which does not exist on production
+until the migration runs, so the check has to inline what that function resolves to.
+
+### P7 — whether the production clock is inside the vulnerable window right now
+
+```bash
+psql "$PRODUCTION_DATABASE_URL" -c \
+  "select now() as utc_now, current_date as utc_date,
+          (select timezone from public.company_settings limit 1) as business_tz,
+          (now() at time zone
+            coalesce((select timezone from public.company_settings limit 1),
+                     'Africa/Kampala'))::date as business_date"
+```
+
+If `utc_date` and `business_date` differ, the release is being run **inside** the 21:00–24:00 UTC
+window the corrected defect lives in. That is not a reason to stop — the migration is what fixes
+it — but P6's counts and any date the operator types during the release mean the business day,
+not the host's, and the window is the worst three hours of the day to be making that distinction
+by hand. Prefer a maintenance window where the two agree.
 
 ---
 
