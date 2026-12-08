@@ -265,6 +265,11 @@ here**, which is the only part of this sheet that has been executed anywhere. P6
 `business_date` equal, at 05:45 UTC, outside the window. Neither has touched production, and
 neither tells anyone what production's own rows will say.
 
+**The migration drops those constraints by name, without `if exists`.** That is deliberate: if
+production's schema has diverged and a constraint has been renamed or removed by hand, the
+migration aborts rather than silently skipping the correction. P1 is the check that finds such a
+divergence first; this is the behaviour if one slipped past it.
+
 Two things about this command. It reads `company_settings.timezone` rather than hardcoding
 Kampala, because that is what `public.business_date()` does and the answer has to be the one the
 constraint will actually compute. And it is **deliberately not** the same expression as the

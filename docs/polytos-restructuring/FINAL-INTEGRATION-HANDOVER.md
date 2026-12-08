@@ -242,7 +242,8 @@ a human read rather than a green suite.
 
 ## 5. Phase 10 verdict
 
-**69 passed, 0 skipped, 0 failed**, in 2.1 minutes, against the integrated application on a
+**69 passed, 0 skipped, 0 failed**, in 2.1 minutes — and **68 passed, 1 skipped, 0 failed** when
+re-run on the release candidate, for a container reason set out at the end of this section — against the integrated application on a
 **genuinely empty installation** bootstrapped from the Owner account, on its own database, with
 the real Supabase Storage API attached. **Every one of the 69 scenarios executed. Nothing is
 reported here that did not run.**
@@ -274,10 +275,37 @@ predecessor, an identity document opens only through a one-minute signed URL, th
 Secretary/Treasurer is not offered the controls, the Owner cannot delete a filed document, an
 object cannot be replaced in place, and a path outside a known client folder is refused.
 
-**The remaining gap: none.** The offer is proven on an empty installation and the bytes are
-proven against the real storage stack. The one thing no single run does is both at once — C-04
-on an empty installation does not upload, and the 23 storage tests run on a seeded book — but
-no scenario is unexecuted and none is reported as a pass that was skipped.
+**The remaining gap, as it stood then: none.** The offer is proven on an empty installation and
+the bytes are proven against the real storage stack. The one thing no single run does is both at
+once — C-04 on an empty installation does not upload, and the 23 storage tests run on a seeded
+book — but no scenario was unexecuted and none was reported as a pass that was skipped.
+
+### Re-run on the release candidate, and the one thing that could not be repeated
+
+Phase 10 was re-run on the candidate's tree, because this release changes schema objects that
+the recovery, guarantor and agency scenarios touch. **68 passed, 1 skipped, 0 failed, 2.1
+minutes.** Every scenario that ran, passed.
+
+The one skip is C-04's upload half, and the reason is the container rather than the code: **this
+container has no Docker daemon**, so `supabase/storage-api` cannot be started in it. The attempt
+is on the record — `Cannot connect to the Docker daemon at unix:///var/run/docker.sock` — and the
+guard on `E2E_STORAGE_URL` then did exactly what it is for. For the same reason the
+`document-storage` project cannot be run here either: its own `test.skip` is on the same variable,
+and **the `browser` CI gate does not set it**, so that gate reports those 23 as skipped rather
+than passed. The 69-of-69 and 23-of-23 above were earned in an environment that had a container
+runtime, and they stand for the commit they were taken at.
+
+**So, stated as the order requires rather than rounded up:** on this release candidate the real
+upload path is **not re-certified**. What bounds the risk is checkable and narrow —
+`20261208060000` contains no reference to `storage`, to a bucket or to an object, so nothing in
+this release touches the upload path, the storage RLS or the signed-URL route that the 23 tests
+cover. That is a reason the earlier certification is not invalidated. It is **not** a re-run, and
+it is not offered as one.
+
+| Phase 10 run | Where | Result |
+| --- | --- | --- |
+| with a real object store | an environment with a container runtime | **69 of 69**, nothing skipped |
+| on the release candidate | this container, no Docker daemon | **68 passed, 1 skipped, 0 failed** — the skip is C-04's upload |
 
 | Suite | State |
 | --- | --- |
