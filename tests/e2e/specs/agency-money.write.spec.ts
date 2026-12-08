@@ -1418,33 +1418,32 @@ test.describe('the operating branch', () => {
       await cashier.page.getByLabel(/provider reference/i).fill(refMix);
       // Now move the branch back to Head Office without touching the till,
       // which React would normally re-render away.
-      const headOffice = await cashier.page
+      //
+      // The branch travels in a hidden input beside the select, not in the
+      // select itself. That is the OD-5 correction's doing: React restores a
+      // controlled input's value after a form action but not a select's, so
+      // every select on this form would silently revert to its first option
+      // on a refusal while still displaying the officer's choice, and the
+      // retry submitted a different transaction from the one on the screen.
+      // Writing the select's value is therefore no longer a way to send a
+      // mismatched pair — it changes what is displayed and nothing else.
+      //
+      // So the write goes where the request is actually built. This is still
+      // what the comment above describes, a stale page or a hand-made
+      // request, and it still arrives at the question this scenario exists to
+      // ask: not whether the screen prevents the mismatch, but whether the
+      // database refuses one. `agency_transactions_guard` is a trigger on the
+      // table, so it answers on every path in, this one included.
+      const headOfficeId = await cashier.page
         .getByLabel('Branch', { exact: true })
-        .evaluate((select, value) => {
-          const field = select as HTMLSelectElement;
-          const option = [...field.options].find((o) => o.text.startsWith(value));
-          if (option === undefined) return null;
-          field.value = option.value;
-          return option.value;
-        }, HEAD_OFFICE);
-      expect(
-        headOffice,
-        'Head Office is not offered in the branch picker',
-      ).not.toBeNull();
-
-      // The select alone is no longer what the action reads. The withdrawal-fee
-      // correction (`d05539f`) added `<input type="hidden" name="branchId">`
-      // beside it, carrying React state, and the form submits that — so moving
-      // the select on its own now sends a *consistent* branch and till, which
-      // the database has no reason to refuse, and this test would pass through
-      // the very path it exists to close. A stale page or a hand-made request
-      // carries the mismatched value here, so this is where it has to be put.
-      await cashier.page
-        .locator('form input[name="branchId"]')
+        .locator('option')
+        .filter({ hasText: HEAD_OFFICE })
         .first()
-        .evaluate((input, value) => {
-          (input as HTMLInputElement).value = value!;
-        }, headOffice);
+        .getAttribute('value');
+      expect(headOfficeId, 'no Head Office option on the branch select').not.toBeNull();
+      await cashier.page.locator('input[name="branchId"]').evaluate((input, value) => {
+        (input as HTMLInputElement).value = value;
+      }, headOfficeId ?? '');
       await cashier.page.getByRole('button', { name: /record transaction/i }).click();
 
       await expect(

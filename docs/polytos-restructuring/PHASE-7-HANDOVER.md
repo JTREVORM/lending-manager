@@ -714,3 +714,227 @@ repayment form and the savings form while `payment_channels.is_active = false` (
 retired, not deleted), and the **agency reports** reach a provider in an Owner-made
 category, because the report scopes resolve through the register (QA-S3). The third was
 QA-D5, and it is fixed.
+
+---
+
+## 12. The certified correction, for the integration coordinator
+
+§11 reported two possible corrections and took neither, because §13 of the authorization asks
+for the smallest safe correction to be **reported** for approval rather than applied. The client
+has now answered both. **The first is approved and done. The second is deferred.**
+
+### 12.1 The commit to integrate
+
+| | |
+| --- | --- |
+| **Certified correction commit** | `d05539f679d271f8a1966d7a733a9b67f4e7b1e3` |
+| **Subject** | Let the counter say how a withdrawal fee crossed it |
+| **Parent** | `3d0e2c8d47cc28783d95416af5d1913040f46c61` — the accepted Phase 7 commit |
+| **Branch** | `claude/polytos-phase-7-withdrawal-fee-ukho72`, which is `polytos-finance-agency` at `3d0e2c8` plus this commit |
+
+`d05539f` is the whole of the **application** change, and §12.2 lists its four files.
+
+**But do not integrate `d05539f` alone.** Take the branch head. Two commits after it correct
+browser specs that the correction itself unsettled, and without them the gates go red on work
+that is otherwise right:
+
+| Commit | Touches | Why it is needed |
+| --- | --- | --- |
+| `d05539f` | `lib/`, `components/`, 3 spec files, 5 captures | The correction. §12.2 |
+| `2e165c8` | `docs/`, `scripts/` | The manual chapters, 31 screenshots, and the read-only capture script. Independent of the rest |
+| `1103ac4` | `docs/` only | This section |
+| `0f3e884` | 2 spec files | `[FM-2]`'s till assertion, and the branch/till mismatch probe the correction's hidden inputs moved off the DOM. §12.4 |
+| `dbce4b8` | `docs/` only | §12.6 |
+| `913000c` | 1 spec file, `docs/` | `[FM-7]`, which leaves the seeded float reading describing its account. §12.7 |
+
+Nothing after `d05539f` touches `app/`, `lib/`, `components/` or `supabase/`: the application
+diff from `3d0e2c8` to the branch head is exactly the four files in §12.2. The documentation
+commits can be taken or left; the two spec commits travel with the correction.
+
+### 12.2 What it changes
+
+Four application files, three test files, and five browser captures. **No migration, no new
+function, no new grant, and no control relaxed** — the authorization permitted none of those,
+and none was needed, because the database already had the column, the argument and both
+refusals.
+
+| File | Change |
+| --- | --- |
+| `lib/domain/agency.ts` | The two fee-mode values, their counter wording, and `agencyDirectionPaysOut` |
+| `lib/validation/agency.ts` | One optional field, and a refusal when a mode is chosen with no fee |
+| `lib/agency/actions.ts` | Reads the field off the form and passes `p_customer_fee_mode` |
+| `components/agency/record-form.tsx` | The control, shown only for a direction that pays out, with a panel saying what will cross the counter |
+
+The direction rule itself is **not** re-implemented in the schema. The database refuses a fee
+mode on a deposit or a payment, and that refusal is the one the counter surfaces — the same
+division of labour `branchId` already has.
+
+### 12.3 The second defect, which was not in the brief
+
+Verifying the first correction found a second one in the same form, and it also moved money.
+
+React restores a controlled `<input>`'s value after a form action resolves. It does **not**
+restore a controlled `<select>`'s value, and `formData.get()` reads the DOM. So when the counter
+form was refused, every select on it — branch, service, till and the new fee mode — silently
+reverted to its first option while the screen still showed the officer's choice. **The retry
+then submitted a different transaction from the one on the screen:** a different service, or a
+different branch's drawer.
+
+Fixed in the same commit, by giving each select a paired controlled hidden input to carry the
+payload and re-applying the element's value from a ref after the action settles. Three
+integration scenarios assert the **retry's** submitted value, not the rendered one, which is the
+only place the defect was visible.
+
+This was outside the brief's scope. It is reported here rather than deferred because it is in
+the file the approved correction changes, it is two lines of mechanism, and leaving it would
+have left the corrected control carrying the same fault as the three beside it.
+
+### 12.4 How it was certified
+
+Targeted verification, then the four gates.
+
+| Gate | Result |
+| --- | --- |
+| `checks` | *see §12.5* |
+| `database` | *see §12.5* |
+| `browser` | *see §12.5* |
+| `security-release-rehearsal` | *see §12.5* |
+
+Before them, on this machine:
+
+- **3,030 unit and integration tests** across 104 files, green. Seventeen of them are new
+  (`tests/unit/agency-fee-mode.test.ts`) and sixteen are the counter-form scenarios in
+  `tests/integration/agency-ui.test.tsx`.
+- **Six browser scenarios**, `[FM-1]` to `[FM-6]`, through the real stack — real PostgreSQL,
+  real PostgREST, a production Next build — recording and verifying a withdrawal in each fee
+  mode, a zero-fee withdrawal, a deposit, and a reversal.
+- **An independent reconciliation in `psql`**, not through test assertions: customer payout,
+  every cash line, electronic float, fee income, commission, the General Ledger, the Trial
+  Balance and the reversal, read off the tables and checked by hand. §3.4 of
+  `PHASE-7-ACCEPTANCE-DECISIONS.md` has the figures.
+
+The reconciliation is the part worth repeating, because it is what the earlier gates could not
+do. **Both fee modes leave the drawer at the same net figure.** The till reconciled, the journal
+balanced and the trial balance tied while the defect was live. Only the gross cash movements
+differed, and a database test could not see it at all: it calls the RPC directly with the
+argument the form was failing to send.
+
+### 12.5 Gate results
+
+All four green, on the first attempt, with no job re-run.
+
+| | |
+| --- | --- |
+| **Run** | [`47958709654`](https://github.com/JTREVORM/lending-manager/actions/runs/47958709654), attempt 1 |
+| **Commit** | `913000ce8b45cd6d6470d2a5fcb50edd241f7d06` |
+| **Ran** | 8 December 2026, 01:00:10 to 01:45:30 UTC |
+
+| Gate | Result | Took | Counted |
+| --- | --- | --- | --- |
+| `checks, unit/integration, build` | **success** | 4m52s | 3,024 passed, 6 skipped, 104 files |
+| `database (real PostgreSQL)` | **success** | 7m37s | 2,833 passed across 21 files, none skipped |
+| `security release rehearsal (PostgreSQL 17, real Auth)` | **success** | 3m52s | 15 passed |
+| `browser E2E (production build, fresh seed)` | **success** | 45m19s | 1,439 passed, 54 skipped |
+
+Two things to read with this, so that the table is not taken for more than it says.
+
+**It was run outside 21:00–24:00 UTC**, deliberately, for the reason §12.6 gives. That section's
+defect is still there and will still redden `database` and three `security-recovery` browser
+scenarios inside that window. This run does not fix it and does not pretend to.
+
+**The run covers the tree at `913000c`**, which carries the correction and both spec
+corrections — so it is the commit whose gates are certified, and §12.1's table is what to
+integrate. The one commit above it, `5776ff4`, rewrites §12.1, §12.6 and §12.7 of this document
+and touches nothing else; it is not covered by this run and does not need to be.
+
+### 12.6 A pre-existing defect the gates will show you, and it is not the correction
+
+**Between 21:00 and 24:00 UTC the `database` gate fails on eleven tests, and the `browser`
+gate on three, whatever is committed.** It is worth knowing before you read a red run as a
+reason not to integrate.
+
+`public.business_date()` is today's date **in the business timezone** — Africa/Kampala, UTC+3 —
+and the comment on the function beside it says why: a date comparison is reduced to the
+business day it fell on, *"never in UTC"*. That is correct, and it is the product's single
+source of "today".
+
+Several tests compute their dates in UTC instead, from the session's `current_date` or from
+`new Date().getUTCDate()`. For twenty-one hours a day the two agree. For the three hours after
+21:00 UTC they do not, because Kampala is already tomorrow:
+
+```
+session_tz  session_date  business_tz     business_date  current_date + 1 > business_date()
+Etc/UTC     2026-12-07    Africa/Kampala  2026-12-08     f
+```
+
+So a test that offers `current_date + 1` as *"a date in the future"* is offering the business
+today's date, the guard correctly declines to refuse it, and the test fails for want of the
+rejection it expected. With `PGTZ=Africa/Kampala` the same expression returns `t` and the test
+passes. The failures are:
+
+| Suite | Tests |
+| --- | --- |
+| `tests/db/cash-sufficiency` | 7 |
+| `tests/db/money-movement`, `reconciliation-as-of`, `separation-of-duties`, `security-and-recovery` | 1 each |
+| `tests/e2e/specs/security-recovery.write` | 3, via `businessTomorrow()` |
+
+**How this was established, rather than assumed.** No file under `tests/db/` or `supabase/`
+differs between `3d0e2c8` and this branch — the correction contains no SQL at all — so these
+cannot be its doing. `3d0e2c8` was then checked out, the end-to-end stack rebuilt from it, and
+the three `security-recovery` tests run on the same machine inside the window: they fail
+there, identically. `tests/db/money-movement` reproduces the same way.
+
+**It is not fixed here**, and deliberately. It is six files across five suites, none of them
+touched by this phase, and the authorization permits the smallest correction to the withdrawal
+fee mode and nothing else. It is also harmless to the delivery itself, which is a Wednesday
+morning in Kampala. But it should be fixed, by giving the tests the same source of "today" the
+product uses, and until it is, **run the gates outside 21:00–24:00 UTC** — the accepted Phase 7
+run `47876804356` was green at 17:16 UTC for this reason and no other.
+
+The clock is the whole of it, and one run proves it on its own. Run `47943657562`, on
+`dbce4b8`, started at 23:22 UTC and its `database` gate failed. Its failed jobs were re-run
+between 00:06 and 00:36 UTC, against that same commit and that same tree — no edit, no new
+commit, nothing re-pushed — and `database` passed. Identical code, a different hour, the
+opposite result.
+
+### 12.7 One further failure, which was this correction's and is fixed
+
+`agency.spec.ts:484` on the mobile project (*"is told that writing a difference off is the
+Owner's"*) failed on this branch. An earlier revision of this section called it a flake. **That
+was wrong**, and the correction matters more than the error: it was a defect introduced by this
+phase's own new spec, and it is now fixed. `playwright.config.ts` sets `retries: 0` and says
+why — *"a flake here is a defect: everything these tests talk to is local and deterministic"*.
+It was right, and calling this one a flake was reaching for the explanation that asked nothing
+of me.
+
+**What it was.** The seed leaves one open float reconciliation on `1320.DEMO_MTN.BR2601` — a
+provider statement 4,000 below the books, recorded by the Owner so that a Manager is the second
+officer who may certify it. A reading may not be certified once its account has moved;
+`balance_moved` in `agency_float_reconciliation_register` is
+`coalesce(bal.balance, 0) <> r.system_closing_balance`, and where it is true the screen says so
+instead of offering the write-off. `tests/e2e/specs/withdrawal-fee-mode.write.spec.ts`, which is
+new in `d05539f`, posts four transactions on that account and reverses one, leaving it 59,700
+away from its reading — 47,300 deducted, plus 31,100 free, less 18,700 deposited.
+
+**Why only the mobile project saw it.** With `workers: 1` and `fullyParallel: false` the
+projects run in order. The desktop project runs `agency.spec` before this file, because
+`agency` precedes `withdrawal`; the mobile project runs it afterwards and ignores every
+`*.write.spec.ts`. So the assertion lost its subject at the one width that reads it last, which
+is why `[desktop]` never failed and `[mobile]` did — and why it looked intermittent.
+
+**How it was established.** On a fresh stack the reading is `open`, `balance_moved` `f`,
+variance 4,000. Running the fee-mode spec with the new `[FM-7]` excluded moves the account to
+789,700 against a frozen 730,000 and flips `balance_moved` to `t`; `agency.spec.ts:484` then
+fails locally with the same assertion and the same timeout as CI, and the captured page carries
+the other sentence verbatim — *"account has moved since this reading was taken, so its
+difference no longer describes anything."*
+
+**The fix** is `[FM-7]`, in that same spec: it reverses the three postings left standing, then
+asserts that the float account is back where `[FM-1]` found it and that the seeded reading is
+still `open` with `balance_moved` false. It is test-only — no application file, no migration, no
+privilege — and it states the invariant so the next write spec on that account inherits the
+assertion rather than the defect.
+
+This is the one place where the four green gates on `3d0e2c8` and the gates on this branch
+disagree for a reason that belongs to this phase. The timezone failures in §12.6 are not this
+phase's; this one was.

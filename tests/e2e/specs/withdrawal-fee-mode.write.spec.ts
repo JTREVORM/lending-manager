@@ -1,4 +1,4 @@
-import type { Browser, Locator, Page } from '@playwright/test';
+import type { Browser, Page } from '@playwright/test';
 
 import {
   expect,
@@ -72,6 +72,21 @@ const WITHDRAWAL_SERVICE = /MTN Mobile Money \(demonstration\) — Cash out of a
 const DEPOSIT_SERVICE = /MTN Mobile Money \(demonstration\) — Cash in to a wallet/i;
 const BRANCH = /BR2601/;
 
+/**
+ * The seeded till, named rather than taken as the select's first option.
+ *
+ * Every figure below is asserted against one ledger account,
+ * `1320.DEMO_MTN.BR2601`, which is the float account of the till the seed
+ * calls `main`. Taking `option:first-child` instead tied this spec to the
+ * order the till list happens to arrive in, and that order is not this
+ * spec's to control: a scenario running earlier in the same worker opens a
+ * second DEMO_MTN till at this branch, which then sorts first, and [FM-2]
+ * failed in CI reporting `1320.DEMO_MTN.BR2601.T2` for a posting that was
+ * otherwise exactly right. Naming the till asserts the account the figures
+ * belong to.
+ */
+const TILL = /^main —/;
+
 const reference = (tag: string): string => `${tag}-${suffix().toUpperCase()}`;
 
 test.describe.configure({ timeout: 180_000 });
@@ -143,44 +158,6 @@ async function snapshot(): Promise<Record<string, number>> {
 }
 
 /**
- * Choose the **main** float till, by name — never whichever option comes first.
- *
- * Every account-code assertion in this file names `1320.DEMO_MTN.BR2601`, and
- * that is the main till's float account:
- * `open_agency_provider_float_account` leaves the first till of a
- * provider-and-branch pair unsuffixed and gives every later one a `.T<n>`.
- *
- * Taking the first option gave the same answer only while DEMO_MTN had one
- * till at BR2601 — true when this suite ran on its own, and false in the full
- * browser run, where the Agency specs open six more before this file is
- * reached. The postings were never wrong; the expectations were reading a
- * different till's account. The gate caught it as `.T7` on the withdrawal and
- * `.T2` on the deposit, which had its own copy of the same two lines.
- *
- * It fails loudly rather than falling back, because a fallback is what hid
- * this: if the main till is not offered, the codes this file asserts are not
- * the ones it posts to, and that is worth stopping for.
- */
-async function chooseMainTill(form: Locator): Promise<void> {
-  const till = form.getByLabel(/^Float till$/i);
-  if ((await till.count()) === 0) return;
-
-  const mainTill = await till.evaluate((element) => {
-    const select = element as HTMLSelectElement;
-    // Options read "<till name> — <branch code> (holds N)".
-    const option = [...select.options].find((o) => /^main\s+—/.test(o.text));
-    return option?.value ?? null;
-  });
-
-  expect(
-    mainTill,
-    'the main DEMO_MTN till at BR2601 is not offered, so the account codes this suite asserts are not the ones it posts to',
-  ).not.toBeNull();
-
-  await till.selectOption(mainTill ?? '');
-}
-
-/**
  * Record one withdrawal at the counter, choosing how the fee crossed it.
  *
  * `feeMode` is the thing under test, so it is chosen through the select rather
@@ -205,7 +182,8 @@ async function recordWithdrawal(
   if ((await branch.count()) > 0) await choose(form, /^Branch$/i, BRANCH);
   await choose(form, /^Service$/i, options.service);
 
-  await chooseMainTill(form);
+  const till = form.getByLabel(/^Float till$/i);
+  if ((await till.count()) > 0) await choose(form, /^Float till$/i, TILL);
 
   await form.getByLabel(/^Amount \(UGX\)/i).fill(String(options.principal));
 
@@ -295,6 +273,49 @@ async function releaseCash(page: Page): Promise<void> {
   await expect(page.getByText(/confirmed|released/i).first()).toBeVisible({
     timeout: 20_000,
   });
+}
+
+/**
+ * Put enough in the drawer to pay these withdrawals out, and no more.
+ *
+ * `assert_cash_available` refuses a payout the drawer cannot cover, which is
+ * the rule working rather than a fault to route around. But what this spec
+ * needs is cash it has itself arranged: `releaseCash` only confirms receipts
+ * that are already sitting there, so on a fresh seed with none it frees
+ * nothing, and this spec then passed or failed on how much cash *other*
+ * scenarios happened to leave in the till. In CI, where the whole suite runs
+ * first, there was plenty; run alone against a new stack there was 40,000
+ * against the 131,100 these six scenarios pay out.
+ *
+ * So the shortfall is funded the way the business funds a new branch, and the
+ * way `fundTillForLoan` already does it for a disbursement: opening capital,
+ * Dr the branch till / Cr 3000 Owner Capital, for the shortfall only, through
+ * the harness connection because there is no capital-injection screen and
+ * inventing one for a test would be inventing a product.
+ */
+async function fundTheDrawer(needed: number): Promise<void> {
+  await queryHarness(
+    `select public.post_journal(
+              b.id, public.business_date(), 'Opening capital for the branch',
+              'opening_balance', null, null, null,
+              jsonb_build_array(
+                jsonb_build_object('account_id', g.till, 'debit', g.shortfall, 'credit', 0),
+                jsonb_build_object('account_id', public.ledger_account_by_code('3000'),
+                                   'debit', 0, 'credit', g.shortfall)
+              ))
+       from public.branches b
+       cross join lateral (
+         select public.branch_cash_account(b.id, 'cash_at_hand') as till
+       ) t
+       cross join lateral (
+         select t.till as till,
+                greatest($1::bigint
+                           - public.cash_account_available_balance(t.till), 0)::bigint
+                  as shortfall
+       ) g
+      where b.branch_code = 'BR2601' and g.shortfall > 0`,
+    [needed],
+  );
 }
 
 /** Take one transaction from the counter all the way to a posted journal. */
@@ -407,12 +428,13 @@ test.describe.serial('OD-5 — a withdrawal fee, deducted and collected', () => 
     });
 
     await signedIn(browser, 'manager', releaseCash);
+    await fundTheDrawer(
+      DEDUCTED.principal + COLLECTED.principal + FREE.principal + DEPOSIT.principal,
+    );
 
     const available = await queryHarnessOne<{ amount: string }>(
-      `select coalesce(sum(jl.debit - jl.credit), 0)::text as amount
-         from public.ledger_accounts la
-         join public.journal_lines jl on jl.account_id = la.id
-        where la.code = '1010-BR2601'`,
+      `select public.cash_account_available_balance(
+                public.ledger_account_by_code('1010-BR2601'))::text as amount`,
     );
     expect(
       Number(available.amount),
@@ -712,7 +734,8 @@ test.describe.serial('OD-5 — a withdrawal fee, deducted and collected', () => 
       const form = formWithButton(page, /^record transaction$/i);
       await choose(form, /^Branch$/i, BRANCH);
       await choose(form, /^Service$/i, DEPOSIT_SERVICE);
-      await chooseMainTill(form);
+      const till = form.getByLabel(/^Float till$/i);
+      if ((await till.count()) > 0) await choose(form, /^Float till$/i, TILL);
       await form.getByLabel(/^Amount \(UGX\)/i).fill(String(DEPOSIT.principal));
       await form.getByLabel(/^Customer fee \(UGX\)/i).fill(String(DEPOSIT.fee));
       await form.getByLabel(/^Customer identifier/i).fill('+256770004321');
@@ -756,5 +779,74 @@ test.describe.serial('OD-5 — a withdrawal fee, deducted and collected', () => 
 
     const { debits, credits } = await trialBalance();
     expect(debits).toBe(credits);
+  });
+
+  test('[FM-7] hands the seeded float reading back the account it describes', async ({
+    browser,
+  }) => {
+    /*
+      Housekeeping, and an assertion that it happened.
+
+      The seed leaves an open float reconciliation on this very account: a
+      provider statement 4,000 below the books, recorded by the Owner so that a
+      Manager is the second officer who may certify it. A reading may not be
+      certified once its account has moved — `balance_moved` in
+      `agency_float_reconciliation_register` is
+      `coalesce(bal.balance, 0) <> r.system_closing_balance` — and the screen
+      then says so instead of offering the write-off.
+
+      This file posts four transactions on that account and FM-5 reverses one,
+      so it used to walk away leaving the account three postings from its
+      reading. Nothing here noticed, because the desktop project runs
+      `agency.spec` before this file: alphabetically `agency` precedes
+      `withdrawal`. The mobile project runs it afterwards and ignores every
+      `*.write.spec.ts`, so `agency.spec`'s "writing a difference off is the
+      Owner's" lost its subject and failed there alone — this file's
+      housekeeping becoming another scenario's failure, which is the very
+      thing `releaseCash` above is careful about.
+
+      So the postings still standing are reversed, and the invariant is
+      asserted here rather than left for the mobile project to discover.
+    */
+
+    // The deposit first, and with the drawer topped up: reversing a deposit
+    // pays the customer back in cash, and the withdrawals above have spent
+    // what FM-1 funded.
+    await fundTheDrawer(DEPOSIT.principal + DEPOSIT.fee);
+
+    for (const ref of [deposited, deducted, free]) {
+      const row = await postedRow(ref);
+      await signedIn(browser, 'manager', async (page) => {
+        await visit(page, `/agency/history/${row.id}`);
+        await expectNoErrorBoundary(page);
+        const form = formWithButton(page, /^reverse$/i);
+        await form
+          .getByLabel(/^Reason\*/i)
+          .fill('housekeeping: this spec leaves the seeded float reading intact');
+        await form.getByRole('button', { name: /^reverse$/i }).click();
+        await expect(page.getByText(/Reversed by contra entry/i).first()).toBeVisible({
+          timeout: 20_000,
+        });
+      });
+    }
+
+    // The float account is back where FM-1 found it ...
+    const restored = await snapshot();
+    expect(restored['1320.DEMO_MTN.BR2601']).toBe(before['1320.DEMO_MTN.BR2601']);
+
+    // ... so the seeded reading still describes it, and the screen that offers
+    // its certification still has a difference to offer.
+    const reading = await queryHarnessOne<{ moved: string; status: string }>(
+      `select r.balance_moved::text as moved, r.status
+         from public.agency_float_reconciliation_register r
+        where r.account_code = $1 and r.status = 'open'`,
+      ['1320.DEMO_MTN.BR2601'],
+    );
+    expect(reading.status).toBe('open');
+    expect(
+      reading.moved,
+      'the seeded float reading no longer describes its account, so the float ' +
+        'reconciliation screen has nothing for a second officer to certify',
+    ).toBe('false');
   });
 });
