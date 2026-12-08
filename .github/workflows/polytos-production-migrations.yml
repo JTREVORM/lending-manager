@@ -329,9 +329,16 @@ jobs:
           # --skip-vault: this workflow does not manage vault secrets.
           # No --include-seed: supabase/seed.sql is never applied.
           # No --include-all: nothing out of sequence is pulled in silently.
-          supabase db push --remote="$DB_URL" --dry-run --skip-vault --yes \
+          # 2>&1 is load-bearing. The CLI writes "Would push these migrations"
+          # and the bullet list to STDERR, so a pipe that takes only stdout
+          # captures an empty file and every count below reads zero - which is
+          # what this step reported while 22 migrations were genuinely pending.
+          supabase db push --remote="$DB_URL" --dry-run --skip-vault --yes 2>&1 \
             | tee work/polytos-migration/dry-run-before.txt
-          pending="$(grep -oE '[0-9]{14}' work/polytos-migration/dry-run-before.txt | sort -u | wc -l || true)"
+          # Count migration FILENAMES, not bare 14-digit runs: stderr also
+          # carries version strings of its own (CLI update notices, timings),
+          # and only a filename means "this migration would be applied".
+          pending="$(grep -oE '[0-9]{14}_[A-Za-z0-9_]+\.sql' work/polytos-migration/dry-run-before.txt | sort -u | wc -l || true)"
           echo "pending=${pending:-0}" >> "$GITHUB_OUTPUT"
           echo "Migrations the dry run would apply: ${pending:-0}"
 
@@ -372,14 +379,16 @@ jobs:
           DB_URL: ${{ steps.resolve.outputs.db_url }}
         run: |
           set -euo pipefail
-          supabase db push --remote="$DB_URL" --dry-run --skip-vault --yes \
+          supabase db push --remote="$DB_URL" --dry-run --skip-vault --yes 2>&1 \
             | tee work/polytos-migration/dry-run-after.txt
-          # A dry run that would apply anything has to name the versions it
-          # would apply, so any 14-digit version left in this output means
-          # something is still pending. This is deliberately format-agnostic.
-          if grep -qE '[0-9]{14}' work/polytos-migration/dry-run-after.txt; then
+          # A dry run that would apply anything has to name the files it would
+          # apply, so any migration filename left in this output means
+          # something is still pending. Before the 2>&1 above this check read
+          # an empty file and could not fail; the real guard was the applied
+          # count in "Migration history, after".
+          if grep -qE '[0-9]{14}_[A-Za-z0-9_]+\.sql' work/polytos-migration/dry-run-after.txt; then
             echo "::error::Migrations are still pending after the push:"
-            grep -oE '[0-9]{14}' work/polytos-migration/dry-run-after.txt | sort -u
+            grep -oE '[0-9]{14}_[A-Za-z0-9_]+\.sql' work/polytos-migration/dry-run-after.txt | sort -u
             exit 1
           fi
           echo "No migrations remain pending."
