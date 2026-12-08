@@ -127,10 +127,9 @@ describeDb('the business day decides what today means', () => {
     // reproducing this at any hour — opens it by two. Either satisfies every
     // assertion below, and pinning the figure to 1 only made this suite fail
     // when both levers were used together.
-    expect(
-      row.ahead,
-      `utc ${row.utc}, business ${row.business}`,
-    ).toBeGreaterThanOrEqual(1);
+    expect(row.ahead, `utc ${row.utc}, business ${row.business}`).toBeGreaterThanOrEqual(
+      1,
+    );
   });
 
   // =========================================================================
