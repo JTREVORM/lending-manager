@@ -732,10 +732,24 @@ has now answered both. **The first is approved and done. The second is deferred.
 | **Parent** | `3d0e2c8d47cc28783d95416af5d1913040f46c61` — the accepted Phase 7 commit |
 | **Branch** | `claude/polytos-phase-7-withdrawal-fee-ukho72`, which is `polytos-finance-agency` at `3d0e2c8` plus this commit |
 
-**This is the commit to integrate.** The commit after it on that branch,
-`2e165c8` — *Write the Agency and Mobile Money manual chapters* — is documentation and
-screenshots only: it touches no file under `app/`, `components/`, `lib/`, `supabase/` or
-`tests/`, and integrating it is independent of integrating the correction.
+`d05539f` is the whole of the **application** change, and §12.2 lists its four files.
+
+**But do not integrate `d05539f` alone.** Take the branch head. Two commits after it correct
+browser specs that the correction itself unsettled, and without them the gates go red on work
+that is otherwise right:
+
+| Commit | Touches | Why it is needed |
+| --- | --- | --- |
+| `d05539f` | `lib/`, `components/`, 3 spec files, 5 captures | The correction. §12.2 |
+| `2e165c8` | `docs/`, `scripts/` | The manual chapters, 31 screenshots, and the read-only capture script. Independent of the rest |
+| `1103ac4` | `docs/` only | This section |
+| `0f3e884` | 2 spec files | `[FM-2]`'s till assertion, and the branch/till mismatch probe the correction's hidden inputs moved off the DOM. §12.4 |
+| `dbce4b8` | `docs/` only | §12.6 |
+| `913000c` | 1 spec file, `docs/` | `[FM-7]`, which leaves the seeded float reading describing its account. §12.7 |
+
+Nothing after `d05539f` touches `app/`, `lib/`, `components/` or `supabase/`: the application
+diff from `3d0e2c8` to the branch head is exactly the four files in §12.2. The documentation
+commits can be taken or left; the two spec commits travel with the correction.
 
 ### 12.2 What it changes
 
@@ -854,12 +868,21 @@ morning in Kampala. But it should be fixed, by giving the tests the same source 
 product uses, and until it is, **run the gates outside 21:00–24:00 UTC** — the accepted Phase 7
 run `47876804356` was green at 17:16 UTC for this reason and no other.
 
+The clock is the whole of it, and one run proves it on its own. Run `47943657562`, on
+`dbce4b8`, started at 23:22 UTC and its `database` gate failed. Its failed jobs were re-run
+between 00:06 and 00:36 UTC, against that same commit and that same tree — no edit, no new
+commit, nothing re-pushed — and `database` passed. Identical code, a different hour, the
+opposite result.
+
 ### 12.7 One further failure, which was this correction's and is fixed
 
 `agency.spec.ts:484` on the mobile project (*"is told that writing a difference off is the
 Owner's"*) failed on this branch. An earlier revision of this section called it a flake. **That
 was wrong**, and the correction matters more than the error: it was a defect introduced by this
-phase's own new spec, and it is now fixed.
+phase's own new spec, and it is now fixed. `playwright.config.ts` sets `retries: 0` and says
+why — *"a flake here is a defect: everything these tests talk to is local and deterministic"*.
+It was right, and calling this one a flake was reaching for the explanation that asked nothing
+of me.
 
 **What it was.** The seed leaves one open float reconciliation on `1320.DEMO_MTN.BR2601` — a
 provider statement 4,000 below the books, recorded by the Owner so that a Manager is the second
