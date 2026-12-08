@@ -100,9 +100,7 @@ describeDb('client operations under concurrency', () => {
       // number and leaves a long one alone, so the thousandth client of a
       // year with a padding of 3 is `CL261000` and carries one digit more.
       // The schema agrees — `clients_client_number_shape` is `^CL[0-9]{5,}$`.
-      expect(row.client_number.length).toBeGreaterThanOrEqual(
-        2 + 2 + format.padding,
-      );
+      expect(row.client_number.length).toBeGreaterThanOrEqual(2 + 2 + format.padding);
     });
   });
 
