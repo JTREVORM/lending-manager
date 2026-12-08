@@ -1,5 +1,34 @@
 # Phase 18 deployment — Step 1 preflight record
 
+> ## Which database this record is about
+>
+> **This is a historical record of a test environment. It is not a record of
+> current production, and nothing in it may be used as a production target.**
+>
+> | | Project ref | What it is |
+> | --- | --- | --- |
+> | **Current production** | `lbmgfummtfqivjrjdcbx` | "polytos-management-system". The live database. Every current procedure targets this and only this |
+> | **Described below** | `fszgwemtgyrbhngajpzm` | The **superseded development and testing project**. Retired as a target. Kept here because the measurements below were taken against it |
+>
+> When this record was written, `fszgwemtgyrbhngajpzm` was the deployment target,
+> and §1 below calls it "production" in that sense. It is no longer production.
+> The project changed afterwards; see `docs/POLYTOS-PRODUCTION-CONFIGURATION.md`
+> for the current configuration, and
+> `docs/polytos-restructuring/PRODUCTION-PREFLIGHT.md` with
+> `docs/polytos-restructuring/PRODUCTION-PREFLIGHT-SQL.md` for the preflight that
+> applies to the live database.
+>
+> **Every figure, fingerprint, control total and migration version below belongs to
+> the superseded project.** None of them is a baseline for production. In
+> particular the migration counts here (99 applied, 95 in the repository) bear no
+> relation to production's own ledger, which the current preflight measures
+> directly.
+>
+> The host names and `pg_dump` commands in §5 and §9 name the superseded project's
+> host. They are left as they were run. **Do not copy them**: substitute the
+> current production host, or use the current procedure, which does not use the
+> direct host at all.
+
 Read-only preflight for the Phase 18 performance migrations. **Nothing was
 changed in production by this step**: no schema change, no data change, no
 migration applied, no branch merged, no deployment triggered. Every statement
@@ -9,15 +38,15 @@ Captured **2026-10-13 17:40:09 UTC**.
 
 ---
 
-## 1. Production target — confirmed
+## 1. Target at the time — confirmed (the superseded testing project)
 
 | | |
 | --- | --- |
-| Project ID / ref | `fszgwemtgyrbhngajpzm` — **matches the expected ID** |
+| Project ID / ref | `fszgwemtgyrbhngajpzm` — matched the ID expected **at the time**. **Superseded.** Current production is `lbmgfummtfqivjrjdcbx` |
 | Project name | `lending manager` |
 | Organization | `udrfljoqkwwgsrionoad` |
 | Region | `eu-west-1` (AWS, Ireland) |
-| Database host | `db.fszgwemtgyrbhngajpzm.supabase.co` |
+| Database host | `db.fszgwemtgyrbhngajpzm.supabase.co` — the superseded project's host. Not a production host |
 | Engine | PostgreSQL 17.11 (`17.11.0.003`, release channel `ga`) |
 | Status | `ACTIVE_HEALTHY` |
 
@@ -33,6 +62,12 @@ version()          = PostgreSQL 17.11 on aarch64-unknown-linux-gnu
 **Mis-target risk noted:** the same organization contains a second project,
 `nmdyyhkwmsnhfhfivoji` ("salongohamuza's Project", `eu-central-1`). Every
 command in Step 2 must carry `project_id=fszgwemtgyrbhngajpzm` explicitly.
+
+> **Superseded.** That instruction applied to this record's own Step 2 and must
+> not be carried forward: `fszgwemtgyrbhngajpzm` is no longer a legitimate
+> target. The current migration workflow hardcodes `lbmgfummtfqivjrjdcbx` and
+> asserts against `fszgwemtgyrbhngajpzm` precisely to make this mistake
+> impossible.
 
 ## 2. Connectivity and health — good
 
@@ -197,7 +232,8 @@ Three independent reasons, each sufficient on its own:
 2. **Client/server version mismatch.** This container has PostgreSQL **16.15**
    client tools; production is **17.11**. `pg_dump` refuses to dump a server
    newer than itself.
-3. **No network path.** `db.fszgwemtgyrbhngajpzm.supabase.co` does not resolve
+3. **No network path.** `db.fszgwemtgyrbhngajpzm.supabase.co` (the superseded
+   project's host) does not resolve
    from this container and the pooler on `6543` is unreachable. Outbound
    access is restricted to the agent HTTPS proxy.
 
@@ -237,6 +273,7 @@ umask 077                # the dump contains customer financial data
 # Custom format: compressed, selectively restorable, parallel-restorable.
 # --no-owner/--no-privileges keep it restorable into a fresh project whose
 # role names differ.
+# SUPERSEDED HOST below - do not copy. Substitute the current production host.
 pg_dump \
   --host=db.fszgwemtgyrbhngajpzm.supabase.co \
   --port=5432 \

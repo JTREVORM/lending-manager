@@ -3,6 +3,22 @@
 **Written** 7 December 2026 · **Revised** 8 December 2026 (release coordinator) · **Status:
 NOT EXECUTED. Production has not been contacted.**
 
+> **Revision of 8 December 2026 (second).** Three commands on this sheet were corrected
+> after being executed for the first time. **P4** selected from
+> `public.unbalanced_entries`, a view that exists in no migration on any branch — the
+> command would have failed on contact; the balance test is now derived from
+> `journal_lines` directly. **P5** selected `profiles.role`; `profiles` has no such
+> column (roles live in `public.user_roles`), so that command would also have failed,
+> and it is now a role tally plus a fingerprint that keeps staff names inside the
+> database. **P8** inlined a timezone expression on the belief that
+> `public.business_date()` does not exist in production yet; it does —
+> `20261007000200_business_date.sql` is inside the 236 baseline and none of the 22
+> pending migrations redefines it — so P8 now calls the authoritative function, and
+> gains a check that the four constraints still exist under their exact names. Every
+> command on this sheet has now been executed against a database built from the 236
+> baseline. Mobile-ready versions, for the Supabase SQL Editor, are in
+> `PRODUCTION-PREFLIGHT-SQL.md`.
+
 > **Revision of 8 December 2026.** Two different checks were numbered `P6` and two were
 > numbered `P7`, so an operator reading the sheet in order reached a different check than the
 > one the readiness checklist's condition 9 pointed at. The constraint-validation check is now
@@ -181,25 +197,75 @@ psql "$PRODUCTION_DATABASE_URL" -c \
 ```
 
 ```bash
-psql "$PRODUCTION_DATABASE_URL" -c \
-  "select count(*) as unbalanced_entries from public.unbalanced_entries"
+psql "$PRODUCTION_DATABASE_URL" -c "
+  select
+    (select count(*) from (select entry_id from public.journal_lines
+        group by entry_id having sum(debit) <> sum(credit)) t) as unbalanced_entries,
+    (select count(*) from public.journal_entries e
+       where not exists (select 1 from public.journal_lines l
+                          where l.entry_id = e.id))           as entries_without_lines,
+    (select coalesce(sum(debit),0)  from public.journal_lines) as total_debit,
+    (select coalesce(sum(credit),0) from public.journal_lines) as total_credit,
+    (select coalesce(sum(debit),0) = coalesce(sum(credit),0)
+       from public.journal_lines)                             as journal_balanced"
 ```
 
-`unbalanced_entries` must be **0**. If it is not, the book is already inconsistent and that is
-a finding to raise before a release, not after.
+`unbalanced_entries` must be **0**, `entries_without_lines` must be **0**, and
+`journal_balanced` must be **t**. If any of the three disagrees, the book is already
+inconsistent and that is a finding to raise before a release, not after.
+
+> **Corrected 8 December 2026.** This check previously read
+> `select count(*) from public.unbalanced_entries`. **That view does not exist** — it
+> appears in no migration on any branch — so the command would have failed the moment
+> it touched production, and the check it stands for would have been skipped rather
+> than performed. The query above computes the same thing from `journal_lines`.
+
+The same money, counted on the other side of the business, is worth reading at the same
+time:
+
+```bash
+psql "$PRODUCTION_DATABASE_URL" -c "
+  select
+    (select count(*) from public.memberships)          as memberships,
+    (select count(*) from public.savings_accounts)     as savings_accounts,
+    (select coalesce(sum(signed_amount),0)
+       from public.savings_transactions)               as net_savings,
+    (select count(*) from public.capital_fundings)     as capital_entries,
+    (select coalesce(sum(amount),0) from public.capital_fundings
+      where status = 'verified')                       as verified_capital,
+    (select count(*) from public.agency_transactions)  as agency_transactions,
+    (select coalesce(sum(principal_amount),0) from public.agency_transactions
+      where status = 'posted')                         as agency_posted_principal"
+```
 
 ### P5 — the identities that must survive
 
 ```bash
-psql "$PRODUCTION_DATABASE_URL" -Atc \
-  "select id || '|' || coalesce(full_name,'') || '|' || coalesce(role,'')
-     from public.profiles order by id" \
-  > production-staff-before.txt
-wc -l < production-staff-before.txt
+psql "$PRODUCTION_DATABASE_URL" -c "
+  select count(*)            as staff_profiles,
+         count(auth_user_id) as with_a_login,
+         coalesce(md5(string_agg(id::text || '|' || coalesce(full_name,'') || '|' || status,
+                                 ',' order by id)), '(none)') as staff_fingerprint
+    from public.profiles"
 ```
 
-Keep the file. Release plan §4 compares it after the apply. **It contains staff names: store it
-where the recovery artefact is stored, not in the repository.**
+```bash
+psql "$PRODUCTION_DATABASE_URL" -c "
+  select role_key, count(*) as holders
+    from public.user_roles group by role_key order by role_key"
+```
+
+Record `staff_fingerprint`, the two counts and the role tally. Release plan §4 re-runs the
+identical query after the apply: **if the fingerprint is unchanged, every profile's id, name
+and status survived** — which is the thing the comparison was for. At least one `owner`
+grant must appear, or nobody can approve anything after go-live.
+
+> **Corrected 8 December 2026.** This check previously selected `profiles.role` into a
+> file. `public.profiles` **has no `role` column** — role holding is a separate table,
+> `public.user_roles` — so the command would have failed on contact. It also exported
+> every staff member's name to a file that then had to be stored and protected. The
+> fingerprint above supports the same post-apply comparison without any name leaving
+> the database, so there is no longer an artefact to safeguard.
 
 ### P6 — the settings the business has chosen
 
@@ -240,62 +306,84 @@ one into the other.
 
 ```bash
 psql "$PRODUCTION_DATABASE_URL" -c "
-  select 'loan_recovery_actions.action_date' as col, count(*) as would_fail
+  select 'business_date() the checks below use' as col,
+         public.business_date()::text           as would_fail
+  union all
+  select 'loan_recovery_actions.action_date', count(*)::text
     from public.loan_recovery_actions
-   where action_date > (now() at time zone
-           coalesce((select timezone from public.company_settings limit 1),
-                    'Africa/Kampala'))::date
+   where action_date > public.business_date()
   union all
-  select 'loan_collateral.valued_on', count(*)
+  select 'loan_collateral.valued_on', count(*)::text
     from public.loan_collateral
-   where valued_on > (now() at time zone
-           coalesce((select timezone from public.company_settings limit 1),
-                    'Africa/Kampala'))::date
+   where valued_on > public.business_date()
   union all
-  select 'loan_salary_details.employment_started_on', count(*)
-    from public.loan_salary_details
-   where employment_started_on > (now() at time zone
-           coalesce((select timezone from public.company_settings limit 1),
-                    'Africa/Kampala'))::date
-  union all
-  select 'loan_business_details.trading_since', count(*)
+  select 'loan_business_details.trading_since', count(*)::text
     from public.loan_business_details
-   where trading_since > (now() at time zone
-           coalesce((select timezone from public.company_settings limit 1),
-                    'Africa/Kampala'))::date"
+   where trading_since is not null
+     and trading_since > public.business_date()
+  union all
+  select 'loan_salary_details.employment_started_on', count(*)::text
+    from public.loan_salary_details
+   where employment_started_on is not null
+     and employment_started_on > public.business_date()"
+```
+
+The migration drops those four constraints **by name, without `if exists`**, so whether
+they are still named as the migration expects is the second half of this check:
+
+```bash
+psql "$PRODUCTION_DATABASE_URL" -c "
+  select count(*) as constraints_present,
+         string_agg(conname, ', ' order by conname) as names
+    from pg_constraint
+   where conname in ('loan_recovery_actions_action_date_not_future',
+                     'loan_collateral_valued_not_future',
+                     'loan_business_trading_since_past',
+                     'loan_salary_employment_started_past')"
 ```
 
 | Outcome | Meaning |
 | --- | --- |
-| Every `would_fail` is **0** | The four constraints will validate. Proceed |
+| Every `would_fail` is **0** and `constraints_present` is **4** | The four constraints will validate. Proceed |
 | Any `would_fail` is **above 0** | The migration **will abort** on that table. Stop. Those rows are real records with a date in the business future, and what to do with them is a client decision — correct the dates, or the constraint has to be added `not valid` and the existing rows grandfathered. Do not decide this unilaterally |
+| `constraints_present` is **below 4** | A constraint has been renamed or dropped by hand. The migration's `drop constraint` **will abort**. Stop; find out what changed it before anything is applied |
+| `business_date()` errors as undefined | Production is not at the 236 baseline. Stop and re-run **P1** |
 
 **Both commands were run against a database built from these migrations before being written
 here**, which is the only part of this sheet that has been executed anywhere. P8 returned 0, 0, 0,
-0 — so the SQL is valid and the expected answer is known — and P9 returned `utc_date` and
-`business_date` equal, at 05:45 UTC, outside the window. Neither has touched production, and
-neither tells anyone what production's own rows will say.
+0 with all four constraints present — so the SQL is valid and the expected answer is known — and
+P9 returned `utc_date` and `business_date` equal, outside the window. Neither has touched
+production, and neither tells anyone what production's own rows will say.
 
-**The migration drops those constraints by name, without `if exists`.** That is deliberate: if
-production's schema has diverged and a constraint has been renamed or removed by hand, the
-migration aborts rather than silently skipping the correction. P1 is the check that finds such a
-divergence first; this is the behaviour if one slipped past it.
+**Why the constraint names are checked at all.** Dropping them without `if exists` is
+deliberate: if production's schema has diverged and a constraint has been renamed or removed by
+hand, the migration aborts rather than silently skipping the correction. P1 is the check that
+finds such a divergence first; the second command above is the check that catches one which
+slipped past it, and it costs nothing.
 
-Two things about this command. It reads `company_settings.timezone` rather than hardcoding
-Kampala, because that is what `public.business_date()` does and the answer has to be the one the
-constraint will actually compute. And it is **deliberately not** the same expression as the
-constraint: the constraint calls `public.business_date()`, which does not exist on production
-until the migration runs, so the check has to inline what that function resolves to.
+> **Corrected 8 December 2026.** This check previously inlined
+> `(now() at time zone coalesce((select timezone from public.company_settings limit 1),
+> 'Africa/Kampala'))::date`, on the stated belief that `public.business_date()` "does not
+> exist on production until the migration runs". **It does exist.**
+> `20261007000200_business_date.sql` is inside the 236 baseline, and none of the 22
+> pending migrations redefines `business_date()`, `business_timezone()` or
+> `business_now()` — each was checked file by file. The constraint being added is
+> literally `check (action_date <= public.business_date())`, so calling the authoritative
+> function is what the constraint will actually evaluate, and the inlined form was not
+> equivalent anyway: the real `business_timezone()` reads the settings row `where id = 1`
+> and falls back to `Africa/Kampala` when the value is blank or whitespace, neither of
+> which a bare `limit 1` reproduces. On a database with one settings row the two agree;
+> the point is that the sheet should not depend on that.
 
 ### P9 — whether the production clock is inside the vulnerable window right now
 
 ```bash
 psql "$PRODUCTION_DATABASE_URL" -c \
-  "select now() as utc_now, current_date as utc_date,
-          (select timezone from public.company_settings limit 1) as business_tz,
-          (now() at time zone
-            coalesce((select timezone from public.company_settings limit 1),
-                     'Africa/Kampala'))::date as business_date"
+  "select now()                      as utc_now,
+          (now() at time zone 'UTC')::date as utc_date,
+          public.business_timezone()  as business_tz,
+          public.business_date()      as business_date,
+          public.business_date() = (now() at time zone 'UTC')::date as dates_agree"
 ```
 
 If `utc_date` and `business_date` differ, the release is being run **inside** the 21:00–24:00 UTC
@@ -303,6 +391,11 @@ window the corrected defect lives in. That is not a reason to stop — the migra
 it — but P8's counts and any date the operator types during the release mean the business day,
 not the host's, and the window is the worst three hours of the day to be making that distinction
 by hand. Prefer a maintenance window where the two agree.
+
+> **Corrected 8 December 2026.** This command inlined the timezone expression and read
+> `current_date`, the session's date, rather than the business's. It now calls
+> `public.business_timezone()` and `public.business_date()` — the same authoritative
+> functions the schema itself uses — for the same reason given under P8.
 
 ---
 
