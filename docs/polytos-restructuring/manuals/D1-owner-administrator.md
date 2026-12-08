@@ -204,7 +204,7 @@ nothing else. Everything below exists to keep that distinction from blurring.
 
 ### What you set up, and nobody else can
 
-![Provider category register](../evidence/manuals/K-71-category-register.png)
+![Provider category register](../evidence/manuals/K-71-provider-category-register.png)
 
 **Agency → Categories** is the register of the *kinds* of agency business the business does.
 This used to be a fixed list that only a developer could change; now you add to it yourself.
@@ -237,7 +237,7 @@ switch that turns off the past.
 
 ### The payment methods the business accepts
 
-![Payment method register](../evidence/manuals/K-85-payment-method-register.png)
+![Payment method register](../evidence/manuals/K-86-payment-method-register.png)
 
 **Settings → Payment methods** is the other register that is yours alone. Two things live here:
 
@@ -262,7 +262,7 @@ kind. The two cannot disagree: setting the kind's floor updates the register wit
 
 ### Reading the agency position
 
-![Agency reports](../evidence/manuals/K-70-agency-rail.png)
+![Agency reports](../evidence/manuals/K-84-agency-reports-scoped.png)
 
 | Question | Where |
 | --- | --- |

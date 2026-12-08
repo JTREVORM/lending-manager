@@ -266,7 +266,7 @@ The **float** is the electronic value sitting on that line.
 
 ### Recording one
 
-![Agent Banking: record a transaction](../evidence/manuals/K-77-agent-banking-record.png)
+![Agent Banking: record a transaction](../evidence/manuals/K-77-agent-banking-record-a-transaction.png)
 
 **Agency → Record Transaction.**
 
@@ -277,7 +277,7 @@ The **float** is the electronic value sitting on that line.
 4. **Read the confirmation screen.** It states the amount, the provider and the fee.
 5. Confirm.
 
-![Mobile Money: record a transaction](../evidence/manuals/K-78-mobile-money-record.png)
+![Mobile Money: record a transaction](../evidence/manuals/K-78-mobile-money-record-a-transaction.png)
 
 Mobile Money works the same way. The screen names the provider the business registered, not a
 network somebody typed into the system years ago.

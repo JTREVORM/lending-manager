@@ -170,7 +170,7 @@ approve or verify your own work*.
 
 ### The float, and the one thing to be clear about
 
-![Float replenishment](../evidence/manuals/K-76-agent-account-float.png)
+![Float replenishment](../evidence/manuals/K-76-agent-account-detail-with-float.png)
 
 A top-up is **not income**. The business hands over cash and receives electronic value worth
 the same. Nothing has been earned, and the reports will not show earnings. The only income in
@@ -185,7 +185,7 @@ the whole agency business is the **commission**.
 
 ### Commission, and settling it
 
-![Commission daily run](../evidence/manuals/K-82-commission-daily.png)
+![Commission daily run](../evidence/manuals/K-82-commission-daily-run.png)
 
 Commission is earned transaction by transaction and recorded as a receivable — the provider owes
 it. When the provider pays, record a **settlement**: it clears the receivable and **does not**
@@ -194,7 +194,7 @@ tell the Owner.
 
 ### Reconciliation
 
-![Float reconciliation](../evidence/manuals/K-86-float-reconciliation.png)
+![Float reconciliation](../evidence/manuals/K-89-float-reconciliation.png)
 
 Enter the provider's statement balance against the book. **A variance of nil is the answer you
 want**, and anything else is a question to resolve the same day. You may submit a
