@@ -415,6 +415,18 @@ of the Kampala working day, which is precisely the hours an officer would work t
 overdue list. No ledger impact: no money moves on either reading. Unlike the
 constraints, these are views, so they can call `public.business_date()` directly.
 
+**The application layer is clean, and that bounds the defect.** I swept the TypeScript
+for the same mistake and did not find it. Thirty call sites take `businessToday()`;
+`lib/domain/datetime.ts:20` carries a comment warning in so many words that
+`new Date().toISOString().slice(0, 10)` is the *previous* day under a positive offset;
+and the four places that do slice a UTC string — `shiftDays` in
+`app/(app)/payments/summary/page.tsx`, `back` in
+`components/payments/collection-period-form.tsx`, `lib/domain/datetime.ts:171` and
+`lib/domain/delinquency.ts:641` — all build the `Date` from date parts at **noon** UTC
+first, so they cannot drift across a boundary. The team knew about this hazard and
+handled it everywhere in the application code. **QA-D8 is four constraints and two
+views, and nothing else.** Whoever fixes it does not need to audit the TypeScript.
+
 `guarantor_candidates` and `loan_guarantors_check_eligibility` also use `current_date`,
 for a minimum-age test. A one-day skew on an age threshold is immaterial — it would
 admit or refuse somebody on their exact birthday a day early — and I am recording it
