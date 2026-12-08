@@ -1348,7 +1348,7 @@ describeDb('Phase 4C — agency settlement and reconciliation', () => {
 
       const future = await asUserCommitted(maker, [
         {
-          sql: `select public.submit_agency_cash_reconciliation($1,$2,current_date + 1)`,
+          sql: `select public.submit_agency_cash_reconciliation($1,$2,public.business_date() + 1)`,
           params: [t.account, 100_000],
         },
       ]);

@@ -120,7 +120,17 @@ describeDb('the business day decides what today means', () => {
     // Not "they differ": the direction is the defect. The business day is
     // ahead of the database's, which is what made a date the application
     // itself had just produced look like the future.
-    expect(row.ahead, `utc ${row.utc}, business ${row.business}`).toBe(1);
+    //
+    // Ahead, not ahead by exactly one day. The fixture clock above opens the
+    // window by one day on its own. A session whose own time zone has been
+    // pushed back as well — `alter role ... set timezone`, the other way of
+    // reproducing this at any hour — opens it by two. Either satisfies every
+    // assertion below, and pinning the figure to 1 only made this suite fail
+    // when both levers were used together.
+    expect(
+      row.ahead,
+      `utc ${row.utc}, business ${row.business}`,
+    ).toBeGreaterThanOrEqual(1);
   });
 
   // =========================================================================

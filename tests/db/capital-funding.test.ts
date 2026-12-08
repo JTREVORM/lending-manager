@@ -323,7 +323,7 @@ describeDb('capital introduced into the business', () => {
       const attempt = await asUser(
         recorder,
         `select public.record_capital_funding('equity', 1000000::bigint, $1, $2,
-           'Someone', current_date + 1, 'bank_transfer', 'X-6', gen_random_uuid())`,
+           'Someone', public.business_date() + 1, 'bank_transfer', 'X-6', gen_random_uuid())`,
         [bankAccountId, equityAccountId],
       );
       expect(attempt.ok).toBe(false);
