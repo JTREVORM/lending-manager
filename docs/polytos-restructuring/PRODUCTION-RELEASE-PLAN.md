@@ -602,6 +602,46 @@ comes before step 5.
 7. **Re-enter the discarded transactions** from the dump in step 2 and from paper, with the
    client's staff, and reconcile to §6's figures plus those transactions.
 
+### 14.2a One consequence of this particular release, which recovery reintroduces
+
+Step 6 redeploys the previous application against the restored schema, and that is right — they
+match. But the restored schema is the **old** one, and the old one is the one whose four `CHECK`
+constraints and two recovery views judge a business date by the UTC clock. So a recovery
+performed on this release puts that defect back, deliberately and unavoidably:
+
+> **Between 21:00 and 24:00 UTC — midnight to 03:00 in Kampala — a recovered database refuses
+> every loan recovery action outright**, and the officer is told *"The loan does not satisfy the
+> rules configured for it."*, which names a loan when they were recording a telephone call.
+
+Two things follow for whoever is running the recovery.
+
+1. **Say it to the client before recovering, not after.** It is three hours a day of a module
+   they can read but not write to, and it looks like a new fault appearing during a crisis.
+2. **It is fixable forward in minutes, and that has been tested rather than assumed.**
+   `20261208060000_the_calendar_date_is_the_business_date.sql` applies to the restored database
+   **on its own**. This was run: a database built by applying migrations 1 to 236 in order, then
+   that one migration and nothing else.
+
+   | | |
+   | --- | --- |
+   | The 236 baseline applied | **no error** |
+   | The four constraints **at the baseline** | `action_date <= CURRENT_DATE`, `valued_on <= CURRENT_DATE`, `trading_since IS NULL OR trading_since <= CURRENT_DATE`, `employment_started_on IS NULL OR employment_started_on <= CURRENT_DATE` |
+   | Applying only `20261208060000` on top | **exit 0**, and its own verification block passed |
+   | The four constraints afterwards | all four `<= business_date()` |
+   | Session-date expressions left anywhere in `public` | **none** |
+
+   So re-applying that one migration after a restore removes the reintroduced defect without
+   re-applying the release. Run `PRODUCTION-PREFLIGHT.md` **P6** against the restored copy
+   first, because the four constraints are re-added against whatever rows the restore brought
+   back.
+
+   **This run is also the first direct confirmation that the defect exists at the believed
+   production baseline.** Every statement about it until now came from the merged head. These
+   four constraint definitions were read out of a database built from the *released* migrations
+   alone, so if production is at 236 then production carries them. It remains a statement about
+   the baseline, not about production — the baseline is still believed rather than read, and
+   `PRODUCTION-PREFLIGHT.md` P1 is what settles that.
+
 ### 14.3 What recovery is not
 
 - It is not a rollback of the release. It is a restoration of a moment.

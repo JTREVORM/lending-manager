@@ -1054,6 +1054,31 @@ check constraint in the schema says to every other user. That is a redesign, and
 restricts this work to genuine integration and release-critical usability defects. It is recorded
 here as a real finding with a known cause, not as a closed one.
 
+### The defect, confirmed at the released baseline rather than only at the merged head
+
+Every statement about this defect so far came from the merged tree. One run closes that gap, and
+it was done to test a claim in the recovery procedure rather than to make a point: a database
+built by applying migrations **1 to 236 in order** — the released baseline, nothing after it —
+then `20261208060000` **and nothing else**.
+
+| | |
+| --- | --- |
+| The 236 baseline applied | no error |
+| The four constraints **as the released baseline defines them** | `action_date <= CURRENT_DATE`, `valued_on <= CURRENT_DATE`, `trading_since IS NULL OR trading_since <= CURRENT_DATE`, `employment_started_on IS NULL OR employment_started_on <= CURRENT_DATE` |
+| Applying only `20261208060000` on top | exit 0, its verification block passed |
+| The four afterwards | all four `<= business_date()` |
+| Session-date expressions left in `public` | **none** |
+
+Two things follow. The defect is in the **released** software, not something the integration
+introduced — read out of a database built from the released migrations alone, which is as close
+to production as anything here gets without contacting it. And the correction is **self-sufficient**:
+it needs nothing else from the pending set, which is why `PRODUCTION-RELEASE-PLAN.md` §14.2a can
+offer re-applying that one migration as the remedy after a recovery, instead of re-applying the
+release.
+
+It is still a statement about the baseline and not about production. The baseline is believed,
+not read, and P1 is what settles that.
+
 ### What §5's other named verifications report on the candidate
 
 Run on the candidate's tree, after a full rebuild from the 258 migrations:
