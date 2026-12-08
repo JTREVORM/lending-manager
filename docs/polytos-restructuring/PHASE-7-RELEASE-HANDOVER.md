@@ -48,10 +48,10 @@ alone deliberately — see the end of this section. The six:
 
 | Object | Kind | What it did wrong inside the window |
 | --- | --- | --- |
-| `loan_recovery_actions.action_date_not_future` | CHECK | refused a recovery action recorded today |
-| `loan_collateral.valued_not_future` | CHECK | refused today's valuation |
-| `loan_salary_details.employment_started_past` | CHECK | refused employment starting today |
-| `loan_business_details.trading_since_past` | CHECK | refused trading starting today |
+| `loan_recovery_actions_action_date_not_future` | CHECK on `loan_recovery_actions` | refused a recovery action recorded today |
+| `loan_collateral_valued_not_future` | CHECK on `loan_collateral` | refused today's valuation |
+| `loan_salary_employment_started_past` | CHECK on `loan_salary_details` | refused employment starting today |
+| `loan_business_trading_since_past` | CHECK on `loan_business_details` | refused trading starting today |
 | `loan_recovery_register` | view | read a promise due today as pending |
 | `loan_recovery_status` | view | counted a follow-up due today on the wrong side of the overdue split |
 
@@ -69,10 +69,50 @@ is the only form that both fixes the defect and can be demonstrated to.
 **The revalidation cannot fail.** The four constraints are dropped and re-added
 rather than altered in place, which revalidates every existing row. Kampala is
 ahead of UTC, so each new bound is weaker than or equal to the old one and every
-row that satisfied `<= current_date` satisfies `<= business_date()`.
+row that satisfied `<= current_date` satisfies `<= business_date()`. Demonstrated
+inside the window rather than argued from the dates alone:
+
+```
+ session_date | business_date        rows satisfying the old bound: 4
+ 2026-12-08   | 2026-12-09           revalidation passed on every row
+                                     business_date() itself now accepted,
+                                     which the old bound refused
+```
+
+A table carrying every date the old bound allowed, including its own boundary,
+had the constraint dropped and re-added in the migration's form with the window
+open. Revalidation passed, and the business day's today — the date the
+application sends and the old bound refused — is now accepted.
 
 **The views keep their column lists**, so their grants and the views that depend
 on them survive the replacement.
+
+**The migration changes nothing else, and this is checked rather than asserted.**
+Two schemas were built from the same tree, one with the migration and one
+without, and `pg_dump --schema-only` compared. Both dumps are **57,085 lines**,
+and the whole difference is the seven date expressions across those six objects:
+
+```
+-    CONSTRAINT loan_recovery_actions_action_date_not_future CHECK ((action_date <= CURRENT_DATE)),
++    CONSTRAINT loan_recovery_actions_action_date_not_future CHECK ((action_date <= public.business_date())),
+-    CONSTRAINT loan_collateral_valued_not_future CHECK ((valued_on <= CURRENT_DATE))
++    CONSTRAINT loan_collateral_valued_not_future CHECK ((valued_on <= public.business_date()))
+-    CONSTRAINT loan_salary_employment_started_past CHECK (((employment_started_on IS NULL) OR (employment_started_on <= CURRENT_DATE))),
++    CONSTRAINT loan_salary_employment_started_past CHECK (((employment_started_on IS NULL) OR (employment_started_on <= public.business_date()))),
+-    CONSTRAINT loan_business_trading_since_past CHECK (((trading_since IS NULL) OR (trading_since <= CURRENT_DATE))),
++    CONSTRAINT loan_business_trading_since_past CHECK (((trading_since IS NULL) OR (trading_since <= public.business_date()))),
+-            WHEN (ra.promised_on >= CURRENT_DATE) THEN 'pending'::text
++            WHEN (ra.promised_on >= public.business_date()) THEN 'pending'::text
+-            min(ra.follow_up_on) FILTER (WHERE (ra.follow_up_on >= CURRENT_DATE)) AS next_follow_up_on,
++            min(ra.follow_up_on) FILTER (WHERE (ra.follow_up_on >= public.business_date())) AS next_follow_up_on,
+-            min(ra.follow_up_on) FILTER (WHERE (ra.follow_up_on < CURRENT_DATE)) AS overdue_follow_up_on
++            min(ra.follow_up_on) FILTER (WHERE (ra.follow_up_on < public.business_date())) AS overdue_follow_up_on
+```
+
+No other constraint, no trigger, no grant, no function and no view differs. No
+account, posting rule or amount is touched anywhere in the migration, so it
+cannot change a financial expectation or mask an arithmetic defect — the only
+thing that moves is which day the database calls today.
 
 **The guarantor functions are deliberately untouched.** They also read
 `current_date`, but the inconsistent guarantor result reported earlier is not
@@ -307,6 +347,39 @@ and `security release rehearsal` green, and failed `database` on the fifth
 client-number assertion described in §5 — the pre-existing defect, not the
 business-date work. That assertion is corrected in the last commit on the
 branch, and the gates are re-run on it.
+
+### The financial reconciliation
+
+Double entry here is enforced by the schema, not by the tests. On
+`journal_entries`: `journal_entries_assert_balanced`,
+`journal_entries_guard_update`, `journal_entries_no_delete`. On `journal_lines`:
+`journal_lines_assert_balanced`, `journal_lines_assert_funded`,
+`journal_lines_no_update`, `journal_lines_no_delete`. An unbalanced entry cannot
+be written and a posted line cannot be edited or deleted — corrections go
+through a contra entry, which `withdrawal-fee-mode.write.spec.ts` exercises.
+
+All seven triggers are present and unchanged after the migration; the schema
+diff above is the evidence. The migration adds no posting rule and touches no
+account.
+
+The two fee modes reconcile, and the figures in the manual are the figures the
+test posts:
+
+| | Deducted from the payout | Collected separately |
+| --- | --- | --- |
+| Customer asks for | 47,300 | 52,700 |
+| Fee | 1,900 | 2,300 |
+| Customer receives | **45,400** | **52,700** |
+| Cash at hand | one movement, −45,400 | two, −52,700 and +2,300 |
+| Electronic float | +47,300 | +52,700 |
+| Fee income (4570) | +1,900 | +2,300 |
+
+In each mode the float equals the net cash plus the fee — 45,400 + 1,900 =
+47,300, and 50,400 + 2,300 = 52,700 — so the entry balances either way, which
+is what the spec asserts leg by leg before asserting `debits === credits`. What
+differs between the modes is only the **gross** cash across the counter, and
+that is the figure a cash count or a drawer dispute works from, which is why the
+counter form makes the business state which one happened.
 
 ### FM-7 and the reconciliation fixture are preserved
 
