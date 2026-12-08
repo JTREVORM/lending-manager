@@ -322,6 +322,31 @@ neither touches the application:
    state through a hidden input.
    Until then it should not be read as evidence that the control works.
 
+### A negative control for the branch scenario, arrived at by accident
+
+The browser gate on **this** branch, at `9ac2db2`, is **green: 1,449 passed, 0 failed,
+199 skipped, 29.8 minutes** (run **47990526247**) — and
+`agency-money.write.spec.ts:1328`, the branch-mismatch scenario, is test 211 in it and
+**passes**. I had expected it to fail here too, and being wrong about that is the most
+useful thing to come out of the run, because it is a controlled comparison:
+
+| Tree | The branch control's markup | `agency-money.write.spec.ts:1328` |
+| --- | --- | --- |
+| this QA branch | `record-form.tsx:246` — `name="branchId"` is on the `<select>` itself | **passes** |
+| `polytos-integration` | `record-form.tsx:421` adds `<input type="hidden" name="branchId">` and the `<select>` at 426 carries **no `name`** | **fails** |
+
+Same test, same technique, two trees. The scenario's DOM write reaches a real named
+control on this branch and reaches nothing on the integration branch, which is what the
+mechanism I described predicts and is now measured rather than reasoned. It also pins
+the regression to that one markup change rather than to anything else in the
+integration.
+
+**This does not close QA-D7, and nobody should read it that way.** Condition 5 is about
+the gate on the commit that is signed, and both of QA-D7's failures live on the
+integration branch: `withdrawal-fee-mode.write.spec.ts` is not on this branch at all,
+and the markup that defeats the branch scenario is not here either. A green browser gate
+on my branch is evidence about my branch.
+
 **I have changed neither.** §6 of my order forbids modifying another track's branch,
 and a QA finding is not worth less for being reported instead of patched.
 

@@ -323,6 +323,21 @@ since gone red twice on later commits, for a reason that has nothing to do with 
 commit — see **QA-D8** and **QA-D9** below. The branch control holds; the browser
 evidence for it has lapsed.
 
+**A negative control, 8 December.** The browser gate on this QA branch at `9ac2db2` is
+green — **1,449 passed, 0 failed, 199 skipped, 29.8 minutes**, run **47990526247** — and
+`agency-money.write.spec.ts:1328` is test 211 in it and passes. I expected it to fail
+here as well; it does not, and the reason is the comparison itself. On this branch
+`components/agency/record-form.tsx:246` puts `name="branchId"` on the `<select>`, so the
+scenario's DOM write reaches a real named control. On `origin/polytos-integration`, line
+421 adds `<input type="hidden" name="branchId" value={branchId} />` and the `<select>` at
+426 carries no `name` at all, so the same write reaches nothing. Same test, same
+technique, two trees, opposite results — the mechanism is now measured rather than
+inferred, and the regression is pinned to that one markup change.
+
+It does not close QA-D7. `withdrawal-fee-mode.write.spec.ts` is not on this branch, and
+neither is the markup that defeats the branch scenario; condition 5 is about the gate on
+the commit that gets signed.
+
 **Owner: Track B for FM-2, the integration coordinator for the branch scenario.
 Neither was changed by me** — §6 of the QA order forbids modifying another track's
 branch. **Condition 5 of the release checklist is not met until this gate is green.**
