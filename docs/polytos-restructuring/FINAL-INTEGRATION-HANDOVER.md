@@ -801,11 +801,11 @@ about the window is separate, and it is deliberately not a CI result:
 | the suite would have caught this | **15 of 35 fail** with the migration held out of the tree | the window, reproduced |
 | the four constraints at the released baseline are the defective ones | read out of a 236-only database | any |
 
-And one piece is still outstanding by choice: a live wall-clock run inside the real
-21:00–24:00 UTC window, scheduled for 21:10 UTC tonight. The deterministic coverage above is
-what §3 asks for and it is complete; the live run answers a different question — whether the
-real boundary behaves as the lever says it does — and until it has run, this document does not
-claim it.
+The live wall-clock run has since been done, inside the real window: **2,920 of 2,920 at the
+genuine boundary with the session timezone left at `Etc/UTC`**, the same number as both the
+deterministic runs. §12c sets it out. So the window evidence no longer rests on a lever at all,
+and the one question a CI result could still answer — whether the gates themselves go green
+*inside* the window — is answered by the run this very commit triggers.
 
 ---
 
@@ -1014,6 +1014,49 @@ that neither timezone is left changed behind it.
 "business a day ahead" claim and both static sweeps. With the migration in place it is 35 of 35,
 at UTC and in the reproduced window alike. That is the property that was missing: the defect is
 now detectable at any hour, by CI, without anybody being awake at midnight in Kampala.
+
+### The live confirmation, inside the real window
+
+The deterministic coverage above is what §3 asks for, and §3 also says to run a live wall-clock
+verification where deterministic reproduction cannot adequately cover a particular defect. One
+part of this defect sits in that position, and Claude 3 is the reason it is worth being careful
+about. Its note says the pinned-clock trick *"cannot prove the constraint half of QA-D8"* —
+correct, for the reason it gives: `app.business_now` is read inside `public.business_now()`, and a
+constraint restating the timezone inline cannot see it. The lever used here is a different one,
+the **session's** timezone set behind the business timezone, and it does exercise the
+constraints. But a lever that moves the session's timezone is not the configuration production
+runs in, and a reader is entitled to say so.
+
+So everything was run again at the real boundary, with nothing set:
+
+```
+live:  utc 2026-12-08 21:12:49+00   session 2026-12-08   business 2026-12-09
+       session TimeZone = Etc/UTC   business_timezone() = Africa/Kampala
+ended: utc 2026-12-08 21:18:02+00   session 2026-12-08   business 2026-12-09
+```
+
+`TimeZone` is plain `Etc/UTC`, which is what production has. The two dates are a day apart
+because the wall clock is inside 21:00–24:00 UTC — 00:12 on 9 December in Kampala — and for no
+other reason. No role setting, no `app.business_now`, no `set time zone`. The second line is
+there because a boundary run is worthless if the boundary moved underneath it: it did not.
+
+| Suite, at the real boundary | Live | The same suite, by lever |
+| --- | --- | --- |
+| `business-date-boundary` | **35 of 35** | 35 of 35 |
+| the five files §2 named | **119 of 119** | 119 of 119 |
+| `dashboard-attention` | **9 of 9** | 9 of 9 |
+| `capital-funding` | **50 of 50** | 50 of 50 |
+| `agency-settlement` | **81 of 81** | 81 of 81 |
+| **all 23 projects, every one run whether or not an earlier one failed** | **2,920 of 2,920, 0 failures** | 2,920 of 2,920 |
+
+**The same number three times.** 2,920 where the session date and the business date agree, 2,920
+with the business date put a day ahead by a lever, and 2,920 with the business date a day ahead
+because it genuinely is. The first two were already the claim; the third is the one that cannot
+be argued with, and it is the one that exercises the four `CHECK` constraints in the
+configuration production actually runs.
+
+What the live run adds, precisely: it says the lever was telling the truth. What it does not add
+is any new coverage — it is the same 2,920 assertions. That is the point of reporting both.
 
 ### What the browser tests were doing with dates, and what is still outstanding
 
