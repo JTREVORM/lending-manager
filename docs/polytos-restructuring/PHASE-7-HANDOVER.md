@@ -821,8 +821,31 @@ argument the form was failing to send.
 
 ### 12.5 Gate results
 
-*To be completed when CI run `47899674416` finishes. It was queued behind two other refs' runs
-at the time of writing.*
+All four green, on the first attempt, with no job re-run.
+
+| | |
+| --- | --- |
+| **Run** | [`47958709654`](https://github.com/JTREVORM/lending-manager/actions/runs/47958709654), attempt 1 |
+| **Commit** | `913000ce8b45cd6d6470d2a5fcb50edd241f7d06` |
+| **Ran** | 8 December 2026, 01:00:10 to 01:45:30 UTC |
+
+| Gate | Result | Took | Counted |
+| --- | --- | --- | --- |
+| `checks, unit/integration, build` | **success** | 4m52s | 3,024 passed, 6 skipped, 104 files |
+| `database (real PostgreSQL)` | **success** | 7m37s | 2,833 passed across 21 files, none skipped |
+| `security release rehearsal (PostgreSQL 17, real Auth)` | **success** | 3m52s | 15 passed |
+| `browser E2E (production build, fresh seed)` | **success** | 45m19s | 1,439 passed, 54 skipped |
+
+Two things to read with this, so that the table is not taken for more than it says.
+
+**It was run outside 21:00–24:00 UTC**, deliberately, for the reason §12.6 gives. That section's
+defect is still there and will still redden `database` and three `security-recovery` browser
+scenarios inside that window. This run does not fix it and does not pretend to.
+
+**The run covers the tree at `913000c`**, which carries the correction and both spec
+corrections — so it is the commit whose gates are certified, and §12.1's table is what to
+integrate. The one commit above it, `5776ff4`, rewrites §12.1, §12.6 and §12.7 of this document
+and touches nothing else; it is not covered by this run and does not need to be.
 
 ### 12.6 A pre-existing defect the gates will show you, and it is not the correction
 
