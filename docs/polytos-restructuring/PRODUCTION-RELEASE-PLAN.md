@@ -353,7 +353,7 @@ twenty-one migrations write bodies; this one additionally **drops and re-adds fo
 constraints**, and PostgreSQL validates a re-added constraint against every existing row. That
 is the one step in the release that can fail on the client's data rather than on the schema, and
 it fails by aborting — which is the safe direction, but it is a failure. `PRODUCTION-PREFLIGHT.md`
-**P6** is the read-only count that settles it in advance, and it must be run before §8.
+**P8** is the read-only count that settles it in advance, and it must be run before §8.
 
 ---
 
@@ -414,6 +414,71 @@ functions only the new schema has.
 ```json
 { "regions": ["dub1"], "git": { "deploymentEnabled": { "main": true } } }
 ```
+
+### 9.0 The deployment hold, and why the recommended sequence does not need one
+
+**Added 8 December 2026 by the release coordinator.** This subsection exists because
+`deploymentEnabled.main = true` is live on `main` *and* on the release candidate, which has a
+consequence no earlier version of this plan stated: **merging the release into `main` is itself
+the production deployment.** It is performed by the push, it is not gated by CI, and it does not
+wait for anything. Meanwhile the 22 pending migrations are applied by a *separate, manual*
+workflow. So a merge performed first, out of order, puts the new application in front of the old
+schema — which is the one configuration this release must never reach, because the new
+application calls functions only the new schema has.
+
+**The sequence below avoids that without holding anything, and it is the recommended one.**
+
+`.github/workflows/polytos-production-migrations.yml` is `workflow_dispatch` only and has **no
+branch guard**: `actions/checkout@v4` takes the ref it is dispatched on, and the job applies
+whatever is under `supabase/migrations/` on that ref. Verified by reading the workflow. So the
+migrations can be applied **from the release branch, with nothing merged to `main` at all**:
+
+| Step | What | Where it runs | Does it deploy? |
+| --- | --- | --- | --- |
+| 1 | Recovery point taken and **restore-tested** — §7 | `polytos-production-backup.yml`, dispatched | no |
+| 2 | Read-only preflight **P1–P9** — `PRODUCTION-PREFLIGHT.md` | read-only, see §9.0a | no |
+| 3 | Migration **dry-run** | `polytos-production-migrations.yml`, `mode=dry-run`, dispatched **on the release branch** | no. Writes nothing |
+| 4 | Migration **apply** — the 22 | same workflow, `mode=apply`, `confirm_project_ref` typed, **on the release branch** | no. `main` is untouched |
+| 5 | Verify: ledger §8.3, identities §4, settings §5, reconciliation §6 | read-only | no |
+| 6 | **Merge the release into `main`** | git push | **yes — this is the deployment** |
+| 7 | Health, domain and smoke tests — §10, §11, §12 | read-only | no |
+
+**The degraded window is between step 4 and step 6, and it is the old application against the
+new schema.** It is additive in structure, but 90 function bodies are written over it — 30 of
+them live — and 13 views are replaced, so it is a configuration nobody has tested. Keep it
+short: have the merge ready to push before step 4 begins. It is not a safe resting place, and it
+is not a place to stop for the night.
+
+### 9.0a What is still missing to run step 2 at all
+
+`PRODUCTION-PREFLIGHT.md` assumes an operator with `psql` and a `PRODUCTION_DATABASE_URL`. A
+cloud session has neither: production's hosts do not resolve from it, direct PostgreSQL on 5432
+cannot traverse an HTTPS proxy, and GitHub Actions secrets are write-only — they can be *used*
+inside a workflow and never read out of one. So P1–P9 can be executed in exactly two places:
+
+1. **A GitHub Actions job**, which is where the existing secrets already work. No such workflow
+   exists yet for the preflight; one is drafted at
+   `.github/workflows/polytos-production-preflight.yml` and is **not dispatched**.
+2. **An operator's own machine**, with the database password out of the client's secret store.
+
+Whichever is used, two rules hold. **No secret value is printed, echoed or logged.** And **no
+personal data leaves the job**: this repository is public, and so are its Actions artifacts to
+anyone who can read it, so P5's staff list must be reduced to a count and a hash inside the job
+and never uploaded as names.
+
+### 9.0b The hold mechanism, if a hold is wanted anyway
+
+The sequence above needs no hold. A hold is still worth having as a guard against an out-of-order
+merge by someone who has not read this plan, and there are three ways, in order of preference:
+
+| Mechanism | How | Caveat |
+| --- | --- | --- |
+| **Do not merge** | Steps 1–5 touch `main` not at all. The hold is the absence of a merge | None. This is why it is the recommended sequence |
+| **`deploymentEnabled.main = false` in the merge commit** | Carry `false` in `vercel.json` on the commit that lands on `main`, then flip it to `true` in a second commit once step 5 passes. The second commit is what deploys | **Confirm before relying on it.** It depends on Vercel reading `git.deploymentEnabled` from the incoming commit rather than from the branch's previous state. That is the documented behaviour but it has **not been tested on this project**, and being wrong about it means an unintended production deployment. Test it on a throwaway branch first, or prefer the row above |
+| **Vercel dashboard** | Pause the project, or set an Ignored Build Step | Changes live Vercel settings, which §8 of the current authorization withholds. Not available yet |
+
+**Nothing in this subsection has been applied.** `vercel.json` is unchanged on every branch, and
+no Vercel setting has been touched.
 
 ### 9.1 Environment variables — verify before deploying, not after
 
@@ -637,7 +702,7 @@ Two things follow for whoever is running the recovery.
    either way.
 
    So re-applying that one migration after a restore removes the reintroduced defect without
-   re-applying the release. Run `PRODUCTION-PREFLIGHT.md` **P6** against the restored copy
+   re-applying the release. Run `PRODUCTION-PREFLIGHT.md` **P8** against the restored copy
    first, because the four constraints are re-added against whatever rows the restore brought
    back.
 

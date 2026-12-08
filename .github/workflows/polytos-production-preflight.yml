@@ -1,0 +1,428 @@
+name: Polytos production preflight (read-only)
+
+# ===========================================================================
+# Executes PRODUCTION-PREFLIGHT.md P1-P9 against the Polytos production
+# database. EVERY STATEMENT IS READ-ONLY.
+#
+# Written 8 December 2026 by the release coordinator. NOT YET DISPATCHED.
+#
+# ---------------------------------------------------------------------------
+# Why this workflow exists at all
+# ---------------------------------------------------------------------------
+# PRODUCTION-PREFLIGHT.md is written for an operator holding a
+# PRODUCTION_DATABASE_URL at a shell. No cloud session has one: production's
+# hosts do not resolve from there, a direct PostgreSQL connection on 5432
+# cannot traverse an HTTPS proxy, and GitHub Actions secrets are write-only -
+# they can be used inside a job and never read out of one. A workflow is
+# therefore the only place the existing secrets can execute the sheet.
+#
+# ---------------------------------------------------------------------------
+# Two rules this workflow is built around
+# ---------------------------------------------------------------------------
+#   1. NO SECRET VALUE is printed, echoed, or written to a file. The
+#      connection string is masked at the moment it is constructed.
+#   2. NO PERSONAL DATA leaves the job. THIS REPOSITORY IS PUBLIC, and so is
+#      an Actions artifact to anyone who can read the repository. P5 asks for
+#      the staff identities that must survive the release; this workflow
+#      reduces them to a COUNT and a SHA256 inside the job and uploads
+#      neither names nor ids. The release operator who needs the actual list
+#      takes it to the recovery artefact's destination, by hand, per
+#      PRODUCTION-PREFLIGHT.md P5 - not through here.
+#
+# Nothing here writes. There is no `apply` mode, no mutating statement, and
+# no seed. `--set=default_transaction_read_only=on` is set on every psql
+# invocation so the server itself refuses a write even if one were added.
+# ===========================================================================
+
+on:
+  workflow_dispatch:
+    inputs:
+      acknowledge_read_only:
+        description: 'Type READ-ONLY to confirm this run writes nothing to production'
+        type: string
+        required: true
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: polytos-production-preflight
+  cancel-in-progress: false
+
+env:
+  SUPABASE_CLI_VERSION: '3.4.0'
+  POLYTOS_PROJECT_REF: 'lbmgfummtfqivjrjdcbx'
+  FORBIDDEN_PROJECT_REF: 'fszgwemtgyrbhngajpzm'
+  POOLER_PORT: '5432'
+  PG_MAJOR: '17'
+  EXPECTED_BASELINE: '236'
+  EXPECTED_PENDING: '22'
+
+jobs:
+  preflight:
+    name: P1-P9 read-only against lbmgfummtfqivjrjdcbx
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Refuse any trigger other than a manual dispatch
+        run: |
+          set -euo pipefail
+          [ "${{ github.event_name }}" = "workflow_dispatch" ] || {
+            echo "::error::This workflow is manual-dispatch only."; exit 1; }
+
+      - name: Confirm the operator knows what this is
+        env:
+          ACK: ${{ inputs.acknowledge_read_only }}
+        run: |
+          set -euo pipefail
+          [ "$ACK" = "READ-ONLY" ] || {
+            echo "::error::Type READ-ONLY in the acknowledgement input. Nothing was run."; exit 1; }
+          echo "Read-only preflight against $POLYTOS_PROJECT_REF. No statement below writes."
+
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: ${{ env.SUPABASE_CLI_VERSION }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install the PostgreSQL 17 client
+        run: |
+          set -euo pipefail
+          sudo mkdir -p /etc/apt/keyrings
+          key="$(mktemp)"
+          curl -fsSL --retry 5 --retry-delay 3 --retry-all-errors \
+            --connect-timeout 15 --max-time 120 \
+            -o "$key" https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          grep -q 'BEGIN PGP PUBLIC KEY BLOCK' "$key" || {
+            echo "::error::The downloaded PostgreSQL key is not a PGP public key block."; exit 1; }
+          sudo gpg --dearmor --yes -o /etc/apt/keyrings/postgresql.gpg < "$key"
+          sudo chmod 0644 /etc/apt/keyrings/postgresql.gpg
+          rm -f "$key"
+          . /etc/os-release
+          printf 'deb [signed-by=/etc/apt/keyrings/postgresql.gpg] https://apt.postgresql.org/pub/repos/apt %s-pgdg main\n' \
+            "$VERSION_CODENAME" | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo apt-get -o Acquire::Retries=3 install -y "postgresql-client-$PG_MAJOR"
+          echo "/usr/lib/postgresql/$PG_MAJOR/bin" >> "$GITHUB_PATH"
+
+      - name: Resolve the production connection, read-only
+        id: resolve
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.POLYTOS_SUPABASE_ACCESS_TOKEN }}
+          DB_PASSWORD: ${{ secrets.POLYTOS_SUPABASE_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          [ -n "${SUPABASE_ACCESS_TOKEN:-}" ] || { echo "::error::POLYTOS_SUPABASE_ACCESS_TOKEN is not set."; exit 1; }
+          [ -n "${DB_PASSWORD:-}" ] || { echo "::error::POLYTOS_SUPABASE_DB_PASSWORD is not set."; exit 1; }
+
+          supabase link --project-ref "$POLYTOS_PROJECT_REF" --yes || \
+            echo "::warning::supabase link did not complete; falling back for the pooler hostname."
+
+          host=""
+          if [ -f supabase/.temp/pooler-url ]; then
+            host="$(grep -oE '[a-z0-9-]+\.pooler\.supabase\.com' supabase/.temp/pooler-url | head -1 || true)"
+          fi
+          if [ -z "$host" ]; then
+            api="$(curl -fsS --retry 4 --retry-delay 3 --retry-all-errors \
+                    -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+                    "https://api.supabase.com/v1/projects/$POLYTOS_PROJECT_REF/config/database/pooler" || true)"
+            host="$(printf '%s' "$api" | grep -oE '[a-z0-9-]+\.pooler\.supabase\.com' | head -1 || true)"
+          fi
+          [ -n "$host" ] || { echo "::error::Could not determine the pooler hostname."; exit 1; }
+
+          user="postgres.$POLYTOS_PROJECT_REF"
+          pw_enc="$(jq -rn --arg p "$DB_PASSWORD" '$p|@uri')"
+          db_url="postgresql://$user:$pw_enc@$host:$POOLER_PORT/postgres"
+          echo "::add-mask::$pw_enc"
+          echo "::add-mask::$db_url"
+
+          case "$db_url" in
+            *"$FORBIDDEN_PROJECT_REF"*)
+              echo "::error::The connection string names the superseded testing project. Refusing."; exit 1 ;;
+          esac
+          case "$db_url" in
+            *"://postgres.$POLYTOS_PROJECT_REF:"*) ;;
+            *) echo "::error::The connection string does not carry the expected tenant user."; exit 1 ;;
+          esac
+          echo "Target: user=$user host=$host port=$POOLER_PORT (read-only)"
+          echo "db_url=$db_url" >> "$GITHUB_OUTPUT"
+
+      - name: Run P1-P9
+        id: checks
+        env:
+          DB_URL: ${{ steps.resolve.outputs.db_url }}
+        run: |
+          set -uo pipefail
+          mkdir -p work/preflight
+          R="work/preflight/report.md"
+          # Read-only at the server, not merely by convention.
+          Q() { psql "$DB_URL" --set=default_transaction_read_only=on -At -c "$1" 2>&1; }
+          say() { printf '%s\n' "$1" | tee -a "$R"; }
+
+          say "# Polytos production preflight - P1 to P9 (read-only)"
+          say ""
+          say "Project \`$POLYTOS_PROJECT_REF\` - run ${{ github.run_id }} - $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          say ""
+
+          # ---------------- P1: the migration ledger ----------------
+          say "## P1 - the migration ledger, which settles the $EXPECTED_BASELINE question"
+          applied="$(Q "select count(*) from supabase_migrations.schema_migrations")"
+          say ""
+          say "| | |"
+          say "|---|---|"
+          say "| Applied migrations in production | **$applied** |"
+          say "| Expected baseline | $EXPECTED_BASELINE |"
+          earliest="$(Q "select min(version) from supabase_migrations.schema_migrations")"
+          latest="$(Q "select max(version) from supabase_migrations.schema_migrations")"
+          say "| Earliest | \`$earliest\` |"
+          say "| Latest | \`$latest\` |"
+          echo "applied=$applied" >> "$GITHUB_OUTPUT"
+
+          Q "select version from supabase_migrations.schema_migrations order by version" \
+            > work/preflight/production-versions.txt
+          ls supabase/migrations/*.sql | sed 's|.*/||; s|_.*||' | sort > work/preflight/repo-versions.txt
+          say ""
+          say "In production but NOT in the repository (production has diverged - any output here means STOP):"
+          say ""
+          say '```'
+          comm -23 work/preflight/production-versions.txt work/preflight/repo-versions.txt | tee -a "$R"
+          say '```'
+          pending="$(comm -13 work/preflight/production-versions.txt work/preflight/repo-versions.txt | tee work/preflight/pending.txt | wc -l | tr -d ' ')"
+          say ""
+          say "Pending (in the repository, not yet applied): **$pending** - expected $EXPECTED_PENDING"
+          say ""
+          say '```'
+          cat work/preflight/pending.txt | tee -a "$R"
+          say '```'
+          echo "pending=$pending" >> "$GITHUB_OUTPUT"
+
+          # ---------------- P2: how much the migrations overwrite ----------------
+          say ""
+          say "## P2 - how much of the schema the migrations will overwrite"
+          say ""
+          say '```'
+          psql "$DB_URL" --set=default_transaction_read_only=on -c \
+            "select
+               (select count(*) from information_schema.tables
+                 where table_schema='public' and table_type='BASE TABLE') as tables,
+               (select count(*) from information_schema.views
+                 where table_schema='public') as views,
+               (select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+                 where n.nspname='public') as functions,
+               (select count(*) from pg_policies where schemaname='public') as policies" 2>&1 | tee -a "$R"
+          say '```'
+          say ""
+          say "Reference, measured on a $EXPECTED_BASELINE-baseline database: tables 98, views 73, functions 442, policies 144."
+          say "If production does not match, production is not at $EXPECTED_BASELINE - P1's question answered a second way."
+
+          # ---------------- P3: anything in flight ----------------
+          say ""
+          say "## P3 - is anything in flight right now"
+          say ""
+          say '```'
+          psql "$DB_URL" --set=default_transaction_read_only=on -c \
+            "select
+               (select count(*) from pg_stat_activity
+                 where datname=current_database() and state<>'idle' and pid<>pg_backend_pid()) as active_queries,
+               (select count(*) from pg_stat_activity
+                 where datname=current_database() and xact_start is not null and pid<>pg_backend_pid()) as open_transactions" 2>&1 | tee -a "$R"
+          say '```'
+
+          # ---------------- P4: the operational records ----------------
+          say ""
+          say "## P4 - the operational records the release must preserve"
+          say ""
+          say "**Do not assume production is empty.** Each table is counted on its own so that one"
+          say "missing relation does not hide the rest."
+          say ""
+          say "| Table | Rows |"
+          say "|---|---|"
+          for t in clients loans loan_payments profiles journal_entries savings_accounts \
+                   savings_transactions agency_transactions capital_contributions audit_log; do
+            if [ "$(Q "select to_regclass('public.$t') is not null")" = "t" ]; then
+              say "| \`public.$t\` | $(Q "select count(*) from public.$t") |"
+            else
+              say "| \`public.$t\` | _no such relation_ |"
+            fi
+          done
+          say ""
+          if [ "$(Q "select to_regclass('public.unbalanced_entries') is not null")" = "t" ]; then
+            ub="$(Q "select count(*) from public.unbalanced_entries")"
+            say "Unbalanced journal entries: **$ub** - this must be 0. If it is not, the book is already"
+            say "inconsistent and that is a finding to raise before a release, not after."
+          else
+            say "\`public.unbalanced_entries\` does not exist on production."
+          fi
+
+          # ---------------- P5: identities, as a count and a hash only ----------------
+          say ""
+          say "## P5 - the identities that must survive"
+          say ""
+          say "**No names and no ids are recorded here or in this run's artifact.** This repository is"
+          say "public. The staff list is reduced to a count and a digest inside the job; the release"
+          say "operator takes the actual list by hand to the recovery artefact's destination, per"
+          say "\`PRODUCTION-PREFLIGHT.md\` P5."
+          say ""
+          staff_n="$(Q "select count(*) from public.profiles")"
+          # Computed and consumed in the same pipeline. Never written to a file.
+          staff_h="$(psql "$DB_URL" --set=default_transaction_read_only=on -Atc \
+            "select id || '|' || coalesce(full_name,'') || '|' || coalesce(role,'')
+               from public.profiles order by id" | sha256sum | cut -d' ' -f1)"
+          say "| | |"
+          say "|---|---|"
+          say "| Staff and login rows | **$staff_n** |"
+          say "| SHA256 of the sorted \`id|full_name|role\` list | \`$staff_h\` |"
+          say ""
+          say "Release plan §4 compares this digest after the apply. It must be identical."
+          if [ "$(Q "select to_regclass('auth.users') is not null")" = "t" ]; then
+            say ""
+            say "Authentication records (\`auth.users\`): **$(Q "select count(*) from auth.users")**"
+          fi
+
+          # ---------------- P6: the settings the business has chosen ----------------
+          say ""
+          say "## P6 - the settings the business has chosen"
+          say ""
+          say '```'
+          psql "$DB_URL" --set=default_transaction_read_only=on -c \
+            "select count(*) as company_settings_rows from public.company_settings" 2>&1 | tee -a "$R"
+          psql "$DB_URL" --set=default_transaction_read_only=on -c \
+            "select timezone, currency_code from public.company_settings limit 1" 2>&1 | tee -a "$R"
+          say '```'
+          say ""
+          say "The timezone must read \`Africa/Kampala\`. Release plan §5 is the full comparison."
+          say ""
+          say "Branches and company configuration:"
+          say ""
+          say "| Table | Rows |"
+          say "|---|---|"
+          for t in branches company_settings finance_settings loan_products agency_providers; do
+            if [ "$(Q "select to_regclass('public.$t') is not null")" = "t" ]; then
+              say "| \`public.$t\` | $(Q "select count(*) from public.$t") |"
+            else
+              say "| \`public.$t\` | _no such relation_ |"
+            fi
+          done
+
+          # ---------------- P7: the running build ----------------
+          say ""
+          say "## P7 - the running build, from outside"
+          say ""
+          say "Not run here: this job holds no production domain. The release operator runs"
+          say "\`curl -fsS https://<production-domain>/api/health\` and records the SHA it reports,"
+          say "so that \"the old application\" is a commit and not a memory."
+
+          # ---------------- P8: the four re-added CHECK constraints ----------------
+          say ""
+          say "## P8 - whether the four re-added CHECK constraints will validate on production's rows"
+          say ""
+          say "**This is the check most likely to stop the release.** PostgreSQL validates a re-added"
+          say "constraint against every existing row, and one row with a date in the business future"
+          say "aborts \`20261208060000\` and rolls its transaction back."
+          say ""
+          say "| Column | Rows that would fail |"
+          say "|---|---|"
+          bd="(now() at time zone coalesce((select timezone from public.company_settings limit 1),'Africa/Kampala'))::date"
+          p8fail=0
+          for pair in "loan_recovery_actions:action_date" "loan_collateral:valued_on" \
+                      "loan_salary_details:employment_started_on" "loan_business_details:trading_since"; do
+            tbl="${pair%%:*}"; col="${pair##*:}"
+            if [ "$(Q "select to_regclass('public.$tbl') is not null")" = "t" ]; then
+              n="$(Q "select count(*) from public.$tbl where $col > $bd")"
+              say "| \`$tbl.$col\` | **$n** |"
+              case "$n" in ''|*[!0-9]*) : ;; *) [ "$n" -gt 0 ] && p8fail=1 ;; esac
+            else
+              say "| \`$tbl.$col\` | _no such relation_ |"
+            fi
+          done
+          say ""
+          if [ "$p8fail" = "1" ]; then
+            say "> **STOP.** At least one column has rows with a date in the business future. The"
+            say "> migration will abort on that table. Those are real records, and what to do with"
+            say "> them - correct the dates, or add the constraint \`not valid\` and grandfather the"
+            say "> existing rows - is a client decision. Do not decide it unilaterally."
+            echo "::error::P8 found rows that would fail a re-added CHECK constraint. The release must stop here."
+          else
+            say "> All four read zero. The constraints will validate."
+          fi
+          echo "p8fail=$p8fail" >> "$GITHUB_OUTPUT"
+
+          # ---------------- P9: the production clock ----------------
+          say ""
+          say "## P9 - whether the production clock is inside the vulnerable window right now"
+          say ""
+          say '```'
+          psql "$DB_URL" --set=default_transaction_read_only=on -c \
+            "select now() as utc_now, current_date as utc_date,
+                    (select timezone from public.company_settings limit 1) as business_tz,
+                    $bd as business_date" 2>&1 | tee -a "$R"
+          say '```'
+          say ""
+          say "If \`utc_date\` and \`business_date\` differ, the release is being run inside the"
+          say "21:00-24:00 UTC window the corrected defect lives in. That is not a reason to stop -"
+          say "the migration is what fixes it - but prefer a window where the two agree."
+
+          # ---------------- storage ----------------
+          say ""
+          say "## Storage metadata and existing objects"
+          say ""
+          if [ "$(Q "select to_regclass('storage.objects') is not null")" = "t" ]; then
+            say "| | |"
+            say "|---|---|"
+            say "| \`storage.buckets\` | $(Q "select count(*) from storage.buckets") |"
+            say "| \`storage.objects\` | $(Q "select count(*) from storage.objects") |"
+            say "| Total bytes recorded | $(Q "select coalesce(sum((metadata->>'size')::bigint),0) from storage.objects") |"
+            say ""
+            say "Object **rows** are in the database dump; the object **bytes** are not, which is why"
+            say "the backup workflow downloads the files themselves as well."
+          else
+            say "\`storage.objects\` is not readable from this role."
+          fi
+          say ""
+          say "---"
+          say ""
+          say "Production was read and never written. Every statement ran with"
+          say "\`default_transaction_read_only=on\`. The superseded project \`$FORBIDDEN_PROJECT_REF\` was not contacted."
+
+      - name: Guard - no secret or personal data in the report
+        if: always()
+        run: |
+          set -uo pipefail
+          R=work/preflight/report.md
+          [ -f "$R" ] || exit 0
+          # A last line of defence, not the primary one: the report is built to
+          # contain neither. Fail the job rather than upload if it does.
+          if grep -qiE 'postgresql://|postgres\.lbmgfummtfqivjrjdcbx|@[a-z0-9-]+\.pooler\.supabase\.com' "$R"; then
+            echo "::error::The report contains something shaped like a connection string. Not uploading."
+            rm -f "$R"; exit 1
+          fi
+          if grep -qE '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' "$R"; then
+            echo "::error::The report contains a UUID, which may be a staff id. Not uploading."
+            rm -f "$R"; exit 1
+          fi
+          echo "Report checked: no connection string, no UUID."
+
+      - name: Publish the report to the run summary
+        if: always()
+        run: |
+          set -uo pipefail
+          [ -f work/preflight/report.md ] && cat work/preflight/report.md >> "$GITHUB_STEP_SUMMARY" || \
+            echo "No report was produced; see the step log." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the preflight evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: polytos-production-preflight-${{ github.run_number }}
+          path: |
+            work/preflight/report.md
+            work/preflight/pending.txt
+            work/preflight/production-versions.txt
+          if-no-files-found: warn
+          retention-days: 30

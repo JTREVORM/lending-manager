@@ -1,6 +1,17 @@
 # POLYTOS — production preflight, read-only
 
-**Written** 7 December 2026 · **Status: NOT EXECUTED. Production has not been contacted.**
+**Written** 7 December 2026 · **Revised** 8 December 2026 (release coordinator) · **Status:
+NOT EXECUTED. Production has not been contacted.**
+
+> **Revision of 8 December 2026.** Two different checks were numbered `P6` and two were
+> numbered `P7`, so an operator reading the sheet in order reached a different check than the
+> one the readiness checklist's condition 9 pointed at. The constraint-validation check is now
+> **P8** and the clock check is now **P9**; `P1`–`P7` keep the numbers they had, so every
+> reference to them elsewhere stays correct. The overwrite figures in §0 were stale — they said
+> 88 functions, 28 overwritten and 11 views — and are now the figures measured on the release
+> checkpoint `db35a70`: **90 written, 30 overwriting a live body, 13 views replaced**. The
+> count of pending migrations in §3 said 21 and is now 22. Nothing about what the commands do
+> was changed.
 
 This is the sheet to run **before** any release decision, and every command on it is
 read-only. It exists because the client's order says the production database has not been
@@ -19,7 +30,7 @@ below writes, and none should be edited into one.
 | --- | --- | --- |
 | Production holds exactly **236** migrations | The figure comes from the programme documents. The ledger has never been read. `COMBINED-MIGRATION-PLAN.md` §10 says so in terms | **P1** |
 | Production holds **no operational records** | Nobody has looked. If the business has been trading, there are loans, payments and staff whose records the release must preserve | **P4**, **P5** |
-| An application rollback will **reverse** the migrations | It will not. On the merged head the pending set writes **88 functions — 28 of them overwriting a body that is live in production — and replaces 11 views**. `create or replace function` discards the old body. Redeploying the old application leaves the new schema in place | **P2** (sizes the exposure), and §7 of the release plan (the recovery point) |
+| An application rollback will **reverse** the migrations | It will not. On the release checkpoint the pending set writes **90 functions — 30 of them overwriting a body that is live in production — and replaces 13 views**. `create or replace function` discards the old body. Redeploying the old application leaves the new schema in place | **P2** (sizes the exposure), **P8** (the one exposure P2 does not size), and §7 of the release plan (the recovery point) |
 
 If **P1** returns a number other than 236, the migration rehearsal is re-run from the real
 number before anything is applied. That is not a formality: the rehearsal's value is that it
@@ -37,7 +48,7 @@ started where production starts.
 | 2 | **The recovery-point method**, chosen from `PRODUCTION-RELEASE-PLAN.md` §7 | A release with no approved and tested recovery point has no remedy if a migration half-applies. §7 constrains the choice: the order forbids introducing paid services |
 | 3 | **Where a `pg_dump` artefact may be stored**, if that is the method | The file contains every customer's financial and personal records. It is not an email attachment |
 | 4 | **Who may restore it**, and how they are reached outside working hours | |
-| 5 | **A maintenance window**, and who tells the counter staff | P6 reads the trading state; the window should not land mid-shift |
+| 5 | **A maintenance window**, and who tells the counter staff | **P3** reads what is in flight and **P9** reads the business clock; the window should not land mid-shift. (This row named `P6` before 8 December; `P6` reads the business's chosen settings, not the trading state) |
 | 6 | **Separate authorization to apply migrations and to deploy** | The client's order separates software certification from deployment authorization, and so does this |
 
 ### Access and credentials
@@ -212,7 +223,7 @@ memory.
 
 ---
 
-### P6 — whether the four re-added CHECK constraints will validate on production's rows
+### P8 — whether the four re-added CHECK constraints will validate on production's rows
 
 **This check is new, it is the one most likely to stop the release, and no earlier sheet asked
 for it.** Read-only, and it must be run before migrations are authorized.
@@ -260,8 +271,8 @@ psql "$PRODUCTION_DATABASE_URL" -c "
 | Any `would_fail` is **above 0** | The migration **will abort** on that table. Stop. Those rows are real records with a date in the business future, and what to do with them is a client decision — correct the dates, or the constraint has to be added `not valid` and the existing rows grandfathered. Do not decide this unilaterally |
 
 **Both commands were run against a database built from these migrations before being written
-here**, which is the only part of this sheet that has been executed anywhere. P6 returned 0, 0, 0,
-0 — so the SQL is valid and the expected answer is known — and P7 returned `utc_date` and
+here**, which is the only part of this sheet that has been executed anywhere. P8 returned 0, 0, 0,
+0 — so the SQL is valid and the expected answer is known — and P9 returned `utc_date` and
 `business_date` equal, at 05:45 UTC, outside the window. Neither has touched production, and
 neither tells anyone what production's own rows will say.
 
@@ -276,7 +287,7 @@ constraint will actually compute. And it is **deliberately not** the same expres
 constraint: the constraint calls `public.business_date()`, which does not exist on production
 until the migration runs, so the check has to inline what that function resolves to.
 
-### P7 — whether the production clock is inside the vulnerable window right now
+### P9 — whether the production clock is inside the vulnerable window right now
 
 ```bash
 psql "$PRODUCTION_DATABASE_URL" -c \
@@ -289,7 +300,7 @@ psql "$PRODUCTION_DATABASE_URL" -c \
 
 If `utc_date` and `business_date` differ, the release is being run **inside** the 21:00–24:00 UTC
 window the corrected defect lives in. That is not a reason to stop — the migration is what fixes
-it — but P6's counts and any date the operator types during the release mean the business day,
+it — but P8's counts and any date the operator types during the release mean the business day,
 not the host's, and the window is the worst three hours of the day to be making that distinction
 by hand. Prefer a maintenance window where the two agree.
 
@@ -300,7 +311,7 @@ by hand. Prefer a maintenance window where the two agree.
 - **Whether the recovery point works.** Only a restore into a scratch database and a re-run of
   P4 against the restored copy shows that. Release plan §7 asks for it, and an untested backup
   is a belief rather than a recovery point.
-- **Whether the 21 migrations will succeed on production's data.** They have been proven on a
+- **Whether the 22 migrations will succeed on production's data.** They have been proven on a
   236-baseline database built from the repository, and on a seeded book from an older baseline
   with all 28 financial figures unchanged. Production's data is not that data.
 - **Whether the application behaves on production.** The acceptance evidence is from local

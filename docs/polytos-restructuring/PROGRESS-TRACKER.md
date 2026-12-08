@@ -2,7 +2,19 @@
 
 Status of every phase, task, defect, migration and outstanding requirement.
 
-**Last updated** 7 December 2026 · **Branch** `polytos-integration` · **Commit at last update** `e7af5bd`, plus the continuity commit that carries this line
+**Last updated** 8 December 2026 by the release coordinator · **Branch**
+`claude/pensive-heisenberg-rqm0mc` · **Commit at last update** `db35a70`
+
+> **Superseding note, 8 December 2026.** The paragraph below belongs to the *preliminary*
+> integration and is kept as history. Since it was written: the **final** integration was
+> performed, Phase 7 was merged and is now **formally certified**
+> (`PHASE-7-CERTIFICATION.md`), all four gates are green on the release candidate in runs
+> `47996216171` (`7db8b2d`) and `48003368219` (`db35a70`), and Claude 3 independently certified
+> the software with a **GO**. The migration count is **258**, with **22 pending** against the
+> believed production baseline of 236 — all three re-measured from the release tree on
+> 8 December. The verdict is **SOFTWARE GO · DEPLOYMENT NO-GO**, and the three things holding
+> the deployment are the client's: a recovery point, a read of production, and condition 11.
+> For the current state read **`RELEASE-COORDINATOR-HANDOVER.md`** first.
 
 **Phase 8 is accepted. The preliminary integration is accepted.** The client verified CI run
 **47677944259** on `4bc1570` independently on 7 December 2026 and all four gates passed. It is

@@ -3,8 +3,37 @@
 **Read this first.** It is written so that a Claude account with no conversation history can
 pick the project up from here.
 
-**Last updated** 7 December 2026, late
-**Updated at commit** `5646086` on **`polytos-integration`**
+**Last updated** 8 December 2026 by the release coordinator
+**Updated at commit** `db35a70` on **`claude/pensive-heisenberg-rqm0mc`** (the release line)
+
+> # ⚠ THE BLOCK BELOW THIS ONE IS SUPERSEDED. READ THIS FIRST.
+>
+> **Everything the next block says is outstanding has happened.** The integration was performed,
+> Phase 7 was merged, all four CI gates are green on the release candidate — twice — and
+> **Phase 7 is formally certified as of 8 December 2026**. Where that block says *"Phase 7 is not
+> certified"* and *"Nothing has been merged"*, both statements are now false. It is kept because
+> this project's documents keep their history rather than tidying it, and a reader who finds a
+> contradiction should know which side of it is current.
+>
+> **Start here instead, in this order:**
+>
+> 1. **`RELEASE-COORDINATOR-HANDOVER.md`** — the current state, what was verified rather than
+>    accepted, and the eight remaining blockers with an owner against each.
+> 2. **`RELEASE-READINESS-CHECKLIST.md`** — the twelve conditions. **9 satisfied / 1 qualified /
+>    2 not satisfied.**
+> 3. **`PHASE-7-CERTIFICATION.md`** — the formal declaration, and whose authority it rests on.
+> 4. **`P7X-INDEPENDENT-ACCEPTANCE-CERTIFICATION.md`** — Claude 3's independent run: **GO**.
+> 5. **`PRODUCTION-RELEASE-PLAN.md` §9.0** — the controlled deployment sequence.
+>
+> | | |
+> |---|---|
+> | Release line | `claude/pensive-heisenberg-rqm0mc` at `db35a70` |
+> | Certified application commit | `7db8b2d` — identical software; the 82 files between them are all docs and work reports |
+> | Shared integration branch | `polytos-integration`, fast-forwarded to `db35a70` |
+> | `main` | `237c6cb`, **not merged into** |
+> | Green CI | `47996216171` on `7db8b2d`, `48003368219` on `db35a70` — four of four each |
+> | **Verdict** | **SOFTWARE GO · DEPLOYMENT NO-GO** |
+> | What blocks the deployment | no recovery point, production never read, condition 11 measured at the release. **All three are the client's** |
 
 > **The current authorization is *Final Integration and Release Certification* (7 December
 > 2026), and its trigger has not fired.** All fifteen of its steps are conditioned on the
