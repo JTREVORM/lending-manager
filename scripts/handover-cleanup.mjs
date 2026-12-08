@@ -66,7 +66,10 @@ function arg(name) {
 
 const execute = process.argv.includes('--execute');
 const keepRaw = arg('keep') ?? '';
-const keepIds = keepRaw.split(',').map((s) => s.trim()).filter(Boolean);
+const keepIds = keepRaw
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
 const connectionString = process.env.DATABASE_URL;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -141,7 +144,9 @@ try {
   if (unclassified.length || missing.length) {
     throw new Error(
       'Table lists do not match this database, so the scope is not known.\n' +
-        (unclassified.length ? `  classified nowhere: ${unclassified.join(', ')}\n` : '') +
+        (unclassified.length
+          ? `  classified nowhere: ${unclassified.join(', ')}\n`
+          : '') +
         (missing.length ? `  classified but absent: ${missing.join(', ')}\n` : '') +
         '  On this project that means the 22 pending migrations have not been\n' +
         '  applied yet. Migrate first, then run this.',
@@ -172,7 +177,8 @@ try {
     );
   }
   for (const k of keepers) {
-    if (k.status !== 'active') throw new Error(`profile ${k.id} is ${k.status}, not active.`);
+    if (k.status !== 'active')
+      throw new Error(`profile ${k.id} is ${k.status}, not active.`);
     if (!k.has_login) throw new Error(`profile ${k.id} has no Auth user.`);
     if (!k.roles) throw new Error(`profile ${k.id} holds no role.`);
   }
@@ -209,7 +215,8 @@ try {
     for (const { table } of EMPTY_APPEND_ONLY) {
       await db.query(`lock table public.${table} in access exclusive mode`);
       const row = await one(`select count(*)::int as n from public.${table}`);
-      if (row.n > 0) throw new Error(`public.${table} filled during the run. Rolled back.`);
+      if (row.n > 0)
+        throw new Error(`public.${table} filled during the run. Rolled back.`);
     }
     for (const { table, trigger } of EMPTY_APPEND_ONLY) {
       await db.query(`alter table public.${table} disable trigger ${trigger}`);
@@ -256,9 +263,20 @@ try {
   const after = await bookState();
   const staffAfter = await staffState();
   const problems = [];
-  for (const k of ['clients','memberships','loans','guarantors','payments','savings_accounts',
-                   'savings_tx','capital','agency','journal_entries','journal_lines',
-                   'storage_objects']) {
+  for (const k of [
+    'clients',
+    'memberships',
+    'loans',
+    'guarantors',
+    'payments',
+    'savings_accounts',
+    'savings_tx',
+    'capital',
+    'agency',
+    'journal_entries',
+    'journal_lines',
+    'storage_objects',
+  ]) {
     if (after[k] !== 0) problems.push(`${k} is ${after[k]}, expected 0`);
   }
   if (String(after.debit) !== '0' || String(after.credit) !== '0') {
@@ -267,12 +285,12 @@ try {
   if (staffAfter.fingerprint !== staffBefore.fingerprint) {
     problems.push('staff fingerprint changed: a kept profile was altered');
   }
-  for (const k of ['profiles','with_login','auth_users','role_grants']) {
+  for (const k of ['profiles', 'with_login', 'auth_users', 'role_grants']) {
     if (staffAfter[k] !== staffBefore[k]) {
       problems.push(`${k} changed ${staffBefore[k]} -> ${staffAfter[k]}`);
     }
   }
-  for (const k of ['ledger_accounts','permissions','company_settings','audit_log']) {
+  for (const k of ['ledger_accounts', 'permissions', 'company_settings', 'audit_log']) {
     if (after[k] !== before[k]) problems.push(`${k} changed ${before[k]} -> ${after[k]}`);
   }
 
@@ -283,7 +301,9 @@ try {
     for (const p of problems) console.error(`  - ${p}`);
     process.exit(1);
   }
-  console.log('\nVerified: book empty, ledger zero, three staff and their logins unchanged.');
+  console.log(
+    '\nVerified: book empty, ledger zero, three staff and their logins unchanged.',
+  );
 } finally {
   await db.end();
 }
