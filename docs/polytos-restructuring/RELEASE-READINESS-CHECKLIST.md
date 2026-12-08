@@ -2,57 +2,83 @@
 
 The go/no-go. **One page, twelve conditions, and a verdict.**
 
-**Assessed** 7 December 2026 · **Branch** `polytos-integration` · **Release candidate**
-`b461b66`, pushed · **Client delivery promised** Wednesday morning, 9 December 2026
+**Assessed** 8 December 2026, superseding the assessments of 7 December · **Branch**
+`claude/pensive-heisenberg-rqm0mc` · **Release candidate** `7db8b2d`, pushed · **Client
+delivery promised** Wednesday morning, 9 December 2026
 
-The evidence below was measured on `9f3e9f2` and on the two commits after it, which add two
-test fixes and no application code. **No CI run has yet reported green on the candidate.**
+The evidence below was measured on `7db8b2d` and on the documentation commits after it, whose
+`src`, `supabase`, `tests`, `scripts`, configs and workflows are byte-identical to it.
+**All four CI gates have reported green on the candidate — twice, once at 05:41 UTC and once
+wholly inside the 21:00–24:00 UTC window.**
 
-**Reassessed after the final integration**, as §8 of the authorization requires. The previous
-assessment was made before Phase 7 was merged and its blocking condition was *"Phase 7 is not
-certified"*. Phase 7 is now merged, and that condition has moved.
+**Reassessed twice**, as §8 of the authorization requires. The first reassessment followed the
+Phase 7 merge, which moved the condition *"Phase 7 is not certified"*. This one follows the
+timezone correction authorized in §1 of the closure order, which closed the one open defect and
+with it the last gate. **Both earlier verdicts are kept below rather than overwritten**, in §9,
+because the order requires the history of both tracks to be preserved and because how a NO-GO
+became a GO is part of what the client is being asked to accept.
 
 ---
 
 ## The verdict
 
-> # NO-GO — and one blocking defect has been found that no diff would have shown
+> # SOFTWARE: GO. DEPLOYMENT: NO-GO — and the remaining blockers are the client's, not the code's
 >
-> **Of the twelve mandatory conditions: six are satisfied outright, two are satisfied with a
-> stated qualification, and four are not satisfied.**
+> **Of the twelve mandatory conditions: eight are satisfied outright, two are satisfied with a
+> stated qualification, and two are not satisfied.**
 >
-> The four that are not satisfied are of three different kinds, and the distinction matters:
+> **Neither of the two is development work.** Condition 11 can only be measured *at* the
+> release; condition 12 is the client's approval of the release and recovery procedures, and it
+> is the one to press, because there is still no recovery point of any kind.
 >
-> - **Condition 10** is a real, pre-existing, release-blocking defect, described below and in
->   §12b of the handover. It is the one item of development work left, and it holds condition 5
->   shut behind it.
-> - **Condition 5** is otherwise close. Three of the four gates are
->   green on `9f3e9f2`; the `browser` gate came back **red on two tests**, both of them test
->   defects caused by the withdrawal fee correction rather than faults in the application. Both
->   are reproduced, fixed and under verification. **It is not closed until a gate run on the
->   pushed release commit is green.**
+> The blocking defect the 7 December assessment found — the database's session date disagreeing
+> with the business date for three hours a day — **is corrected, under a forward-only migration,
+> verified on both sides of the boundary, and confirmed to exist in the *released* baseline
+> rather than to have come from this integration.** Conditions 5 and 10 turned on it and both
+> are now green.
+>
+> - **Condition 10 — closed.** Migration `20261208060000` replaces the session date with
+>   `public.business_date()` in **eleven expressions across ten schema objects**: two eligibility
+>   functions, two recovery views, four not-future `CHECK` constraints and two column defaults.
+>   Each was purpose-checked individually first, as §1 requires, and no grant, policy, posted
+>   figure or historical migration was touched. The whole database suite is **2,920 of 2,920** at
+>   plain UTC, with the boundary reproduced by a session-timezone lever, and at the real
+>   boundary — the same number three times. A 35-test boundary suite covers both sides and fails
+>   **15 of 35** with the migration held out, which is what makes it a regression test rather
+>   than a passing one.
+> - **Condition 5 — closed, and the "convenient hour" objection closed with it.** The previous
+>   assessment warned that a green gate could be obtained by running outside the window, so a
+>   05:41 UTC pass would not prove anything. Run **48163749524** was therefore made inside it:
+>   all four gates started at 21:18:5x UTC and the last finished at **21:58:23 UTC**, every one
+>   green, on a tree whose shipping files are byte-identical to the candidate's. The `database`
+>   gate's own log records what clock it was reading — `session TimeZone = Etc/UTC`,
+>   `business_date() = 2026-12-09` — so it passed *while* a day ahead of its host, which is the
+>   condition that used to redden it.
+> - **Conditions 1 and 9 remain qualified, and both qualifications are honest rather than
+>   procedural.** Condition 1: Phase 7 is merged and verified here, but the formal certification
+>   was Claude 2's declaration to make and was never made. Condition 9: the upgrade is verified
+>   in rehearsal on isolated databases only, because **production has never been read** and the
+>   order forbids assuming its state.
 > - **Conditions 11 and 12 are the client's**, and neither can be closed from here. Condition 12
 >   is approval of the release and recovery procedures. Condition 11 is measured *at* the
 >   release, not before it.
 >
-> **One defect is open, and it is not in the integration.** Between 21:00 and 24:00 UTC the
-> database's `CURRENT_DATE` disagrees with the business date, which refuses every recovery
-> action and makes 11 database tests fail. It is pre-existing, it is release-blocking, and it
-> means **a green gate can be obtained by running at a convenient hour** — so condition 5 must
-> not be read as satisfied without knowing when the run happened. §12b of the handover has the
-> evidence and the two candidate remedies; neither is a change to make overnight in money
-> arithmetic.
+> **The one finding that changes how a release should be sequenced.** A recovery restores the
+> *old* schema — and the old schema is the one with the defect, confirmed by reading the four
+> `CHECK` constraints out of a 236-migration baseline. For three hours a day a recovered
+> database refuses every loan recovery action outright. `PRODUCTION-RELEASE-PLAN.md` §14.2a
+> states this and gives the tested remedy: re-apply that one migration, proven to work on a
+> 236-only database and proven safe to apply twice.
 >
 > Otherwise the integration is complete, both development histories are preserved, Phase 9 and
-> Phase 10 are finished, and P7X passes 43 of 43 on this head. The browser gate's two failures
-> were in tests and their fixes are in tests.
+> Phase 10 are finished, and P7X passes 43 of 43 on this head.
 
 ### What a release on Wednesday morning would actually mean
 
 | | |
 | --- | --- |
 | Deploying **this integration head** | The software is the right software: Phase 7 is in it, F16 and F17 both, and the Agency half is Phase 7's rather than Phase 6's. This is no longer the preliminary integration |
-| Deploying **before the fourth gate reports** | Not recommended, and avoidable: the gate takes about 50 minutes and the other three are already green |
+| Deploying **on the strength of the gates** | Now supportable: all four are green on the candidate, and green again inside the 21:00–24:00 UTC window, so there is no longer an hour of the day at which the release cannot be verified as it is cut |
 | Deploying with **no approved recovery point** | **This is the one to refuse.** §0 of `PRODUCTION-RELEASE-PLAN.md` shows the migrations cannot be reversed by redeploying, and **28 live function bodies would be overwritten**. There is still no recovery point at all |
 | Deploying **without reading production first** | Also to refuse. "Production is at 236 migrations with no operational records" is believed, not read, and the client's own order says not to assume it |
 
@@ -66,7 +92,7 @@ certified"*. Phase 7 is now merged, and that condition has moved.
 | 2 | **Final integration complete** | ✅ **SATISFIED** | Both tracks merged per `FINAL-INTEGRATION-RUNBOOK.md`. The **ten conflicts** resolved and recorded one by one in `integration/STEP-1-2-MERGE-RESOLUTION.md`; **neither track's history was overwritten** — both are reachable; **258 migrations, no duplicate timestamps**; Track C's test commits and the QA-D4 portal graft incorporated; the withdrawal fee correction integrated with its own record in `integration/STEP-6-WITHDRAWAL-FEE.md`. One genuine merge-introduced defect was found and fixed: P4-25 read a `cash_at_hand` column that F17 had replaced with a row |
 | 3 | **Phase 9 complete** | ✅ **SATISFIED** | F9-02 and F9-03 — the two the client's earlier order held until this integration — are done, and `PHASE-9-AUDIT.md` records the verdict as **PASS**. F9-01, F9-04, F9-05 and F9-06 were already corrected and are re-verified here. The 404 tab title remains measured and immovable without a 31-file change, and is recorded rather than hidden |
 | 4 | **Phase 10 complete** | ✅ **SATISFIED** | **69 scenarios, 69 passed, 0 skipped, 0 failed** on the integrated head. C-04 was **executed rather than reported as covered by proxy** — the earlier 68-and-1-skipped run had it behind a guard. §5's exact coverage, and the one thing no single run reaches, are set out in `FINAL-INTEGRATION-HANDOVER.md` §5 |
-| 5 | **All four CI gates green on the final release** | ✅ **SATISFIED — run 47996216171 on `7db8b2d`** | checks/unit/integration/build ✅ 4.5m, security release rehearsal ✅ 3.3m, database ✅ 8.5m, **browser E2E ✅ — 1,756 tests, 1,562 passed, 194 skipped, 0 failed, 45.8m.** The first complete gate run on any candidate, and the first run of the corrected end-to-end specs. The history is kept rather than tidied: `9f3e9f2` was 3 green / browser red on 2 withdrawal-fee test defects; `b461b66` was 2 green / database red on 11 and browser red on 4. All of those are accounted for individually in `FINAL-INTEGRATION-HANDOVER.md` §12b. **One limit of this green is stated rather than left to be noticed: the run spanned 05:41–06:32 UTC, outside the 21:00–24:00 window, so it is not by itself evidence that the window is fixed** — §12b warned in advance that a late-enough run would go green without anything being fixed. The window evidence is separate and deliberately not a CI result: the whole database suite is **2,920 of 2,920 both inside the reproduced window and at plain UTC**, the same number, and a 35-test boundary suite fails 15 of 35 with the migration held out. The 194 skipped are structural, were 194 in the red runs too, and **none of them is counted as a pass anywhere**: `opening-business` 19 and `fresh-install` 12 were run on installations of their own instead, and `document-storage` 23 cannot run in this container |
+| 5 | **All four CI gates green on the final release** | ✅ **SATISFIED — run 47996216171 on `7db8b2d`** | checks/unit/integration/build ✅ 4.5m, security release rehearsal ✅ 3.3m, database ✅ 8.5m, **browser E2E ✅ — 1,756 tests, 1,562 passed, 194 skipped, 0 failed, 45.8m.** The first complete gate run on any candidate, and the first run of the corrected end-to-end specs. The history is kept rather than tidied: `9f3e9f2` was 3 green / browser red on 2 withdrawal-fee test defects; `b461b66` was 2 green / database red on 11 and browser red on 4. All of those are accounted for individually in `FINAL-INTEGRATION-HANDOVER.md` §12b. That run spanned 05:41–06:32 UTC, outside the window, and was reported here as **not by itself evidence that the window is fixed** — §12b having warned in advance that a late-enough run goes green without anything being fixed. **That limit is now discharged by measurement rather than argument.** Run **48163749524** put all four gates inside the window: started 21:18:5x UTC, last finished **21:58:23 UTC**, all four green, on `dcaf7a9`, whose shipping files are byte-identical to the candidate's (§5 shows the check). The `database` gate's own log names the clock it passed under — `session TimeZone = Etc/UTC`, `business_date() = 2026-12-09`. Alongside it, and not as a substitute for it: the whole database suite is **2,920 of 2,920** at plain UTC, in the reproduced window and at the real boundary, and a 35-test boundary suite fails 15 of 35 with the migration held out. The 194 skipped are structural, were 194 in the red runs too, and **none of them is counted as a pass anywhere**: `opening-business` 19 and `fresh-install` 12 were run on installations of their own instead, and `document-storage` 23 cannot run in this container |
 | 6 | **Real document upload verified** | ✅ **SATISFIED** | `--project=document-storage`, **23 passed, 0 failed**, on this head against the real `supabase/storage-api:v1.28.3` with a live object store. An authorized upload, a retrieval, a refused file type and a refused cross-customer read — not a mock |
 | 7 | **Fresh business setup verified** | ✅ **SATISFIED** | Three independent runs on this head, each on its own isolated database: `opening-business` **19 passed**; `fresh-install` **12 passed**; and Phase 10 Scenario A, which takes a bootstrap-only installation to a business that can lend |
 | 8 | **Financial reconciliation passed** | ✅ **SATISFIED** | **46 identities: 44 pass, 2 explained, 0 vacuous, 0 failures**, on a coherent end-to-end book in its own database. The two explained are composition differences, not discrepancies, and are named |
@@ -150,10 +176,14 @@ result on this one:
 | Opening a business from nothing | `E2E_OPENING_BUSINESS=1 … --project=opening-business` | **19 passed** |
 | Fresh installation, membership | `--project=fresh-install` | **12 passed** |
 | Financial book | `npm run certify:financial` | **46 identities: 44 pass, 2 explained, 0 fail** |
-| Every database project | `npm run test:db` | **23 projects, 115 files, 2885 tests, 0 failures** |
+| Every database project | `npm run test:db` | **23 projects, 2,920 of 2,920, 0 failures** — and the identical 2,920 twice more: with the boundary reproduced by a session-timezone lever, and at the real boundary inside 21:00–24:00 UTC |
+| Date boundary, both sides | `npx vitest run --project=business-date-boundary` | **35 passed** — and **15 of 35 fail** with migration `20261208060000` held out, which is what makes it a regression test |
 | Unit and integration | `npx vitest run` | **3094 passed** |
 | Typecheck, lint, format | `tsc --noEmit`, `eslint`, `prettier --check` | clean |
 | Production build | `npm run build` | passes |
+
+| Business-date migration on a 236-only baseline | `scripts/pg-local.sh` to 236, then the one migration | **applies standalone, exit 0**, and **applies twice, exit 0** — the recovery case §14.2a depends on |
+| Manual PDFs | `node scripts/build-manual-pdfs.mjs --out …` | **10 PDFs, 160 pages, 107 images**, each verified with `pdfjs` |
 
 **Total browser scenarios run on this head: 166**, each on an isolated database of its own.
 None is a mock, a stub or a service-role shortcut; every one signs in through the real login
@@ -175,8 +205,11 @@ Listed so that no reader can take this checklist for more than it is:
   certification, and this document does not declare it on Claude 2's behalf.
 - **Not** that the P7X result is independent. §5 assigns that execution to Claude 3. The 43 of
   43 was run by the author of the integration, which is weaker evidence.
-- **Not** that the four gates are green on the release commit. Three are green on `9f3e9f2`;
-  the fourth is running, and the release commit is not yet pushed.
+- **Not** that a gate ran on the candidate SHA in the window. All four gates are green on the
+  candidate `7db8b2d` (run 47996216171), and all four are green inside the 21:00–24:00 UTC
+  window on `dcaf7a9` (run 48163749524) — a **different SHA**, three documentation commits
+  later. The in-window claim rests on the two trees' shipping files being byte-identical, which
+  is checked and shown in §5, not on the two SHAs being the same. They are not.
 - **Not** that production is at migration 236. Never read.
 - **Not** that a production apply will succeed. Rehearsed on local PostgreSQL 16 with the
   harness's Supabase shim; a hosted apply additionally involves real `auth`, real `storage`,
@@ -193,7 +226,7 @@ Listed so that no reader can take this checklist for more than it is:
 | --- | --- |
 | Reading "43 of 43" as independent acceptance | It is not. §5 assigns independent execution of P7X to Claude 3, and no contact has been made. A suite run by whoever performed the integration can only show that nothing it checks is broken; it cannot be the independent check the order asks for |
 | Calling a failing test a defect, or a passing stack a verified one | A first P7X run reported three failures that were a stale fixtures manifest, not the application — and they read exactly like an F17 defect. The converse trap is the same size: a suite that "passes" against fixtures from another database has verified nothing. Check that the manifest and the database agree before believing either answer |
-| Marking condition 5 green from a gate on an earlier SHA | Three gates are green on `9f3e9f2` and the documentation commits after it are unpushed. A gate conclusion belongs to a SHA. Quoting one for a commit it never ran on is how an unverified release gets called verified |
+| Marking condition 5 green from a gate on a different SHA | **A gate conclusion belongs to a SHA**, and quoting one for a commit it never ran on is how an unverified release gets called verified. This checklist does quote a gate across SHAs, once, and the justification is written out rather than assumed: the candidate is `7db8b2d`, the in-window run 48163749524 was on `dcaf7a9`, and the commits between them touch documentation and three `work/` JSON result files only. The check that licenses it, which any reader can repeat: <br><br>`git diff --stat 7db8b2d..dcaf7a9 -- src supabase tests scripts package.json package-lock.json next.config.ts playwright.config.ts vitest.config.ts .github` <br><br>returns **no output** — so `src`, `supabase`, `tests`, `scripts`, every config and the workflow definitions themselves are byte-identical, and the gates compiled and ran the candidate's code. Note the limit: this licenses quoting the gate *for the same code*, not calling the two commits the same release. The candidate remains `7db8b2d`. If a future reader finds that command returns anything at all, this row's permission is void |
 | Releasing without condition 12 | There is no down migration. `PRODUCTION-RELEASE-PLAN.md` §0 counts it: 55 functions and 11 views replaced, 14 triggers and 4 RLS policies dropped and re-created. Redeploying the old application does not put any of that back |
 
 ---
@@ -205,10 +238,10 @@ No condition is marked satisfied by whoever did the work on it alone.
 | Condition | Who signs | What they are signing |
 | --- | --- | --- |
 | 1 | Independent check, **not** the integrator | The evidence in §3 re-measured by someone who did not perform the merge |
-| 2 | **Done** — this session | Ten conflicts resolved and recorded; both histories preserved; 257 migrations, no duplicate timestamps |
+| 2 | **Done** — this session | Ten conflicts resolved and recorded; both histories preserved; **258** migrations (257 at integration, plus the business-date correction), no duplicate timestamps |
 | 3 | **Done** — this session | F9-02 and F9-03 closed; `PHASE-9-AUDIT.md` verdict PASS |
 | 4 | **Done** — this session, 69 of 69 with C-04 executed | Plus P7X 43 of 43, which still needs Claude 3's independent run |
-| 5 | Release operator | Four conclusions, on the pushed release SHA, quoted |
+| 5 | Release operator | Four conclusions, on the pushed release SHA, quoted — and the SHA each one ran on named, per §5's row on quoting a gate across SHAs |
 | 6, 7, 8 | **Done** — this session, on this head | To be re-confirmed on the final release commit |
 | 9 | Release operator | **After** reading the production ledger (`PRODUCTION-PREFLIGHT.md`) |
 | 10 | Independent reviewer | P7X-25 is corrected and verified in the merged tree; what remains is the client accepting the two recorded findings in writing |
@@ -219,34 +252,32 @@ No condition is marked satisfied by whoever did the work on it alone.
 
 ## 7. What has to happen, in order
 
-Steps 1 to 6 of the previous version of this list are done. What is left:
+**Everything that was anyone's but the client's is done.** The three mechanical items this
+section used to lead with — verifying the two withdrawal-fee test fixes, pushing the held
+commits to name a candidate, and getting four green gates on it — are all closed, and so is the
+item that was discovered after them, the timezone defect. What is left is four client decisions
+and one read, in this order:
 
-1. **The two test defects the `browser` gate found are verified fixed.** Diagnosed, reproduced
-   locally and corrected; a full local `desktop` run is the verification. Both were caused by
-   the withdrawal fee correction and neither is a fault in the application —
-   `integration/STEP-6-WITHDRAWAL-FEE.md`.
-2. **The held commits are pushed**, and the resulting SHA is named the release candidate. They
-   were held while the gate on `9f3e9f2` ran, so as not to cancel it under the branch's
-   `cancel-in-progress` concurrency group — the client's §2 says not to cancel CI through
-   unnecessary documentation pushes.
-3. **The four gates are confirmed green on that SHA**, and condition 5 closes. This is the last
-   item that is anyone's but the client's. Until that run is green, the release candidate is
-   unverified by CI, whatever the local runs say.
-4. **The client decides the recovery point** — `PRODUCTION-RELEASE-PLAN.md` §7. This has been
+1. **The client decides the recovery point** — `PRODUCTION-RELEASE-PLAN.md` §7. This has been
    available to start since before the integration began and is still not done. It is the item
    protecting the **28 live function bodies** that redeploying cannot restore.
-5. **The client reads and approves the release plan** — condition 12.
-6. **The client authorizes read-only contact with production**, and `PRODUCTION-PREFLIGHT.md`
+2. **The client reads and approves the release plan** — condition 12.
+3. **The client authorizes read-only contact with production**, and `PRODUCTION-PREFLIGHT.md`
    is run — the read that turns "production is at 236 migrations" from an assumption into a
-   fact. Nothing in it has been executed.
-7. **The client approves the manual wording**, if the printed manuals are part of the delivery.
-   The renderer is built and proven on all nine; it deliberately refuses to generate into the
-   repository until that approval exists.
-8. **Then** the release, by `PRODUCTION-RELEASE-PLAN.md`, start to finish, with its record —
+   fact. Nothing in it has been executed. It now carries two checks it did not have: **P6**,
+   which counts the rows that would fail the four re-added `CHECK` constraints, and **P7**,
+   which records whether production's clock is inside the window at the moment of the apply.
+   P6 is the likeliest reason this release would stop, because PostgreSQL validates a re-added
+   constraint against every existing row.
+4. **The client approves the manual wording**, if the printed manuals are part of the delivery.
+   Under §6 of the closure order the wording review and PDF generation were authorized and are
+   done: **ten PDFs, 160 pages, 107 images**, verified page-by-page, with two obsolete
+   statements corrected. What remains is the client's acceptance of the wording, not work.
+5. **Then** the release, by `PRODUCTION-RELEASE-PLAN.md`, start to finish, with its record —
    under the separate authorization the client's §1 reserves for it.
 
-**Items 1 to 3 are mechanical. Items 4 to 7 are the client's, and four of them have been
-available to start for some time.**
+**All five remaining items are the client's**, and the first three have been available to start
+since before the integration began.
 
 ---
 
@@ -258,11 +289,11 @@ missing is no longer missing:
 | Option | What it is | Honest assessment |
 | --- | --- | --- |
 | **A. Demonstrate the full integrated system** | The integration head on a demonstration installation, walked through Phase 10's Scenarios A–G and the Phase 7 Agency journey — business setup, capital, a customer, a loan from draft to closed, a member, registering a provider category and a payment method, the controls refusing, the books reconciling | **Recommended.** Everything is now in it, Agency registration included, and it is evidenced: 166 browser scenarios on this head, 69 of 69 lifecycle, 43 of 43 P7X, 46 financial identities |
-| **B. Release to production on Wednesday** | A real deployment of the integrated system | **Available on conditions, and not otherwise.** It needs the fourth gate on the release commit, an approved recovery point, and the read-only preflight. The first is hours; the other two are the client's and have not started. Without a recovery point this should be refused, and this document is built to refuse it |
+| **B. Release to production on Wednesday** | A real deployment of the integrated system | **Available on two conditions, and not otherwise.** The CI condition is met — four green gates on the candidate, and four green again inside the vulnerable window, so there is no hour at which the release cannot be verified as it is cut. What is **not** met is an approved recovery point and the read-only preflight, both the client's, neither started. Without a recovery point this should be refused, and this document is built to refuse it |
 | **C. Release without reading production first** | Applying 22 pending migrations to a database nobody has inspected | **Not available**, and the client's own order says so: *"Do not assume the database still contains exactly 236 migrations or no operational records."* 28 function bodies would be overwritten by migrations an application rollback does not reverse |
 
 **The recommendation is A on Wednesday, with B as soon as the recovery point and the preflight
-are done** — which could be the same week. This is a materially better position than the
+are done** — which could be the same week, since neither is development work. This is a materially better position than the
 previous assessment, where C was the only way to deliver Phase 7 at all and A meant showing the
 client a system without the Agency work they had asked for.
 
@@ -270,3 +301,95 @@ The client's §9 remains the reason for the shape of this answer: *"Do not sacri
 verification, authorization or regression coverage to meet the deadline."* Nothing here has
 been sacrificed. What is outstanding is two decisions and a read, and none of the three is
 something that can be done on the client's behalf.
+
+---
+
+## 9. The two superseded verdicts, kept verbatim
+
+This checklist has carried three verdicts in two days. The order requires the history of both
+development tracks to be preserved, and a go/no-go that quietly replaces its own earlier
+conclusions is worse evidence than one that shows them. Both earlier verdicts are reproduced
+here exactly as they were written, from `043cdb3` and `d343334`.
+
+Reading them in order is the honest account of this release: a NO-GO that was *"one gate away"*,
+then a NO-GO that had found a real defect the first one had missed entirely, then the present
+verdict in which that defect is corrected and what remains belongs to the client.
+
+### 9.1 First assessment — 7 December, commit `043cdb3`
+
+> # NO-GO for deployment — and software certification is one gate away
+>
+> **Of the twelve mandatory conditions: six are satisfied outright, three are satisfied with a
+> stated qualification, and three are not satisfied.**
+>
+> The three that are not satisfied are of two different kinds, and the distinction matters:
+>
+> - **Condition 5** is mechanical. Three of the four gates are green on `9f3e9f2`; the `browser`
+>   gate is still running, and three documentation commits are not yet pushed, so **the final
+>   release commit does not exist yet**. This closes by itself, with a gate run and no further
+>   work.
+> - **Conditions 11 and 12 are the client's**, and neither can be closed from here. Condition 12
+>   is approval of the release and recovery procedures. Condition 11 is measured *at* the
+>   release, not before it.
+>
+> **Nothing on this list is now waiting on development work.** The integration is complete, both
+> development histories are preserved, Phase 9 and Phase 10 are finished, and the P7X acceptance
+> suite passes 43 of 43 on this head. What remains is one gate run, two client decisions, and a
+> production database that has still never been read.
+
+**What was wrong with it.** It said *"Nothing on this list is now waiting on development work"*
+and called condition 5 *"mechanical"*, closing *"by itself, with a gate run and no further
+work."* That was false, and not by a small margin: a release-blocking defect in the released
+software was sitting behind that gate. It was missed because every run until then had happened
+outside 21:00–24:00 UTC. **No diff would have shown it; only the clock did.**
+
+### 9.2 Second assessment — 7 December, commit `d343334`
+
+> # NO-GO — and one blocking defect has been found that no diff would have shown
+>
+> **Of the twelve mandatory conditions: six are satisfied outright, two are satisfied with a
+> stated qualification, and four are not satisfied.**
+>
+> The four that are not satisfied are of three different kinds, and the distinction matters:
+>
+> - **Condition 10** is a real, pre-existing, release-blocking defect, described below and in
+>   §12b of the handover. It is the one item of development work left, and it holds condition 5
+>   shut behind it.
+> - **Condition 5** is otherwise close. Three of the four gates are
+>   green on `9f3e9f2`; the `browser` gate came back **red on two tests**, both of them test
+>   defects caused by the withdrawal fee correction rather than faults in the application. Both
+>   are reproduced, fixed and under verification. **It is not closed until a gate run on the
+>   pushed release commit is green.**
+> - **Conditions 11 and 12 are the client's**, and neither can be closed from here. Condition 12
+>   is approval of the release and recovery procedures. Condition 11 is measured *at* the
+>   release, not before it.
+>
+> **One defect is open, and it is not in the integration.** Between 21:00 and 24:00 UTC the
+> database's `CURRENT_DATE` disagrees with the business date, which refuses every recovery
+> action and makes 11 database tests fail. It is pre-existing, it is release-blocking, and it
+> means **a green gate can be obtained by running at a convenient hour** — so condition 5 must
+> not be read as satisfied without knowing when the run happened. §12b of the handover has the
+> evidence and the two candidate remedies; neither is a change to make overnight in money
+> arithmetic.
+>
+> Otherwise the integration is complete, both development histories are preserved, Phase 9 and
+> Phase 10 are finished, and P7X passes 43 of 43 on this head. The browser gate's two failures
+> were in tests and their fixes are in tests.
+
+**What it got right, and what it still could not claim.** It found the defect, refused to call
+condition 5 satisfied on a convenient-hour green, and warned in advance that a late-enough run
+would go green without anything being fixed. That warning is the reason the present assessment
+runs the gates *inside* the window rather than arguing about them: the objection was recorded
+before the evidence existed, so the evidence had to meet it.
+
+### 9.3 What changed between the second and the present verdict
+
+| | |
+| --- | --- |
+| The defect | corrected by one forward-only migration, `20261208060000`, eleven expressions in ten schema objects, each purpose-checked individually |
+| Where the defect lives | **confirmed present in the released baseline** by reading the four `CHECK` constraints out of a 236-migration database — not inferred from the merged head |
+| The database suite | **2,920 of 2,920** at UTC, in the reproduced window, and at the real boundary |
+| The boundary regression | 35 tests, both sides, **15 of 35 fail with the migration held out** |
+| The gates | four green at 05:41 UTC, and **four green wholly inside 21:00–24:00 UTC** (run 48163749524) |
+| Conditions moved | 5 and 10 to satisfied; 1 and 9 restated as qualified rather than unsatisfied |
+| Conditions that did **not** move | 11 and 12 — both the client's, neither closable from here |

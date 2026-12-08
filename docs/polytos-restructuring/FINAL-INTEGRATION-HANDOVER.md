@@ -1070,6 +1070,12 @@ run **48163749524** executed there rather than at a comfortable hour.
 | security release rehearsal (PostgreSQL 17, real Auth) | **success** | 21:23:27 UTC |
 | checks, unit/integration, build | **success** | 21:24:04 UTC |
 | **database (real PostgreSQL)** | **success** | **21:26:41 UTC** |
+| **browser E2E (production build, fresh seed)** | **success** | **21:58:23 UTC** |
+
+All four started at 21:18:5x and the last finished at 21:58:23. **Every gate began and ended
+inside the window** — there was no part of this run that happened at a comfortable hour. The
+browser gate is the long pole at 39 minutes and it is the one that could have crossed midnight
+UTC; it did not come close, finishing just under two hours before it.
 
 The `database` gate is the one that matters: it went red in this window **twice**, on two of
 Claude 3's commits that changed documentation and nothing else. It is now green in the same
@@ -1099,10 +1105,23 @@ and `agency.write`'s two free-date walks), now go through one helper, `businessD
 `tests/e2e/specs/fixtures.ts`, which asks the database. `reports.spec.ts` was already correct —
 it computes the day in `Africa/Kampala` with `Intl` — and is untouched.
 
-**Still outstanding, and stated plainly:** the browser gate has not yet been run with the
-corrected specs, in the window or out of it. Until it has, the three `security-recovery`
-failures are explained and addressed but not demonstrated closed, and this section does not
-claim otherwise.
+**Now demonstrated closed.** That paragraph previously said the browser gate had not yet been
+run with the corrected specs and that the three `security-recovery` failures were therefore
+explained but not demonstrated closed. Run **48163749524** was that run, and it was inside the
+window: `dcaf7a9` carries `businessDay(offset)` in `tests/e2e/specs/fixtures.ts:476` and
+`security-recovery.write.spec.ts` importing it on line 2, so the gate exercised the corrected
+specs and not the old ones.
+
+| | |
+| --- | --- |
+| Result | **1,562 passed, 194 skipped, 0 failed** |
+| Started / finished | 21:18:56 → 21:58:23 UTC — wholly inside the window |
+| `security-recovery.write.spec.ts` | **ran, every test passed**, 21:42:12–21:42:3x UTC — not among the 194 skipped |
+
+The 194 skipped are the projects the production-build gate does not configure, chiefly
+`document-storage`'s 23 tests with no `E2E_STORAGE_URL`; that gap is stated in §5 and is
+unchanged by this run. The three failures §12.6 attributed to the window are gone, in the
+window, with the clock that produced them.
 
 ---
 
@@ -1235,7 +1254,7 @@ hidden, and neither is integration or verification work.
 | Financial reconciliation | **pass** — 46 identities, 44 pass, 2 explained, 0 vacuous, 0 fail | |
 | Security verification | **pass** — no unreviewed privileged exposure | |
 | Production build | **pass** | |
-| **Four GitHub Actions gates** | **all four green on `7db8b2d`** — browser 1,756 tests, 1,562 passed, 194 skipped, 0 failed | |
+| **Four GitHub Actions gates** | **all four green on `7db8b2d`** (run 47996216171, 05:41 UTC) **and all four green inside the 21:00–24:00 window** on `dcaf7a9` (run 48163749524, 21:18:55 → 21:58:23 UTC), whose shipping tree is byte-identical — browser 1,756 tests, 1,562 passed, 194 skipped, 0 failed in both | |
 | Full browser regression | **pass**, and the first run of the corrected specs | |
 | Core Phase 10 acceptance | **68 passed, 1 skipped, 0 failed** on the candidate; **69 of 69** where a container runtime existed | |
 | `fresh-install` | **12 of 12**, on an installation of its own | |
@@ -1249,11 +1268,29 @@ hidden, and neither is integration or verification work.
 | **Real document upload** | **not re-certified on this candidate** — no Docker daemon in this container, and the browser gate does not set `E2E_STORAGE_URL`, so its 23 tests are skipped there. Certified at an earlier commit where a container runtime existed. `20261208060000` contains no reference to storage, a bucket or an object | |
 
 **What "certified" does and does not mean here.** It means every suite the order names has been
-run on this tree and its result reported with the skips named. It does not mean the gates proved
-the 21:00–24:00 window: that run was at 05:41 UTC, §12b warned in advance that a late-enough run
-goes green without anything being fixed, and the window evidence is the in-window database run
-and the boundary suite instead — with a live wall-clock confirmation scheduled for 21:10 UTC
-tonight. And it does not mean the Phase 7 branch was formally certified by Claude 2, which was
+run on this tree and its result reported with the skips named.
+
+It now also means the gates proved the 21:00–24:00 window, which §13 previously stated it did
+**not** mean. §12b had warned in advance that a late-enough run goes green without anything
+being fixed, so a 05:41 UTC pass was the weaker claim and was reported as such. That caveat is
+discharged: run **48163749524** ran all four gates wholly inside the window and all four were
+green, and the only differences between its tree `dcaf7a9` and the candidate `7db8b2d` are
+documentation and three `work/` result files —
+
+```
+git diff --stat 7db8b2d..dcaf7a9 -- src supabase tests scripts package.json \
+    package-lock.json next.config.ts playwright.config.ts vitest.config.ts .github
+(no output)
+```
+
+— so `src`, `supabase`, `tests`, `scripts`, every config and the workflows themselves are
+**byte-identical**. The in-window gates are therefore gates on the candidate's own code, not on
+a near neighbour of it. §12b's record of the exposure stands as the history of how the claim was
+earned; it is no longer the limit of it.
+
+What certification still does **not** mean: that real document upload was re-certified on this
+candidate (no container runtime here — §5 and the table above), that P7X was run here (it is
+Claude 3's by §4), or that the Phase 7 branch was formally certified by Claude 2, which was
 Claude 2's declaration to make and was never made.
 
 ---
@@ -1282,7 +1319,14 @@ gate away"*, and the gate was the honest blocker. The gate is green; the clock d
 reddening it is corrected, verified on both sides of the boundary, and confirmed to exist in the
 *released* baseline rather than to have come from the integration; the manuals are reviewed and
 issued; and the preflight now carries two checks it did not have, one of which is the likeliest
-reason this release would stop.
+reason this release would stop. The gate is now green **inside the vulnerable window as well**,
+on a tree whose shipping files are byte-identical to the candidate's — §13.
+
+**One operational consequence, for whoever schedules the deployment.** Until today the release
+had to avoid 21:00–24:00 UTC, because in those hours CI could not go green and therefore the
+release could not be verified at the moment it was cut. That constraint is lifted: the window is
+no longer a reason to delay or to pick an hour. The three NO-GO items below are about the
+database and the client's decisions, and none of them is time-of-day sensitive.
 
 So the NO-GO rests on three items, **two of which are decisions only the client can make**, and
 the third is a command that cannot be run until the first of those decisions is given. None is a
