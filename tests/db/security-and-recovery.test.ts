@@ -622,8 +622,8 @@ describeDb('security and recovery', () => {
       await query(
         `insert into public.loan_recovery_actions
            (loan_id, action_kind, notes, action_date, promised_amount, promised_on)
-         values ($1, 'promise', 'Will pay 50,000 today', current_date, 50000,
-                 current_date)`,
+         values ($1, 'promise', 'Will pay 50,000 today',
+                 public.business_date(), 50000, public.business_date())`,
         [loanId],
       );
 

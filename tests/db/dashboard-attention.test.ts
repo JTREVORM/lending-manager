@@ -82,7 +82,7 @@ async function workload(): Promise<{
     `select
        count(*) filter (
          where open_promise_status = 'pending'
-           and open_promise_on = current_date
+           and open_promise_on = public.business_date()
        )::text as due_today,
        count(*) filter (where open_promise_status = 'broken')::text as broken,
        count(*) filter (where overdue_follow_up_on is not null)::text as follow_ups,
@@ -119,8 +119,12 @@ describeDb('the dashboard’s attention figures', () => {
       // rule Phase 13 put in, and the reason this test needs two borrowers.
       const scenario = await createLoanScenario();
       const other = await createLoanScenario();
-      const today = await queryOne<{ d: string }>(`select current_date::text as d`);
-      const later = await queryOne<{ d: string }>(`select (current_date + 5)::text as d`);
+      const today = await queryOne<{ d: string }>(
+        `select public.business_date()::text as d`,
+      );
+      const later = await queryOne<{ d: string }>(
+        `select (public.business_date() + 5)::text as d`,
+      );
 
       const soon = await createDraftLoan(scenario.clientId);
       await disburseLoan(soon, scenario);
@@ -166,7 +170,9 @@ describeDb('the dashboard’s attention figures', () => {
 
     it('counts a promise whose date has passed unpaid as broken', async () => {
       const scenario = await createLoanScenario();
-      const past = await queryOne<{ d: string }>(`select (current_date - 3)::text as d`);
+      const past = await queryOne<{ d: string }>(
+        `select (public.business_date() - 3)::text as d`,
+      );
 
       const loanId = await createDraftLoan(scenario.clientId);
       await disburseLoan(loanId, scenario);
@@ -195,7 +201,9 @@ describeDb('the dashboard’s attention figures', () => {
       const { postPayment } = await import('../helpers/payment-fixtures');
 
       const scenario = await createLoanScenario();
-      const past = await queryOne<{ d: string }>(`select (current_date - 3)::text as d`);
+      const past = await queryOne<{ d: string }>(
+        `select (public.business_date() - 3)::text as d`,
+      );
 
       const loanId = await createDraftLoan(scenario.clientId);
       await disburseLoan(loanId, scenario);
@@ -238,10 +246,10 @@ describeDb('the dashboard’s attention figures', () => {
 
       const scenario = await createLoanScenario();
       const yesterday = await queryOne<{ d: string }>(
-        `select (current_date - 1)::text as d`,
+        `select (public.business_date() - 1)::text as d`,
       );
       const tomorrow = await queryOne<{ d: string }>(
-        `select (current_date + 1)::text as d`,
+        `select (public.business_date() + 1)::text as d`,
       );
 
       const loanId = await createDraftLoan(scenario.clientId);
@@ -283,9 +291,11 @@ describeDb('the dashboard’s attention figures', () => {
   describe('follow-ups', () => {
     it('counts a date that has passed, and stops once something is recorded', async () => {
       const scenario = await createLoanScenario();
-      const past = await queryOne<{ d: string }>(`select (current_date - 2)::text as d`);
+      const past = await queryOne<{ d: string }>(
+        `select (public.business_date() - 2)::text as d`,
+      );
       const future = await queryOne<{ d: string }>(
-        `select (current_date + 7)::text as d`,
+        `select (public.business_date() + 7)::text as d`,
       );
 
       const loanId = await createDraftLoan(scenario.clientId);
@@ -329,7 +339,9 @@ describeDb('the dashboard’s attention figures', () => {
       const chasedScenario = await createLoanScenario();
       const quietScenario = await createLoanScenario();
 
-      const today = (await queryOne<{ d: string }>(`select current_date::text as d`)).d;
+      const today = (
+        await queryOne<{ d: string }>(`select public.business_date()::text as d`)
+      ).d;
 
       const chased = await createDraftLoan(chasedScenario.clientId);
       await disburseLoan(chased, chasedScenario);
