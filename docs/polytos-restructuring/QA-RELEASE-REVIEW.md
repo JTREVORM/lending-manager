@@ -71,7 +71,8 @@ corrected rather than deleted.
 >    in Kampala**, the two clocks disagree by a day and the database refuses dates the
 >    application itself produced. For those three hours an officer cannot record a
 >    recovery action at all — no call, no visit, no promise to pay, no correction —
->    and what they see is a raw constraint violation. I found it because the
+>    and what they are told is *"The loan does not satisfy the rules configured for
+>    it."* — which names the wrong thing and offers no way out. I found it because the
 >    `database` gate went red on a commit of mine that changed two documentation
 >    files; **QA-D9** is the test-side half of the same boundary, and I have corrected
 >    that half here, in four lines. The fix for QA-D8 is a one-line migration, which
@@ -228,7 +229,7 @@ test, and it was found after the release candidate was certified.
 | 3 | **QA-D6** — the acceptance suite read registers before its own writes landed | High, for certification | **Corrected.** It never affected the application. It did affect what was believed about it |
 | 4 | **QA-D3** — no per-service tariff | Low, specification | **No.** Deferred by the client, with five requirements approved and verified in its place |
 | 5 | **QA-D7** — the browser gate is red on two **test** defects | **Blocking for condition 5** | **Yes, until the gate is green.** Neither is an application defect. Both are Track B's or the integration's to fix; see §7 |
-| 6 | **QA-D8** — four constraints judge a business date by the UTC clock | **High. An application defect** | **Yes.** For three hours of every Kampala morning the recovery file refuses every write, with a raw constraint violation. One migration fixes it; §6 of my order forbids me to apply it. See §8 |
+| 6 | **QA-D8** — four constraints judge a business date by the UTC clock | **High. An application defect** | **Yes.** For three hours of every Kampala morning the recovery file refuses every write, and tells the officer only that *"the loan does not satisfy the rules configured for it"*. One migration fixes it; §6 of my order forbids me to apply it. See §8 |
 | 7 | **QA-D9** — the database gate's fixtures date their writes with `current_date` | High, for certification | **Corrected here, in four lines.** Took the gate from 11 failures to 1 inside the window; the last one is QA-D8. 42 of 91 test files carry the same latent mix. See §9 |
 | 8 | A duplicate, unused OD-5 vocabulary in `lib/domain/agency.ts` | Cosmetic | **No.** Pre-existing dead code; delete it when convenient (§3) |
 

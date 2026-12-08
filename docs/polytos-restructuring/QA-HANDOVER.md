@@ -366,13 +366,19 @@ no choice. `components/loans/loan-recovery-panel.tsx:314` submits
 from `app/(app)/loans/[loanId]/page.tsx:586`; `businessDateSchema`
 (`lib/validation/common.ts:470`) checks the **format only**. So for those three hours the
 form submits the business date, the database refuses it, and no recovery action can be
-recorded at all — no call, no visit, no promise to pay, no correction — with a raw
-constraint violation rather than a business message:
+recorded at all — no call, no visit, no promise to pay, no correction. PostgreSQL says
 
 ```
 error: new row for relation "loan_recovery_actions"
        violates check constraint "loan_recovery_actions_action_date_not_future"
 ```
+
+and the officer is shown none of that: `23514` maps through `mapDatabaseError`
+(`lib/db-errors.ts:123`) to a `BusinessRuleError` reading **"The loan does not satisfy
+the rules configured for it."** That is the right instinct about leaking row values and
+the wrong sentence for this case — it names a loan when the officer was recording a
+telephone call, and it offers nothing to change, because there is nothing they *can*
+change. The message is not the defect, but it is why nobody has reported the defect.
 
 `loan_collateral.valued_on` is typed rather than pre-filled, so it needs the officer to
 enter their own calendar date, which is the natural thing to enter. The two loan
