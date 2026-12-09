@@ -182,9 +182,18 @@ test.describe('Phase 5 — the capital screen at every width', () => {
       await expectNoErrorBoundary(page);
 
       // The screen says who does what next, rather than leaving an Owner to
-      // guess why a figure has not appeared. §5 of the brief.
+      // guess why a figure has not appeared. §5 of the brief. Since the
+      // sole-officer rule it also says what happens when there is nobody else
+      // to confirm an entry, which is the case this business is in.
       await expect(
-        page.getByText(/Recorded by a Manager, verified by an Owner or Administrator/i),
+        page.getByText(
+          /An entry recorded by a Manager is confirmed by an Owner or Administrator/i,
+        ),
+      ).toBeVisible();
+      await expect(
+        page.getByText(
+          /where you are the only officer who can confirm, you confirm your own/i,
+        ),
       ).toBeVisible();
 
       const overflow = await page.evaluate(

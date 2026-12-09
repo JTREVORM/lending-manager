@@ -973,25 +973,23 @@ test.describe('Phase 5 — capital and opening financial setup', () => {
     }) => {
       // Reversing the posted cash voucher from scenario 2.
       //
-      // ## Why this scenario needs a second officer, and what that proves
+      // ## What this scenario proves, on both sides of the rule
       //
-      // `reverse_capital_funding()` refuses the officer who verified the
-      // entry, and `capital:reverse` belongs to the Owner alone. The harness
-      // seeds the business the client described — one Owner, one Manager, one
-      // Secretary — so the Owner who posted this entry is the only person
-      // holding the capability, and cannot use it on this row.
+      // `capital:reverse` belongs to the Owner alone, and this entry was
+      // verified by that Owner. The harness seeds the business the client
+      // described — one Owner, one Manager, one Secretary — so under an
+      // unconditional separation of duties every posted capital entry was
+      // permanently uncorrectable. The rule is conditional now: the officer
+      // is refused while somebody else holds the capability, and allowed
+      // when nobody else does.
       //
-      // Before Phase 5 the register offered them a "Reverse" button anyway
-      // and the database refused it. The first half of this test asserts the
-      // prevention that replaced it. The second half provisions a second
-      // Administrator — fixture setup, which the brief permits — signs them
-      // in through the real login form, and reverses through the browser, so
-      // the accounting treatment of an *authorised* reversal is proved rather
-      // than assumed.
-      //
-      // That a second Owner or Administrator account is needed for any
-      // reversal at all is a business decision, and the handover puts it to
-      // the client rather than settling it here.
+      // The first half asserts the control is offered while that Owner is
+      // the only holder. The second provisions a second Administrator —
+      // fixture setup, which the brief permits — and asserts the same row
+      // stops offering it, with nothing reconfigured. It then signs that
+      // officer in through the real login form and reverses through the
+      // browser, so the accounting treatment of an *authorised* reversal is
+      // proved rather than assumed.
       const posted = await latestByNote<{
         funding_number: string;
         amount: string;
@@ -1006,15 +1004,44 @@ test.describe('Phase 5 — capital and opening financial setup', () => {
       const cashBefore = await balanceOf('1010');
       const equityBefore = await balanceOf('30');
 
-      // --- The officer who verified it is told why, and offered nothing ----
+      // --- What the verifying officer is offered follows the staffing ------
+      // Branches for the reason scenario 15 sets out: in the client's
+      // business the Owner is the only holder of `capital:reverse`, but in
+      // the full regression suite another spec may already have created an
+      // active `owner_admin` of its own. The premise is established rather
+      // than assumed, and either way the second half below proves the control
+      // is taken away once a second officer exists.
       await visit(page, '/finance/capital');
       const ownRow = page.locator('article').filter({ hasText: posted.funding_number });
       await expect(ownRow).toHaveCount(1);
-      await expect(
-        ownRow.getByText(/You verified this entry, so you cannot reverse it/i),
-      ).toBeVisible();
-      await expect(ownRow.getByRole('button', { name: /^Reverse$/ })).toHaveCount(0);
-      await evidence(page, '18a-reversal-withheld-from-verifier', 'phase-5');
+
+      const reversers = await queryHarnessOne<{ others: string }>(
+        `select count(distinct ur.profile_id)::text as others
+           from public.user_roles ur
+           join public.profiles p on p.id = ur.profile_id
+           join public.role_permissions rp on rp.role_key = ur.role_key
+          where rp.permission_key = 'capital:reverse'
+            and p.status = 'active'
+            and p.id <> (select id from public.profiles where phone = $1)`,
+        [fixtures.staff.owner],
+      );
+      const reverseWithheld = ownRow.getByText(
+        /another Owner can reverse it, so the reversal is theirs/i,
+      );
+      const reverseButton = ownRow.getByRole('button', { name: /^Reverse$/ });
+
+      if (Number(reversers.others) === 0) {
+        // Nobody else holds `capital:reverse`, so refusing would leave this
+        // posted entry permanently uncorrectable. The control is offered.
+        await expect(reverseButton).toBeVisible();
+        await expect(reverseWithheld).toHaveCount(0);
+        await evidence(page, '18a-reversal-offered-to-the-sole-officer', 'phase-5');
+      } else {
+        // Somebody else can, so the reversal is theirs and this row says so.
+        await expect(reverseWithheld).toBeVisible();
+        await expect(reverseButton).toHaveCount(0);
+        await evidence(page, '18a-reversal-withheld-from-verifier', 'phase-5');
+      }
 
       // --- A second Administrator, provisioned as a fixture ----------------
       // Created exactly the way the harness creates its own staff: an
@@ -1045,6 +1072,24 @@ test.describe('Phase 5 — capital and opening financial setup', () => {
         ],
       );
       expect(second.profile_id).not.toBe('');
+
+      // --- And withheld again, now that somebody else holds it ------------
+      // The same row, the same officer, the same page. The only thing that
+      // changed is that a second active Administrator exists, and that is
+      // enough to put the check back in somebody else's hands.
+      await visit(page, '/finance/capital');
+      const ownRowNow = page
+        .locator('article')
+        .filter({ hasText: posted.funding_number });
+      await expect(
+        ownRowNow.getByText(/another Owner can reverse it, so the reversal is theirs/i),
+      ).toBeVisible();
+      await expect(ownRowNow.getByRole('button', { name: /^Reverse$/ })).toHaveCount(0);
+      await evidence(
+        page,
+        '18b-reversal-withheld-once-a-second-officer-exists',
+        'phase-5',
+      );
 
       // `storageState: undefined` is the whole point of this call.
       //
@@ -1102,7 +1147,7 @@ test.describe('Phase 5 — capital and opening financial setup', () => {
           })
           .toBe('reversed');
 
-        await evidence(secondPage, '18b-authorised-reversal-posted', 'phase-5');
+        await evidence(secondPage, '18c-authorised-reversal-posted', 'phase-5');
       } finally {
         await context.close();
       }
@@ -1113,9 +1158,10 @@ test.describe('Phase 5 — capital and opening financial setup', () => {
         reversal_reason: string;
         reversed_by: string | null;
         verified_by: string | null;
+        sole_officer_reversed: boolean;
       }>(
         `select reversal_entry_id::text, reversal_reason,
-                reversed_by::text, verified_by::text
+                reversed_by::text, verified_by::text, sole_officer_reversed
            from public.capital_fundings where funding_number = $1`,
         [posted.funding_number],
       );
@@ -1124,6 +1170,8 @@ test.describe('Phase 5 — capital and opening financial setup', () => {
       // The separation of duties held: a different officer reversed it.
       expect(after.reversed_by).toBe(second.profile_id);
       expect(after.reversed_by).not.toBe(after.verified_by);
+      // Two officers did this, so nothing claims the sole-officer route.
+      expect(after.sole_officer_reversed).toBe(false);
 
       // A contra, not a deletion: the same accounts, the other way round.
       const original = await queryHarness<{
