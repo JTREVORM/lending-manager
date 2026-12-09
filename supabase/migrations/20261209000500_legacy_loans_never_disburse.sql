@@ -142,9 +142,19 @@ begin
     end if;
 
     v_cash := p_funding_account_id;
-
-    perform public.assert_spendable_account(p_funding_account_id, 'a loan disbursement');
   end if;
+
+  -- Both checks apply to whichever account the money is actually coming out
+  -- of, so they sit after the branch above has chosen it rather than inside
+  -- one arm of it. An earlier draft of this migration put the spendability
+  -- check inside the `else`, which left the default-account path unchecked,
+  -- and dropped the funds check altogether — which would have undone Decision
+  -- A (20261120000400_no_unfunded_payouts) for every ordinary loan, letting a
+  -- branch that had never been funded pay out and go straight into deficit.
+  perform public.assert_spendable_account(v_cash, 'funding');
+
+  -- Decision A, rule 1. The money has to be there, in this account, now.
+  perform public.assert_cash_funds_available(v_cash, r.principal_amount);
 
   return public.post_journal(
     r.branch_id,
@@ -199,6 +209,11 @@ $$;
 
 comment on function public.disburse_loan_legacy_guard() is
   'BEFORE UPDATE on loans: the disbursement stamps of a carried-over loan are history. Binds service_role too.';
+
+-- A trigger function is reached through the trigger, never called directly,
+-- so EXECUTE for the Data API roles is privilege nobody needs.
+revoke all on function public.disburse_loan_legacy_guard()
+  from public, anon, authenticated;
 
 create trigger loans_guard_legacy_disbursement
   before update on public.loans
@@ -396,6 +411,11 @@ $$;
 
 comment on function public.journal_entries_assert_one_opening() is
   'DEFERRED on journal_entries: a loan is opened on the ledger either by a disbursement this system made or by a carry-over from the previous register, never both.';
+
+-- A trigger function is reached through the trigger, never called directly,
+-- so EXECUTE for the Data API roles is privilege nobody needs.
+revoke all on function public.journal_entries_assert_one_opening()
+  from public, anon, authenticated;
 
 create constraint trigger journal_entries_assert_one_opening
   after insert on public.journal_entries

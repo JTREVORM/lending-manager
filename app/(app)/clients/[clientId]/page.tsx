@@ -29,13 +29,8 @@ import { getPaymentChannels } from '@/lib/data/finance';
 import { paymentMethodLabels } from '@/lib/domain/payment';
 import { listClientLoans } from '@/lib/data/reports';
 import { signedDocumentUrl } from '@/lib/storage/documents';
-import {
-  SEX_LABELS,
-  formatCalendarDate,
-  formatRecordedDate,
-  maskNin,
-} from '@/lib/domain/client';
-import { PhoneValue } from '@/components/ui/data-value';
+import { SEX_LABELS, formatRecordedDate, maskNin } from '@/lib/domain/client';
+import { DateValue, PhoneValue } from '@/components/ui/data-value';
 import { ActionLink, PageHeader } from '@/components/ui/page-header';
 
 export const metadata = { title: 'Client' };
@@ -198,14 +193,32 @@ export default async function ClientDetailPage({
                 <PhoneValue value={client.alternativePhone} />
               )}
             </Detail>
-            <Detail label="Sex">{SEX_LABELS[client.sex]}</Detail>
-            <Detail label="Date of birth">
-              {formatCalendarDate(client.dateOfBirth)}
+            {/*
+              Each of these can be null on a legacy-imported record: the paper
+              register carried a name and a loan and nothing else. They render
+              as missing rather than as a default, so nobody reads a value off
+              this page that nobody ever wrote down.
+            */}
+            <Detail label="Sex">
+              {client.sex === null ? (
+                <span className="text-text-muted">—</span>
+              ) : (
+                SEX_LABELS[client.sex]
+              )}
             </Detail>
-            <Detail label="Occupation">{client.occupation}</Detail>
+            <Detail label="Date of birth">
+              <DateValue value={client.dateOfBirth} />
+            </Detail>
+            <Detail label="Occupation">
+              {client.occupation ?? <span className="text-text-muted">—</span>}
+            </Detail>
             <Detail label="Business type">{client.businessType ?? '—'}</Detail>
-            <Detail label="Village or area">{client.villageArea}</Detail>
-            <Detail label="District">{client.district}</Detail>
+            <Detail label="Village or area">
+              {client.villageArea ?? <span className="text-text-muted">—</span>}
+            </Detail>
+            <Detail label="District">
+              {client.district ?? <span className="text-text-muted">—</span>}
+            </Detail>
             <Detail label="Registered">{formatRecordedDate(client.registeredAt)}</Detail>
 
             <Detail label="National Identification Number">

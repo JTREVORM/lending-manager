@@ -1,7 +1,33 @@
-import openpyxl, json, re, unicodedata
+"""Validate the legacy source register, row by row, into source-analysis.json.
+
+The register and everything derived from it carry 49 borrowers' names against
+their loan amounts, repayment history and outstanding debts. This repository is
+public, so none of it is committed: the register is supplied out of band and
+its derivatives are produced here and gitignored.
+
+    python3 -I scripts/legacy-import/validate-source.py [path-to-register.xlsx]
+
+With no argument it looks for the path in LEGACY_SOURCE_REGISTER, then at
+scripts/legacy-import/source-register.xlsx (gitignored). See the README in
+this directory.
+"""
+
+import openpyxl, json, re, unicodedata, os, sys
 from datetime import date
 
-SRC='scripts/legacy-import/source-register.xlsx'
+DEFAULT_SRC = 'scripts/legacy-import/source-register.xlsx'
+SRC = (sys.argv[1] if len(sys.argv) > 1
+       else os.environ.get('LEGACY_SOURCE_REGISTER') or DEFAULT_SRC)
+
+if not os.path.exists(SRC):
+    sys.exit(
+        f"error: the source register is not at {SRC}.\n"
+        "       It is deliberately not committed: it holds client personal and\n"
+        "       financial data and this repository is public. Put the file there,\n"
+        "       pass its path as an argument, or set LEGACY_SOURCE_REGISTER.\n"
+        "       See scripts/legacy-import/README.md."
+    )
+
 wb=openpyxl.load_workbook(SRC, data_only=True)
 ws=wb['Sheet1']
 

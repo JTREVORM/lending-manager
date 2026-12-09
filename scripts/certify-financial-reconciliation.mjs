@@ -753,8 +753,8 @@ async function loanBook() {
       ? big(legacyOpened.loans) === 0n
         ? 'every disbursed loan posted its disbursement journal'
         : `every disbursed loan is opened on the ledger: ${legacyOpened.loans} ` +
-            `carried-over loan(s) totalling ${legacyOpened.principal} by a ` +
-            `legacy_loan_opening entry, the rest by their disbursement journal`
+          `carried-over loan(s) totalling ${legacyOpened.principal} by a ` +
+          `legacy_loan_opening entry, the rest by their disbursement journal`
       : `${unposted.loans} disbursed loan(s) totalling ${unposted.principal} have neither a ` +
           `loan_disbursement nor a legacy_loan_opening entry — see the identity above`,
     subjects.loans,

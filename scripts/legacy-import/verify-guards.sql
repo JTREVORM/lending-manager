@@ -1,4 +1,13 @@
 \set ON_ERROR_STOP off
+-- ===========================================================================
+-- Guards T1-T8 for the legacy cutover.
+--
+-- The names passed to `import_legacy_loan` below are placeholders, not the
+-- borrowers'. T2, T3 and T4 are refused at the fingerprint and reconciliation
+-- checks, both of which run before the function looks a client up, so the name
+-- argument is never read and a real one would only put a borrower's name in the
+-- repository. Rows are identified by their source reference throughout.
+-- ===========================================================================
 \echo '=== T1. Re-running the whole import changes nothing (idempotency) ==='
 select count(*) as clients_before, (select count(*) from loans) as loans_before,
        (select count(*) from journal_entries) as entries_before,
@@ -12,15 +21,15 @@ select case when (select count(*) from clients) = :clients_before
 
 \echo ''
 \echo '=== T2. Re-importing a row with CHANGED figures is refused ==='
-select * from import_legacy_loan('xlsx:Sheet1:row5','Nabatta Shamim','2026-10-22'::date,150000,22500,172500,6000,120000,52500);
+select * from import_legacy_loan('xlsx:Sheet1:row5','HELD ROW 5','2026-10-22'::date,150000,22500,172500,6000,120000,52500);
 
 \echo ''
 \echo '=== T3. A row whose figures do not reconcile is refused (row 2 as recorded) ==='
-select * from import_legacy_loan('xlsx:Sheet1:row2','Nalemu Johaimu','2026-10-10'::date,300000,67500,367500,6000,323500,56000);
+select * from import_legacy_loan('xlsx:Sheet1:row2','HELD ROW 2','2026-10-10'::date,300000,67500,367500,6000,323500,56000);
 
 \echo ''
 \echo '=== T4. A row whose totals do not add up is refused (row 4 as recorded) ==='
-select * from import_legacy_loan('xlsx:Sheet1:row4','Tumusiime Godfrey','2026-10-22'::date,50000,150000,650000,10500,304500,345500);
+select * from import_legacy_loan('xlsx:Sheet1:row4','HELD ROW 4','2026-10-22'::date,50000,150000,650000,10500,304500,345500);
 
 \echo ''
 \echo '=== T5. Registering a NEW client with missing details is still refused ==='

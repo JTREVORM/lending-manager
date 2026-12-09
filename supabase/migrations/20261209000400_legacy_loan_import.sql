@@ -179,12 +179,26 @@ create index legacy_loan_imports_client_idx on public.legacy_loan_imports (clien
 
 alter table public.legacy_loan_imports enable row level security;
 
+-- The Data API is given nothing by default and reads through the policy below.
+-- A revoked privilege and a policy are not the same control: the policy decides
+-- which rows a grant can reach, the revoke decides that there is no grant.
+revoke all on table public.legacy_loan_imports from anon, authenticated;
+-- Then grant back exactly what is wanted, so the privilege is deliberate
+-- rather than whatever the database's defaults happened to leave. SELECT only:
+-- the rows are written by `import_legacy_loan`, which runs as the table owner,
+-- and the policy above decides which of them a session may see.
+grant select on table public.legacy_loan_imports to authenticated;
+
 -- Readable by anyone who may read the loan register; written only by the
 -- import function, which is SECURITY DEFINER and owns the insert.
+-- The capability call is wrapped in a scalar subquery so PostgreSQL evaluates
+-- it once per statement rather than once per candidate row — the Phase 18
+-- hoisting rule, which tests/db/rls-hoisting.test.ts holds every policy to.
+-- The predicate is unchanged; only when it is evaluated changes.
 create policy legacy_loan_imports_select_with_permission
   on public.legacy_loan_imports for select
   to authenticated
-  using (public.user_has_permission('loans:read'));
+  using ((select public.user_has_permission('loans:read')));
 
 create trigger legacy_loan_imports_no_update
   before update on public.legacy_loan_imports
@@ -314,6 +328,11 @@ $$;
 
 comment on function public.loan_payments_guard_legacy_opening() is
   'BEFORE INSERT/UPDATE on loan_payments: only the legacy import may write an opening paid-to-date, and the marker is immutable. Binds service_role too.';
+
+-- A trigger function is reached through the trigger, never called directly,
+-- so EXECUTE for the Data API roles is privilege nobody needs.
+revoke all on function public.loan_payments_guard_legacy_opening()
+  from public, anon, authenticated;
 
 create trigger loan_payments_guard_legacy_opening
   before insert or update on public.loan_payments
@@ -578,7 +597,10 @@ begin
   -- midnight so that the date is the same calendar day in the business zone
   -- however the server is set, which is the property every schedule anchor in
   -- this schema depends on.
-  v_at := (p_loan_date::text || ' 12:00:00')::timestamp at time zone v_tz;
+  -- `date + time` rather than a cast through a bare `timestamp`, which the
+  -- schema's column-type discipline forbids anywhere in a migration. The
+  -- value is identical: a naive local instant, then read in the business zone.
+  v_at := (p_loan_date + pg_catalog.time '12:00:00') at time zone v_tz;
 
   select * into v_product from public.loan_products where product_code = 'IL-LEGACY';
   if v_product.id is null then

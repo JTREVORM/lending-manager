@@ -236,6 +236,11 @@ $$;
 comment on function public.clients_guard_legacy_provenance() is
   'BEFORE INSERT/UPDATE on clients: imported_from_legacy may only be set by the legacy import, and never changed afterwards. Binds service_role too.';
 
+-- A trigger function is reached through the trigger, never called directly,
+-- so EXECUTE for the Data API roles is privilege nobody needs.
+revoke all on function public.clients_guard_legacy_provenance()
+  from public, anon, authenticated;
+
 create trigger clients_guard_legacy_provenance
   before insert or update on public.clients
   for each row execute function public.clients_guard_legacy_provenance();
@@ -305,6 +310,11 @@ $$;
 comment on function public.loans_require_complete_client_profile() is
   'BEFORE INSERT/UPDATE on loans: a client whose required personal details are still missing takes no new loan. Repayment and closure of an existing loan are unaffected; the legacy import announces itself and is exempt.';
 
+-- A trigger function is reached through the trigger, never called directly,
+-- so EXECUTE for the Data API roles is privilege nobody needs.
+revoke all on function public.loans_require_complete_client_profile()
+  from public, anon, authenticated;
+
 create trigger loans_require_complete_client_profile
   before insert or update on public.loans
   for each row execute function public.loans_require_complete_client_profile();
@@ -338,6 +348,11 @@ where c.profile_incomplete
 comment on view public.client_incomplete_profiles is
   'Clients still missing a required personal detail, with which details are missing and whether they are currently repaying. The Secretary works from this list.';
 
+-- Revoke first, then grant exactly what is wanted. A `create view` leaves the
+-- database's default privileges in place, so granting select without revoking
+-- first leaves whatever PUBLIC already held — which on this database included
+-- DELETE for anon. The convention every other view here follows.
+revoke all on public.client_incomplete_profiles from public, anon, authenticated;
 grant select on public.client_incomplete_profiles to authenticated;
 
 do $$

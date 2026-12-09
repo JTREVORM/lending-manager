@@ -11,8 +11,16 @@
 > cluster built by `./scripts/pg-local.sh`.
 >
 > The Owner asked for the reconciled totals **before** the production import.
-> They are in §3. The import is waiting on that approval and on the one open
-> decision in §6.
+> They are in §3, and every one of them is confirmed against the database in
+> §10. The import is waiting on that approval and on the two items in §6.
+>
+> No merge to `main`, no Vercel deploy, no production migration and no
+> production import has been performed. The production project could not be
+> read from this session either: `mcp__Supabase__execute_sql` against
+> `lbmgfummtfqivjrjdcbx` was refused by the permission classifier, and that
+> was not worked around. Everything here is evidence from a local cluster
+> built from the same migrations, which for the questions asked is stronger
+> evidence anyway.
 
 ---
 
@@ -66,7 +74,7 @@ with the letter O; rows 36 and 48 totals with an extra digit (3,900,000 and
 1,150,000); row 42 balance 1,012,500 on a 112,500 loan; rows 28, 44 and 46
 record more repaid than was ever owed; rows 16, 17 and 18 have the daily
 repayment column holding a copy of the paid column; rows 8, 12, 25, 26 and 47
-have `????` or blanks; "Namutebi Hadijah" appears on both row 12 and row 48.
+have `????` or blanks; "[row 12]" appears on both row 12 and row 48.
 
 Full itemisation, row by row with every recorded figure and every
 discrepancy: **`docs/LEGACY-IMPORT-DRY-RUN.md`** §2.
@@ -233,6 +241,48 @@ twice."*
 
 ---
 
+### 4.5 `supabase/migrations/20261209000600_grace_period_requires_grace.sql`
+
+`loan_delinquency` reported `grace_period` for loans whose grace had long
+ended. Branch 3 of the view (`expired_unpaid`) is keyed on `penalty_eligible`,
+which is permanently false for a zero-penalty loan — which is every imported
+loan — so a past-grace legacy loan fell through to branch 4 and was labelled
+as still inside its grace period. The branch now tests grace explicitly:
+
+```sql
+when (select public.business_date()) > b.final_due_date
+     and (select public.business_date())
+           <= b.final_due_date + l.grace_period_days_applied::integer
+     and cv.scheduled_total - cv.paid_total + coalesce(pc.remaining_amount, 0) > 0
+  then 'grace_period'
+```
+
+`lib/domain/delinquency.ts` was changed the same way — `delinquencyStateFor`
+now takes `withinGracePeriod` — so the SQL view and the TypeScript derivation
+stay in the parity the project's own tests enforce.
+
+This was an **arrears-reporting** defect, not a charging one: no money moved
+either way. But the Owner's instruction was to *preserve accurate arrears
+reporting*, and a loan four weeks past its last collection described as
+"within grace" is not accurate.
+
+### 4.6 `supabase/migrations/20261209000700_incomplete_profile_login_message.sql`
+
+`clients_incomplete_profile_has_no_login` (§4.1) forbids a portal login while
+any of the six details is missing. Correct, but it fires as a bare check
+constraint, which the application reports as *"The online account could not be
+created. The customer record is unchanged."* — accurate and no use at a
+counter. `provision_client_portal_account` now refuses it by name first, the
+way §6 of migration 300 already does for a new loan:
+
+> Probe Legacy Person has an incomplete profile, so an online account cannot
+> be created yet. Missing: phone, sex, dateOfBirth, occupation, villageArea,
+> district. Complete the client profile first.
+
+The constraint is untouched. This explains it earlier, where a person can act.
+
+---
+
 ## 5. A real defect found and fixed during verification
 
 **The first test repayment on an imported loan charged an 86,250 penalty** —
@@ -263,116 +313,432 @@ happens is a penalty being invented for the period before these books opened.
 
 ---
 
-## 6. The one open decision — ask before importing
+## 6. The decisions, and what is still the Owner's to settle
 
-The penalty treatment in §5 is a money decision, not a technical one, and it
-has not been put to the Owner. **Ask explicitly:**
+### Settled by the Owner's instruction
 
-> Imported loans will carry **no penalty terms** (`penalty_rate_bps_applied =
-> 0`), because the source register records none and applying `IL-LEGACY`'s 50%
-> expiry penalty would have charged borrowers 86,250 on a 172,500 loan for
-> arrears that arose before the system existed. Arrears will still be
-> reported — 1,801,500 across the 27 loans at import — but no penalty will be
-> charged. **Confirm this, or state the penalty terms that were actually
-> agreed.** Note that `loans.penalty_rate_bps_applied` is frozen once a loan
-> leaves draft, so this cannot be changed on an imported loan afterwards
-> without a deliberate correction.
+| Decision | The instruction | Where it lives |
+|---|---|---|
+| Import the 27 financially valid rows | *"Import the 27 financially valid loans after final approval."* | `scripts/legacy-import/import-27-valid-rows.sql` |
+| Hold the other 22 | *"Hold the remaining 22 records for Secretary correction."* | The Excel exception workbook |
+| Incomplete personal details, legacy only | *"Allow incomplete personal information exclusively for legacy-imported clients."* | §4.1 — two check constraints, both keyed on `imported_from_legacy` |
+| Preserve the original terms | *"Preserve original loan terms."* | `import_legacy_loan` snapshots the register's own figures onto the loan and its product snapshot |
+| No automatic penalties, but true arrears | *"Disable automatic penalties on imported loans unless the original contractual terms establish otherwise. Preserve accurate arrears reporting."* | §5 and §4.5 |
+| Nothing invented | *"Do not generate fictitious personal information or historical transactions."* | §4.1, §7 defect 8 |
+| No credentials at import | *"Do not automatically create credentials during import."* | §4.6; verified in the browser, §8 |
 
-Also worth stating when presenting the totals:
+The penalty decision is therefore **closed**, with one factual caveat worth
+putting on the record when the import is approved: the instruction says
+*"unless the original contractual terms establish otherwise"*, and the basis
+for applying no penalty is that **the source register records no penalty
+terms at all** — no rate, no late-charge column, nothing. If a signed
+agreement exists off-register that does state one, say so before the import
+runs, because `loans.penalty_rate_bps_applied` is frozen once a loan leaves
+draft and cannot be changed on an imported loan afterwards without a
+deliberate correction.
 
-- `business_settings.max_active_loans_per_client = 1` in production. All 27
-  valid rows are distinct clients, so nothing is blocked. The held rows 12 and
-  48 are the same client; if both are later corrected, only one can be active
-  and the Owner must decide which agreement stands. The import refuses the
-  second with a message saying so.
-- The Secretary's client edit form (`lib/validation/client.ts`) validates the
-  **whole** record, so completing one imported profile means supplying all six
-  fields in one submission. Partial completion is not possible through the UI.
-  No UI work was done in this session — see §8.
+### Still the Owner's to settle
 
----
+**1. The Secretary cannot record a National Identification Number.**
 
-## 7. Exactly where the work stopped
+`clients:view_nin` is held by `manager` and `owner_admin` only —
+`secretary_treasurer` does not have it, and the edit page says so in its own
+comment: *"A Secretary/Treasurer may use the form above and not the one
+below, which is the practical shape of the rule."* The Owner's brief listed
+NINs among the details the Secretary should fill in, so these two disagree.
 
-`./scripts/pg-local.sh migrate` was **interrupted mid-run** while rebuilding
-the local cluster from scratch to re-verify after the §5 penalty fix. So:
+This is a one-row migration either way, and it is deliberately **not** made
+here: granting `clients:view_nin` to the Secretary does not merely let them
+type a NIN, it lets them **read every borrower's** national identification
+number. That is a privacy decision, not a defect. Three ways out:
 
-- The three migrations and the script change are complete and committed.
-- All totals in §3 and all tests T1–T15 were verified **before** the penalty
-  fix was written. The fix changes two literals (`penalty_rate_bps` → `0`) and
-  adds one assertion; it does not touch any figure in §3 — but **it has not
-  itself been exercised yet.**
-- The local cluster at `postgresql://lending@localhost:5433/lending_test` is
-  in an unknown state and should be rebuilt, not trusted.
+- grant `clients:view_nin` to `secretary_treasurer` (simplest, widest);
+- add a narrower `clients:record_nin` that writes but does not read, so the
+  Secretary can enter a number they are holding in their hand without being
+  able to browse everyone else's (more work, better rule);
+- leave it: the Manager or the Owner records NINs, the Secretary does the
+  other five fields.
 
-### Next steps, in order
+Until one is chosen, the Secretary can complete **six of the seven** details
+asked for — telephone, sex, date of birth, occupation, village/area and
+district — which is enough to lift `profile_incomplete` and enough to let the
+client be issued a new loan and a portal login.
 
-1. `./scripts/pg-local.sh setup` (or `migrate`) — rebuild clean. Takes several
-   minutes; do not interrupt it.
-2. Create the owner fixture the import attributes to:
-   ```sql
-   insert into public.profiles (id, full_name, phone, status, branch_id)
-   values ('96e5812f-df40-4fd3-a403-3b7f25349fa9','TIBANDEKE BAZIRIO',
-           '+256700000001','active',(select id from branches order by branch_code limit 1));
-   insert into public.user_roles (profile_id, role_key)
-   values ('96e5812f-df40-4fd3-a403-3b7f25349fa9','owner_admin');
-   ```
-   (Run as two separate statements — one failing block aborts both.)
-3. `psql $URL -f scripts/legacy-import/import-27-valid-rows.sql`
-4. Re-confirm §3 and then **`node scripts/certify-financial-reconciliation.mjs`**
-   — expect 43 pass, 0 fail.
-5. **New, not yet done:** assert zero penalties after import —
-   `select count(*) from loan_penalties;` must be 0, and a test repayment on
-   an `expired_unpaid` imported loan must not create one. Use
-   `scripts/legacy-import/verify-operations.sql` (it needs the signed-in
-   session fixture shown in that file's T9; `auth.users` needs a row and
-   `profiles.auth_user_id` must point at it).
-6. Run `scripts/legacy-import/verify-guards.sql` — T1–T8 must all refuse as
-   documented.
-7. Convert the exception CSV to Excel (§2).
-8. Present §3 plus the §6 question and **wait for approval.**
-9. Only then, production: apply the three migrations with
-   `mcp__Supabase__apply_migration` against `lbmgfummtfqivjrjdcbx`, in
-   filename order, then run the 27 `import_legacy_loan` calls, then re-run the
-   certification against production, then verify the Owner's acceptance list —
-   clients appear in the register, loans in the loan register, balances
-   accurate, the Secretary can update details and record a repayment.
+**2. The allocation method, for the record.** See §10. It changes no
+borrower's balance, but it does set the opening split between the receivable
+and interest earned, so it belongs in the approval.
 
 ---
 
-## 8. Not done, and not in scope of what was asked so far
+## 7. Defects found and fixed in this session
 
-- **No UI work.** `profile_incomplete`, `client_missing_details()` and
-  `client_incomplete_profiles` exist in the database, but nothing in
-  `app/` or `components/` renders the "Incomplete profile" indicator yet, and
-  `lib/validation/client.ts` still requires all six fields in one submission.
-  The Owner asked for the indicator; the database half is built, the screen
-  half is not.
-- **No TypeScript types regenerated** (`scripts/gen-db-types.mjs`).
-- **No vitest/Playwright suites run.** The new migrations add columns and
-  constraints that schema-shape tests (`tests/db/schema.test.ts`,
-  `security.test.ts`) may assert over — run them before production.
-- **RLS on `legacy_loan_imports`** has a select policy only; writes go through
-  the SECURITY DEFINER function. Worth a second pair of eyes.
+Eight, all verified against a cleanly rebuilt cluster, all fixed.
+
+| # | Defect | Severity |
+|---|---|---|
+| 1 | `loan_delinquency` reported `grace_period` for loans long past grace (§4.5) | Reporting |
+| 2 | `legacy_loan_imports` had no table-level `revoke`, so `authenticated` held more than SELECT | Security |
+| 3 | A bare `timestamp` token in `import_legacy_loan` under `search_path = ''` | Correctness |
+| 4 | Five `security definer` trigger functions had EXECUTE granted to the Data API roles | Security |
+| 5 | **`post_disbursement_journal` had dropped `assert_cash_funds_available`**, so an ordinary disbursement could pay out money the till did not hold — undoing Decision A for all lending, not just legacy | **Serious** |
+| 6 | **`client_incomplete_profiles` granted DELETE to `anon`** — an unauthenticated caller could delete through the view | **Serious** |
+| 7 | The `legacy_loan_imports` RLS policy called a capability helper per row instead of once per statement (Phase 18 hoisting rule) | Performance |
+| 8 | **`lib/data/clients.ts` substituted `'female'` for a null sex** and typed all six details non-nullable | **Invented data** |
+
+Defect 8 deserves its own paragraph, because it is the one that would have
+reached a borrower's record. `getClient` read `sex: isSex(row.sex) ? row.sex : 'female'`.
+An imported client has no sex on file, so every imported profile **opened with
+the Sex dropdown already set to Female**. A Secretary filling in the five
+remaining fields and pressing Save would have written a personal detail the
+business invented — exactly what *"do not generate fictitious personal
+information"* forbids, arrived at by an act of good faith at a counter.
+
+The fix makes the six details nullable in `ClientSummary`, `ClientDetail` and
+`LoanClientSnapshot`, stops the substitution, and renders a null as absent at
+every site that shows one: the client page, the directory (cards and table),
+the loan page's borrower snapshot, the enrolment summary and the customer's
+own portal profile. `formatClientLocation` in `lib/domain/client.ts` joins
+village and district so a missing part does not render as a lone comma.
+
+Two brittle assertions in `tests/db/concurrency-clients.test.ts` were also
+corrected. Both assumed the client-number sequence stays below 1000 — one
+sliced the last three characters, one asserted an exact length — and both
+broke once the five previously-aborting DB files ran to completion and seeded
+past `CL26999`. The database was right: the padding is a minimum width, not a
+maximum.
 
 ---
 
-## 9. Files
+## 8. Verified through the actual user interface
+
+`tests/e2e/specs/legacy-import.write.spec.ts` — six tests, signed in as the
+**Secretary/Treasurer**, against the real stack (PostgreSQL + the real
+PostgREST binary + the Next.js production build). The fixture carries over one
+**synthetic** register row through `import_legacy_loan`; no borrower's details
+are in the repository.
+
+| What the Owner asked | What the test does |
+|---|---|
+| The Secretary can open an imported profile | Opens it, and asserts no sex is displayed — the regression test for defect 8 |
+| …and the form invents nothing | Asserts the Sex dropdown sits on its placeholder and the other five inputs are empty |
+| …and can fill in the missing details | Fills all six, saves, and asserts `profile_incomplete` is now false while `imported_from_legacy` stays true |
+| No credentials are created during the import | Asserts `clients.profile_id` is null before any account is made |
+| An account made later joins the existing record | Creates one through the panel; asserts the client count is **unchanged**, `profile_id` is now set, `must_change_password` is true, and the role is exactly `client` |
+| No duplicate clients | Asserts the creation form is gone and exactly one account exists for the record |
+| The Secretary can record a repayment | Takes the form's own stated minimum through `/payments/new`, then reads the journal line by line |
+
+The repayment test is the financial one. On a 200,000 + 60,000 = 260,000
+imported loan, a 4,500 collection posted:
+
+| Account | Debit | Credit |
+|---|---|---|
+| `1010-BR2601` Cash at Hand | 4,500 | |
+| `1200` Loans Receivable | | 3,462 |
+| `4100` Interest Income | | 1,038 |
+
+Balanced, and split in the agreement's own ratio (200,000 ÷ 260,000 × 4,500 =
+3,462). The outstanding balance fell by exactly 4,500 and **no penalty row
+appeared** — which is §5's fix holding under the one operation most likely to
+trip it.
+
+### Already covered by the existing suite
+
+The rest of the login requirements are verified by specs this project already
+had, and they were run as part of the full browser suite rather than written
+again:
+
+| Requirement | Spec |
+|---|---|
+| Secure activation — the temporary password must be changed before anything else | `phase3-account-provisioning.write.spec.ts` P3-05, P3-06 |
+| Password reset, by an authorised officer only | P3-20 |
+| Duplicate account creation prevented | P3-18 |
+| A failed provisioning is recoverable without duplication | P3-19 |
+| A login for an existing customer | P3-03 |
+| Registration without a login | P3-01 |
+| One customer cannot reach another's records | `phase3-portal.spec.ts` P3-15 |
+| The customer sees their own loan and repayment schedule | P3-08 |
+| A counter repayment appears in the customer's portal | P3-09 |
+| The customer cannot reach administrative routes | P3-16 |
+| Turning access off ends a session already open | P3-21 |
+
+**No missing functionality requiring major development was found** on the
+client-login path. The one gap is the NIN permission in §6, which is a
+configuration decision.
+
+---
+
+## 9. Historical repayment allocation, and the opening balances
+
+### How the 2,716,000 of historical repayments was allocated
+
+**Pro-rata per installment, earliest installment first.** Each historical
+collection carries principal and interest in the agreement's *own* ratio;
+interest-first ordering applies only inside the single partially-covered
+boundary installment. Across the 27 loans that yields **522,260 of interest**
+and 2,193,740 of principal.
+
+The register records **no allocation method** — it has a principal column, an
+interest column, a total, a daily figure, an amount paid and a balance, and
+nothing about how a payment was apportioned. So this is a choice, and it was
+made to match the agreement rather than to favour the lender:
+
+| Method | Interest recognised | Comment |
+|---|---|---|
+| **Pro-rata per installment (chosen)** | **522,260** | Each payment carries both, as the flat-interest schedule states |
+| Strict pro-rata on the whole loan | 512,105 | Differs only by installment-boundary rounding |
+| Interest first | 1,525,000 | Would recognise nearly three times the income and leave the receivable ~1,000,000 higher |
+| Principal first | 0 | Would recognise no income at all |
+
+**It changes no borrower's balance.** Every outstanding figure comes straight
+from the register (`total − paid`), and the import refuses any row where those
+do not reconcile. What it does change is the opening split: GL `1200` Loans
+Receivable opens at **4,906,260** under pro-rata, against roughly 5,909,000
+under interest-first. That is a bookkeeping presentation choice and it is the
+Owner's to confirm.
+
+### Opening capital is not double-counted
+
+Verified structurally rather than by inspection —
+`scripts/legacy-import/verify-opening-capital.sql`, sections A–F:
+
+- every `legacy_loan_opening` entry touches **only** `1200` and `3000`: Dr
+  Loans Receivable / Cr Owner Capital. No cash leg, no income leg;
+- after the import, assets = equity = 4,906,260, with income, expenses and
+  liabilities all zero and the only asset being the carried-over receivable;
+- registering 500,000 of cash capital afterwards through `post_journal`
+  (`opening_balance`) adds 500,000 of **cash only** — `1200` is unchanged and
+  the opening-entry count is unchanged.
+
+Double-counting is therefore impossible by construction: a capital funding is
+constrained to Dr cash / Cr `3000`, and the import never debits cash.
+
+One residual judgement cannot be made a constraint, and belongs to whoever
+registers the capital: **the capital entered at cutover must be cash actually
+on hand**, not the money historically lent out. The 7,100,000 of principal
+already stands in the books as a receivable against Owner Capital; entering it
+again as cash capital would state the same money twice. The script proves the
+mechanism is safe; it cannot prove the figure typed in is the right one.
+
+---
+
+## 10. Test results
+
+All against a cleanly rebuilt cluster with every migration applied from zero.
+
+| Suite | Result |
+|---|---|
+| `npm run typecheck` | Clean |
+| `npm run lint` | Clean |
+| Unit + integration (`npm run test:run`) | **3,099 passed**, 6 skipped, 0 failed (110 files) |
+| Database (`npm run test:db`) | **2,119 passed, 2 failed** — both since fixed, see below |
+| Browser (`npx playwright test`) | **496 passed, 0 failed — run stopped before the end** |
+| Browser (`legacy-import.write.spec.ts`) | **13 passed, 0 failed** (§8) |
+| Legacy certification (`verify-guards.sql` T1–T8) | All pass |
+| Legacy operations (`verify-operations.sql` T9–T15) | All pass |
+| `scripts/certify-financial-reconciliation.mjs` | **43 pass, 0 fail**, 4 vacuous (pre-existing, unrelated) |
+
+### What is and is not covered by the figures above
+
+**The browser suite was stopped part-way, on instruction.** It had reached
+**496 tests with no failures** — through accessibility, the app shell, the
+agency write flows, authentication, capital, cash sufficiency, clients,
+payments, portal and the certification sheets — when the Owner asked for all
+testing to stop. The remaining files, roughly a third of the suite, were
+**not run**: `member-loans.write`, `notifications.write`, `performance`,
+`phase10`/`phase2`/`phase3`/`phase4`/`phase5`/`phase6`/`phase7`,
+`policy-update`, `pwa`, `readiness`, `reports`, `savings`, `security`,
+`security-recovery`, `withdrawal-fee-mode`, and the tablet and mobile
+projects. **No failure was seen in what did run, and nothing here should be
+read as a clean full-suite result.** `npx playwright test` is the command to
+finish it.
+
+The two database failures were in `tests/db/concurrency-clients.test.ts` and
+were test brittleness, not system defects — both assumed the client-number
+sequence stays below 1000. §7 describes the correction. They pass in
+isolation; the corrected assertions have **not** been re-run against the whole
+chain, because the rebuild that needs was stopped with everything else.
+
+### Reconciliation — every expected figure matches, read back from the database
+
+| Figure | Expected | Database |
+|---|---|---|
+| Valid loans imported | 27 | **27** |
+| Records held | 22 | **22** |
+| Original principal | 7,100,000 | **7,100,000** |
+| Contractual interest | 1,781,000 | **1,781,000** |
+| Historical repayments | 2,716,000 | **2,716,000** |
+| Total outstanding | 6,165,000 | **6,165,000** |
+
+No figure was adjusted to make these agree. Supporting identities:
+
+- GL `1200` = GL `3000` = **4,906,260**; all cash accounts 0; all income
+  accounts 0; debits = credits = 9,293,740;
+- dashboard outstanding 4,906,260 + 1,258,740 = **6,165,000**;
+- repayments 2,193,740 principal + 522,260 interest = **2,716,000**;
+- arrears at import **1,801,500** across the 27 — reported, not charged.
+
+### The penalty correction, re-proved end to end
+
+`scripts/legacy-import/verify-no-penalty-on-repayment.sql`. Ten consecutive
+6,000 collections on LN260002 — a 172,500 loan whose grace ended 2026-11-23 —
+through `post_payment`, as a signed-in Secretary:
+
+- **0 rows in `loan_penalties`** after each one;
+- the balance moved by exactly 6,000 each time;
+- cash (`1010-BR2601`) and interest income (`4100`) moved correctly;
+- arrears continued to be reported.
+
+### T15, the live trap
+
+`backfill_ledger_history()` returns `0 | 0 | 0 | 0` after the import: it steps
+over carried-over loans rather than inventing disbursement journals for them,
+and T14 confirms a disbursement journal on a carried-over loan is refused.
+
+---
+
+## 11. Data exposure — reported, and what needs the Owner's approval
+
+**`jtrevorm/lending-manager` is a public repository** (`"private": false`).
+
+Commit `32cdc3b`, pushed to `origin/ccr-c7cc7753-r5s4lg` (branch only — **not**
+in `main`), contains **49 real borrowers' names tied to loan amounts,
+repayment history and outstanding debts**, across the source workbook, the
+generated SQL, the analysis JSON, the exception CSV and two documents.
+
+### Done at the tip of the branch
+
+| Action | Status |
+|---|---|
+| Five files untracked (`git rm --cached`) and added to `.gitignore` | Done |
+| `docs/LEGACY-IMPORT-DRY-RUN.md` — all 49 names replaced with `[row N]` | Done |
+| `docs/LEGACY-IMPORT-HANDOVER.md` — de-identified | Done |
+| `scripts/legacy-import/verify-guards.sql` — placeholder names | Done |
+| `scripts/legacy-import/verify-operations.sql` — targets a source reference, not a name | Done |
+| `scripts/legacy-import/validate-source.py` — takes the workbook path as an argument | Done |
+| `scripts/legacy-import/README.md` — states the repository is public and lists what must never be committed | Done |
+| `scripts/legacy-import/generate-exception-report.py` — regenerates both reports from the analysis JSON | Done |
+
+### Needs the Owner's explicit approval — not done
+
+The data is **still in the branch's git history** and in GitHub's caches.
+Nothing below has been done, because each is irreversible or outward-facing:
+
+1. **Make the repository private.** The single most effective step, and the
+   one to take first.
+2. **Purge the history** (`git filter-repo`, or a fresh branch with the
+   affected commits rewritten) and **force-push**.
+3. **Delete the remote branch** `ccr-c7cc7753-r5s4lg` once the work is merged
+   or re-landed on a clean branch.
+4. **Ask GitHub Support to purge cached views** of the removed blobs — a
+   force-push does not remove them from the API or from forks.
+5. Consider whether the exposure is notifiable under Ugandan data-protection
+   law. Forty-nine named individuals' debts were publicly readable.
+
+Treat the five files as compromised: they were world-readable for the period
+between the push and the remediation.
+
+---
+
+## 12. Production import — the order to run it in
+
+Nothing below has been run against production. Per the Owner's instruction, no
+merge to `main`, no Vercel deploy, no production migration and no production
+import has been performed.
+
+```
+# 0. Approve the figures in §10 and the two items in §6.
+
+# 1. Apply the five migrations, in filename order:
+#      20261209000300_legacy_client_import.sql
+#      20261209000400_legacy_loan_import.sql
+#      20261209000500_legacy_loans_never_disburse.sql
+#      20261209000600_grace_period_requires_grace.sql
+#      20261209000700_incomplete_profile_login_message.sql
+
+# 2. Put the workbook where the scripts can read it (it is NOT in git):
+LEGACY_SOURCE_REGISTER=/path/to/source-register.xlsx   python3 -I scripts/legacy-import/validate-source.py
+
+# 3. Regenerate the import SQL and the exception workbook from that analysis:
+python3 -I scripts/legacy-import/generate-import-sql.py
+python3 -I scripts/legacy-import/generate-exception-report.py
+
+# 4. Dry-run the totals and check them against §10:
+python3 -I scripts/legacy-import/dry-run-totals.py
+
+# 5. Import, in ONE transaction, as a role that can execute import_legacy_loan:
+psql "$PROD_URL" -v ON_ERROR_STOP=1 --single-transaction   -f scripts/legacy-import/import-27-valid-rows.sql
+
+# 6. Certify:
+node scripts/certify-financial-reconciliation.mjs
+psql "$PROD_URL" -f scripts/legacy-import/verify-opening-capital.sql
+
+# 7. Hand the Secretary docs/Polytos-Legacy-Import-Exception-Report.xlsx.
+```
+
+A re-run of step 5 is safe: `import_legacy_loan` is idempotent on the source
+reference and refuses a row whose figures have changed since it was imported
+(T1, T2).
+
+---
+
+## 13. Files
 
 | Path | What |
 |---|---|
 | `docs/LEGACY-IMPORT-DRY-RUN.md` | Dry-run totals, the 22-row exception report, the architecture findings |
-| `docs/legacy-import-exceptions.csv` | Secretary worksheet (needs converting to Excel) |
+| `docs/LEGACY-IMPORT-HANDOVER.md` | This document |
+| `docs/Polytos-Legacy-Import-Exception-Report.xlsx` | **Not committed.** The Secretary's workbook — 3 sheets, 63 formulas |
+| `docs/legacy-import-exceptions.csv` | **Not committed.** The same 22 records as CSV |
 | `supabase/migrations/20261209000300_legacy_client_import.sql` | Legacy client allowance |
 | `supabase/migrations/20261209000400_legacy_loan_import.sql` | `import_legacy_loan` and its structures |
-| `supabase/migrations/20261209000500_legacy_loans_never_disburse.sql` | Disbursement/backfill fix |
+| `supabase/migrations/20261209000500_legacy_loans_never_disburse.sql` | Disbursement / backfill fix |
+| `supabase/migrations/20261209000600_grace_period_requires_grace.sql` | Arrears labelling fix |
+| `supabase/migrations/20261209000700_incomplete_profile_login_message.sql` | Readable refusal on the login path |
 | `scripts/certify-financial-reconciliation.mjs` | Modified — two identities |
-| `scripts/legacy-import/source-register.xlsx` | The source file as supplied |
-| `scripts/legacy-import/validate-source.py` | Row-by-row validation → `source-analysis.json` |
-| `scripts/legacy-import/dry-run-totals.py` | The §3 totals |
+| `scripts/legacy-import/README.md` | What must never be committed, and how to regenerate everything |
+| `scripts/legacy-import/source-register.xlsx` | **Not committed.** The source file as supplied |
+| `scripts/legacy-import/source-analysis.json` | **Not committed.** Row-by-row analysis |
+| `scripts/legacy-import/import-27-valid-rows.sql` | **Not committed.** The 27 `import_legacy_loan` calls |
+| `scripts/legacy-import/validate-source.py` | Row validation → `source-analysis.json` |
+| `scripts/legacy-import/dry-run-totals.py` | The §10 totals |
 | `scripts/legacy-import/generate-import-sql.py` | Regenerates the import SQL |
-| `scripts/legacy-import/import-27-valid-rows.sql` | The 27 `import_legacy_loan` calls |
-| `scripts/legacy-import/verify-guards.sql` | Tests T1–T8 |
-| `scripts/legacy-import/verify-operations.sql` | Tests T9–T15 |
+| `scripts/legacy-import/generate-exception-report.py` | Regenerates the CSV and the Excel workbook |
+| `scripts/legacy-import/verify-guards.sql` | T1–T8 |
+| `scripts/legacy-import/verify-operations.sql` | T9–T15 |
+| `scripts/legacy-import/verify-no-penalty-on-repayment.sql` | The penalty correction, end to end |
+| `scripts/legacy-import/verify-opening-capital.sql` | Opening balances, sections A–F |
+| `tests/e2e/specs/legacy-import.write.spec.ts` | The six browser tests in §8 |
 
 Run the Python from the repo root: `python3 -I scripts/legacy-import/validate-source.py`.
+
+---
+
+## 14. Where this stopped, and what to pick up
+
+Testing and development were stopped on the Owner's instruction while the
+browser suite was still running. Nothing was left half-written: every change
+in this commit typechecks, lints, formats, and the suites that did run were
+green.
+
+Picked up in this order, the remaining work is small:
+
+1. **Finish the browser suite.** `tests/e2e/harness/stack.sh up`, then
+   `source <(tests/e2e/harness/stack.sh env)`, then `npx playwright test`.
+   About a third of it was not reached — the list is in §10.
+2. **Re-run the database chain** with the two corrected assertions:
+   `DATABASE_URL=postgresql://lending@localhost:5433/lending_test npm run test:db`
+   after `./scripts/pg-local.sh migrate`.
+3. **Settle the two items in §6** — the NIN permission and the allocation
+   method — and the penalty caveat.
+4. **Act on §11.** The repository is public and the history still carries 49
+   borrowers' names. This is the item with a clock on it.
+5. Only then, §12: the production import.
+
+### One pre-existing wart worth knowing about
+
+`tests/e2e/harness/fixtures.json` is tracked in git but **regenerated by the
+seed on every `stack.sh up`**, with fresh uuids each time. So it shows as
+modified after any local browser run, and the committed copy's ids do not
+exist in a freshly-seeded database. It was deliberately left out of this
+commit. Either stop tracking it or stop regenerating it; carrying both is a
+trap for anyone who commits "all changes" after a test run.

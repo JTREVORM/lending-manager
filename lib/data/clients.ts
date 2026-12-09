@@ -33,14 +33,22 @@ import type { ClientSearchInput } from '@/lib/validation/client';
 
 export const CLIENTS_PAGE_SIZE = 20;
 
-/** A client as the directory and search results show them. No NIN. */
+/**
+ * A client as the directory and search results show them. No NIN.
+ *
+ * The personal details are nullable because `clients` lets them be null for a
+ * legacy-imported record: the paper register carried a name and a loan and
+ * nothing else, and the alternative to a null column was inventing a phone
+ * number. A null here means "the Secretary has not supplied this yet", so
+ * callers must render it as missing rather than substitute a value.
+ */
 export interface ClientSummary {
   readonly id: string;
   readonly clientNumber: string;
   readonly fullName: string;
-  readonly phone: string;
-  readonly villageArea: string;
-  readonly district: string;
+  readonly phone: string | null;
+  readonly villageArea: string | null;
+  readonly district: string | null;
   readonly status: ClientStatus;
   readonly registeredAt: string;
   readonly hasPortalLogin: boolean;
@@ -48,10 +56,10 @@ export interface ClientSummary {
 
 /** Everything on the client record itself. Still no NIN. */
 export interface ClientDetail extends ClientSummary {
-  readonly sex: Sex;
-  readonly dateOfBirth: string;
+  readonly sex: Sex | null;
+  readonly dateOfBirth: string | null;
   readonly alternativePhone: string | null;
-  readonly occupation: string;
+  readonly occupation: string | null;
   readonly businessType: string | null;
   readonly photoPath: string | null;
   readonly statusReason: string | null;
@@ -84,9 +92,9 @@ interface SummaryRow {
   id: string;
   client_number: string;
   full_name: string;
-  phone: string;
-  village_area: string;
-  district: string;
+  phone: string | null;
+  village_area: string | null;
+  district: string | null;
   status: string;
   registered_at: string;
   profile_id: string | null;
@@ -245,10 +253,10 @@ export async function getClient(clientId: string): Promise<ClientDetail | null> 
   if (data === null) return null;
 
   const row = data as SummaryRow & {
-    sex: string;
-    date_of_birth: string;
+    sex: string | null;
+    date_of_birth: string | null;
     alternative_phone: string | null;
-    occupation: string;
+    occupation: string | null;
     business_type: string | null;
     photo_path: string | null;
     status_reason: string | null;
@@ -260,7 +268,11 @@ export async function getClient(clientId: string): Promise<ClientDetail | null> 
 
   return {
     ...toSummary(row),
-    sex: isSex(row.sex) ? row.sex : 'female',
+    // Null stays null: an imported record whose sex was never written down
+    // must read as missing, not as a guess. A non-null value that is not a
+    // recognised sex is still validated away, because an unrecognised string
+    // would render as undefined through the label lookup.
+    sex: isSex(row.sex) ? row.sex : null,
     dateOfBirth: row.date_of_birth,
     alternativePhone: row.alternative_phone,
     occupation: row.occupation,

@@ -33,10 +33,15 @@ recorded total of 19,771,500). That gap is the corruption itemised in section 2,
 
 ## 2. Exception report — records held back
 
+> Borrowers are identified by their row in the source register, not by name.
+> This repository is public; the register itself is not committed to it. The
+> Secretary works from the original register and from the Excel exception
+> workbook, both of which carry the names.
+
 Severity: **HOLD** = will not be imported until the Secretary confirms the figure.
 **REVIEW** = imports as recorded, but somebody should look.
 
-### Row 2 — Nalemu Johaimu  (2026-10-10)
+### Row 2  (2026-10-10)
 
 | principal | interest | total | daily | paid | balance |
 |---|---|---|---|---|---|
@@ -44,7 +49,7 @@ Severity: **HOLD** = will not be imported until the Secretary confirms the figur
 
 - **HOLD — balance does not reconcile:** total 367,500 - paid 323,500 = 44,000, but balance recorded is 56,000 (out by +12,000)
 
-### Row 4 — Tumusiime Godfrey  (2026-10-22)
+### Row 4  (2026-10-22)
 
 | principal | interest | total | daily | paid | balance |
 |---|---|---|---|---|---|
@@ -53,7 +58,7 @@ Severity: **HOLD** = will not be imported until the Secretary confirms the figur
 - **HOLD — totals do not add up:** principal 50,000 + interest 150,000 = 200,000, but total recorded is 650,000 (out by +450,000)
 - *Arithmetic observation (not a correction): a principal of 500,000 would make the row add up.*
 
-### Row 8 — Biira Racheal  (2026-10-28)
+### Row 8  (2026-10-28)
 
 | principal | interest | total | daily | paid | balance |
 |---|---|---|---|---|---|
@@ -61,7 +66,7 @@ Severity: **HOLD** = will not be imported until the Secretary confirms the figur
 
 - **HOLD — missing/malformed:** Total already paid: blank
 
-### Row 12 — Namutebi Hadijah  (2026-11-02)
+### Row 12  (2026-11-02)
 
 | principal | interest | total | daily | paid | balance |
 |---|---|---|---|---|---|
@@ -71,7 +76,7 @@ Severity: **HOLD** = will not be imported until the Secretary confirms the figur
 - **HOLD — missing/malformed:** Outstanding balance: placeholder "???"
 - **REVIEW — possible duplicate client:** name also appears on row 48
 
-### Row 15 — Namayanja Lovisa  (2026-11-06)
+### Row 15  (2026-11-06)
 
 | principal | interest | total | daily | paid | balance |
 |---|---|---|---|---|---|
@@ -79,7 +84,7 @@ Severity: **HOLD** = will not be imported until the Secretary confirms the figur
 
 - **HOLD — balance does not reconcile:** total 575,000 - paid 120,000 = 455,000, but balance recorded is 110,000 (out by -345,000)
 
-### Row 16 — Namgobi Hadijja  (2026-11-06)
+### Row 16  (2026-11-06)
 
 | principal | interest | total | daily | paid | balance |
 |---|---|---|---|---|---|
@@ -88,7 +93,7 @@ Severity: **HOLD** = will not be imported until the Secretary confirms the figur
 - **HOLD — unusual daily repayment:** daily 107,500 against a total of 260,000 implies the whole loan clears in 2.4 days
 - **HOLD — unusual daily repayment:** daily repayment 107,500 is identical to the total already paid — the daily figure looks like a copy of the paid column
 
-### Row 17 — Kibaya Zalimo  (2026-11-06)
+### Row 17  (2026-11-06)
 
 | principal | interest | total | daily | paid | balance |
 |---|---|---|---|---|---|
@@ -97,7 +102,7 @@ Severity: **HOLD** = will not be imported until the Secretary confirms the figur
 - **HOLD — unusual daily repayment:** daily 52,000 against a total of 57,500 implies the whole loan clears in 1.1 days
 - **HOLD — unusual daily repayment:** daily repayment 52,000 is identical to the total already paid — the daily figure looks like a copy of the paid column
 
-### Row 18 — Nimusima Evas  (2026-11-06)
+### Row 18  (2026-11-06)
 
 | principal | interest | total | daily | paid | balance |
 |---|---|---|---|---|---|
@@ -106,7 +111,7 @@ Severity: **HOLD** = will not be imported until the Secretary confirms the figur
 - **HOLD — unusual daily repayment:** daily 249,000 against a total of 390,000 implies the whole loan clears in 1.6 days
 - **HOLD — unusual daily repayment:** daily repayment 249,000 is identical to the total already paid — the daily figure looks like a copy of the paid column
 
-### Row 25 — Nanyonga Hadija  (2026-11-10)
+### Row 25  (2026-11-10)
 
 | principal | interest | total | daily | paid | balance |
 |---|---|---|---|---|---|
@@ -115,7 +120,7 @@ Severity: **HOLD** = will not be imported until the Secretary confirms the figur
 - **HOLD — missing/malformed:** Total already paid: placeholder "?????"
 - **HOLD — missing/malformed:** Outstanding balance: placeholder "?"
 
-### Row 26 — NIYIBIZI George  (2026-11-11)
+### Row 26  (2026-11-11)
 
 | principal | interest | total | daily | paid | balance |
 |---|---|---|---|---|---|
@@ -124,7 +129,7 @@ Severity: **HOLD** = will not be imported until the Secretary confirms the figur
 - **HOLD — missing/malformed:** Total already paid: placeholder "?????"
 - **HOLD — missing/malformed:** Outstanding balance: placeholder "?"
 
-### Row 28 — Mukyala Prossy  (2026-11-13)
+### Row 28  (2026-11-13)
 
 | principal | interest | total | daily | paid | balance |
 |---|---|---|---|---|---|
@@ -133,7 +138,7 @@ Severity: **HOLD** = will not be imported until the Secretary confirms the figur
 - **HOLD — balance does not reconcile:** total 237,000 - paid 310,000 = -73,000, but balance recorded is 206,000 (out by +279,000)
 - **HOLD — paid exceeds the contract:** already paid 310,000 is more than the total repayable 237,000 (by 73,000)
 
-### Row 31 — Nakabugo AMINAh  (2026-11-17)
+### Row 31  (2026-11-17)
 
 | principal | interest | total | daily | paid | balance |
 |---|---|---|---|---|---|
@@ -142,7 +147,7 @@ Severity: **HOLD** = will not be imported until the Secretary confirms the figur
 - **HOLD — totals do not add up:** principal 1,500,000 + interest 22,500 = 1,522,500, but total recorded is 172,500 (out by -1,350,000)
 - *Arithmetic observation (not a correction): a principal of 150,000 would make the row add up.*
 
-### Row 33 — Onyango Robert  (2026-11-18)
+### Row 33  (2026-11-18)
 
 | principal | interest | total | daily | paid | balance |
 |---|---|---|---|---|---|
@@ -150,7 +155,7 @@ Severity: **HOLD** = will not be imported until the Secretary confirms the figur
 
 - **HOLD — missing/malformed:** Original principal: non-numeric characters (reads as "1OO000"; digits intended are probably 100000)
 
-### Row 36 — Yesco Grace  (2026-11-21)
+### Row 36  (2026-11-21)
 
 | principal | interest | total | daily | paid | balance |
 |---|---|---|---|---|---|
@@ -161,7 +166,7 @@ Severity: **HOLD** = will not be imported until the Secretary confirms the figur
 - **REVIEW — unusual daily repayment:** daily 6,000 against a total of 3,900,000 implies 650 days (over 6 months)
 - *Arithmetic observation (not a correction): a principal of 3,810,000 would make the row add up.*
 
-### Row 38 — Mpango Lillian  (2026-11-22)
+### Row 38  (2026-11-22)
 
 | principal | interest | total | daily | paid | balance |
 |---|---|---|---|---|---|
@@ -171,7 +176,7 @@ Severity: **HOLD** = will not be imported until the Secretary confirms the figur
 - **HOLD — balance does not reconcile:** total 650,000 - paid 51,000 = 599,000, but balance recorded is 59,900 (out by -539,100)
 - *Arithmetic observation (not a correction): a principal of 600,000 would make the row add up.*
 
-### Row 42 — Kakayi ANNET  (2026-11-24)
+### Row 42  (2026-11-24)
 
 | principal | interest | total | daily | paid | balance |
 |---|---|---|---|---|---|
@@ -180,7 +185,7 @@ Severity: **HOLD** = will not be imported until the Secretary confirms the figur
 - **HOLD — balance does not reconcile:** total 112,500 - paid 48,000 = 64,500, but balance recorded is 1,012,500 (out by +948,000)
 - **HOLD — balance exceeds the contract:** balance 1,012,500 is more than the total repayable 112,500
 
-### Row 43 — Nakazibwe Justine  (2026-11-28)
+### Row 43  (2026-11-28)
 
 | principal | interest | total | daily | paid | balance |
 |---|---|---|---|---|---|
@@ -188,7 +193,7 @@ Severity: **HOLD** = will not be imported until the Secretary confirms the figur
 
 - **HOLD — balance does not reconcile:** total 172,500 - paid 18,000 = 154,500, but balance recorded is 124,500 (out by -30,000)
 
-### Row 44 — Nakayiza Cissy  (2026-11-30)
+### Row 44  (2026-11-30)
 
 | principal | interest | total | daily | paid | balance |
 |---|---|---|---|---|---|
@@ -197,7 +202,7 @@ Severity: **HOLD** = will not be imported until the Secretary confirms the figur
 - **HOLD — balance does not reconcile:** total 172,500 - paid 180,000 = -7,500, but balance recorded is 154,500 (out by +162,000)
 - **HOLD — paid exceeds the contract:** already paid 180,000 is more than the total repayable 172,500 (by 7,500)
 
-### Row 46 — Nakyanzi juliet  (2026-12-01)
+### Row 46  (2026-12-01)
 
 | principal | interest | total | daily | paid | balance |
 |---|---|---|---|---|---|
@@ -207,7 +212,7 @@ Severity: **HOLD** = will not be imported until the Secretary confirms the figur
 - **HOLD — paid exceeds the contract:** already paid 403,500 is more than the total repayable 293,500 (by 110,000)
 - **HOLD — balance exceeds the contract:** balance 321,000 is more than the total repayable 293,500
 
-### Row 47 — IAN CYRINUO  (2026-12-01)
+### Row 47  (2026-12-01)
 
 | principal | interest | total | daily | paid | balance |
 |---|---|---|---|---|---|
@@ -216,7 +221,7 @@ Severity: **HOLD** = will not be imported until the Secretary confirms the figur
 - **HOLD — missing/malformed:** Total already paid: blank
 - **HOLD — missing/malformed:** Outstanding balance: blank
 
-### Row 48 — NAMUTEBI Hadijah  (2026-12-02)
+### Row 48  (2026-12-02)
 
 | principal | interest | total | daily | paid | balance |
 |---|---|---|---|---|---|
@@ -228,7 +233,7 @@ Severity: **HOLD** = will not be imported until the Secretary confirms the figur
 - **REVIEW — possible duplicate client:** name also appears on row 12
 - *Arithmetic observation (not a correction): a principal of 1,045,000 would make the row add up.*
 
-### Row 50 — Tukahirwa Agnes  (2026-12-03)
+### Row 50  (2026-12-03)
 
 | principal | interest | total | daily | paid | balance |
 |---|---|---|---|---|---|
@@ -240,35 +245,35 @@ Severity: **HOLD** = will not be imported until the Secretary confirms the figur
 
 ## 3. Records that pass every check
 
-| Row | Client | Loan date | Principal | Interest | Total | Daily | Paid | Balance |
-|---:|---|---|---:|---:|---:|---:|---:|---:|
-| 3 | Muwanguzi Bejamin | 2026-10-20 | 250,000 | 75,000 | 325,000 | 5,500 | 103,500 | 221,500 |
-| 5 | Nabatta Shamim | 2026-10-22 | 150,000 | 22,500 | 172,500 | 6,000 | 111,000 | 61,500 |
-| 6 | Nakato Safia | 2026-10-23 | 150,000 | 22,500 | 172,500 | 6,000 | 56,000 | 116,500 |
-| 7 | Nansubuga Justine | 2026-10-28 | 150,000 | 22,500 | 172,500 | 6,000 | 101,000 | 71,500 |
-| 9 | Namakula Grace | 2026-10-29 | 150,000 | 22,500 | 172,500 | 6,000 | 54,000 | 118,500 |
-| 10 | Nalweyiso Precious | 2026-10-29 | 300,000 | 90,000 | 390,000 | 6,500 | 93,000 | 297,000 |
-| 11 | Kabalodi Annet | 2026-11-02 | 300,000 | 90,000 | 390,000 | 6,500 | 70,500 | 319,500 |
-| 13 | Namukasa Jane | 2026-11-03 | 300,000 | 90,000 | 390,000 | 6,500 | 178,500 | 211,500 |
-| 14 | Nasolo Sofia | 2026-11-06 | 200,000 | 60,000 | 260,000 | 4,500 | 76,500 | 183,500 |
-| 19 | Galiwango STEVEN | 2026-11-08 | 160,000 | 35,000 | 195,000 | 3,500 | 68,000 | 127,000 |
-| 20 | Waiswa Muwada | 2026-11-08 | 150,000 | 22,500 | 172,500 | 6,000 | 108,000 | 64,500 |
-| 21 | Kyakuwaire Olivia | 2026-11-09 | 500,000 | 112,500 | 612,500 | 10,500 | 220,500 | 392,000 |
-| 22 | Birungi Gorret | 2026-11-09 | 150,000 | 22,500 | 172,500 | 6,000 | 28,000 | 144,500 |
-| 23 | Tebeweka Sharifah | 2026-11-09 | 400,000 | 180,000 | 580,000 | 6,500 | 132,000 | 448,000 |
-| 24 | Nakayiza Justine | 2026-11-10 | 300,000 | 90,000 | 390,000 | 6,500 | 166,500 | 223,500 |
-| 27 | Kanayaka Sharon | 2026-11-11 | 120,000 | 15,000 | 135,000 | 4,500 | 84,500 | 50,500 |
-| 29 | Nabeeta Charles | 2026-11-13 | 600,000 | 150,000 | 750,000 | 12,500 | 275,000 | 475,000 |
-| 30 | Kayooza jenifer | 2026-11-16 | 300,000 | 45,000 | 345,000 | 11,500 | 207,500 | 137,500 |
-| 32 | KYEYUNE AIDAH | 2026-11-17 | 150,000 | 22,500 | 172,500 | 6,000 | 94,000 | 78,500 |
-| 34 | MPOYA PAUL | 2026-11-18 | 150,000 | 22,500 | 172,500 | 6,000 | 42,000 | 130,500 |
-| 35 | Nakyazi Justine | 2026-11-19 | 300,000 | 67,500 | 367,500 | 6,000 | 68,500 | 299,000 |
-| 37 | Ainebyona mathew | 2026-11-21 | 200,000 | 60,000 | 260,000 | 4,500 | 64,500 | 195,500 |
-| 39 | Mbabazi scovia | 2026-11-23 | 500,000 | 150,000 | 650,000 | 11,000 | 132,000 | 518,000 |
-| 40 | Nakyeyune prossy | 2026-11-23 | 150,000 | 22,500 | 172,500 | 6,000 | 83,000 | 89,500 |
-| 41 | Nakibule betty | 2026-11-24 | 300,000 | 90,000 | 390,000 | 6,500 | 67,000 | 323,000 |
-| 45 | Mubiru Richard | 2026-12-01 | 220,000 | 66,000 | 286,000 | 5,000 | 15,000 | 271,000 |
-| 49 | NANTONGO ALLEN | 2026-12-02 | 500,000 | 112,500 | 612,500 | 10,500 | 16,000 | 596,500 |
+| Row | Loan date | Principal | Interest | Total | Daily | Paid | Balance |
+|---:|---|---:|---:|---:|---:|---:|---:|
+| 3 | 2026-10-20 | 250,000 | 75,000 | 325,000 | 5,500 | 103,500 | 221,500 |
+| 5 | 2026-10-22 | 150,000 | 22,500 | 172,500 | 6,000 | 111,000 | 61,500 |
+| 6 | 2026-10-23 | 150,000 | 22,500 | 172,500 | 6,000 | 56,000 | 116,500 |
+| 7 | 2026-10-28 | 150,000 | 22,500 | 172,500 | 6,000 | 101,000 | 71,500 |
+| 9 | 2026-10-29 | 150,000 | 22,500 | 172,500 | 6,000 | 54,000 | 118,500 |
+| 10 | 2026-10-29 | 300,000 | 90,000 | 390,000 | 6,500 | 93,000 | 297,000 |
+| 11 | 2026-11-02 | 300,000 | 90,000 | 390,000 | 6,500 | 70,500 | 319,500 |
+| 13 | 2026-11-03 | 300,000 | 90,000 | 390,000 | 6,500 | 178,500 | 211,500 |
+| 14 | 2026-11-06 | 200,000 | 60,000 | 260,000 | 4,500 | 76,500 | 183,500 |
+| 19 | 2026-11-08 | 160,000 | 35,000 | 195,000 | 3,500 | 68,000 | 127,000 |
+| 20 | 2026-11-08 | 150,000 | 22,500 | 172,500 | 6,000 | 108,000 | 64,500 |
+| 21 | 2026-11-09 | 500,000 | 112,500 | 612,500 | 10,500 | 220,500 | 392,000 |
+| 22 | 2026-11-09 | 150,000 | 22,500 | 172,500 | 6,000 | 28,000 | 144,500 |
+| 23 | 2026-11-09 | 400,000 | 180,000 | 580,000 | 6,500 | 132,000 | 448,000 |
+| 24 | 2026-11-10 | 300,000 | 90,000 | 390,000 | 6,500 | 166,500 | 223,500 |
+| 27 | 2026-11-11 | 120,000 | 15,000 | 135,000 | 4,500 | 84,500 | 50,500 |
+| 29 | 2026-11-13 | 600,000 | 150,000 | 750,000 | 12,500 | 275,000 | 475,000 |
+| 30 | 2026-11-16 | 300,000 | 45,000 | 345,000 | 11,500 | 207,500 | 137,500 |
+| 32 | 2026-11-17 | 150,000 | 22,500 | 172,500 | 6,000 | 94,000 | 78,500 |
+| 34 | 2026-11-18 | 150,000 | 22,500 | 172,500 | 6,000 | 42,000 | 130,500 |
+| 35 | 2026-11-19 | 300,000 | 67,500 | 367,500 | 6,000 | 68,500 | 299,000 |
+| 37 | 2026-11-21 | 200,000 | 60,000 | 260,000 | 4,500 | 64,500 | 195,500 |
+| 39 | 2026-11-23 | 500,000 | 150,000 | 650,000 | 11,000 | 132,000 | 518,000 |
+| 40 | 2026-11-23 | 150,000 | 22,500 | 172,500 | 6,000 | 83,000 | 89,500 |
+| 41 | 2026-11-24 | 300,000 | 90,000 | 390,000 | 6,500 | 67,000 | 323,000 |
+| 45 | 2026-12-01 | 220,000 | 66,000 | 286,000 | 5,000 | 15,000 | 271,000 |
+| 49 | 2026-12-02 | 500,000 | 112,500 | 612,500 | 10,500 | 16,000 | 596,500 |
 ---
 
 ## 4. What the system can and cannot accept today

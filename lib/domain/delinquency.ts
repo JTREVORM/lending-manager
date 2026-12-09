@@ -483,6 +483,8 @@ export function deriveDelinquency(input: {
       penaltyRemaining,
       penaltyEligible,
       pastFinalDueDate: finalDue !== null && isPastFinalDueDate(finalDue, today),
+      withinGracePeriod:
+        finalDue !== null && isWithinGracePeriod(finalDue, graceDays, today),
       totalOutstanding: toUgx(contractualOutstanding + penaltyRemaining),
       arrearsAmount,
       dueToday,
@@ -502,6 +504,14 @@ export function deriveDelinquency(input: {
  *   2. `penalty_due`    — a charge exists and is not fully paid.
  *   3. `expired_unpaid` — past the penalty date and eligible, not yet charged.
  *   4. `grace_period`   — past the final due date, inside grace, still owing.
+ *                         `withinGracePeriod` is tested here rather than left
+ *                         to branch 3. Branch 3 is keyed on eligibility, and a
+ *                         loan with no chargeable penalty — a legacy import
+ *                         carries `penaltyRateBps = 0` — is never eligible, so
+ *                         without this test such a loan read `grace_period`
+ *                         for as long as it stayed unpaid, however long ago
+ *                         its grace ended. Past grace with nothing chargeable
+ *                         falls to `in_arrears`, which is what it is.
  *   5. `in_arrears`     — a collection before today is uncovered.
  *   6. `due_today`      — nothing overdue, but today's collection is uncovered.
  *   7. `current`        — nothing is owed today or earlier.
@@ -512,6 +522,7 @@ export function delinquencyStateFor(input: {
   readonly penaltyRemaining: UgxAmount;
   readonly penaltyEligible: boolean;
   readonly pastFinalDueDate: boolean;
+  readonly withinGracePeriod: boolean;
   readonly totalOutstanding: UgxAmount;
   readonly arrearsAmount: UgxAmount;
   readonly dueToday: UgxAmount;
@@ -519,7 +530,9 @@ export function delinquencyStateFor(input: {
   if (input.loanCleared) return 'cleared';
   if (input.penaltyApplied && input.penaltyRemaining > 0) return 'penalty_due';
   if (input.penaltyEligible) return 'expired_unpaid';
-  if (input.pastFinalDueDate && input.totalOutstanding > 0) return 'grace_period';
+  if (input.pastFinalDueDate && input.withinGracePeriod && input.totalOutstanding > 0) {
+    return 'grace_period';
+  }
   if (input.arrearsAmount > 0) return 'in_arrears';
   if (input.dueToday > 0) return 'due_today';
   return 'current';
