@@ -74,12 +74,32 @@ if (!hasDatabase) {
  *     `reverse_capital_funding` refuse the officer who recorded the funding,
  *     and the reversal additionally refuses the one who verified it
  *     (operational task 3).
+ *   * `sole_officer_flags_guard` and `agency_sole_officer_flags_guard` refuse
+ *     a sole-officer marker the staffing does not support (20261209000200).
+ *     The same meaning from the other direction: the marker is what lets the
+ *     separation-of-duties constraints permit a self-approval, so writing one
+ *     that is not true of the staffing *is* the maker-checker breach, and the
+ *     refusal belongs under the same code.
+ *
+ * ## What the eight refusals above are now conditional on
+ *
+ * Every guard named here still raises `SD001`, and that is what the two
+ * coverage tests below measure. What `20261209000100` and `20261209000200`
+ * changed is the condition on five of them plus the two agency trigger
+ * guards: a self-approval is refused while another active member of staff
+ * holds the capability, and permitted where the actor is the only holder,
+ * because `agency:provider_approval`, `capital:verify` and `capital:reverse`
+ * are the Owner's alone and a business with one Owner would otherwise be
+ * unable to post its own capital or bring a partner live at all. The
+ * condition is `sole_authorized_officer()`; the refusal, where it fires, is
+ * unchanged.
  */
 const GUARDED = [
   'activate_agency_provider',
   'agency_high_value_authority_guard',
   'agency_provider_activation_guard',
   'agency_provider_terms_approval_guard',
+  'agency_sole_officer_flags_guard',
   'approve_agency_cash_reconciliation',
   'approve_agency_float_reconciliation',
   'approve_agency_provider_terms',
@@ -93,6 +113,7 @@ const GUARDED = [
   'reject_capital_funding',
   'reverse_capital_funding',
   'set_agency_float_facility',
+  'sole_officer_flags_guard',
   'verify_agency_cash_banking',
   'verify_agency_float_trade',
   'verify_agency_transaction',

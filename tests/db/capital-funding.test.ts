@@ -1307,7 +1307,7 @@ describeDb('capital introduced into the business', () => {
 
         // The database agrees with the screen about who is alone.
         const alone = (await client.query(
-          `select public.capital_sole_authorized_officer($1, 'capital:verify') as sole`,
+          `select public.sole_authorized_officer($1, 'capital:verify') as sole`,
           [sole.profileId],
         )) as { rows: { sole: boolean }[] };
         expect(alone.rows[0]!.sole).toBe(true);
@@ -1577,6 +1577,90 @@ describeDb('capital introduced into the business', () => {
         expect(posted.rows[0]!.recorded_by).toBe(first.profileId);
         expect(posted.rows[0]!.verified_by).not.toBe(posted.rows[0]!.recorded_by);
       });
+    });
+
+    it('refuses a forged sole-officer flag, and the self-approval behind it', async () => {
+      // `sole_officer_checked` is what lets
+      // `capital_fundings_verifier_not_recorder` permit a self-verification,
+      // so a flag written without the finding behind it would be a way past
+      // the separation of duties. Two defences, asserted in order.
+      //
+      // First: no signed-in caller can write the column at all. `select` is
+      // the only privilege `authenticated` holds on this table.
+      const id = await record({ kind: 'equity', amount: 1_500_000 });
+
+      const asStaff = await asUser(
+        recorder,
+        `update public.capital_fundings set sole_officer_checked = true where id = $1`,
+        [id],
+      );
+      expect(asStaff.ok, 'a signed-in caller must not be able to write the flag').toBe(
+        false,
+      );
+      expect(asStaff.code).toBe('42501');
+
+      const grants = await query<{ privilege_type: string }>(
+        `select privilege_type from information_schema.role_table_grants
+          where table_schema = 'public' and table_name = 'capital_fundings'
+            and grantee = 'authenticated' order by privilege_type`,
+      );
+      expect(grants.map((g) => g.privilege_type)).toEqual(['SELECT']);
+
+      // Second: a direct write as the table owner — which is what the secret
+      // key is, and what a future code path inside a SECURITY DEFINER
+      // function would be. `recorder` and `verifier` are both active holders
+      // of `capital:verify`, so no sole-officer flag is true of this row, and
+      // `sole_officer_flags_guard()` refuses it with SD001 rather than
+      // writing it.
+      await expect(
+        query(
+          `update public.capital_fundings
+              set sole_officer_checked = true, verified_by = recorded_by
+            where id = $1`,
+          [id],
+        ),
+      ).rejects.toMatchObject({ code: 'SD001' });
+
+      // The attack stated whole: forge the flag and post your own entry in
+      // the same statement. Refused, and nothing moved.
+      await expect(
+        query(
+          `update public.capital_fundings
+              set sole_officer_checked = true,
+                  status               = 'verified',
+                  verified_by          = recorded_by,
+                  verified_by_label    = recorded_by_label,
+                  verified_at          = now()
+            where id = $1`,
+          [id],
+        ),
+      ).rejects.toMatchObject({ code: 'SD001' });
+
+      const row = await queryOne<{
+        status: string;
+        journal: string | null;
+        sole_officer_checked: boolean;
+        sole_officer_reversed: boolean;
+      }>(
+        `select status, journal_entry_id::text as journal,
+                sole_officer_checked, sole_officer_reversed
+           from public.capital_fundings where id = $1`,
+        [id],
+      );
+      expect(row.status).toBe('submitted');
+      expect(row.journal).toBeNull();
+      expect(row.sole_officer_checked).toBe(false);
+      expect(row.sole_officer_reversed).toBe(false);
+
+      // And the function route is refused too, so the flag was the only thing
+      // being tried and it bought nothing.
+      const own = await asUser(
+        recorder,
+        `select public.verify_capital_funding($1, 'checked')`,
+        [id],
+      );
+      expect(own.ok).toBe(false);
+      expect(own.code).toBe('SD001');
     });
 
     it('leaves every verifier the database started with active', async () => {

@@ -2000,4 +2000,358 @@ describeDb('registering a bank, and bringing it live', () => {
       expect(own.code).toBe('SD001');
     });
   });
+
+  // =========================================================================
+  // The business with one Owner
+  //
+  // `agency:provider_approval` is the Owner's alone. Three functions and two
+  // data-layer guards refuse the officer who registered the partner, so an
+  // Owner who registered a mobile money line could bring no part of it live:
+  // not its terms, not its facility, and not the line itself. Migration
+  // `20261204140000` granted `agency:provider_registration` to the Manager so
+  // a partner could be *prepared* without the Owner approving their own
+  // registration, which makes the chain workable where a Manager does the
+  // registering and does nothing at all once the Owner has registered one.
+  //
+  // `20261209000200` applies the rule `20261209000100` set for capital:
+  // refused while somebody else could do it, allowed when nobody could.
+  //
+  // Every assertion above this point is the "somebody else could" case —
+  // `registrar` and `approver` are both active `owner_admin` fixtures, so the
+  // separation of duties applies throughout and SD001 still fires. These
+  // cases build the other population inside a transaction that is rolled
+  // back, which is the only way to have one without changing anybody's
+  // identity for the suites that follow.
+  // =========================================================================
+
+  describe('an Owner working alone can bring a partner live', () => {
+    /** Every active profile that could approve a provider, by id. */
+    const ACTIVE_APPROVER_IDS = `
+      select distinct ur.profile_id
+        from public.user_roles ur
+        join public.profiles p on p.id = ur.profile_id
+        join public.role_permissions rp on rp.role_key = ur.role_key
+       where rp.permission_key = 'agency:provider_approval'
+         and p.status = 'active'`;
+
+    /** Run one statement on an open client as `actor`, returning its rows. */
+    async function asOn(
+      client: { query: (sql: string, params?: readonly unknown[]) => Promise<unknown> },
+      actor: TestUser,
+      sql: string,
+      params: readonly unknown[] = [],
+    ): Promise<{ code: string | null; message: string | null; rows: unknown[] }> {
+      await client.query(`select set_config('request.jwt.claim.sub', $1, true)`, [
+        actor.authUserId,
+      ]);
+      // A raise aborts the transaction, and these cases go on reading after
+      // a refusal they are about, so each attempt is wrapped in a savepoint.
+      await client.query('savepoint before_step');
+      try {
+        const result = (await client.query(sql, params)) as { rows: unknown[] };
+        await client.query('release savepoint before_step');
+        return { code: null, message: null, rows: result.rows };
+      } catch (error) {
+        await client.query('rollback to savepoint before_step');
+        const pg = error as { code?: string; message?: string };
+        return { code: pg.code ?? 'unknown', message: pg.message ?? null, rows: [] };
+      }
+    }
+
+    it('walks registration, terms, facility, a line and go-live as one Owner', async () => {
+      // Run for both kinds of partner the client is bringing up: a mobile
+      // money line and a bank. Same five functions, same two guards, and the
+      // business has to be able to do each of them with one Owner.
+      const sole = await createTestUser('owner_admin');
+      await query(`update public.profiles set branch_id = $1 where id = $2`, [
+        branch,
+        sole.profileId,
+      ]);
+
+      const client = await getClient();
+      try {
+        await client.query('begin');
+
+        // --- the premise, built and then asserted --------------------------
+        // Everyone else who could approve becomes inactive, inside this
+        // transaction only. `sole` keeps `owner_admin`, so the safeguard that
+        // refuses a business with no active Owner holds throughout.
+        await client.query(
+          `update public.profiles set status = 'inactive'
+            where id in (${ACTIVE_APPROVER_IDS}) and id <> $1::uuid`,
+          [sole.profileId],
+        );
+
+        const only = (await client.query(
+          `select public.sole_authorized_officer($1, 'agency:provider_approval') as sole`,
+          [sole.profileId],
+        )) as { rows: { sole: boolean }[] };
+        expect(
+          only.rows[0]!.sole,
+          'the case is void unless this Owner is genuinely the only approver',
+        ).toBe(true);
+
+        for (const category of ['mobile_money', 'agency_banking'] as const) {
+          const stem = code(category === 'mobile_money' ? 'SOLOMM' : 'SOLOBK');
+
+          // --- 1. Register the line. Never gated by the separation of duties:
+          //        `agency:provider_registration` is the Manager's and the
+          //        Owner's, and registering is not an approval. ---
+          const registered = await asOn(
+            client,
+            sole,
+            `select public.register_agency_provider(
+             $1, $1 || ' Partner', $3, 'provider_float',
+             'deferred', 'configured', 150, null, $2)::text as id`,
+            [stem, `${stem}-AGREEMENT`, category],
+          );
+          expect(registered.code, registered.message ?? '').toBeNull();
+          const providerId = String((registered.rows[0] as { id: string }).id);
+
+          // --- 2. Approve its commercial terms. This was SD001 and a dead end. ---
+          const terms = await asOn(
+            client,
+            sole,
+            `select public.approve_agency_provider_terms($1, $2, 'checked against the signed agreement')`,
+            [providerId, `${stem}-AGREEMENT`],
+          );
+          expect(
+            terms.code,
+            `the only Owner must be able to approve the terms: ${terms.message ?? ''}`,
+          ).toBeNull();
+
+          const afterTerms = (await client.query(
+            `select is_provisional, terms_approved_by::text as approved_by,
+                  sole_officer_terms_approval
+             from public.agency_service_providers where id = $1`,
+            [providerId],
+          )) as {
+            rows: {
+              is_provisional: boolean;
+              approved_by: string;
+              sole_officer_terms_approval: boolean;
+            }[];
+          };
+          expect(afterTerms.rows[0]!.is_provisional).toBe(false);
+          expect(afterTerms.rows[0]!.approved_by).toBe(sole.profileId);
+          // The record does not read as a two-officer approval when it was not.
+          expect(afterTerms.rows[0]!.sole_officer_terms_approval).toBe(true);
+
+          // --- 3. Approve the float facility, against a named instrument. ---
+          const facility = await asOn(
+            client,
+            sole,
+            `select public.set_agency_float_facility($1, 40000000::bigint, $2, 'Board minute')`,
+            [providerId, `${stem}-FACILITY`],
+          );
+          expect(
+            facility.code,
+            `the only Owner must be able to approve the facility: ${facility.message ?? ''}`,
+          ).toBeNull();
+
+          // --- 4. A service with an approved ceiling, and the agent line. ---
+          const typeRow = (await client.query(
+            `insert into public.agency_transaction_types
+             (provider_id, code, name, direction, is_active)
+           values ($1, 'WITHDRAWAL', 'Cash out at the counter', 'withdrawal', true)
+           returning id::text as id`,
+            [providerId],
+          )) as { rows: { id: string }[] };
+          const typeId = typeRow.rows[0]!.id;
+
+          const ceiling = await asOn(
+            client,
+            sole,
+            `select public.set_agency_service_limit($1, 5000000::bigint, 'per the schedule')`,
+            [typeId],
+          );
+          expect(ceiling.code, ceiling.message ?? '').toBeNull();
+
+          const line = await asOn(
+            client,
+            sole,
+            `select public.register_agency_agent_line(
+             $1, $2, 'main', 'Counter', null, $3, null, null, null)::text as id`,
+            [providerId, branch, `AG-${stem}`],
+          );
+          expect(line.code, line.message ?? '').toBeNull();
+
+          // --- 5. Go live. The last step, and the one the readiness guard and
+          //        the function both policed. ---
+          const live = await asOn(
+            client,
+            sole,
+            `select public.activate_agency_provider($1, $2, 'Board minute 11')`,
+            [providerId, `${stem}-BOARD`],
+          );
+          expect(
+            live.code,
+            `the only Owner must be able to authorize go-live: ${live.message ?? ''}`,
+          ).toBeNull();
+
+          const afterLive = (await client.query(
+            `select is_active, activated_by::text as activated_by,
+                  activation_reference, sole_officer_activation
+             from public.agency_service_providers where id = $1`,
+            [providerId],
+          )) as {
+            rows: {
+              is_active: boolean;
+              activated_by: string;
+              activation_reference: string;
+              sole_officer_activation: boolean;
+            }[];
+          };
+          expect(afterLive.rows[0]!.is_active).toBe(true);
+          expect(afterLive.rows[0]!.activated_by).toBe(sole.profileId);
+          // The instrument is still demanded: "somebody switched it on" is not
+          // an authorization, whatever the staffing.
+          expect(afterLive.rows[0]!.activation_reference).toBe(`${stem}-BOARD`);
+          expect(afterLive.rows[0]!.sole_officer_activation).toBe(true);
+
+          // --- and the trail says it was done alone -------------------------
+          const trail = (await client.query(
+            `select action, metadata from public.audit_log
+            where entity_type = 'agency_provider' and entity_id = $1
+            order by occurred_at`,
+            [providerId],
+          )) as { rows: { action: string; metadata: Record<string, unknown> }[] };
+          const facilitySet = trail.rows.find(
+            (r) => r.action === 'agency_provider.float_facility_set',
+          );
+          const activated = trail.rows.find(
+            (r) => r.action === 'agency_provider.activated',
+          );
+          expect(facilitySet?.metadata.sole_officer_approval).toBe(true);
+          expect(activated?.metadata.sole_officer_activation).toBe(true);
+        }
+      } finally {
+        await client.query('rollback').catch(() => undefined);
+        client.release();
+      }
+    });
+
+    it('leaves every approver the database started with active', async () => {
+      // The case above deactivates people to establish its premise. This is
+      // the assertion that the rollback did its job, so no later suite reads
+      // a database this block quietly changed.
+      const active = await query<{ profile_id: string }>(ACTIVE_APPROVER_IDS);
+      expect(
+        active.length,
+        'more than one active approver, as the fixtures left it',
+      ).toBeGreaterThan(1);
+    });
+  });
+
+  // =========================================================================
+  // The flags cannot be forged
+  //
+  // `sole_officer_terms_approval` and `sole_officer_activation` are what let
+  // the two data-layer guards permit a self-approval, so a flag written
+  // without the finding behind it would be a way past the separation of
+  // duties. `agency_sole_officer_flags_guard()` refuses one.
+  // =========================================================================
+
+  describe('a sole-officer flag has to re-prove itself', () => {
+    it('is unreachable by a signed-in caller: select and nothing else', async () => {
+      const id = await register({ code: code('NOWRITE') });
+
+      // The first line of defence, and the one that matters most: no signed-in
+      // caller holds `update` on the table at all, whatever their role.
+      const attempt = await asUser(
+        approver,
+        `update public.agency_service_providers
+            set sole_officer_terms_approval = true where id = $1`,
+        [id],
+      );
+      expect(attempt.ok, 'a signed-in caller must not be able to write the flag').toBe(
+        false,
+      );
+      expect(attempt.code).toBe('42501');
+
+      const grants = await query<{ privilege_type: string }>(
+        `select privilege_type from information_schema.role_table_grants
+          where table_schema = 'public' and table_name = 'agency_service_providers'
+            and grantee = 'authenticated' order by privilege_type`,
+      );
+      expect(grants.map((g) => g.privilege_type)).toEqual(['SELECT']);
+    });
+
+    it('refuses a forged flag even on a write that bypasses RLS', async () => {
+      // The second line: a direct write as the table owner — which is what
+      // the secret key is, and what a future code path inside a SECURITY
+      // DEFINER function would be. Two active Owners hold
+      // `agency:provider_approval`, so no sole-officer flag is true of this
+      // row, and setting one is refused with SD001 rather than written.
+      const providerCode = code('FORGE');
+      const id = await register({ code: providerCode });
+
+      await expect(
+        query(
+          `update public.agency_service_providers
+              set sole_officer_terms_approval = true where id = $1`,
+          [id],
+        ),
+      ).rejects.toMatchObject({ code: 'SD001' });
+
+      await expect(
+        query(
+          `update public.agency_service_providers
+              set sole_officer_activation = true where id = $1`,
+          [id],
+        ),
+      ).rejects.toMatchObject({ code: 'SD001' });
+
+      const row = await queryOne<{
+        sole_officer_terms_approval: boolean;
+        sole_officer_activation: boolean;
+        is_provisional: boolean;
+        is_active: boolean;
+      }>(
+        `select sole_officer_terms_approval, sole_officer_activation,
+                is_provisional, is_active
+           from public.agency_service_providers where id = $1`,
+        [id],
+      );
+      expect(row.sole_officer_terms_approval).toBe(false);
+      expect(row.sole_officer_activation).toBe(false);
+      expect(row.is_provisional).toBe(true);
+      expect(row.is_active).toBe(false);
+    });
+
+    it('still refuses the registrant approving their own terms with the flag in hand', async () => {
+      // The whole point, stated as the attack it prevents: forge the flag,
+      // then approve your own registration. Both halves are refused, and the
+      // provider is still provisional afterwards.
+      const providerCode = code('ATTACK');
+      const id = await register({ code: providerCode });
+
+      await expect(
+        query(
+          `update public.agency_service_providers
+              set sole_officer_terms_approval = true,
+                  is_provisional      = false,
+                  terms_approved_by   = registered_by,
+                  terms_approved_at   = now(),
+                  terms_reference     = $2
+            where id = $1`,
+          [id, `${providerCode}-AGREEMENT-1`],
+        ),
+      ).rejects.toMatchObject({ code: 'SD001' });
+
+      const own = await asUser(
+        registrar,
+        `select public.approve_agency_provider_terms($1, $2, null)`,
+        [id, `${providerCode}-AGREEMENT-1`],
+      );
+      expect(own.ok).toBe(false);
+      expect(own.code).toBe('SD001');
+
+      const row = await queryOne<{ is_provisional: boolean }>(
+        `select is_provisional from public.agency_service_providers where id = $1`,
+        [id],
+      );
+      expect(row.is_provisional).toBe(true);
+    });
+  });
 });

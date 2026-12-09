@@ -827,6 +827,12 @@ describe('types stay in step with the schema', () => {
       // cannot be a CHECK); a category's code never changes; a category is
       // never deleted; and its revision history never changes. All four fire
       // as the table owner and are revoked from every exposed role.
+      // 20261209000200. Two guards that refuse a sole-officer marker the
+      // staffing does not support, one per table, so the flag that permits a
+      // separation-of-duties constraint re-proves itself at the data layer.
+      // Both fire as the table owner and are revoked from every exposed role.
+      'sole_officer_flags_guard',
+      'agency_sole_officer_flags_guard',
       'agency_provider_category_accounts_guard',
       'agency_provider_category_code_is_stable',
       'agency_provider_category_is_never_deleted',

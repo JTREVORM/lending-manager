@@ -1428,6 +1428,11 @@ describeDb('privileged functions', () => {
       // who registered it.
       'agency_provider_terms_approval_guard',
       'agency_requires_float_account',
+      // Refuses an agency provider's sole-officer marker that the staffing
+      // does not support. A trigger, so unreachable by a signed-in user, and
+      // DEFINER because the question it asks is about every member of staff's
+      // roles. 20261209000200.
+      'agency_sole_officer_flags_guard',
       'agency_staffing_actor',
       'agency_transaction_guard',
       // Phase 4A readiness gate: refuses any transaction past draft whose
@@ -1589,8 +1594,6 @@ describeDb('privileged functions', () => {
       'capital_funding_actor',
       // Operational task 3. Mints the document number from the reference counter, which a caller may not reach.
       'capital_fundings_assign_number',
-      // Is this officer the only active holder of a capital capability? DEFINER because it reads every member of staff's roles, which no session may do, and the answer decides whether a self-approval is a breach of the separation of duties or the only way a one-Owner business can post its own capital. Not granted to `authenticated`: the three capital functions call it from inside themselves.
-      'capital_sole_authorized_officer',
       'capture_loan_product_snapshot',
       'carry_forward_unpaid_installments',
       'cash_account_available_balance',
@@ -2051,6 +2054,18 @@ describeDb('privileged functions', () => {
       'set_monthly_repayment_convention',
       'set_payment_channel_active',
       'settings_reference_sequences',
+      // Is this officer the only active holder of this capability? DEFINER
+      // because it reads every member of staff's roles, which no session may
+      // do, and the answer decides whether a self-approval is a breach of the
+      // separation of duties or the only way a business with one Owner can
+      // act at all. Not granted to `authenticated`: every caller is one of
+      // the capital or agency approval functions, or one of the two flag
+      // triggers. 20261209000200.
+      'sole_authorized_officer',
+      // Refuses a capital funding's sole-officer marker that the staffing
+      // does not support, so the flag that permits the separation-of-duties
+      // constraints re-proves itself at the data layer. 20261209000200.
+      'sole_officer_flags_guard',
       'submit_agency_cash_reconciliation',
       'submit_agency_commission_reconciliation',
       'submit_agency_float_reconciliation',

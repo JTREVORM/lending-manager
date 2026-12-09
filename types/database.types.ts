@@ -5290,6 +5290,14 @@ export type Database = {
           deactivated_by: string | null;
           deactivated_at: string | null;
           deactivation_reason: string | null;
+          // Whether the officer who registered this provider also approved its
+          // terms, or authorized it to go live, because they were the only
+          // active holder of agency:provider_approval. Written by the
+          // approval functions alone, and agency_sole_officer_flags_guard()
+          // refuses a value the staffing does not support.
+          // 20261209000200_sole_officer_agency_approval.sql.
+          sole_officer_terms_approval: boolean;
+          sole_officer_activation: boolean;
         };
         Insert: {
           id?: string;
@@ -5320,6 +5328,8 @@ export type Database = {
           commission_fixed?: number | null;
           is_provisional?: boolean;
           is_active?: boolean;
+          sole_officer_terms_approval?: boolean;
+          sole_officer_activation?: boolean;
           created_at?: string;
           updated_at?: string;
         };
@@ -9270,12 +9280,14 @@ export type Database = {
         Args: { p_funding_id: string; p_note?: string | null };
         Returns: string;
       };
-      // Is this officer the only active holder of a capital capability?
-      // Not granted to `authenticated` — the capital functions call it from
-      // inside themselves — and declared here only so the generated types
-      // stay a complete inventory of the schema's functions.
-      // 20261209000100_sole_officer_capital_approval.sql.
-      capital_sole_authorized_officer: {
+      // Is this officer the only active holder of this capability?
+      // Not granted to `authenticated` — the capital and agency approval
+      // functions call it from inside themselves — and declared here only so
+      // the generated types stay a complete inventory of the schema's
+      // functions. Renamed from capital_sole_authorized_officer, because the
+      // question is not about capital.
+      // 20261209000200_sole_officer_agency_approval.sql.
+      sole_authorized_officer: {
         Args: { p_profile: string; p_capability: string };
         Returns: boolean;
       };
