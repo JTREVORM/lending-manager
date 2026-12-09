@@ -37,27 +37,48 @@ export const metadata = { title: 'Capital introduced' };
  * Before this, a lender who advanced 20,000,000 was indistinguishable from an
  * owner who contributed it.
  *
- * ## Why nothing here posts
+ * ## Why recording and posting are two steps
  *
- * Recording writes a document. A different Owner or Administrator checks it
- * against the evidence,
- * and that is what writes the journal. Capital is the largest single entry
- * this business will ever make and the least self-correcting: a short till
- * shows up at the next cash count, a float that is wrong shows up at the next
- * reconciliation, and an equity credit that is wrong shows up nowhere. So one
- * person records what the evidence says and a second checks it.
+ * Recording writes a document; checking it against the evidence is what
+ * writes the journal. Capital is the largest single entry this business will
+ * ever make and the least self-correcting: a short till shows up at the next
+ * cash count, a float that is wrong shows up at the next reconciliation, and
+ * an equity credit that is wrong shows up nowhere. So the claim is recorded
+ * and then confirmed against the evidence before anything moves.
+ *
+ * ## Who may do the confirming
+ *
+ * Whoever holds `capital:verify`, and never the person who recorded the entry
+ * *while somebody else holds it too*. Where the signed-in officer is the only
+ * active holder, the entry would otherwise be unpostable and uncorrectable
+ * for ever, so they confirm their own — and the row and the audit trail
+ * record that they did it alone. A Manager holds `capital:record` and not
+ * `capital:verify`, so what a Manager records always waits for the Owner.
+ * `countOtherCapitalVerifiers` is the question this screen asks to tell the
+ * two cases apart; `capital_sole_authorized_officer()` is the database
+ * asking it again, which is what actually decides.
  */
 export default async function CapitalPage() {
   const context = await guardPermission(ROUTES.capital, 'capital:view');
 
-  const [fundings, accounts, capitalAccounts, otherVerifierCount] = await Promise.all([
-    getCapitalFundings(),
-    getLedgerAccounts(),
-    getCapitalAccountOptions(),
-    // Asked for every viewer who can reach the form, so the warning is on the
-    // first render rather than after a wasted submission.
-    countOtherCapitalVerifiers(context.profileId),
-  ]);
+  const [fundings, accounts, capitalAccounts, otherVerifiers, otherReversers] =
+    await Promise.all([
+      getCapitalFundings(),
+      getLedgerAccounts(),
+      getCapitalAccountOptions(),
+      // Asked for every viewer who can reach the screen, so each row offers
+      // the control that will work rather than the one that will be refused.
+      countOtherCapitalVerifiers(context.profileId),
+      countOtherCapitalVerifiers(context.profileId, 'capital:reverse'),
+    ]);
+
+  // Zero means nobody else holds it, which is what the database's
+  // `capital_sole_authorized_officer()` will find as well. A null count is
+  // "could not tell", and the control is offered: the database is the arbiter,
+  // and hiding a route that works is worse than a refusal that explains
+  // itself.
+  const canSelfVerify = (otherVerifiers ?? 0) === 0;
+  const canSelfReverse = (otherReversers ?? 0) === 0;
 
   // Capital arrives as money, so it lands where money is held. The database
   // refuses anything else — `capital_funding_accounts_guard()` checks the
@@ -86,7 +107,7 @@ export default async function CapitalPage() {
         icon={PiggyBank}
         eyebrow="Finance"
         title="Capital introduced"
-        description="The owner's own money, and the money the business has borrowed. A Manager records it and an Owner or Administrator verifies it — two different people, because nobody may verify or reject their own entry. Recording posts nothing; the verification writes the journal entry."
+        description="The owner's own money, and the money the business has borrowed. Record what the evidence says, then confirm it against the evidence — that confirmation is what writes the journal entry. An entry recorded by a Manager is confirmed by an Owner or Administrator; where you are the only officer who can confirm, you confirm your own."
       />
 
       <CapitalRegister
@@ -96,9 +117,10 @@ export default async function CapitalPage() {
         equityAccounts={capitalAccounts.equity}
         borrowingAccounts={capitalAccounts.borrowings}
         canRecord={contextCan(context, 'capital:record')}
-        otherVerifierCount={otherVerifierCount}
         canVerify={contextCan(context, 'capital:verify')}
         canReverse={contextCan(context, 'capital:reverse')}
+        canSelfVerify={canSelfVerify}
+        canSelfReverse={canSelfReverse}
         viewerProfileId={context.profileId}
         className="mt-6"
       />

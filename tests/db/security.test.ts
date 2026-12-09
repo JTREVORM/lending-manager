@@ -1589,6 +1589,8 @@ describeDb('privileged functions', () => {
       'capital_funding_actor',
       // Operational task 3. Mints the document number from the reference counter, which a caller may not reach.
       'capital_fundings_assign_number',
+      // Is this officer the only active holder of a capital capability? DEFINER because it reads every member of staff's roles, which no session may do, and the answer decides whether a self-approval is a breach of the separation of duties or the only way a one-Owner business can post its own capital. Not granted to `authenticated`: the three capital functions call it from inside themselves.
+      'capital_sole_authorized_officer',
       'capture_loan_product_snapshot',
       'carry_forward_unpaid_installments',
       'cash_account_available_balance',

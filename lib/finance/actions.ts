@@ -960,10 +960,13 @@ export async function reverseBankClearanceAction(
 // Operational task 3 — capital introduced into the business
 //
 // Recording posts nothing. `verify_capital_funding()` writes the journal, and
-// the database refuses the officer who recorded it with SQLSTATE SD001, which
-// `mapDatabaseError` renders as "A different authorized officer must complete
-// this action." Nothing here checks that: it depends on who recorded the row,
-// which this module does not know.
+// the database refuses the officer who recorded it with SQLSTATE SD001 —
+// which `mapDatabaseError` renders as "A different authorized officer must
+// complete this action" — but only while another active officer holds the
+// capability. Where the actor is the only holder, the same call succeeds and
+// the row records that the check was completed alone. Nothing here decides
+// either way: it depends on who recorded the row and on who else exists,
+// neither of which this module knows.
 // ---------------------------------------------------------------------------
 
 export async function recordCapitalFundingAction(
@@ -1066,15 +1069,15 @@ export async function recordCapitalFundingAction(
     // Said plainly: an Owner who believes the balance sheet already carries
     // this will reconcile against a figure that is not there.
     //
-    // "A different Owner or Administrator", not "a second Owner". The rule is
-    // that the checker is not the recorder, which a Manager recording and an
-    // Owner verifying satisfies perfectly well. The old wording told a
-    // business with one Owner that it needed to hire another, and the screen
-    // around it said the opposite.
+    // Who does the checking is deliberately not named here. This module
+    // cannot tell whether the operator is the only holder of `capital:verify`
+    // — the register below can, and says so on the row — and a message that
+    // asserted "somebody other than you" told the client's one-Owner business
+    // to go and find an Owner it does not have.
     message:
       issuedVoucher === null
-        ? 'Capital recorded. Nothing has posted yet: an Owner or Administrator other than you must check it against the evidence.'
-        : `Capital recorded as voucher ${issuedVoucher}. Write that number on the voucher and file it. Nothing has posted yet: an Owner or Administrator other than you must check it against the voucher.`,
+        ? 'Capital recorded. Nothing has posted yet: confirm it against the evidence on its row below, and that is what writes the journal entry.'
+        : `Capital recorded as voucher ${issuedVoucher}. Write that number on the voucher and file it. Nothing has posted yet: confirm it against the voucher on its row below, and that is what writes the journal entry.`,
   };
 }
 
@@ -1117,7 +1120,7 @@ export async function verifyCapitalFundingAction(
   return {
     ok: true,
     message:
-      'Capital verified and posted. The entry is dated today; the evidence date is kept beside it.',
+      'Capital verified and posted. The ledger, the account the money landed in and the funds available to lend have all moved. The entry is dated today; the evidence date is kept beside it.',
   };
 }
 

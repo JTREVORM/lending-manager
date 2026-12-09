@@ -1147,9 +1147,13 @@ describeDb('capital introduced into the business', () => {
   //   * exactly one active capital verifier, and
   //   * more than one active capital verifier,
   //
-  // and in both the refusal of self-verification is asserted — which is the
-  // part the client's §8 actually requires, and the part that must hold
-  // whatever the staffing is.
+  // and each asserts the outcome the staffing warrants. With a second officer
+  // available, self-verification is refused with `SD001` — that is the
+  // separation of duties the client's §8 requires, and it is unchanged. With
+  // nobody else holding `capital:verify`, refusing meant the business could
+  // never put its own opening capital on the books and could never correct a
+  // posted entry, so the sole authorized officer completes the entry and the
+  // row and the audit trail record that they did it alone.
   //
   // ## Why nothing is left altered
   //
@@ -1166,10 +1170,10 @@ describeDb('capital introduced into the business', () => {
   // `asUserCommitted` sets out: the session resolves to a named profile, so
   // every capability check and every separation-of-duties raise inside the
   // functions applies, while RLS does not turn a fixture into a policy test.
-  // The policies have their own tests; this one is about the refusal.
+  // The policies have their own tests; this one is about who may act.
   // =========================================================================
 
-  describe('self-verification, whatever the number of verifiers', () => {
+  describe('self-verification depends on whether anybody else could verify', () => {
     /**
      * The question the capital screen asks before the form is filled in.
      *
@@ -1253,7 +1257,19 @@ describeDb('capital introduced into the business', () => {
       }
     }
 
-    it('refuses the recorder when they are the only active capital verifier', async () => {
+    it('lets the sole active capital verifier check and post their own entry', async () => {
+      // The client runs POLYTOS with one Owner. `capital:verify` is the
+      // Owner's alone, so refusing self-verification here refused the only
+      // route the business has to put its own opening capital on the books:
+      // the entry sat awaiting a second officer who does not exist and the
+      // ledger never carried the money the business was started with.
+      //
+      // The rule now asks whether anybody else *could* have checked it. This
+      // case is the "nobody could" branch, and it asserts the whole way
+      // through: the journal posts, the two sides balance, the destination
+      // account's balance and its available-for-lending figure both move by
+      // the amount, and the row and the audit trail record that the check was
+      // completed by the sole authorized officer rather than by two people.
       const sole = await createTestUser('owner_admin');
       await query(`update public.profiles set branch_id = $1 where id = $2`, [
         branch,
@@ -1289,48 +1305,205 @@ describeDb('capital introduced into the business', () => {
           'exactly one active capital verifier, and it is the fixture',
         ).toEqual([sole.profileId]);
 
+        // The database agrees with the screen about who is alone.
+        const alone = (await client.query(
+          `select public.capital_sole_authorized_officer($1, 'capital:verify') as sole`,
+          [sole.profileId],
+        )) as { rows: { sole: boolean }[] };
+        expect(alone.rows[0]!.sole).toBe(true);
+
+        // --- the balances before anything is posted ----------------------
+        const AMOUNT = 2_500_000;
+        const before = (await client.query(
+          `select coalesce(public.ledger_account_balance($1), 0)::text as booked,
+                  (select available::text from public.cash_account_availability
+                    where account_id = $1) as available`,
+          [bankAccountId],
+        )) as { rows: { booked: string; available: string | null }[] };
+
         // --- the question ------------------------------------------------
         const fundingId = await recordOn(client, sole, ref('SOLE'));
 
         const attempt = await verifyAs(client, sole, fundingId);
-        expect(attempt.code, 'SD001 is the separation-of-duties refusal').toBe('SD001');
-        expect(attempt.message).toMatch(/you cannot verify it/i);
-        expect(attempt.message).toMatch(
-          /A different Owner or Administrator must check it/i,
-        );
+        expect(
+          attempt.code,
+          `the only Owner must be able to post the business's own capital: ${
+            attempt.message ?? ''
+          }`,
+        ).toBeNull();
 
-        // Being the only verifier is not a licence. The entry stays
-        // unverified and unposted, which is the dead end the screen is
-        // required to explain in advance rather than walk the operator into.
         const after = (await client.query(
-          `select status, journal_entry_id::text as journal_entry_id
+          `select status,
+                  journal_entry_id::text as journal_entry_id,
+                  verified_by::text     as verified_by,
+                  recorded_by::text     as recorded_by,
+                  sole_officer_checked
              from public.capital_fundings where id = $1`,
           [fundingId],
-        )) as { rows: { status: string; journal_entry_id: string | null }[] };
-        expect(after.rows[0]!.status).toBe('submitted');
-        expect(after.rows[0]!.journal_entry_id).toBeNull();
+        )) as {
+          rows: {
+            status: string;
+            journal_entry_id: string | null;
+            verified_by: string;
+            recorded_by: string;
+            sole_officer_checked: boolean;
+          }[];
+        };
+        expect(after.rows[0]!.status).toBe('verified');
+        expect(after.rows[0]!.journal_entry_id).not.toBeNull();
+        expect(after.rows[0]!.verified_by).toBe(sole.profileId);
+        expect(after.rows[0]!.recorded_by).toBe(sole.profileId);
+        // Not a two-officer approval, and the row does not pretend it was.
+        expect(after.rows[0]!.sole_officer_checked).toBe(true);
 
-        // Rejecting is the same rule, so the dead end is genuinely closed at
-        // both ends and not merely at the one the screen warns about.
+        // --- the ledger ---------------------------------------------------
+        const lines = (await client.query(
+          `select a.code, jl.debit::text as debit, jl.credit::text as credit
+             from public.journal_lines jl
+             join public.ledger_accounts a on a.id = jl.account_id
+            where jl.entry_id = $1 order by jl.line_number`,
+          [after.rows[0]!.journal_entry_id],
+        )) as { rows: { code: string; debit: string; credit: string }[] };
+        expect(lines.rows).toHaveLength(2);
+        expect(lines.rows[0]!.debit).toBe(String(AMOUNT));
+        expect(lines.rows[1]!.credit).toBe(String(AMOUNT));
+        expect(lines.rows[1]!.code).toBe('3000');
+
+        // --- cash, bank and the money available to lend -------------------
+        // `cash_account_availability` is what every outgoing path reads
+        // before it pays anything out, so this is the assertion that posted
+        // capital is genuinely lendable and not merely an equity credit.
+        const now = (await client.query(
+          `select coalesce(public.ledger_account_balance($1), 0)::text as booked,
+                  (select available::text from public.cash_account_availability
+                    where account_id = $1) as available`,
+          [bankAccountId],
+        )) as { rows: { booked: string; available: string | null }[] };
+        expect(Number(now.rows[0]!.booked) - Number(before.rows[0]!.booked)).toBe(AMOUNT);
+        expect(
+          Number(now.rows[0]!.available) - Number(before.rows[0]!.available ?? 0),
+          'posted capital raises the funds available for lending',
+        ).toBe(AMOUNT);
+
+        // And the whole book still balances.
+        const tb = (await client.query(
+          `select coalesce(sum(jl.debit), 0)::text as debits,
+                  coalesce(sum(jl.credit), 0)::text as credits
+             from public.journal_lines jl`,
+        )) as { rows: { debits: string; credits: string }[] };
+        expect(tb.rows[0]!.debits).toBe(tb.rows[0]!.credits);
+
+        // --- the audit trail ----------------------------------------------
+        const audit = (await client.query(
+          `select action, metadata
+             from public.audit_log
+            where entity_type = 'capital_funding' and entity_id = $1
+            order by occurred_at`,
+          [fundingId],
+        )) as { rows: { action: string; metadata: Record<string, unknown> }[] };
+        expect(audit.rows.map((r) => r.action)).toEqual([
+          'capital_funding.recorded',
+          'capital_funding.verified',
+        ]);
+        expect(audit.rows[1]!.metadata.sole_officer_checked).toBe(true);
+
+        // --- and the correction route is open too -------------------------
+        // `capital:reverse` is the Owner's alone and a posted entry is
+        // always verified by a holder of `capital:verify`, so before this
+        // change every posted capital entry in a one-Owner business was
+        // irreversible whatever the staffing elsewhere.
         await client.query(`select set_config('request.jwt.claim.sub', $1, true)`, [
           sole.authUserId,
         ]);
-        let rejectCode: string | null = null;
-        await client.query('savepoint before_reject');
+        await client.query('savepoint before_reverse');
+        let reverseCode: string | null = null;
         try {
           await client.query(
-            `select public.reject_capital_funding($1, 'no evidence produced')`,
+            `select public.reverse_capital_funding($1, 'recorded against the wrong slip')`,
             [fundingId],
           );
-          await client.query('release savepoint before_reject');
+          await client.query('release savepoint before_reverse');
         } catch (error) {
-          await client.query('rollback to savepoint before_reject');
-          rejectCode = (error as { code?: string }).code ?? null;
+          await client.query('rollback to savepoint before_reverse');
+          reverseCode = (error as { code?: string }).code ?? null;
         }
-        expect(rejectCode, 'the recorder cannot reject their own entry either').toBe(
-          'SD001',
-        );
+        expect(reverseCode, 'the only Owner can correct what they posted').toBeNull();
+
+        const reversed = (await client.query(
+          `select status, sole_officer_reversed,
+                  reversal_entry_id::text as reversal_entry_id
+             from public.capital_fundings where id = $1`,
+          [fundingId],
+        )) as {
+          rows: {
+            status: string;
+            sole_officer_reversed: boolean;
+            reversal_entry_id: string | null;
+          }[];
+        };
+        expect(reversed.rows[0]!.status).toBe('reversed');
+        expect(reversed.rows[0]!.reversal_entry_id).not.toBeNull();
+        expect(reversed.rows[0]!.sole_officer_reversed).toBe(true);
+
+        // The money went back out again, so the cash position is where it
+        // started and the reversal did not leave the till overstated.
+        const restored = (await client.query(
+          `select coalesce(public.ledger_account_balance($1), 0)::text as booked`,
+          [bankAccountId],
+        )) as { rows: { booked: string }[] };
+        expect(restored.rows[0]!.booked).toBe(before.rows[0]!.booked);
       });
+    });
+
+    it('still refuses a Manager who records capital, with no capability at all', async () => {
+      // Requirement 3, and the reason the sole-officer rule is about the
+      // *capability* and not about being alone in the room. A Manager holds
+      // `capital:record` and not `capital:verify`, so an entry they record
+      // needs the Owner however few Owners there are — the refusal is 42501,
+      // a permission denial, and never the sole-officer path.
+      const id = await record({ kind: 'equity', amount: 4_000_000, actor: manager });
+
+      const attempt = await asUser(
+        manager,
+        `select public.verify_capital_funding($1, 'checked')`,
+        [id],
+      );
+      expect(attempt.ok).toBe(false);
+      expect(attempt.code).toBe('42501');
+
+      const row = await queryOne<{ status: string; journal: string | null }>(
+        `select status, journal_entry_id::text as journal
+           from public.capital_fundings where id = $1`,
+        [id],
+      );
+      expect(row.status).toBe('submitted');
+      expect(row.journal).toBeNull();
+
+      // And the Owner can then post it, which is the workflow requirement 3
+      // describes.
+      const byOwner = await asUserCommitted(verifier, [
+        {
+          sql: `select public.verify_capital_funding($1, 'checked the slip')`,
+          params: [id],
+        },
+      ]);
+      expect(byOwner.ok, byOwner.message).toBe(true);
+
+      const posted = await queryOne<{
+        status: string;
+        verified_by: string;
+        sole_officer_checked: boolean;
+      }>(
+        `select status, verified_by::text as verified_by, sole_officer_checked
+           from public.capital_fundings where id = $1`,
+        [id],
+      );
+      expect(posted.status).toBe('verified');
+      expect(posted.verified_by).toBe(verifier.profileId);
+      expect(
+        posted.sole_officer_checked,
+        'a two-officer approval is not marked as a sole-officer one',
+      ).toBe(false);
     });
 
     it('refuses the recorder when other active capital verifiers exist', async () => {

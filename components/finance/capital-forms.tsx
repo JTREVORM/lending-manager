@@ -98,23 +98,29 @@ export function RecordCapitalForm({
   destinations,
   equityAccounts,
   borrowingAccounts,
-  otherVerifierCount,
   viewerCanVerify,
+  viewerCanSelfVerify,
 }: {
   readonly destinations: readonly LedgerAccountOption[];
   readonly equityAccounts: readonly LedgerAccountOption[];
   readonly borrowingAccounts: readonly LedgerAccountOption[];
-  /**
-   * Active staff other than the viewer who hold capital:verify, or null when
-   * the count could not be read. Zero means whatever is recorded here can be
-   * neither verified nor rejected by anybody who currently exists; see
-   * countOtherCapitalVerifiers.
-   */
-  readonly otherVerifierCount: number | null;
+  /** Whether the viewer holds `capital:verify` at all. */
   readonly viewerCanVerify: boolean;
+  /**
+   * Whether the viewer is the only active holder of `capital:verify`, in which
+   * case the database lets them confirm and post what they record here.
+   *
+   * This used to be a count, and a count of zero raised a warning with an
+   * acknowledgement checkbox in front of the submit button: the entry could be
+   * neither verified nor rejected by anybody, so the form made the operator
+   * agree to that before it would accept one. The database no longer produces
+   * that dead end — the sole authorized officer completes their own entry — so
+   * the warning and the checkbox are gone and what is said instead is which
+   * step comes next.
+   */
+  readonly viewerCanSelfVerify: boolean;
 }) {
   const [key, setKey] = useState<string>(() => newKey());
-  const [acknowledged, setAcknowledged] = useState(false);
 
   const [result, record, recording] = useActionState<
     FinanceActionResult | undefined,
@@ -135,10 +141,6 @@ export function RecordCapitalForm({
   const externalEvidence = isExternalCapitalEvidence(
     values.evidenceKind as CapitalEvidenceKind,
   );
-
-  // Said before the form is filled in rather than after it is submitted. A
-  // null count is "could not tell", which is not a reason to warn anybody.
-  const noOneCanVerify = otherVerifierCount === 0;
 
   const capitalAccounts = kind === 'equity' ? equityAccounts : borrowingAccounts;
 
@@ -181,20 +183,14 @@ export function RecordCapitalForm({
         </Alert>
       )}
 
-      {noOneCanVerify ? (
-        <Alert tone="warning" title="Nobody could verify this entry yet" className="mt-3">
+      {viewerCanVerify && viewerCanSelfVerify ? (
+        <Alert tone="info" title="You confirm this one yourself" className="mt-3">
           <p>
-            Capital is recorded by one person and checked by another, and the same rule
-            covers rejecting it.{' '}
-            {viewerCanVerify
-              ? 'You are currently the only person who can verify capital, so an entry you record here could not be verified or rejected by you — or by anyone else — until a second Owner or Administrator exists.'
-              : 'No active Owner or Administrator holds the capability to verify capital, so an entry recorded here could not be verified or rejected by anybody until one does.'}
-          </p>
-          <p className="mt-2">
-            It would sit awaiting verification, having moved no money.{' '}
-            {viewerCanVerify
-              ? 'The usual way round this is for a Manager to record the capital and for you to verify it.'
-              : 'Ask an Owner or Administrator to verify it once one is available.'}
+            Recording writes the document and moves no money. You are the only officer who
+            holds the capability to confirm capital, so the entry appears in the register
+            below with a <strong>Verify and post</strong> control on it — and that
+            confirmation is what writes the journal entry, raises the account the money
+            landed in and raises the funds available to lend.
           </p>
         </Alert>
       ) : null}
@@ -414,30 +410,8 @@ export function RecordCapitalForm({
             />
           </div>
 
-          {noOneCanVerify ? (
-            <div className="sm:col-span-2">
-              <label className="border-border bg-surface-sunken flex min-w-0 items-start gap-3 rounded-md border p-3">
-                <input
-                  type="checkbox"
-                  checked={acknowledged}
-                  onChange={(event) => setAcknowledged(event.target.checked)}
-                  className="accent-accent mt-0.5 size-4 shrink-0"
-                />
-                <span className="text-text text-sm">
-                  I understand this entry will wait, unable to be verified or rejected,
-                  until a second Owner or Administrator exists.
-                </span>
-              </label>
-            </div>
-          ) : null}
-
           <div className="sm:col-span-2">
-            <Button
-              type="submit"
-              disabled={
-                recording || missingAccounts !== null || (noOneCanVerify && !acknowledged)
-              }
-            >
+            <Button type="submit" disabled={recording || missingAccounts !== null}>
               {recording ? 'Recording…' : 'Record capital'}
             </Button>
           </div>

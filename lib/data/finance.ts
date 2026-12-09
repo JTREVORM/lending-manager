@@ -1200,42 +1200,45 @@ export async function getCapitalAccountOptions(): Promise<{
 }
 
 /**
- * How many *other* active members of staff could verify a capital funding.
+ * How many *other* active members of staff hold a capital capability.
  *
  * ## Why a screen needs to know this
  *
- * `capital_fundings` enforces maker ≠ checker as a table constraint, and
- * `reject_capital_funding` applies the same rule as `verify_capital_funding`
- * does. So a funding recorded by the only person who holds `capital:verify`
- * can be neither verified nor rejected by anybody who currently exists: it
- * sits at "awaiting verification", having moved nothing, until a second
- * verifier is created.
+ * The capital functions refuse a self-approval while somebody else could have
+ * done it, and allow one when nobody could — `capital_sole_authorized_officer()`
+ * in migration `20261209000100` is the database's side of exactly this
+ * question. The screen asks it so it can offer the control that will work:
  *
- * That is the control working, and it is not being relaxed here. But it is
- * also a dead end a person can walk into without being told, and the largest
- * entry the business will ever make is a poor place to discover it. The
- * capital screen asks this question so it can say so first.
+ *   * others exist → the officer who recorded an entry is told that a
+ *     colleague must check it, and the button is withheld rather than offered
+ *     and refused;
+ *   * nobody else → the sole authorized officer is offered "Verify and post"
+ *     on their own entry, because that is now what the database will accept.
  *
- * Returns the count of active profiles other than `excludeProfileId` holding
- * a role that carries `capital:verify`. Readable by the same people who can
- * reach the form: `users:view` is held by exactly the two roles that hold
+ * Counts active profiles other than `excludeProfileId` holding a role that
+ * carries `permissionKey` — `capital:verify` for checking and rejecting,
+ * `capital:reverse` for reversing. Readable by the same people who can reach
+ * the form: `users:view` is held by exactly the two roles that hold
  * `capital:record`. On any read failure it returns `null`, and the caller
- * treats that as "cannot tell" rather than as zero — a warning shown because
- * a query failed would be worse than no warning.
+ * treats that as "cannot tell": the control is offered and the database
+ * remains the arbiter, because withholding it on a failed count would hide a
+ * route that works.
  */
 export async function countOtherCapitalVerifiers(
   excludeProfileId: string,
+  permissionKey: 'capital:verify' | 'capital:reverse' = 'capital:verify',
 ): Promise<number | null> {
   const supabase = await createSupabaseServerClient();
 
   const { data: roles, error: roleError } = await supabase
     .from('role_permissions')
     .select('role_key')
-    .eq('permission_key', 'capital:verify');
+    .eq('permission_key', permissionKey);
 
   if (roleError !== null) {
-    logger.warn('Could not read which roles may verify capital.', {
+    logger.warn('Could not read which roles carry a capital capability.', {
       code: roleError.code,
+      permissionKey,
     });
     return null;
   }
@@ -1249,19 +1252,20 @@ export async function countOtherCapitalVerifiers(
     // to `profiles` — `profile_id` and `granted_by` — so an unqualified
     // embed is ambiguous and PostgREST refuses the whole request with
     // PGRST201. It did, on every render of this screen, and the only visible
-    // symptom was the dead-end warning below never appearing: the failure
-    // returns null, null means "could not tell", and "could not tell" is not
-    // a reason to warn anybody. Found by the browser suite, which is the only
-    // thing that could have found it. `lib/data/payments.ts` already names
-    // its constraint for the same reason.
+    // symptom was the screen never knowing whether a second officer existed:
+    // the failure returns null, which the caller treats as "could not tell".
+    // Found by the browser suite, which is the only thing that could have
+    // found it. `lib/data/payments.ts` already names its constraint for the
+    // same reason.
     .select('profile_id, profiles!user_roles_profile_id_fkey!inner(status)')
     .in('role_key', verifyingRoles)
     .eq('profiles.status', 'active')
     .neq('profile_id', excludeProfileId);
 
   if (error !== null) {
-    logger.warn('Could not count the staff who may verify capital.', {
+    logger.warn('Could not count the staff who hold a capital capability.', {
       code: error.code,
+      permissionKey,
     });
     return null;
   }

@@ -593,13 +593,16 @@ test.describe('Phase 5 — capital and opening financial setup', () => {
       // control is simply not rendered. The page header states the rule.
       await expect(page.getByRole('button', { name: /Verify and post/i })).toHaveCount(0);
       await expect(
-        page.getByText(/a Manager records it and an Owner or Administrator verifies it/i),
+        page.getByText(
+          /recorded by a Manager is confirmed by an Owner or Administrator/i,
+        ),
       ).toBeVisible();
 
-      // And the dead-end warning is NOT shown to the Manager: an Owner exists
-      // who can verify what they record, which is the whole point of the
-      // one-Owner one-Manager arrangement.
-      await expect(page.getByText(/Nobody could verify this entry yet/i)).toHaveCount(0);
+      // Requirement 3. The sole-officer rule is about holding the capability,
+      // not about being alone in the room: a Manager never confirms their own
+      // entry however few Owners there are, so the "you confirm this one
+      // yourself" note is not shown to them.
+      await expect(page.getByText(/You confirm this one yourself/i)).toHaveCount(0);
     });
   });
 
@@ -734,49 +737,47 @@ test.describe('Phase 5 — capital and opening financial setup', () => {
       await evidence(page, '05-trial-balance-after-posting', 'phase-5');
     });
 
-    test('15 — an officer cannot verify their own entry', async ({ page }) => {
-      // The Owner records one themselves, then tries to verify it. The
-      // separation of duties is a CHECK constraint and a function raise, so
-      // the refusal is the database's, surfaced in words on the screen.
-      await visit(page, '/finance/capital');
-
-      // How many *other* active people could verify what this Owner records.
+    test('15 — who may check an entry follows whether anybody else could', async ({
+      page,
+    }) => {
+      // The Owner records one themselves and then tries to check it. What
+      // happens depends on the staffing, and the database is what decides:
+      // `verify_capital_funding()` refuses the recorder with SD001 while
+      // another active holder of `capital:verify` exists, and lets the sole
+      // holder complete their own entry because refusing would mean the
+      // business could never post the capital it was started with.
+      //
+      // ## Why this branches
       //
       // The client's business has exactly one Owner, so the answer there is
-      // zero and the screen must say so before a keystroke is spent — the
-      // dead-end explanation requirement 8 asks for. But this file also runs
-      // inside the full regression suite, where `forced-password-api.spec.ts`
-      // creates an active `owner_admin` of its own to test a security
-      // boundary. A second verifier then exists, the warning correctly does
-      // not appear, and a test that assumed otherwise would report the
-      // application as broken for being right.
+      // "nobody else" and the Owner must be able to finish the entry. But
+      // this file also runs inside the full regression suite, where
+      // `forced-password-api.spec.ts` creates an active `owner_admin` of its
+      // own to test a security boundary. A second verifier then exists, the
+      // separation of duties correctly applies, and a test that assumed
+      // otherwise would report the application as broken for being right.
       //
-      // So the premise is established rather than assumed, and both branches
-      // are asserted. The part of this scenario the client actually asked for
-      // — that an officer cannot verify their own entry — is asserted below
-      // either way.
+      // So the premise is established rather than assumed, and each branch
+      // asserts the outcome that premise warrants.
       //
-      // ## Where both situations are proved, and why not here
+      // ## Where both situations are proved deterministically
       //
-      // Whichever branch this takes, this run exercises *one* of the two
-      // staffing situations: the browser suite runs against one seeded
-      // business and cannot have two different staff lists at once without
-      // disabling somebody's login mid-suite, which would make every other
-      // spec's premise depend on the order this one ran in.
-      //
-      // So the deterministic coverage of both situations lives in
-      // `tests/db/capital-funding.test.ts`, under "self-verification,
-      // whatever the number of verifiers". It builds each population out of
-      // isolated fixtures inside a transaction that is rolled back — exactly
-      // one active capital verifier, and more than one — asserts the premise
-      // it has just built, and asserts the SD001 refusal in both. It also
-      // asserts that the *other* verifier's identical request succeeds, so
-      // the refusal is shown to be about who asked rather than about
-      // capability.
+      // In `tests/db/capital-funding.test.ts`, under "self-verification
+      // depends on whether anybody else could verify". It builds each
+      // population out of isolated fixtures inside a transaction that is
+      // rolled back — exactly one active capital verifier, and more than one
+      // — asserts the premise it has just built, and then asserts the posting
+      // in the first case and the SD001 refusal in the second. The browser
+      // suite runs against one seeded business and cannot have two staff
+      // lists at once without disabling somebody's login mid-suite, which
+      // would make every other spec's premise depend on the order this one
+      // ran in.
       //
       // What this scenario adds, and the database suite cannot, is that the
-      // screen says so before a keystroke is spent. That is why the branch
-      // stays: it is a test of the explanation, not of the rule.
+      // screen offers the control that will work and explains the one it
+      // withholds.
+      await visit(page, '/finance/capital');
+
       const verifiers = await queryHarnessOne<{ others: string }>(
         `select count(distinct ur.profile_id)::text as others
            from public.user_roles ur
@@ -790,24 +791,22 @@ test.describe('Phase 5 — capital and opening financial setup', () => {
       const aloneInTheBusiness = Number(verifiers.others) === 0;
 
       if (aloneInTheBusiness) {
-        await expect(page.getByText(/Nobody could verify this entry yet/i)).toBeVisible();
+        // Said before a keystroke is spent: what the next step is, and that
+        // it is theirs. This replaced a warning that the entry could be
+        // verified by nobody and an acknowledgement checkbox in front of the
+        // submit button — an explained dead end, where there is now a route.
+        await expect(page.getByText(/You confirm this one yourself/i)).toBeVisible();
         await expect(
-          page.getByText(/the only person who can verify capital/i),
+          page.getByText(/the only officer who holds the capability to confirm capital/i),
         ).toBeVisible();
-        await expect(
-          page.getByText(/for a Manager to record the capital and for you to verify it/i),
-        ).toBeVisible();
-        await evidence(page, '15-owner-dead-end-explained', 'phase-5');
       } else {
-        // Somebody else can verify, so warning of a dead end would be a lie.
-        await expect(page.getByText(/Nobody could verify this entry yet/i)).toHaveCount(
-          0,
-        );
-        // Named so the evidence says which premise this run actually had.
-        // A report showing only one of these two files is a report of one
-        // staffing situation, and the reader should not have to infer that.
-        await evidence(page, '15-second-verifier-exists-no-warning', 'phase-5');
+        await expect(page.getByText(/You confirm this one yourself/i)).toHaveCount(0);
       }
+
+      // Whatever the staffing, there is nothing to acknowledge: the
+      // acknowledgement checkbox is gone, because the dead end it guarded
+      // against is gone.
+      await expect(page.getByRole('checkbox')).toHaveCount(0);
 
       await page.selectOption('select[name="fundingKind"]', 'equity');
       await page.fill('input[name="amount"]', '500000');
@@ -818,16 +817,8 @@ test.describe('Phase 5 — capital and opening financial setup', () => {
       await page.fill('input[name="fundedOn"]', '2026-11-08');
       await page.fill('input[name="evidenceReference"]', ref('OWN'));
 
-      // The button is disabled until the warning is acknowledged, so the
-      // dead end cannot be walked into without being told. Where there is no
-      // dead end there is nothing to acknowledge and the button is live.
       const submit = page.getByRole('button', { name: /^Record capital$/ });
-      if (aloneInTheBusiness) {
-        await expect(submit).toBeDisabled();
-        await page.getByRole('checkbox').check();
-      }
       await expect(submit).toBeEnabled();
-
       await submit.click();
       await expect(page.getByText(/Capital recorded/i)).toBeVisible();
 
@@ -837,33 +828,75 @@ test.describe('Phase 5 — capital and opening financial setup', () => {
       const article = page.locator('article').filter({ hasText: own.funding_number });
       await expect(article).toHaveCount(1);
 
-      // The row is the viewer's own, and the register now knows it: it says
-      // so in words and offers neither control. Before Phase 5 it offered
-      // both and the database refused them — correct, and indistinguishable
-      // from a broken button. §8 asks for the dead end to be prevented or
-      // explained; this is both.
-      await expect(
-        article.getByText(/You recorded this entry, so you cannot verify or reject it/i),
-      ).toBeVisible();
-      await expect(article.getByRole('button', { name: /Verify and post/i })).toHaveCount(
-        0,
-      );
-      await expect(article.getByRole('button', { name: /^Reject$/ })).toHaveCount(0);
+      if (aloneInTheBusiness) {
+        // The one-Owner business, which is the client's. The row is the
+        // viewer's own and the control is offered, because the database will
+        // accept it — and the figures move when it is pressed, which is the
+        // part that was unreachable before.
+        const tbBefore = await trialBalance();
+        const availableBefore = await availableCash();
 
-      // Nothing was posted, and nothing could have been.
-      const after = await queryHarnessOne<{
-        status: string;
-        journal_entry_id: string | null;
-      }>(
-        `select status, journal_entry_id::text from public.capital_fundings
-          where funding_number = $1`,
-        [own.funding_number],
-      );
-      expect(after.status).toBe('submitted');
-      expect(after.journal_entry_id).toBeNull();
+        await expect(
+          article.getByText(/you are the only officer who can confirm it/i),
+        ).toBeVisible();
 
-      // Independent of the screen: the rule that would have refused it is
-      // still a CHECK constraint on the table. The interface withholding the
+        await article.getByRole('button', { name: /Verify and post/i }).click();
+        await expect(page.getByText(/Capital verified and posted/i)).toBeVisible();
+
+        const after = await queryHarnessOne<{
+          status: string;
+          journal_entry_id: string | null;
+          sole_officer_checked: boolean;
+        }>(
+          `select status, journal_entry_id::text, sole_officer_checked
+             from public.capital_fundings where funding_number = $1`,
+          [own.funding_number],
+        );
+        expect(after.status).toBe('verified');
+        expect(after.journal_entry_id).not.toBeNull();
+        // The trail does not read as a two-officer approval when it was not.
+        expect(after.sole_officer_checked).toBe(true);
+
+        const tbAfter = await trialBalance();
+        expect(tbAfter.debit).toBe(tbBefore.debit + 500_000);
+        expect(tbAfter.credit).toBe(tbBefore.credit + 500_000);
+        expect(tbAfter.debit).toBe(tbAfter.credit);
+        expect(await availableCash()).toBe(availableBefore + 500_000);
+
+        await evidence(page, '15-sole-owner-posts-own-entry', 'phase-5');
+      } else {
+        // Somebody else holds `capital:verify`, so the check is theirs. The
+        // row says so in words and offers neither control: before Phase 5 it
+        // offered both and the database refused them — correct, and
+        // indistinguishable from a broken button.
+        await expect(
+          article.getByText(
+            /You recorded this entry and another Owner or Administrator/i,
+          ),
+        ).toBeVisible();
+        await expect(
+          article.getByRole('button', { name: /Verify and post/i }),
+        ).toHaveCount(0);
+        await expect(article.getByRole('button', { name: /^Reject$/ })).toHaveCount(0);
+
+        const after = await queryHarnessOne<{
+          status: string;
+          journal_entry_id: string | null;
+        }>(
+          `select status, journal_entry_id::text from public.capital_fundings
+            where funding_number = $1`,
+          [own.funding_number],
+        );
+        expect(after.status).toBe('submitted');
+        expect(after.journal_entry_id).toBeNull();
+
+        await evidence(page, '15-own-entry-controls-withheld', 'phase-5');
+      }
+
+      // Independent of the screen, and of which branch this run took: the
+      // separation of duties is still a CHECK constraint on the table under
+      // each of its three names. What the sole-officer rule changed is the
+      // condition on them, not their existence — the interface withholding a
       // button is a courtesy, not the control.
       const guards = await queryHarness<{ conname: string }>(
         `select conname from pg_constraint
@@ -878,14 +911,12 @@ test.describe('Phase 5 — capital and opening financial setup', () => {
         'capital_fundings_reverser_not_verifier',
         'capital_fundings_verifier_not_recorder',
       ]);
-
-      await evidence(page, '15-own-entry-controls-withheld', 'phase-5');
     });
 
     test('17 — rejected capital changes no balance', async ({ page }) => {
-      // The entry the Owner recorded in scenario 15 cannot be rejected by
-      // them either, so this uses the Manager's bank contribution from
-      // scenario 6... which is needed by nothing else, and rejecting is
+      // Not the entry from scenario 15, whose fate depends on that
+      // scenario's branch, so this uses the Manager's bank contribution from
+      // scenario 6 — which is needed by nothing else, and rejecting is
       // terminal.
       const target = await funding<{ funding_number: string; status: string }>(
         'funding_number, status',

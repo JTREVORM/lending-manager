@@ -22,13 +22,17 @@ export interface CapitalRegisterProps {
   readonly equityAccounts: readonly LedgerAccountOption[];
   readonly borrowingAccounts: readonly LedgerAccountOption[];
   readonly canRecord: boolean;
-  /**
-   * Active staff other than the viewer who may verify capital, or null when
-   * the count could not be read. Zero is a dead end the form warns about.
-   */
-  readonly otherVerifierCount: number | null;
   readonly canVerify: boolean;
   readonly canReverse: boolean;
+  /**
+   * Whether the viewer is the only active holder of `capital:verify`, so the
+   * database will let them check and post an entry they recorded themselves.
+   * False whenever a colleague could do it, which is when the separation of
+   * duties applies and the control is withheld.
+   */
+  readonly canSelfVerify: boolean;
+  /** The same question for `capital:reverse`. */
+  readonly canSelfReverse: boolean;
   /**
    * The signed-in officer's profile id, so a row can tell whether this is
    * their own entry. Phase 5: see "Why an action is sometimes withheld".
@@ -58,11 +62,10 @@ export interface CapitalRegisterProps {
  *
  * ## Why "Posted" is not the first state
  *
- * Recording writes a document and no journal. A different Owner or
- * Administrator checks it
- * against the evidence, and *that* posts. The register says so on every row,
- * because an Owner who believes the balance sheet already carries a figure
- * will reconcile against something that is not there.
+ * Recording writes a document and no journal. Checking it against the
+ * evidence is what posts, and the register says so on every row, because an
+ * Owner who believes the balance sheet already carries a figure will
+ * reconcile against something that is not there.
  *
  * ## Why the evidence date and the entry date are both shown
  *
@@ -76,24 +79,28 @@ export interface CapitalRegisterProps {
  *
  * The separation of duties is enforced in the database: the officer who
  * recorded an entry may neither verify nor reject it, and the officer who
- * verified one may not reverse it. Both rules are CHECK constraints as well
- * as function raises, and Phase 5 does not touch either.
+ * verified one may not reverse it — **while somebody else holds the
+ * capability**. Those are CHECK constraints as well as function raises, and
+ * `capital_sole_authorized_officer()` is the condition on them.
  *
- * What Phase 5 changes is that the register now knows who those officers
- * were. It previously had their names and not their ids, so it could not
- * tell whose entry a row was, and offered every officer every control:
- * pressing one produced a refusal that was correct and looked like a fault.
+ * Phase 5 gave the register the officers' ids, so a row can tell whose entry
+ * it is instead of offering every officer every control and letting the press
+ * produce a refusal that was correct and looked like a fault.
  *
- * The worst case was reversal. `capital:reverse` is the Owner's, and in a
- * business with one Owner every posted entry was verified by the only person
- * who could reverse it — so the "Reverse" button on a posted entry could
- * never succeed. That is a dead-end action, and a dead-end action in a
- * financial screen teaches staff that refusals are noise.
+ * What this round changes is the other half. `capital:verify` and
+ * `capital:reverse` are the Owner's, so in a business with one Owner the rule
+ * was not a separation of duties at all — it was a closed door. Capital the
+ * Owner recorded could never be posted, and every posted entry had been
+ * verified by the only person who could reverse it, so no capital entry could
+ * ever be corrected. A dead-end action in a financial screen teaches staff
+ * that refusals are noise.
  *
- * So each row compares the viewer against the officer and, where the answer
- * is already known, says what it is instead of offering the control. No
- * permission is widened and no constraint is relaxed: the database would
- * refuse exactly as before if anything reached it.
+ * So each row now asks two questions rather than one: is this the viewer's
+ * own work, and could anybody else have checked it. Only when the answer to
+ * both is yes is the control withheld, with the reason written out. Nothing
+ * is widened for a business that has two officers, and no role gained a
+ * permission: `canSelfVerify` and `canSelfReverse` are read from the staff
+ * who exist, and the database asks the same question again before it acts.
  */
 export function CapitalRegister({
   fundings,
@@ -104,8 +111,9 @@ export function CapitalRegister({
   canRecord,
   canVerify,
   canReverse,
+  canSelfVerify,
+  canSelfReverse,
   viewerProfileId,
-  otherVerifierCount,
   className,
 }: CapitalRegisterProps) {
   const canOfferForm =
@@ -164,18 +172,19 @@ export function CapitalRegister({
             Record capital introduced
           </h2>
           <p className="text-text-muted mt-1 text-xs">
-            Recorded by a Manager, verified by an Owner or Administrator — and it has to
-            be two different people, because the same person may neither verify nor reject
-            their own entry. This form posts nothing: the verification writes the journal
-            entry.
+            {canVerify && canSelfVerify
+              ? 'This form posts nothing. It records what the evidence says; confirming it against the evidence, on its row below, is what writes the journal entry. You hold the capability to confirm it and no one else does, so you can do both.'
+              : canVerify
+                ? 'This form posts nothing. Recording states what the evidence says and confirming it against the evidence writes the journal entry — and while another Owner or Administrator holds that capability, the confirmation is theirs rather than yours.'
+                : 'This form posts nothing. An Owner or Administrator confirms the entry against the evidence, and that confirmation writes the journal entry.'}
           </p>
 
           <RecordCapitalForm
             destinations={destinations}
             equityAccounts={equityAccounts}
             borrowingAccounts={borrowingAccounts}
-            otherVerifierCount={otherVerifierCount}
             viewerCanVerify={canVerify}
+            viewerCanSelfVerify={canSelfVerify}
           />
         </section>
       ) : null}
@@ -257,17 +266,18 @@ export function CapitalRegister({
                 )}
 
                 {canVerify && funding.status === 'submitted' ? (
-                  funding.recordedBy === viewerProfileId ? (
+                  funding.recordedBy === viewerProfileId && !canSelfVerify ? (
                     <p className="text-text-muted mt-2 text-xs">
-                      You recorded this entry, so you cannot verify or reject it. Ask
-                      another Owner or Administrator to check it against the evidence and
-                      post it.
+                      You recorded this entry and another Owner or Administrator can check
+                      it, so the check is theirs. Ask them to confirm it against the
+                      evidence and post it.
                     </p>
                   ) : (
                     <div className="min-w-0 space-y-2">
                       <p className="text-text-muted text-xs">
-                        Recorded by {funding.recordedByLabel}. Check the amount and the
-                        evidence before posting it.
+                        {funding.recordedBy === viewerProfileId
+                          ? 'You recorded this entry and you are the only officer who can confirm it, so confirm it against the evidence yourself. Check the amount and the reference against the document before posting: the ledger and the money available to lend both move when you do.'
+                          : `Recorded by ${funding.recordedByLabel}. Check the amount and the evidence before posting it.`}
                       </p>
                       <VerifyCapitalForm fundingId={funding.fundingId} />
                       <CapitalReasonForm
@@ -281,14 +291,11 @@ export function CapitalRegister({
                 ) : null}
 
                 {canReverse && funding.status === 'verified' ? (
-                  funding.verifiedBy === viewerProfileId ? (
+                  funding.verifiedBy === viewerProfileId && !canSelfReverse ? (
                     <p className="text-text-muted mt-2 text-xs">
-                      You verified this entry, so you cannot reverse it. A reversal
-                      changes the balance sheet, so it is checked by somebody other than
-                      whoever posted it: another Owner or Administrator has to do it.
-                      {canRecord
-                        ? ' If the figure is wrong and nobody else can reverse it, record the correction as a separate entry for another officer to verify.'
-                        : ''}
+                      You verified this entry and another Owner can reverse it, so the
+                      reversal is theirs: a reversal changes the balance sheet, and it is
+                      checked by somebody other than whoever posted it.
                     </p>
                   ) : (
                     <CapitalReasonForm

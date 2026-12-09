@@ -6128,6 +6128,14 @@ export type Database = {
           reversal_reason: string | null;
           journal_entry_id: string | null;
           reversal_entry_id: string | null;
+          // Whether the officer who recorded the entry also checked it, or the
+          // one who verified it also reversed it, because they were the only
+          // active holder of the capability. Written by the capital functions
+          // alone, and what lets the three separation-of-duties CHECK
+          // constraints permit a sole officer's own entry.
+          // 20261209000100_sole_officer_capital_approval.sql.
+          sole_officer_checked: boolean;
+          sole_officer_reversed: boolean;
           idempotency_key: string;
           created_at: string;
           updated_at: string;
@@ -6168,6 +6176,8 @@ export type Database = {
           reversal_reason?: string | null;
           journal_entry_id?: string | null;
           reversal_entry_id?: string | null;
+          sole_officer_checked?: boolean;
+          sole_officer_reversed?: boolean;
           updated_at?: string;
         };
         Relationships: [];
@@ -6797,6 +6807,13 @@ export type Database = {
           verified_by: string | null;
           rejected_by: string | null;
           reversed_by: string | null;
+
+          // Whether the check, or the reversal, was completed by the sole
+          // authorized officer rather than by two people — so the trail does
+          // not read as a two-officer approval when it was not.
+          // 20261209000100_sole_officer_capital_approval.sql.
+          sole_officer_checked: boolean | null;
+          sole_officer_reversed: boolean | null;
         };
         Relationships: [];
       };
@@ -9252,6 +9269,15 @@ export type Database = {
       verify_capital_funding: {
         Args: { p_funding_id: string; p_note?: string | null };
         Returns: string;
+      };
+      // Is this officer the only active holder of a capital capability?
+      // Not granted to `authenticated` — the capital functions call it from
+      // inside themselves — and declared here only so the generated types
+      // stay a complete inventory of the schema's functions.
+      // 20261209000100_sole_officer_capital_approval.sql.
+      capital_sole_authorized_officer: {
+        Args: { p_profile: string; p_capability: string };
+        Returns: boolean;
       };
       reject_capital_funding: {
         Args: { p_funding_id: string; p_reason: string };
