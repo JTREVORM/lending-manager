@@ -687,6 +687,13 @@ async function loanBook() {
   // ledger, and therefore the one most worth diagnosing rather than merely
   // failing. A difference is explained only when its exact cause is found and
   // the arithmetic matches; anything else stays a FAIL.
+  // A loan carried in from the register the business kept before this system
+  // is disbursed — weeks before these books opened — and carries a
+  // `legacy_loan_opening` entry instead of a `loan_disbursement` one, because
+  // its principal never left a cash account here. So the question this asks is
+  // "is every disbursed loan opened on the ledger", not "does every disbursed
+  // loan have a disbursement entry": the second sentence was only ever a proxy
+  // for the first, and it stopped being a true one when the cutover happened.
   const unposted = await one(
     `select count(*)::text as loans,
             coalesce(sum(l.principal_amount), 0)::text as principal
@@ -694,7 +701,8 @@ async function loanBook() {
       where l.disbursed_at is not null
         and not exists (
           select 1 from public.journal_entries e
-           where e.loan_id = l.id and e.source_type = 'loan_disbursement')`,
+           where e.loan_id = l.id
+             and e.source_type in ('loan_disbursement', 'legacy_loan_opening'))`,
   );
 
   identity(
@@ -728,14 +736,50 @@ async function loanBook() {
     subjects.loans,
   );
 
+  const legacyOpened = await one(
+    `select count(*)::text as loans,
+            coalesce(sum(l.principal_amount), 0)::text as principal
+       from public.loans l
+      where exists (
+          select 1 from public.journal_entries e
+           where e.loan_id = l.id and e.source_type = 'legacy_loan_opening')`,
+  );
+
   assertion(
     g,
-    'every disbursed loan carries a disbursement journal',
+    'every disbursed loan is opened on the ledger',
     big(unposted.loans) === 0n,
     big(unposted.loans) === 0n
-      ? 'every disbursed loan posted its journal'
-      : `${unposted.loans} disbursed loan(s) totalling ${unposted.principal} have no ` +
-          `loan_disbursement entry — see the identity above`,
+      ? big(legacyOpened.loans) === 0n
+        ? 'every disbursed loan posted its disbursement journal'
+        : `every disbursed loan is opened on the ledger: ${legacyOpened.loans} ` +
+            `carried-over loan(s) totalling ${legacyOpened.principal} by a ` +
+            `legacy_loan_opening entry, the rest by their disbursement journal`
+      : `${unposted.loans} disbursed loan(s) totalling ${unposted.principal} have neither a ` +
+          `loan_disbursement nor a legacy_loan_opening entry — see the identity above`,
+    subjects.loans,
+  );
+
+  // A loan with both would state its principal twice in Loans Receivable. The
+  // database refuses it (migration 20261209000500), and this says so out loud
+  // rather than leaving the reader to find the trigger.
+  const doubleOpened = await many(
+    `select l.loan_number
+       from public.loans l
+      where exists (select 1 from public.journal_entries e
+                     where e.loan_id = l.id and e.source_type = 'loan_disbursement')
+        and exists (select 1 from public.journal_entries e
+                     where e.loan_id = l.id and e.source_type = 'legacy_loan_opening')`,
+  );
+
+  assertion(
+    g,
+    'no loan is opened on the ledger twice',
+    doubleOpened.length === 0,
+    doubleOpened.length === 0
+      ? 'no loan carries both a disbursement and a carried-over opening entry'
+      : `${doubleOpened.length} loan(s) carry both: ` +
+          doubleOpened.map((r) => r.loan_number).join(', '),
     subjects.loans,
   );
 
