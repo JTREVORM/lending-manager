@@ -188,6 +188,102 @@ describe('mapDatabaseError', () => {
     expect(mapDatabaseError({ code: '42501' }).code).toBe('NOT_AUTHORIZED');
   });
 
+  describe('a deliberate refusal a call site chose to surface', () => {
+    // The 9 December 2026 incident, as a test.
+    //
+    // An Airtel repayment was refused by `post_payment`'s duplicate-reference
+    // rule — the counter had typed the date as the transaction reference, and
+    // that reference was already on a payment recorded three minutes earlier.
+    // The rule is right. What was wrong is that the Owner was told "That
+    // action is not permitted on this record", which names nothing they could
+    // change, so the same reference was submitted five more times.
+    const duplicateReference = {
+      code: 'P0001',
+      message:
+        'A airtel_money payment with reference 09122026 has already been recorded.',
+    };
+
+    it('tells the counter what to change when the call site opts in', () => {
+      const mapped = mapDatabaseError(duplicateReference, 'payment', {
+        surfaceRefusal: true,
+      });
+
+      expect(mapped).toBeInstanceOf(BusinessRuleError);
+      expect(mapped.userMessage).toBe(duplicateReference.message);
+      expect(mapped.toPublic().message).toContain('09122026');
+    });
+
+    it('still says nothing where a call site has not opted in', () => {
+      // Every other handler in the application is unchanged, which is what
+      // makes this a narrow change rather than a schema-wide disclosure.
+      expect(mapDatabaseError(duplicateReference, 'payment').userMessage).toBe(
+        'That action is not permitted on this payment.',
+      );
+      expect(
+        mapDatabaseError(duplicateReference, 'payment', { surfaceRefusal: false })
+          .userMessage,
+      ).toBe('That action is not permitted on this payment.');
+    });
+
+    it('falls back to the generic sentence for text not written for a screen', () => {
+      const cases = [
+        { code: 'P0001' },
+        { code: 'P0001', message: '' },
+        { code: 'P0001', message: '   ' },
+        { code: 'P0001', message: 'x'.repeat(401) },
+      ];
+
+      for (const raised of cases) {
+        expect(
+          mapDatabaseError(raised, 'payment', { surfaceRefusal: true }).userMessage,
+          JSON.stringify(raised).slice(0, 40),
+        ).toBe('That action is not permitted on this payment.');
+      }
+    });
+
+    it('collapses whitespace rather than putting a multi-line message on screen', () => {
+      const mapped = mapDatabaseError(
+        { code: 'P0001', message: '  Loan LN260046 owes\n  nothing further.  ' },
+        'payment',
+        { surfaceRefusal: true },
+      );
+
+      expect(mapped.userMessage).toBe('Loan LN260046 owes nothing further.');
+    });
+
+    it('surfaces nothing but the raised sentence — never details or hint', () => {
+      const publicShape = JSON.stringify(
+        mapDatabaseError(
+          {
+            ...duplicateReference,
+            details: 'Key (payment_method, external_reference)=(airtel_money, 09122026)',
+            hint: 'see loan_payments_reference_unique',
+          },
+          'payment',
+          { surfaceRefusal: true },
+        ).toPublic(),
+      );
+
+      expect(publicShape).not.toContain('external_reference');
+      expect(publicShape).not.toContain('loan_payments_reference_unique');
+    });
+
+    it('opts in only the refusal, leaving every other SQLSTATE as it was', () => {
+      // A privilege denial, a conflict or a transient failure says what it
+      // always said: those messages were never written for a screen, and the
+      // option does not reach them.
+      for (const code of ['42501', '23505', '40001', 'P0002']) {
+        const withOption = mapDatabaseError({ code, message: 'raw detail' }, 'payment', {
+          surfaceRefusal: true,
+        });
+        const without = mapDatabaseError({ code, message: 'raw detail' }, 'payment');
+
+        expect(withOption.userMessage, `SQLSTATE ${code}`).toBe(without.userMessage);
+        expect(withOption.userMessage).not.toContain('raw detail');
+      }
+    });
+  });
+
   describe('a separation-of-duties refusal (L7)', () => {
     // `verify_bank_deposit` raises this sentence. It is well written and it
     // still must not be shown: `verify_member_beneficiary` interpolates a

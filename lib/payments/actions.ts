@@ -133,16 +133,32 @@ export async function recordPaymentAction(
   });
 
   if (error !== null) {
-    // The amount is deliberately not logged with the error: a failed posting
-    // is an operational event, and the figures belong on the ledger rather
-    // than in application logs.
+    // The amount the staff member typed is deliberately not logged: a failed
+    // posting is an operational event, and the figures belong on the ledger
+    // rather than in application logs.
+    //
+    // `reason` is the database's own refusal, and it is logged because the
+    // alternative was tried and cost a day. Logging the SQLSTATE alone left
+    // a production incident — a duplicate Airtel reference on 9 December
+    // 2026 — with no record anywhere of which of `post_payment`'s fifteen
+    // refusals had fired, so the cause had to be reconstructed from the
+    // ledger afterwards. The text is ours, written by the migration that
+    // raised it, and names no borrower.
     logger.warn('A payment could not be recorded.', {
       code: error.code,
       loanId: input.loanId,
       method: input.paymentMethod,
+      reason: error.message,
     });
 
-    return { ok: false, message: mapDatabaseError(error).userMessage };
+    return {
+      ok: false,
+      // The posting functions refuse in sentences written for the person at
+      // the counter, and the refusal is almost always something they can act
+      // on — a reference already used, a channel that needs one, a balance
+      // that has moved since the form was rendered. See `mapDatabaseError`.
+      message: mapDatabaseError(error, 'payment', { surfaceRefusal: true }).userMessage,
+    };
   }
 
   const paymentId = typeof data === 'string' ? data : null;
@@ -215,9 +231,16 @@ export async function reversePaymentAction(
     logger.warn('A payment could not be reversed.', {
       code: error.code,
       paymentId,
+      reason: error.message,
     });
 
-    return { ok: false, message: mapDatabaseError(error).userMessage };
+    // Surfaced for the same reason as a refused posting: `reverse_payment`
+    // refuses in sentences the Owner can act on — already reversed, outside
+    // the window, a balance that would go negative.
+    return {
+      ok: false,
+      message: mapDatabaseError(error, 'payment', { surfaceRefusal: true }).userMessage,
+    };
   }
 
   revalidatePath(ROUTES.payments);
