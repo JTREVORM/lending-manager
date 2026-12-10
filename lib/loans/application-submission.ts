@@ -271,7 +271,25 @@ export async function submitLoanApplicationAction(
 
     const profile = product.application_profile;
 
-    if (profile === 'salary' || profile === 'business') {
+    /*
+      Whether the product's own questions have been answered.
+
+      A draft may be saved before they are: answering them is part of
+      finishing the application, and the application page has always been
+      where that happens. A submission may not — the questions are what
+      approval checks a salary or business loan against. So an unanswered
+      block is skipped on a draft and refused on a submission, and a block
+      that *was* answered is validated and saved either way.
+    */
+    const profileAnswered =
+      profile === 'salary'
+        ? text(form, 'employerName') !== ''
+        : text(form, 'businessName') !== '';
+
+    const savesProfile =
+      (profile === 'salary' || profile === 'business') && (!draftOnly || profileAnswered);
+
+    if (savesProfile) {
       await requirePermission('loans:update_draft');
 
       const schema = profile === 'salary' ? salaryDetailsSchema : businessDetailsSchema;
@@ -306,8 +324,13 @@ export async function submitLoanApplicationAction(
       }
     };
 
-    if (profile === 'salary') check(await saveSalaryDetailsAction(undefined, form));
-    if (profile === 'business') check(await saveBusinessDetailsAction(undefined, form));
+    if (savesProfile && profile === 'salary') {
+      check(await saveSalaryDetailsAction(undefined, form));
+    }
+
+    if (savesProfile && profile === 'business') {
+      check(await saveBusinessDetailsAction(undefined, form));
+    }
 
     for (const item of guarantors) {
       item.set('loanId', loanId);

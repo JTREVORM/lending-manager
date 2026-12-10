@@ -276,6 +276,83 @@ describe('what it refuses before issuing a loan number', () => {
   });
 });
 
+describe('saving a draft instead of submitting', () => {
+  function draft(): FormData {
+    const form = application();
+    form.set('intent', 'draft');
+    return form;
+  }
+
+  it('writes the loan and stops before the submission', async () => {
+    const result = await submitLoanApplicationAction(undefined, draft());
+
+    expect(result).toMatchObject({ ok: true, loanId, status: 'draft' });
+    expect(mocks.create).toHaveBeenCalledOnce();
+    expect(mocks.submit).not.toHaveBeenCalled();
+    expect(mocks.approve).not.toHaveBeenCalled();
+  });
+
+  it('saves the guarantors and the security that were answered', async () => {
+    const result = await submitLoanApplicationAction(
+      undefined,
+      withCollateral(withGuarantor(draft())),
+    );
+
+    expect(result.ok).toBe(true);
+    expect(mocks.attachClient).toHaveBeenCalledOnce();
+    expect(mocks.collateral).toHaveBeenCalledOnce();
+  });
+
+  it('defers the document the product requires', async () => {
+    mocks.product.mockResolvedValue({
+      data: {
+        application_profile: 'quick',
+        requires_supporting_documents: true,
+        min_guarantors: 0,
+      },
+      error: null,
+    });
+
+    expect((await submitLoanApplicationAction(undefined, draft())).ok).toBe(true);
+  });
+
+  it("defers the product's own questions, and saves them once answered", async () => {
+    mocks.product.mockResolvedValue({
+      data: {
+        application_profile: 'salary',
+        requires_supporting_documents: false,
+        min_guarantors: 0,
+      },
+      error: null,
+    });
+
+    // Unanswered: a draft is saved and the employment questions wait for the
+    // application page, which is where they have always been asked.
+    expect((await submitLoanApplicationAction(undefined, draft())).ok).toBe(true);
+    expect(mocks.salary).not.toHaveBeenCalled();
+
+    // Answered: validated and saved, on a draft as on a submission.
+    const answered = draft();
+    answered.set('employerName', 'Kyanja Trading');
+    answered.set('jobTitle', 'Shop manager');
+    answered.set('netMonthlySalary', '900000');
+    answered.set('salaryPayDay', '28');
+
+    expect((await submitLoanApplicationAction(undefined, answered)).ok).toBe(true);
+    expect(mocks.salary).toHaveBeenCalledOnce();
+  });
+
+  it('still refuses an incomplete guarantor', async () => {
+    const result = await submitLoanApplicationAction(
+      undefined,
+      withGuarantor(draft(), ''),
+    );
+
+    expect(result.ok).toBe(false);
+    expect(mocks.create).not.toHaveBeenCalled();
+  });
+});
+
 describe('what happens when a write fails half-way', () => {
   it('does not submit a loan whose security was refused', async () => {
     mocks.collateral.mockResolvedValue({ ok: false, message: 'Security refused.' });

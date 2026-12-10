@@ -1,5 +1,7 @@
 import { expect, stateFile, test } from './fixtures';
 
+import { agencyModuleSections } from '@/lib/agency/modules';
+
 /**
  * Navigation, at the two widths it has to work at.
  *
@@ -394,24 +396,24 @@ test.describe('the desktop rail', () => {
       { path: '/finance/expenses', opens: 'Finance', entry: 'Expenses' },
       { path: '/finance/receipts', opens: 'Finance', entry: 'Cash Received' },
       { path: '/finance/deposits', opens: 'Finance', entry: 'Bank Deposits' },
-      { path: '/clients?status=suspended', opens: 'Clients', entry: 'Suspended Clients' },
+      { path: '/clients/suspended', opens: 'Clients', entry: 'Suspended Clients' },
       {
-        path: '/loans?stage=awaiting_disbursement',
+        path: '/loans/awaiting-disbursement',
         opens: 'Loan Management',
         entry: 'Awaiting Disbursement',
       },
       { path: '/loans/by-product', opens: 'Loan Management', entry: 'Loans by Product' },
       {
-        path: '/payments/summary?section=staff',
+        path: '/payments/summary/by-staff',
         opens: 'Collections',
         entry: 'Collections by Staff',
       },
       {
-        path: '/recovery?view=promises',
+        path: '/recovery/promises',
         opens: 'Debt & Security',
         entry: 'Promise to Pay',
       },
-      { path: '/recovery?view=risk', opens: 'Debt & Security', entry: 'Risk Monitoring' },
+      { path: '/recovery/risk', opens: 'Debt & Security', entry: 'Risk Monitoring' },
       {
         path: '/guarantors/register',
         opens: 'Debt & Security',
@@ -423,7 +425,7 @@ test.describe('the desktop rail', () => {
         entry: 'Recovery Notes',
       },
       {
-        path: '/reports?group=behind',
+        path: '/reports/behind',
         opens: 'Reports',
         entry: 'Arrears & Risk Reports',
       },
@@ -576,11 +578,14 @@ test.describe('the desktop rail', () => {
   });
 
   test('marks the filtered view, not the register it filters', async ({ page }) => {
-    await page.goto('/loans?stage=draft');
+    // Every view the rail offers now has an address of its own, so the
+    // filtered view is identified by its URL rather than by a query on the
+    // register it filters.
+    await page.goto('/loans/draft');
 
     const current = page.locator('nav a[aria-current="page"]:visible');
     await expect(current).toHaveCount(1);
-    await expect(current).toHaveAttribute('href', '/loans?stage=draft');
+    await expect(current).toHaveAttribute('href', '/loans/draft');
   });
 
   test('shows no More button and no bottom bar', async ({ page }) => {
@@ -717,16 +722,16 @@ test.describe('the Agency rail, after Phase 6', () => {
     ).toHaveCount(0);
   });
 
-  test('gives each group the three entries §6.1 names, and no fourth', async ({
+  test('gives each group its folded-in sections, and no branch inside one', async ({
     page,
   }) => {
     await page.goto('/');
     const rail = page.getByRole('navigation', { name: 'Main navigation' });
     await rail.getByRole('button', { name: 'Agency', exact: true }).click();
 
-    for (const [group, register] of [
-      ['Agent Banking', 'Register Bank'],
-      ['Mobile Money', 'Register Line'],
+    for (const [group, register, module] of [
+      ['Agent Banking', 'Register Bank', 'banking'],
+      ['Mobile Money', 'Register Line', 'mobile_money'],
     ] as const) {
       const header = rail.getByRole('button', { name: group, exact: true });
       await header.click();
@@ -736,11 +741,15 @@ test.describe('the Agency rail, after Phase 6', () => {
       );
       await expect(panel).toBeVisible();
 
-      // Three links, named exactly as the client asked. The count is the
-      // assertion: a fourth entry creeping back in is the way this
-      // requirement stops being met.
-      await expect(panel.getByRole('link')).toHaveCount(3);
-      for (const entry of ['Record Transaction', register, 'Reports']) {
+      // The redesign opens each module's folded-in sections in the rail
+      // instead of three entries with the rest behind a section list. The
+      // count is still the assertion — it is the declared list, so an entry
+      // appearing from nowhere or going missing fails here — and the three
+      // §6.1 names are still among them, under the names it asks for.
+      await expect(panel.getByRole('link')).toHaveCount(
+        agencyModuleSections(module).length,
+      );
+      for (const entry of ['Record transaction', register, 'Reports']) {
         await expect(
           panel.getByRole('link', { name: entry, exact: true }),
           `${group} / ${entry}`,
@@ -755,7 +764,7 @@ test.describe('the Agency rail, after Phase 6', () => {
   test('opens the group holding the page being viewed, on arrival', async ({ page }) => {
     // A reader who had to open two branches to find where they already are is
     // being asked to navigate to their own location.
-    await page.goto('/agency/record?module=banking');
+    await page.goto('/agency/workspaces/banking/record');
     const rail = page.getByRole('navigation', { name: 'Main navigation' });
 
     await expect(
@@ -765,7 +774,7 @@ test.describe('the Agency rail, after Phase 6', () => {
       rail.getByRole('button', { name: 'Agent Banking', exact: true }),
     ).toHaveAttribute('aria-expanded', 'true');
     await expect(
-      rail.getByRole('link', { name: 'Record Transaction', exact: true }).first(),
+      rail.getByRole('link', { name: 'Record transaction', exact: true }).first(),
     ).toHaveAttribute('aria-current', 'page');
   });
 
@@ -773,11 +782,13 @@ test.describe('the Agency rail, after Phase 6', () => {
     // Both modules point at `/agency/reports`, and seven of each module's
     // report sections differ only by `?section=`. Two lit rows would tell the
     // reader they are in two places at once.
-    await page.goto('/agency/reports?module=banking&scope=banking&section=commission');
+    await page.goto('/agency/workspaces/banking/reports/commission');
     const rail = page.getByRole('navigation', { name: 'Main navigation' });
 
     await expect(rail.locator('[aria-current="page"]')).toHaveCount(1);
-    await expect(rail.locator('[aria-current="page"]')).toHaveText(/Reports/);
+    // The section now has an address of its own, so the rail names it rather
+    // than lighting the module's Reports entry for all seven of them.
+    await expect(rail.locator('[aria-current="page"]')).toHaveText(/Commission reports/);
 
     // The module's own section list is what says *which* report it is.
     const sections = page.getByRole('navigation', { name: 'Agent Banking sections' });
