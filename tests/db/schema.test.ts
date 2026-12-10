@@ -121,6 +121,12 @@ describeDb('tables', () => {
     'journal_entries',
     'journal_lines',
     'ledger_accounts',
+    // The legacy cutover: the provenance of every loan carried off the paper
+    // register, and the fingerprint of the figures it was carried over with.
+    // Append-only: a repeat import with the same figures is a no-op, and one
+    // with different figures is refused rather than restating a loan a
+    // borrower has been repaying against.
+    'legacy_loan_imports',
     // Phase 13: the product-specific answers an application gives, and the
     // guarantors of a particular loan with the undertaking each one signed.
     'loan_business_details',
@@ -665,6 +671,15 @@ describeDb('foreign keys', () => {
       'ledger_accounts.branch_id -> branches (r)',
       'ledger_accounts.cash_kind -> cash_account_kinds (r)',
       'ledger_accounts.parent_id -> ledger_accounts (r)',
+      // The legacy cutover. `r` on the three that make the row mean anything,
+      // for the reason the payment rows carry it: this is the evidence of what
+      // was carried over, so nothing it references may be deleted out from
+      // under it. `n` on the importer alone, which is attribution rather than
+      // substance.
+      'legacy_loan_imports.client_id -> clients (r)',
+      'legacy_loan_imports.imported_by -> profiles (n)',
+      'legacy_loan_imports.loan_id -> loans (r)',
+      'legacy_loan_imports.opening_payment_id -> loan_payments (r)',
       // Phase 13. The application's own answers and its own guarantors, all
       // `r` on the loan and on the people they name: an application is the
       // evidence a decision was made on, so nothing it points at may be

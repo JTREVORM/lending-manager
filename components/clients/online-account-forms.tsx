@@ -39,7 +39,13 @@ export function CreateOnlineAccountForm({
   finishing = false,
 }: {
   readonly clientId: string;
-  readonly clientPhone: string;
+  /**
+   * The number to prefill the sign-in field with, or null when the client
+   * record has none — a legacy-imported customer whose phone number the
+   * Secretary has not supplied yet. The field is still required; it just
+   * starts empty instead of being prefilled with an invented value.
+   */
+  readonly clientPhone: string | null;
   readonly finishing?: boolean;
 }) {
   const [state, formAction, pending] = useActionState<ActionResult | undefined, FormData>(
@@ -48,7 +54,7 @@ export function CreateOnlineAccountForm({
   );
 
   const { values, merge, formRef } = useFormValues(
-    { loginPhone: clientPhone, temporaryPassword: '' },
+    { loginPhone: clientPhone ?? '', temporaryPassword: '' },
     state,
   );
 

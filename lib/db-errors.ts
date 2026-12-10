@@ -71,13 +71,54 @@ function isPostgresErrorLike(value: unknown): value is PostgresErrorLike {
 }
 
 /**
+ * Options for a single call.
+ *
+ * `surfaceRefusal` opts one call site into showing the database's own
+ * sentence for a deliberate `P0001` refusal. See the `RAISE_EXCEPTION` branch
+ * below for when that is the right thing to do and when it is not.
+ */
+export interface MapDatabaseErrorOptions {
+  readonly surfaceRefusal?: boolean;
+}
+
+/**
+ * The longest database refusal this module will repeat to a user.
+ *
+ * A sentence written for staff is short. Anything longer is a sign the text
+ * was not written for a screen, so it falls back to the generic sentence
+ * rather than filling a counter clerk's screen with prose.
+ */
+const MAX_SURFACED_REFUSAL = 400;
+
+/**
+ * Strip a refusal down to what can safely go on a screen.
+ *
+ * Whitespace is collapsed, because a multi-line message is a developer's
+ * message. Returns `null` when there is nothing fit to show, and the caller
+ * falls back to the generic sentence.
+ */
+function surfacedRefusal(message: string | null | undefined): string | null {
+  if (typeof message !== 'string') return null;
+
+  const collapsed = message.replace(/\s+/g, ' ').trim();
+
+  if (collapsed === '' || collapsed.length > MAX_SURFACED_REFUSAL) return null;
+
+  return collapsed;
+}
+
+/**
  * Map a database failure to an `AppError`.
  *
  * `resourceLabel` is a human phrase used in the user-facing message, e.g.
  * `'client'` produces "That client already exists." Keep it a plain noun — it
  * is shown to staff, so never pass a table name.
  */
-export function mapDatabaseError(error: unknown, resourceLabel = 'record'): AppError {
+export function mapDatabaseError(
+  error: unknown,
+  resourceLabel = 'record',
+  options: MapDatabaseErrorOptions = {},
+): AppError {
   if (!isPostgresErrorLike(error)) {
     return new DatabaseError('Unrecognised database failure.', { cause: error });
   }
@@ -167,14 +208,35 @@ export function mapDatabaseError(error: unknown, resourceLabel = 'record'): AppE
         context,
       });
 
-    case SQLSTATE.RAISE_EXCEPTION:
+    case SQLSTATE.RAISE_EXCEPTION: {
       // A deliberate `RAISE EXCEPTION` from one of our own triggers or
-      // functions. The text is ours, but it is written for developers, so the
-      // user still gets a generic sentence.
+      // functions. The text is ours — PostgreSQL never raises `P0001` by
+      // itself — but across the whole schema it ranges from a sentence
+      // written for a counter clerk to a note written for whoever next reads
+      // the migration, so it is not repeated to a user by default.
+      //
+      // `surfaceRefusal` is how a call site says "on this path it is". The
+      // money paths qualify: `post_payment` refuses with sentences aimed at
+      // the person holding the borrower's money — which channel needs a
+      // reference, that a reference has already been used, what the balance
+      // actually is — and every figure in them is already on the screen the
+      // refusal lands on.
+      //
+      // Withholding them is not a safe default, it is an expensive one. On
+      // 9 December 2026 a duplicate Airtel reference was reported as
+      // "That action is not permitted on this record", and the counter
+      // retried the same reference five times over seven minutes because
+      // nothing on the screen said what to change. The generic sentence
+      // remains the fallback for every call site that has not opted in, and
+      // for a refusal too long to have been written for a screen.
+      const refusal =
+        options.surfaceRefusal === true ? surfacedRefusal(error.message) : null;
+
       return new BusinessRuleError(
-        `That action is not permitted on this ${resourceLabel}.`,
+        refusal ?? `That action is not permitted on this ${resourceLabel}.`,
         { cause: error, context },
       );
+    }
 
     case SQLSTATE.NO_DATA_FOUND:
     case POSTGREST.NO_ROWS:

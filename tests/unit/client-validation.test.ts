@@ -6,6 +6,7 @@ import {
   ageOn,
   canBorrow,
   formatCalendarDate,
+  formatClientLocation,
   isClientStatus,
   isNin,
   isSex,
@@ -91,6 +92,31 @@ describe('sex', () => {
     expect(isSex('male')).toBe(true);
     expect(isSex('Female')).toBe(false);
     expect(isSex('other')).toBe(false);
+  });
+});
+
+describe('where a client lives', () => {
+  it('joins the village or area and the district', () => {
+    expect(formatClientLocation('Kyebando', 'Kampala')).toBe('Kyebando, Kampala');
+  });
+
+  // A legacy-imported record may hold one part, the other, or neither. The
+  // point of the helper is that none of those renders a lone comma.
+  it('gives the one part it has, without a dangling comma', () => {
+    expect(formatClientLocation('Kyebando', null)).toBe('Kyebando');
+    expect(formatClientLocation(null, 'Kampala')).toBe('Kampala');
+  });
+
+  it('is null when neither part is on file', () => {
+    expect(formatClientLocation(null, null)).toBeNull();
+  });
+
+  // Blank is as absent as null: an empty string in the column would otherwise
+  // produce 'Kyebando, ' with nothing after the comma.
+  it('treats blank and whitespace as absent', () => {
+    expect(formatClientLocation('Kyebando', '')).toBe('Kyebando');
+    expect(formatClientLocation('   ', 'Kampala')).toBe('Kampala');
+    expect(formatClientLocation('', '  ')).toBeNull();
   });
 });
 

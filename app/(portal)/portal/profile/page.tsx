@@ -9,7 +9,7 @@ import { PhoneValue } from '@/components/ui/data-value';
 import { ROUTES } from '@/config/app';
 import { guardPermission } from '@/lib/auth/guard';
 import { getOwnClientRecord } from '@/lib/data/clients';
-import { formatRecordedDate } from '@/lib/domain/client';
+import { formatClientLocation, formatRecordedDate } from '@/lib/domain/client';
 import { signedDocumentUrl } from '@/lib/storage/documents';
 
 export const metadata = { title: 'My profile' };
@@ -113,14 +113,25 @@ export default async function PortalProfilePage() {
                     <PhoneValue value={client.phone} />
                   </dd>
                 </div>
+                {/*
+                  A customer carried over from the paper register may have none
+                  of this on file yet. "Not on file" is the honest reading, and
+                  the note below already tells them to ask staff to correct it.
+                */}
                 <div className="min-w-0">
                   <dt className="text-text-muted text-sm">Occupation</dt>
-                  <dd className="break-words">{client.occupation}</dd>
+                  <dd className="break-words">
+                    {client.occupation ?? (
+                      <span className="text-text-muted">Not on file</span>
+                    )}
+                  </dd>
                 </div>
                 <div className="min-w-0">
                   <dt className="text-text-muted text-sm">Where you live</dt>
                   <dd className="break-words">
-                    {client.villageArea}, {client.district}
+                    {formatClientLocation(client.villageArea, client.district) ?? (
+                      <span className="text-text-muted">Not on file</span>
+                    )}
                   </dd>
                 </div>
                 <div className="min-w-0">

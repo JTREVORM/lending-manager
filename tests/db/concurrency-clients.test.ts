@@ -68,8 +68,14 @@ describeDb('client operations under concurrency', () => {
 
       // Gapless: the sequence values form a contiguous run, so nothing was
       // skipped or double-counted under contention.
+      //
+      // The sequence is everything after the prefix and the two year digits.
+      // It is zero-padded to the configured width but is not capped by it, so
+      // once the register passes 999 the numbers are four digits long. Slicing
+      // a fixed number of trailing characters would read 1000 as 0 and break
+      // the run; taking everything after the fixed-width head does not.
       const sequences = numbers
-        .map((number) => Number.parseInt(number.slice(-3), 10))
+        .map((number) => Number.parseInt(number.slice(4), 10))
         .sort((a, b) => a - b);
 
       for (let index = 1; index < sequences.length; index += 1) {
@@ -95,8 +101,14 @@ describeDb('client operations under concurrency', () => {
 
       expect(row.client_number.startsWith(format.prefix)).toBe(true);
       expect(row.client_number.slice(2, 4)).toBe(year.yy);
-      // Prefix + two year digits + padded sequence.
-      expect(row.client_number).toHaveLength(2 + 2 + format.padding);
+
+      // Prefix + two year digits + the sequence, zero-padded to the configured
+      // width. The padding is a minimum, not a maximum: a register that has
+      // issued more than 999 numbers in a year keeps counting rather than
+      // wrapping, so assert the shape and the floor, not an exact length.
+      const sequence = row.client_number.slice(4);
+      expect(sequence).toMatch(/^\d+$/);
+      expect(sequence.length).toBeGreaterThanOrEqual(format.padding);
     });
   });
 

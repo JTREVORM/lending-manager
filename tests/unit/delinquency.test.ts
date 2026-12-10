@@ -694,6 +694,7 @@ describe('delinquency state precedence', () => {
     penaltyRemaining: toUgx(0),
     penaltyEligible: false,
     pastFinalDueDate: false,
+    withinGracePeriod: false,
     totalOutstanding: toUgx(0),
     arrearsAmount: toUgx(0),
     dueToday: toUgx(0),
@@ -708,6 +709,7 @@ describe('delinquency state precedence', () => {
         penaltyRemaining: toUgx(50_000),
         penaltyEligible: true,
         pastFinalDueDate: true,
+        withinGracePeriod: true,
         totalOutstanding: toUgx(50_000),
         arrearsAmount: toUgx(4_000),
         dueToday: toUgx(4_000),
@@ -745,10 +747,27 @@ describe('delinquency state precedence', () => {
       delinquencyStateFor({
         ...base,
         pastFinalDueDate: true,
+        withinGracePeriod: true,
         totalOutstanding: toUgx(100_000),
         arrearsAmount: toUgx(100_000),
       }),
     ).toBe('grace_period');
+  });
+
+  it('does not report grace once grace has ended and nothing is chargeable', () => {
+    // A carried-over loan has no penalty terms, so it is never eligible and
+    // `expired_unpaid` cannot catch it. Past its grace it is in arrears, not
+    // in a grace period that ended weeks ago.
+    expect(
+      delinquencyStateFor({
+        ...base,
+        pastFinalDueDate: true,
+        withinGracePeriod: false,
+        penaltyEligible: false,
+        totalOutstanding: toUgx(100_000),
+        arrearsAmount: toUgx(100_000),
+      }),
+    ).toBe('in_arrears');
   });
 
   it('puts arrears above due today', () => {
@@ -782,6 +801,7 @@ describe('delinquency state precedence', () => {
         penaltyApplied: true,
         penaltyRemaining: toUgx(0),
         pastFinalDueDate: true,
+        withinGracePeriod: true,
         totalOutstanding: toUgx(4_000),
         arrearsAmount: toUgx(4_000),
       }),

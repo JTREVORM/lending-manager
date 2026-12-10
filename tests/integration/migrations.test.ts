@@ -366,6 +366,11 @@ describe('column type discipline', () => {
       // which is how they eventually come to disagree.
       notifications: 'occurred_at',
       notification_reads: 'read_at',
+      // The legacy cutover. The row *is* the record that a source row was
+      // imported, so its creation instant already has a name that says what it
+      // means. A `created_at` beside `imported_at` would be two columns holding
+      // one value, which is how they eventually come to disagree.
+      legacy_loan_imports: 'imported_at',
       // Polytos Phase 1. The row *is* the record that a membership changed
       // status, so its creation instant already has a name that says what it
       // means. A `created_at` beside `occurred_at` would be two columns
@@ -557,6 +562,12 @@ describe('column type discipline', () => {
       // floor was, when a payment posted. UPDATE and DELETE are refused by
       // trigger and neither privilege is granted.
       'payment_registry_revisions',
+      // The legacy cutover, for the same reason. This row is the provenance of
+      // one imported loan and the fingerprint a repeat import is checked
+      // against. A re-import with the same figures is a no-op and one with
+      // different figures is refused, so the row is never rewritten: UPDATE and
+      // DELETE are refused by trigger and neither privilege is granted.
+      'legacy_loan_imports',
     ]);
 
     for (const table of createdTables) {
@@ -798,6 +809,20 @@ describe('types stay in step with the schema', () => {
 
     // Trigger functions are not callable over the API and are not generated.
     const TRIGGER_FUNCTIONS = new Set([
+      // The legacy cutover. Five guards, each enforcing an invariant that spans
+      // two tables or two statements and so cannot be a CHECK: only the import
+      // may mark a client as carried over, and the mark is immutable after; an
+      // incomplete profile takes no new loan while repayment and closure stay
+      // open; only the import may write an opening paid-to-date; a carried-over
+      // loan's disbursement stamps are frozen; and a loan cannot carry both a
+      // disbursement entry and a carried-over opening entry. None is reachable
+      // by a signed-in user — a trigger fires as the table owner, so the
+      // default EXECUTE grant is revoked.
+      'clients_guard_legacy_provenance',
+      'loans_require_complete_client_profile',
+      'loan_payments_guard_legacy_opening',
+      'disburse_loan_legacy_guard',
+      'journal_entries_assert_one_opening',
       // Phase 4A. Three agency guards, each enforcing an invariant that spans
       // two tables and so cannot be a CHECK: a float till's ledger account
       // really is agency float and really belongs to the branch claiming it; a

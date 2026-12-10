@@ -204,6 +204,31 @@ const ACKNOWLEDGED = [
       'the same seconds-to-days conversion, in the migration that restates ' +
       'the admission trigger.',
   },
+
+  // The legacy cutover. Neither line computes an amount: every figure the
+  // imported loan carries — principal, interest, total repayment, the daily
+  // collection — is the figure written on paper, passed in and stored
+  // unchanged. Checked against the function body before this exemption was
+  // written, and the insert at line 713 is where to check it again.
+  {
+    path: 'supabase/migrations/20261209000400_legacy_loan_import.sql',
+    snippet: 'pg_catalog.ceil(v_count / 30.0)',
+    reason:
+      'the smallest whole number of months that contains the collection ' +
+      'plan, from a count of collections. A count, not an amount: the ' +
+      'source register records no term, and loan_term_months is the only ' +
+      'thing this feeds.',
+  },
+  {
+    path: 'supabase/migrations/20261209000400_legacy_loan_import.sql',
+    snippet: '(p_agreed_interest::numeric / p_principal::numeric) * 10000',
+    reason:
+      'the flat charge already agreed on paper, expressed as a rate so the ' +
+      'screens show the true charge rather than the product placeholder. A ' +
+      'rate is not an amount and nothing is computed back from it: ' +
+      'total_interest and total_expected_repayment are the paper figures ' +
+      'themselves, and the schedule is built from those.',
+  },
 ];
 
 const findings = [];

@@ -651,6 +651,10 @@ describeDb('payment row level security', () => {
         // not widen what anybody may read.
         'cash_account_availability',
         'cash_account_kind_register',
+        // The legacy cutover. The Secretary's worklist of clients still missing a
+        // required personal detail. security_invoker, so the clients table's own
+        // policy decides which of them a reader sees.
+        'client_incomplete_profiles',
         'collections_today',
         'company_identity',
         'dashboard_collection_by_method',

@@ -119,8 +119,12 @@ export function EnrolmentForm({
   readonly clientId: string;
   readonly clientName: string;
   readonly clientNumber: string;
-  /** The number the customer registered with, which prefills the sign-in field. */
-  readonly clientPhone: string;
+  /**
+   * The number the customer registered with, which prefills the sign-in field.
+   * Null for a legacy-imported record whose phone number has not been supplied
+   * yet: the field then starts empty rather than carrying an invented value.
+   */
+  readonly clientPhone: string | null;
   readonly registrationFee: number;
   readonly monthlySavingsMinimum: number;
   readonly witnesses: readonly WitnessCandidate[];
@@ -187,7 +191,7 @@ export function EnrolmentForm({
   const [notes, setNotes] = useState('');
   const [account, setAccount] = useState({
     createLogin: false,
-    loginPhone: clientPhone,
+    loginPhone: clientPhone ?? '',
     temporaryPassword: '',
   });
   const [confirming, setConfirming] = useState(false);
@@ -500,7 +504,7 @@ export function EnrolmentForm({
                   }}
                   fieldError={(name) => result?.fieldErrors?.[name]?.[0]}
                   disabled={pending}
-                  fallbackPhone={clientPhone}
+                  fallbackPhone={clientPhone ?? undefined}
                   description="Optional. A member with an online account can check their own savings balance, loan repayments and membership details without coming in."
                 />
               ) : null}

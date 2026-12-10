@@ -2082,14 +2082,14 @@ export type Database = {
           client_number: string;
           profile_id: string | null;
           full_name: string;
-          sex: string;
-          date_of_birth: string;
-          phone: string;
+          sex: string | null;
+          date_of_birth: string | null;
+          phone: string | null;
           alternative_phone: string | null;
-          occupation: string;
+          occupation: string | null;
           business_type: string | null;
-          village_area: string;
-          district: string;
+          village_area: string | null;
+          district: string | null;
           photo_path: string | null;
           status: string;
           status_reason: string | null;
@@ -2101,6 +2101,12 @@ export type Database = {
           created_at: string;
           updated_at: string;
           archived_at: string | null;
+          branch_id: string;
+          /** Set only by import_legacy_loan; a counter registration supplying one is refused, and it is immutable after. */
+          imported_from_legacy: boolean;
+          legacy_source_reference: string | null;
+          /** Stored generated column: true while any of the six personal details is absent. Supplying one is refused. */
+          profile_incomplete: boolean | null;
         };
         Insert: {
           id?: string;
@@ -2108,14 +2114,14 @@ export type Database = {
           client_number?: never;
           profile_id?: string | null;
           full_name: string;
-          sex: string;
-          date_of_birth: string;
-          phone: string;
+          sex?: string | null;
+          date_of_birth?: string | null;
+          phone?: string | null;
           alternative_phone?: string | null;
-          occupation: string;
+          occupation?: string | null;
           business_type?: string | null;
-          village_area: string;
-          district: string;
+          village_area?: string | null;
+          district?: string | null;
           photo_path?: string | null;
           status?: string;
           status_reason?: string | null;
@@ -2127,20 +2133,25 @@ export type Database = {
           created_at?: string;
           updated_at?: string;
           archived_at?: string | null;
+          /** Stamped by the clients_stamp_branch trigger when absent. */
+          branch_id?: string;
+          imported_from_legacy?: boolean;
+          legacy_source_reference?: string | null;
+          profile_incomplete?: boolean | null;
         };
         Update: {
           id?: string;
           client_number?: string;
           profile_id?: string | null;
           full_name?: string;
-          sex?: string;
-          date_of_birth?: string;
-          phone?: string;
+          sex?: string | null;
+          date_of_birth?: string | null;
+          phone?: string | null;
           alternative_phone?: string | null;
-          occupation?: string;
+          occupation?: string | null;
           business_type?: string | null;
-          village_area?: string;
-          district?: string;
+          village_area?: string | null;
+          district?: string | null;
           photo_path?: string | null;
           status?: string;
           status_reason?: string | null;
@@ -2152,6 +2163,10 @@ export type Database = {
           created_at?: string;
           updated_at?: string;
           archived_at?: string | null;
+          branch_id?: string;
+          imported_from_legacy?: boolean;
+          legacy_source_reference?: string | null;
+          profile_incomplete?: boolean | null;
         };
         Relationships: [];
       };
@@ -2375,48 +2390,52 @@ export type Database = {
           client_id: string;
           client_number: string;
           full_name: string;
-          phone: string;
+          phone: string | null;
           alternative_phone: string | null;
-          sex: string;
-          date_of_birth: string;
-          occupation: string;
+          sex: string | null;
+          date_of_birth: string | null;
+          occupation: string | null;
           business_type: string | null;
-          village_area: string;
-          district: string;
+          village_area: string | null;
+          district: string | null;
           client_status_at_origination: string;
           captured_at: string;
+          /** The snapshot was taken from a legacy register row, so the six personal details may be absent. */
+          from_legacy_import: boolean;
         };
         Insert: {
           loan_id: string;
           client_id: string;
           client_number: string;
           full_name: string;
-          phone: string;
+          phone?: string | null;
           alternative_phone?: string | null;
-          sex: string;
-          date_of_birth: string;
-          occupation: string;
+          sex?: string | null;
+          date_of_birth?: string | null;
+          occupation?: string | null;
           business_type?: string | null;
-          village_area: string;
-          district: string;
+          village_area?: string | null;
+          district?: string | null;
           client_status_at_origination: string;
           captured_at?: string;
+          from_legacy_import?: boolean;
         };
         Update: {
           loan_id?: string;
           client_id?: string;
           client_number?: string;
           full_name?: string;
-          phone?: string;
+          phone?: string | null;
           alternative_phone?: string | null;
-          sex?: string;
-          date_of_birth?: string;
-          occupation?: string;
+          sex?: string | null;
+          date_of_birth?: string | null;
+          occupation?: string | null;
           business_type?: string | null;
-          village_area?: string;
-          district?: string;
+          village_area?: string | null;
+          district?: string | null;
           client_status_at_origination?: string;
           captured_at?: string;
+          from_legacy_import?: boolean;
         };
         Relationships: [];
       };
@@ -2562,9 +2581,12 @@ export type Database = {
           reversed_by: string | null;
           reversal_reason: string | null;
           created_at: string;
+          /** The opening paid-to-date carried over at the cutover. Written only by import_legacy_loan. */
+          is_legacy_opening: boolean;
         };
         Insert: {
           id?: string;
+          /** Minted by the loan_payments_assign_number trigger when absent. */
           payment_number?: string;
           loan_id: string;
           client_id: string;
@@ -2584,6 +2606,7 @@ export type Database = {
           reversed_by?: string | null;
           reversal_reason?: string | null;
           created_at?: string;
+          is_legacy_opening?: boolean;
         };
         Update: {
           id?: string;
@@ -2606,6 +2629,7 @@ export type Database = {
           reversed_by?: string | null;
           reversal_reason?: string | null;
           created_at?: string;
+          is_legacy_opening?: boolean;
         };
         Relationships: [];
       };
@@ -6536,6 +6560,66 @@ export type Database = {
         };
         Relationships: [];
       };
+      legacy_loan_imports: {
+        Row: {
+          source_reference: string;
+          loan_id: string;
+          client_id: string;
+          source_loan_date: string;
+          source_client_name: string;
+          source_principal: number;
+          source_interest: number;
+          source_total: number;
+          source_daily: number;
+          source_amount_paid: number;
+          source_outstanding: number;
+          figures_fingerprint: string;
+          installments_written: number;
+          opening_payment_id: string | null;
+          opening_principal_outstanding: number;
+          imported_at: string;
+          imported_by: string | null;
+        };
+        Insert: {
+          source_reference: string;
+          loan_id: string;
+          client_id: string;
+          source_loan_date: string;
+          source_client_name: string;
+          source_principal: number;
+          source_interest: number;
+          source_total: number;
+          source_daily: number;
+          source_amount_paid: number;
+          source_outstanding: number;
+          figures_fingerprint: string;
+          installments_written: number;
+          opening_payment_id?: string | null;
+          opening_principal_outstanding: number;
+          imported_at?: string;
+          imported_by?: string | null;
+        };
+        Update: {
+          source_reference?: string;
+          loan_id?: string;
+          client_id?: string;
+          source_loan_date?: string;
+          source_client_name?: string;
+          source_principal?: number;
+          source_interest?: number;
+          source_total?: number;
+          source_daily?: number;
+          source_amount_paid?: number;
+          source_outstanding?: number;
+          figures_fingerprint?: string;
+          installments_written?: number;
+          opening_payment_id?: string | null;
+          opening_principal_outstanding?: number;
+          imported_at?: string;
+          imported_by?: string | null;
+        };
+        Relationships: [];
+      };
     };
     Views: {
       // --- Phase 7, F17: the payment registers, read -------------------------
@@ -9008,6 +9092,19 @@ export type Database = {
           register_attendance: string | null;
           fine_charged: boolean | null;
           created_at: string | null;
+        };
+        Relationships: [];
+      };
+      client_incomplete_profiles: {
+        Row: {
+          client_id: string | null;
+          client_number: string | null;
+          full_name: string | null;
+          imported_from_legacy: boolean | null;
+          legacy_source_reference: string | null;
+          registered_at: string | null;
+          missing_details: string[] | null;
+          has_active_loan: boolean | null;
         };
         Relationships: [];
       };
@@ -11979,6 +12076,55 @@ export type Database = {
         Returns: {
           profile_id: string;
           full_name: string;
+        }[];
+      };
+      // --- The legacy cutover: carrying the paper register onto the system ---
+      //
+      // Written by hand, like every other entry in this section.
+      // `import_legacy_loan` is SECURITY DEFINER on `loans:create`; the other
+      // two are read-only helpers the client profile screen and the
+      // disbursement guard call.
+      client_missing_details: {
+        Args: { p_client_id: string };
+        /**
+         * The camelCase names of the personal details still absent, for the
+         * profile-completion form. Empty when the record is complete.
+         */
+        Returns: string[];
+      };
+      loan_is_legacy_import: {
+        Args: { p_loan_id: string };
+        /** True for a loan carried over at the cutover, which can never be disbursed. */
+        Returns: boolean;
+      };
+      import_legacy_loan: {
+        Args: {
+          p_source_reference: string;
+          p_client_name: string;
+          p_loan_date: string;
+          p_principal: number;
+          p_agreed_interest: number;
+          p_total_repayment: number;
+          p_daily_repayment: number;
+          p_amount_paid: number;
+          p_outstanding_balance: number;
+        };
+        /**
+         * One source row, one loan, one transaction. `out_already_imported` is
+         * true when the row was imported before with the same figures, which is
+         * a no-op; different figures are refused rather than restating a loan.
+         */
+        Returns: {
+          out_source_reference: string;
+          out_client_id: string;
+          out_client_number: string;
+          out_client_created: boolean;
+          out_loan_id: string;
+          out_loan_number: string;
+          out_installments: number;
+          out_principal_outstanding: number;
+          out_journal_entry_id: string;
+          out_already_imported: boolean;
         }[];
       };
     };

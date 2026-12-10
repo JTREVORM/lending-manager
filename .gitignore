@@ -112,3 +112,19 @@ CLAUDE.md
 *.scratch
 scratchpad/
 val-screenshots/
+
+# ---------------------------------------------------------------------------
+# Legacy cutover: the client register and everything derived from it
+# ---------------------------------------------------------------------------
+# This repository is public. The register carried off paper holds 49 borrowers'
+# names against their loan amounts, repayment history and outstanding debts,
+# and so does every file generated from it. None of it belongs here.
+#
+# The register is supplied out of band and its derivatives are produced on
+# demand: see scripts/legacy-import/README.md. The code that reads it is
+# committed; the data is not.
+scripts/legacy-import/source-register.xlsx
+scripts/legacy-import/source-analysis.json
+scripts/legacy-import/import-*-valid-rows.sql
+docs/legacy-import-exceptions.csv
+docs/Polytos-Legacy-Import-Exception-Report.xlsx

@@ -271,7 +271,9 @@ describe('the payment form', () => {
     expect(screen.getByRole('button', { name: /Continue/i })).toBeDisabled();
 
     const field = screen.getByLabelText(/Transaction reference/i);
-    expect(screen.getByText(/The reference Bank transfer issued/i)).toBeInTheDocument();
+    expect(screen.getByText(/exactly as Bank transfer issued it/i)).toBeInTheDocument();
+    // And the warning that was missing on 9 December 2026.
+    expect(screen.getByText(/Not today’s date/i)).toBeInTheDocument();
 
     await user.type(field, 'FT26100800123');
     expect(screen.getByRole('button', { name: /Continue/i })).toBeEnabled();

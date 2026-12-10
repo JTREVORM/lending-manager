@@ -227,6 +227,11 @@ export const TRUNCATE_TABLES = [
   'loan_guarantor_snapshots',
   'loan_identity_snapshots',
   'loan_product_snapshots',
+  // The provenance of a loan carried over from the register kept before this
+  // system. It goes with the loan it describes: the row references `loans`
+  // ON DELETE RESTRICT, so leaving it behind would both block the emptying
+  // and leave a claim that a loan which no longer exists was imported.
+  'legacy_loan_imports',
   // --- customers and guarantors -----------------------------------------
   'clients',
   'client_identities',
