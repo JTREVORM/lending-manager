@@ -318,18 +318,53 @@ export async function submitLoanAction(
 
   const supabase = await createSupabaseServerClient();
 
-  // `submitted_at` and `submitted_by` are absent: the transition trigger
-  // stamps both from the session, so a submission cannot be attributed to
-  // somebody else. The state machine refuses this unless the loan is a draft,
-  // which makes a double tap a clear refusal rather than a second submission.
-  const { error } = await supabase
+  /*
+    `submitted_at` and `submitted_by` are absent: the transition trigger stamps
+    both from the session, so a submission cannot be attributed to somebody
+    else. The state machine refuses this unless the loan is a draft, which
+    makes a double tap a clear refusal rather than a second submission.
+
+    `.select('status')` is the part that matters, and it is not cosmetic. An
+    UPDATE that matches no row — because the loan has already moved, because it
+    is somebody else's branch, because row-level security filtered it out —
+    comes back from PostgREST with **no error at all**. Without reading the row
+    back, this action reported a successful submission while the application sat
+    in draft, which is exactly the defect being fixed: the screen said
+    "submitted and awaiting approval" and the register still said Draft.
+
+    So the new status is read in the same statement that writes it, and anything
+    other than one row now awaiting approval is reported as the failure it is.
+  */
+  const { data: submitted, error } = await supabase
     .from('loans')
     .update({ status: 'pending_approval', review_note: null })
-    .eq('id', parsed.data.loanId);
+    .eq('id', parsed.data.loanId)
+    .select('status')
+    .maybeSingle();
 
   if (error !== null) {
     logger.warn('Could not submit a loan.', { code: error.code });
     return { ok: false, message: friendlyLoanError(error) };
+  }
+
+  if (submitted === null) {
+    logger.warn('A loan submission changed no row.', { loanId: parsed.data.loanId });
+    return {
+      ok: false,
+      message:
+        'This application could not be submitted: it was not found as a draft you may submit. Reload the loan and check whether somebody has already submitted or cancelled it.',
+    };
+  }
+
+  if (submitted.status !== 'pending_approval') {
+    logger.error('A submitted loan is not awaiting approval.', {
+      loanId: parsed.data.loanId,
+      status: submitted.status,
+    });
+    return {
+      ok: false,
+      message: `This application was not submitted: it is ${String(submitted.status)}. Reload the loan and try again.`,
+    };
   }
 
   revalidatePath(`${ROUTES.loans}/${parsed.data.loanId}`);

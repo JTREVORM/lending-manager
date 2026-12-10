@@ -407,9 +407,57 @@ export async function submitLoanApplicationAction(
 
     const submitted = await submitLoanAction(undefined, form);
 
-    if (!submitted.ok) return { ...submitted, loanId };
+    /*
+      What the loan's status actually is, read back from the database.
+
+      Not inferred from the actions having returned `ok`, and that distinction
+      is the whole of defect: a submission that changed no row used to come
+      back without an error, so the screen said "submitted and awaiting
+      approval" while the register still said Draft and nobody knew which to
+      believe. `submitLoanAction` now refuses that case outright, and this
+      reads the row as well — so every sentence below names the state the
+      database holds rather than the state this function attempted.
+    */
+    const written = loanId;
+
+    const actualStatus = async (): Promise<string | null> => {
+      const { data, error } = await supabase
+        .from('loans')
+        .select('status')
+        .eq('id', written)
+        .maybeSingle();
+
+      if (error !== null || data === null) return null;
+
+      return String(data.status);
+    };
+
+    if (!submitted.ok) {
+      logger.warn('A one-page application was saved but not submitted.', {});
+
+      return {
+        ...submitted,
+        loanId,
+        status: 'draft',
+        message: `The application was saved as a draft and NOT submitted. ${
+          submitted.message ?? 'Open it below, check the details and submit it again.'
+        }`,
+      };
+    }
 
     if (!shouldApproveOnSubmission(actor.roles)) {
+      // Asserted rather than assumed, for the reason above: the one thing this
+      // must never do is report a submission that did not happen.
+      if ((await actualStatus()) !== 'pending_approval') {
+        return {
+          ok: false,
+          loanId,
+          status: 'draft',
+          message:
+            'The application was saved, but it is not awaiting approval. Open it below and submit it again.',
+        };
+      }
+
       return {
         ok: true,
         loanId,
@@ -419,18 +467,20 @@ export async function submitLoanApplicationAction(
     }
 
     const approved = await approveLoanAction(undefined, form);
+    const status = await actualStatus();
 
-    if (!approved.ok) {
+    if (!approved.ok || status !== 'approved') {
       // Not a failure of the submission: the application is saved and
       // submitted, and the approval rules declined it. It stays awaiting
-      // approval, which is exactly where a declined approval leaves it.
+      // approval, which is exactly where a declined approval leaves it — and
+      // the reason it was declined is given in full rather than summarised.
       return {
         ok: true,
         loanId,
         status: 'pending_approval',
         message: `The application was submitted, but approval was refused: ${
           approved.message ?? 'review the application requirements.'
-        } It is awaiting approval.`,
+        } It is awaiting approval, and nothing has been lost.`,
       };
     }
 

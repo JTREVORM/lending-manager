@@ -26,6 +26,7 @@ const mocks = vi.hoisted(() => ({
   collateral: vi.fn(),
   product: vi.fn(),
   link: vi.fn(),
+  status: vi.fn(),
 }));
 
 vi.mock('@/lib/auth/context', () => ({ requirePermission: mocks.require }));
@@ -54,7 +55,14 @@ vi.mock('@/lib/supabase/server', () => ({
         const query = {
           select: () => query,
           eq: () => query,
-          maybeSingle: table === 'loan_product_catalogue' ? mocks.product : mocks.link,
+          maybeSingle:
+            table === 'loan_product_catalogue'
+              ? mocks.product
+              : // The loan's own row, read back so a reported status is the one
+                // the database holds rather than the one the actions attempted.
+                table === 'loans'
+                ? mocks.status
+                : mocks.link,
         };
         return query;
       },
@@ -125,6 +133,8 @@ beforeEach(() => {
     error: null,
   });
   mocks.link.mockResolvedValue({ data: { id: 'link' }, error: null });
+  // The ordinary outcome: the actions did what they reported.
+  mocks.status.mockResolvedValue({ data: { status: 'approved' }, error: null });
 });
 
 describe('the whole application, submitted once', () => {
@@ -139,6 +149,7 @@ describe('the whole application, submitted once', () => {
 
   it('leaves a Secretary/Treasurer’s application awaiting approval', async () => {
     mocks.require.mockResolvedValue({ roles: ['secretary_treasurer'] });
+    mocks.status.mockResolvedValue({ data: { status: 'pending_approval' }, error: null });
 
     const result = await submitLoanApplicationAction(undefined, application());
 
@@ -148,6 +159,7 @@ describe('the whole application, submitted once', () => {
 
   it('reads the role from the session, not from the form', async () => {
     mocks.require.mockResolvedValue({ roles: ['secretary_treasurer'] });
+    mocks.status.mockResolvedValue({ data: { status: 'pending_approval' }, error: null });
 
     const form = application();
     form.set('role', 'owner_admin');
@@ -157,6 +169,53 @@ describe('the whole application, submitted once', () => {
       status: 'pending_approval',
     });
     expect(mocks.approve).not.toHaveBeenCalled();
+  });
+
+  /*
+    The three defects that used to leave a submitted application in Draft, each
+    as an assertion. All three come from the same mistake: believing what the
+    submission attempted rather than reading what the database holds.
+  */
+  it('reports a refused submission as a draft, in words, and does not approve', async () => {
+    mocks.submit.mockResolvedValue({
+      ok: false,
+      message: 'This application could not be submitted: it was not found as a draft.',
+    });
+    mocks.status.mockResolvedValue({ data: { status: 'draft' }, error: null });
+
+    const result = await submitLoanApplicationAction(undefined, application());
+
+    expect(result.ok).toBe(false);
+    expect(result.status).toBe('draft');
+    expect(result.loanId).toBe(loanId);
+    expect(result.message).toContain('NOT submitted');
+    // The exact reason, passed through rather than summarised away.
+    expect(result.message).toContain('not found as a draft');
+    expect(mocks.approve).not.toHaveBeenCalled();
+  });
+
+  it('refuses to call an application submitted when the loan is still a draft', async () => {
+    mocks.require.mockResolvedValue({ roles: ['secretary_treasurer'] });
+    // The silent no-op: `submitLoanAction` reported success and the row did
+    // not move. Reported as the failure it is, never as a submission.
+    mocks.status.mockResolvedValue({ data: { status: 'draft' }, error: null });
+
+    const result = await submitLoanApplicationAction(undefined, application());
+
+    expect(result.ok).toBe(false);
+    expect(result.message).toContain('not awaiting approval');
+  });
+
+  it('leaves an application awaiting approval when approval did not take', async () => {
+    // The approval action reported success and the loan is still awaiting a
+    // decision. The borrower's application is safe, and the message says where
+    // it is rather than claiming a disbursement queue it never reached.
+    mocks.status.mockResolvedValue({ data: { status: 'pending_approval' }, error: null });
+
+    const result = await submitLoanApplicationAction(undefined, application());
+
+    expect(result).toMatchObject({ ok: true, status: 'pending_approval' });
+    expect(result.message).toContain('awaiting approval');
   });
 
   it('writes nothing at all when the actor is refused', async () => {
