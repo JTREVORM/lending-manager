@@ -48,6 +48,7 @@ import {
   type NavModule,
 } from '@/components/layout/nav-items';
 import { ROUTES } from '@/config/app';
+import { canonicalDestination, submoduleForPath } from '@/lib/architecture/navigation';
 import { permissionForPath } from '@/lib/auth/routing';
 import { ROLE_PERMISSIONS } from '@/lib/permissions';
 import {
@@ -155,17 +156,27 @@ describe('the Agency rail — the shape §6.1 asks for', () => {
     ]);
   });
 
-  it('gives each module exactly the three entries, in order, under the asked-for names', () => {
+  it('gives each module its folded-in sections, counter first, under the asked-for names', () => {
+    /*
+      The approved redesign opens each module's folded-in sections in the rail
+      instead of three entries with the rest behind a section list. No
+      destination is new — these are the same entries `agencyModuleSections`
+      already declared, and the §6.1 fold-in list below still has to match —
+      so what changed is that the rail states them rather than hiding them.
+      The counter stays first in both modules, and each module keeps its own
+      registration entry under the name §6.1 asks for.
+    */
     const groups = agencyModule().groups ?? [];
 
     const banking = groupById(groups, 'agency-banking');
     expect(banking.label).toBe('Agent Banking');
     expect(banking.groups ?? []).toHaveLength(0);
-    expect(banking.items.map((i) => i.label)).toEqual([
-      'Record Transaction',
-      'Register Bank',
-      'Reports',
-    ]);
+    expect(banking.items.map((i) => i.label)).toEqual(
+      agencyModuleSections('banking').map((section) => section.label),
+    );
+    expect(banking.items[0]?.label).toBe('Record transaction');
+    expect(banking.items.map((i) => i.label)).toContain('Register Bank');
+    expect(banking.items.map((i) => i.label)).toContain('Reports');
 
     const money = groupById(groups, 'agency-money');
     expect(money.label).toBe('Mobile Money');
@@ -173,11 +184,12 @@ describe('the Agency rail — the shape §6.1 asks for', () => {
     // F12: Mobile Money carried Overview and Line authorisations only. Both
     // `/agency/record` and `/agency/lines` existed and were reachable by
     // typing the URL; neither was in this branch.
-    expect(money.items.map((i) => i.label)).toEqual([
-      'Record Transaction',
-      'Register Line',
-      'Reports',
-    ]);
+    expect(money.items.map((i) => i.label)).toEqual(
+      agencyModuleSections('mobile_money').map((section) => section.label),
+    );
+    expect(money.items[0]?.label).toBe('Record transaction');
+    expect(money.items.map((i) => i.label)).toContain('Register Line');
+    expect(money.items.map((i) => i.label)).toContain('Reports');
   });
 
   it('is rid of the third group', () => {
@@ -189,7 +201,10 @@ describe('the Agency rail — the shape §6.1 asks for', () => {
 
   it('offers no destination twice in the rail', () => {
     const hrefs = moduleItems(agencyModule()).map((item) => item.href);
-    expect(hrefs).toHaveLength(6);
+    // Both modules, every folded-in section, and nothing loose above them.
+    expect(hrefs).toHaveLength(
+      AGENCY_MODULES.reduce((total, id) => total + agencyModuleSections(id).length, 0),
+    );
     expect(new Set(hrefs).size, 'the Agency rail offers one href twice').toBe(
       hrefs.length,
     );
@@ -219,10 +234,20 @@ describe('the Agency rail — the shape §6.1 asks for', () => {
     // Both parameters, and both are read. `scope` is what
     // `readAgencyReportFilter` turns into the category predicate; `module` is
     // what keeps the section list on the screen once the reader is there.
-    expect(banking?.href).toBe(`${ROUTES.agencyReports}?module=banking&scope=banking`);
-    expect(money?.href).toBe(
-      `${ROUTES.agencyReports}?module=mobile_money&scope=mobile_money`,
-    );
+    //
+    // The rail carries the dedicated address now, so the scope is asserted
+    // where it has to survive: the entry is the canonical form of the scoped
+    // query, and the page it opens restores both parameters.
+    for (const [entry, module, scope] of [
+      [banking, 'banking', 'banking'],
+      [money, 'mobile_money', 'mobile_money'],
+    ] as const) {
+      const legacy = `${ROUTES.agencyReports}?module=${module}&scope=${scope}`;
+      expect(entry?.href, legacy).toBe(canonicalDestination(legacy));
+      const page = submoduleForPath(entry?.href ?? '');
+      expect(page?.fixed.module, legacy).toBe(module);
+      expect(page?.fixed.scope, legacy).toBe(scope);
+    }
   });
 });
 
@@ -477,11 +502,19 @@ describe('the Agency rail — authorization', () => {
 
     // Both modules' counters, and both modules' reports. Before Phase 6 the
     // Mobile Money branch offered this role nothing it could act on.
-    expect(hrefs).toContain(`${ROUTES.agencyRecord}?module=banking`);
-    expect(hrefs).toContain(`${ROUTES.agencyRecord}?module=mobile_money`);
-    expect(hrefs).toContain(`${ROUTES.agencyReports}?module=banking&scope=banking`);
     expect(hrefs).toContain(
-      `${ROUTES.agencyReports}?module=mobile_money&scope=mobile_money`,
+      canonicalDestination(`${ROUTES.agencyRecord}?module=banking`),
+    );
+    expect(hrefs).toContain(
+      canonicalDestination(`${ROUTES.agencyRecord}?module=mobile_money`),
+    );
+    expect(hrefs).toContain(
+      canonicalDestination(`${ROUTES.agencyReports}?module=banking&scope=banking`),
+    );
+    expect(hrefs).toContain(
+      canonicalDestination(
+        `${ROUTES.agencyReports}?module=mobile_money&scope=mobile_money`,
+      ),
     );
 
     // Registration is not theirs, in either module.
@@ -498,8 +531,12 @@ describe('the Agency rail — authorization', () => {
     // every approval function refusing the registrant, one Owner and one
     // Manager could never produce a live provider.
     expect(permissions).toContain('agency:provider_registration');
-    expect(hrefs).toContain(`${ROUTES.agencyProviders}?module=banking`);
-    expect(hrefs).toContain(`${ROUTES.agencyProviders}?module=mobile_money`);
+    expect(hrefs).toContain(
+      canonicalDestination(`${ROUTES.agencyProviders}?module=banking`),
+    );
+    expect(hrefs).toContain(
+      canonicalDestination(`${ROUTES.agencyProviders}?module=mobile_money`),
+    );
 
     // And what did not move with it.
     expect(permissions).not.toContain('agency:providers');

@@ -51,6 +51,15 @@ function rememberModule(id: NavModuleId | null): void {
   lastOpened.module = id;
 }
 
+/**
+ * Clears that memory. A reload gives a reader a fresh one; a test file that
+ * mounts the rail many times in one module registry needs the same, or the
+ * module a previous case opened is still open in the next one.
+ */
+export function forgetOpenedModule(): void {
+  lastOpened.module = null;
+}
+
 export interface PrimaryNavProps {
   readonly variant: 'sidebar' | 'bottom-bar';
   /**

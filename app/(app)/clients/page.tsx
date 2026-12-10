@@ -5,6 +5,7 @@ import { ActionLink, PageHeader } from '@/components/ui/page-header';
 import { ROUTES } from '@/config/app';
 import { contextCan } from '@/lib/auth/context';
 import { guardPermission } from '@/lib/auth/guard';
+import { importClientsAction } from '@/lib/clients/import-actions';
 import { listClients } from '@/lib/data/clients';
 import { clientSearchSchema } from '@/lib/validation/client';
 
@@ -60,6 +61,10 @@ async function ClientsPage({
           query: filter.query ?? '',
           status: filter.status ?? '',
         }}
+        permissions={context.permissions}
+        {...(contextCan(context, 'clients:create')
+          ? { onImport: importClientsAction }
+          : {})}
       />
     </div>
   );

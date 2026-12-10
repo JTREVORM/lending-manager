@@ -172,6 +172,7 @@ async function LoansPage({
           id: product.productId,
           name: product.name,
         }))}
+        permissions={context.permissions}
       />
     </div>
   );

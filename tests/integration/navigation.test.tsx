@@ -28,8 +28,9 @@ import {
   type NavGroup,
 } from '@/components/layout/nav-items';
 import { PhasePlaceholder } from '@/components/layout/phase-placeholder';
-import { PrimaryNav } from '@/components/layout/primary-nav';
+import { forgetOpenedModule, PrimaryNav } from '@/components/layout/primary-nav';
 import { ROUTES } from '@/config/app';
+import { canonicalDestination, submoduleForPath } from '@/lib/architecture/navigation';
 import { permissionForPath } from '@/lib/auth/routing';
 import { AGENCY_REPORT_PARAMS } from '@/lib/agency/reporting';
 import {
@@ -89,6 +90,7 @@ function goTo(href: string): void {
 
 beforeEach(() => {
   goTo('/');
+  forgetOpenedModule();
 });
 
 const OWNER = ROLE_PERMISSIONS.owner_admin;
@@ -308,9 +310,12 @@ describe('the modules', () => {
     // reads as a broken module rather than as one not built yet. The groups
     // come from Phase 16's registry, which is also what the Centre renders,
     // so the two cannot offer different ones.
+    // The group is now the identity of a page rather than a parameter on a
+    // shared one, so it is read off the dedicated destination's own table
+    // entry instead of off the href's query.
     const reports = NAV_MODULES.find((module) => module.id === 'reports');
     const groups = (reports?.items ?? [])
-      .map((item) => navQuery(item.href).find(([key]) => key === 'group')?.[1])
+      .map((item) => submoduleForPath(item.href)?.fixed.group)
       .filter((value): value is string => value !== undefined);
 
     expect(groups).toHaveLength(REPORT_GROUPS.length);
@@ -440,12 +445,13 @@ describe('the Phase 9 modules the rail must not lose', () => {
 
     for (const href of [
       ROUTES.overdue,
-      // Phase 14's five views, each a filter the page reads back.
+      // Phase 14's five views. Each has an address of its own now; the page
+      // still reads the filter back, because the dedicated page supplies it.
       ROUTES.recovery,
-      `${ROUTES.recovery}?view=risk`,
-      `${ROUTES.recovery}?view=follow-ups`,
-      `${ROUTES.recovery}?view=promises`,
-      `${ROUTES.recovery}?view=security`,
+      canonicalDestination(`${ROUTES.recovery}?view=risk`),
+      canonicalDestination(`${ROUTES.recovery}?view=follow-ups`),
+      canonicalDestination(`${ROUTES.recovery}?view=promises`),
+      canonicalDestination(`${ROUTES.recovery}?view=security`),
       // Both guarantor surfaces: the undertakings and the people.
       ROUTES.guarantorRegister,
       ROUTES.guarantors,
@@ -522,7 +528,9 @@ describe('the Phase 9 modules the rail must not lose', () => {
     // Phase 13's ten stages, each a view over one query. Awaiting
     // disbursement is its own stage, not a second label on "approved".
     for (const stage of LOAN_WORKFLOW_STAGES) {
-      expect(hrefs, stage).toContain(`${ROUTES.loans}?stage=${stage}`);
+      expect(hrefs, stage).toContain(
+        canonicalDestination(`${ROUTES.loans}?stage=${stage}`),
+      );
     }
 
     expect(hrefs).toContain(`${ROUTES.loans}/by-product`);
@@ -545,7 +553,10 @@ describe('the Phase 9 modules the rail must not lose', () => {
     expect(register[0]?.label).toBe(LOAN_REGISTER_TITLE);
 
     const staged = entries.flatMap((item) => {
-      const stage = new Map(navQuery(item.href)).get('stage');
+      // The stage is the dedicated page's fixed filter rather than a
+      // parameter on this href, and it is still exactly one stage per entry:
+      // that is what the table is derived from.
+      const stage = submoduleForPath(item.href)?.fixed.stage;
       return stage === undefined ? [] : [{ label: item.label, stage }];
     });
 
@@ -573,9 +584,9 @@ describe('the Phase 9 modules the rail must not lose', () => {
     // has no standalone branch screen, and a module of new screens would
     // have re-derived somebody else's figures.
     expect(hrefs).toEqual([
-      `${ROUTES.settings}?section=branches#branches-heading`,
-      `${ROUTES.finance}?section=cash#cash-position-heading`,
-      `${ROUTES.collectionSummary}?section=branch#by-branch`,
+      canonicalDestination(`${ROUTES.settings}?section=branches#branches-heading`),
+      canonicalDestination(`${ROUTES.finance}?section=cash#cash-position-heading`),
+      canonicalDestination(`${ROUTES.collectionSummary}?section=branch#by-branch`),
       `${ROUTES.reports}/aging`,
     ]);
   });
@@ -588,7 +599,9 @@ describe('the Phase 9 modules the rail must not lose', () => {
     expect(collections).toContain(ROUTES.collectionSummary);
     for (const section of ['method', 'staff', 'product']) {
       expect(collections, section).toContain(
-        `${ROUTES.collectionSummary}?section=${section}#by-${section}`,
+        canonicalDestination(
+          `${ROUTES.collectionSummary}?section=${section}#by-${section}`,
+        ),
       );
     }
   });
@@ -667,12 +680,14 @@ describe('what each role sees', () => {
     expect(visible).not.toContain(`${ROUTES.reports}/guarantors`);
     // The security group's most reachable report needs
     // `reports:view_financial`, so the group is not offered either.
-    expect(visible).not.toContain(`${ROUTES.reports}?group=security`);
+    expect(visible).not.toContain(
+      canonicalDestination(`${ROUTES.reports}?group=security`),
+    );
     // The aging report needs it too, so Branch Network's portfolio entry is
     // withheld while the module's other three remain.
     expect(visible).not.toContain(`${ROUTES.reports}/aging`);
     // And the audit trail, which they hold no capability for at all.
-    expect(visible).not.toContain(`${ROUTES.audit}?entity=client`);
+    expect(visible).not.toContain(canonicalDestination(`${ROUTES.audit}?entity=client`));
 
     // Phase 14 gave the chase to the counter role, so Debt & Security's hub
     // *is* theirs — `recovery:view` is a Secretary/Treasurer's capability.
@@ -693,7 +708,7 @@ describe('what each role sees', () => {
     expect(visible).toContain(ROUTES.guarantors);
     expect(visible).toContain(`${ROUTES.loans}/new`);
     expect(visible).toContain(`${ROUTES.payments}/new`);
-    expect(visible).toContain(`${ROUTES.reports}?group=money-in`);
+    expect(visible).toContain(canonicalDestination(`${ROUTES.reports}?group=money-in`));
     // Whoever handles the cash reads the ledger, so the trial balance is
     // theirs: `ledger:view` is the treasurer's, not an administrator's.
     expect(visible).toContain(ROUTES.trialBalance);
@@ -820,12 +835,18 @@ describe('which entry is the open page', () => {
   };
 
   it('picks the filtered view over the register it filters', () => {
-    expect(resolve('/clients?status=suspended')).toBe('/clients?status=suspended');
-    expect(resolve('/loans?stage=awaiting_disbursement')).toBe(
+    // The rail now carries dedicated addresses, so the filtered view is
+    // identified by its own URL rather than by a query on the register.
+    for (const legacy of [
+      '/clients?status=suspended',
       '/loans?stage=awaiting_disbursement',
-    );
-    expect(resolve('/payments?status=reversed')).toBe('/payments?status=reversed');
-    expect(resolve('/recovery?view=promises')).toBe('/recovery?view=promises');
+      '/payments?status=reversed',
+      '/recovery?view=promises',
+    ]) {
+      const dedicated = canonicalDestination(legacy);
+      expect(dedicated, legacy).not.toBe(legacy);
+      expect(resolve(dedicated), legacy).toBe(dedicated);
+    }
   });
 
   it('picks the register when nothing is filtered', () => {
@@ -871,19 +892,25 @@ describe('which entry is the open page', () => {
 
     expect(where('/finance/expenses')).toBe('finance');
     expect(where('/finance/trial-balance')).toBe('finance');
-    expect(where('/clients?status=active')).toBe('clients');
-    expect(where('/loans?stage=arrears')).toBe('loans');
+    expect(where(canonicalDestination('/clients?status=active'))).toBe('clients');
+    expect(where(canonicalDestination('/loans?stage=arrears'))).toBe('loans');
     expect(where('/loans/by-product')).toBe('loans');
-    expect(where('/payments/summary?section=staff')).toBe('collections');
-    expect(where('/payments/summary?section=branch')).toBe('branches');
-    expect(where('/recovery?view=risk')).toBe('debt');
+    expect(where(canonicalDestination('/payments/summary?section=staff'))).toBe(
+      'collections',
+    );
+    expect(where(canonicalDestination('/payments/summary?section=branch'))).toBe(
+      'branches',
+    );
+    expect(where(canonicalDestination('/recovery?view=risk'))).toBe('debt');
     expect(where('/guarantors/register')).toBe('debt');
     expect(where('/guarantors')).toBe('debt');
     expect(where('/reports/recovery')).toBe('debt');
-    expect(where('/reports?group=behind')).toBe('reports');
+    expect(where(canonicalDestination('/reports?group=behind'))).toBe('reports');
     expect(where('/reports/aging')).toBe('branches');
-    expect(where('/settings?section=branches')).toBe('branches');
-    expect(where('/settings?section=lending')).toBe('administration');
+    expect(where(canonicalDestination('/settings?section=branches'))).toBe('branches');
+    expect(where(canonicalDestination('/settings?section=lending'))).toBe(
+      'administration',
+    );
   });
 });
 
@@ -998,7 +1025,7 @@ describe('the rail', () => {
   });
 
   it('opens Reports by itself on a report group', () => {
-    goTo('/reports?group=behind');
+    goTo(canonicalDestination('/reports?group=behind'));
     render(<PrimaryNav variant="sidebar" menu="staff" permissions={OWNER} />);
 
     expect(screen.getByRole('button', { name: 'Reports' })).toHaveAttribute(

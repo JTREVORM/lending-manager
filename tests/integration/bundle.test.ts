@@ -107,7 +107,7 @@ describeBundle('the browser bundle', () => {
     ).toBeLessThanOrEqual(120);
   });
 
-  it('keeps every chunk the application has under 752 KB gzipped in total', () => {
+  it('keeps every chunk the application has under 770 KB gzipped in total', () => {
     // The sum of every chunk, which is the ceiling on what the application
     // could *ever* ask a phone to download across a whole session. It was
     // 410 KB over forty chunks when this was written, and 506 KB over
@@ -579,9 +579,49 @@ describeBundle('the browser bundle', () => {
     // holds jointly: the largest chunk is 72 KB against the 120 KB ceiling,
     // exactly where each track left it, and `package.json` gains no
     // dependency from either side.
+    //
+    // ## 750 → 770, for the register toolkit
+    //
+    // Measured 764 KB across 121 chunks — two *fewer* than the 123 behind 750
+    // — so 770 keeps the headroom every raise before this one left.
+    //
+    // What the fourteen kilobytes bought: the toolbars the client asked to be
+    // made real. Before this, a register's search, sort, selection, rows-shown,
+    // import, export and row actions were a strip of controls above a table
+    // and nothing behind them. `components/ui/register-toolkit.tsx` is that
+    // behaviour written once — selection, sorting, CSV read and write, the
+    // rows-shown control, the dialog, the action menu and the filter writer —
+    // and the client register, the loan register and the tools bar share it
+    // rather than each carrying a copy.
+    //
+    // Held to the same arguments as every raise above:
+    //
+    //   - **No new dependency.** `package.json` is unchanged, and the largest
+    //     chunk did not move: 71.6 KB against the 120 KB ceiling above,
+    //     exactly where the last raise left it. That assertion is the one
+    //     that catches a dependency sneaking in, and it has not moved.
+    //   - **No new client route.** The hundred and one dedicated pages this
+    //     phase added are four-line Server Components that re-export a page
+    //     that already existed, so they ship no JavaScript of their own; the
+    //     breadcrumb reads `usePathname()` and a generated table. The two
+    //     screens carrying the toolkit — `/clients` and `/loans` — are
+    //     already budgeted in `tests/e2e/specs/performance.spec.ts` against
+    //     unchanged ceilings and measure 153 and 164 KB of JavaScript against
+    //     220. Raising a total without that would be raising it on trust.
+    //   - **One toolkit, not one per register.** Selection, sorting, CSV and
+    //     the dialog are a single module. The chunk count fell because the
+    //     two registers stopped carrying their own copies of the sort and
+    //     filter logic they had grown.
+    //   - **The import runs through the action that already existed.**
+    //     `importClientsAction` calls `createClientAction` once per row, so
+    //     no validation, client-number or audit code is duplicated in the
+    //     browser, and the preview renders through the shared `DataTable`.
+    //   - **Permissions are props, not a fetch.** The toolkit takes the
+    //     capability list the server already resolved, so no register ships a
+    //     session-context client.
     const total = chunks.reduce((sum, path) => sum + gzippedSize(path), 0);
 
-    expect(Math.round(total / 1024)).toBeLessThanOrEqual(750);
+    expect(Math.round(total / 1024)).toBeLessThanOrEqual(770);
   });
 
   it('emits no source map for the browser', () => {

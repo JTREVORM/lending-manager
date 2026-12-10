@@ -113,7 +113,18 @@ export function canonicalDestination(href: string): string {
 
   for (const key of Object.keys(match.fixed)) url.searchParams.delete(key);
   const search = url.searchParams.toString();
-  return match.path + (search ? `?${search}` : '') + url.hash;
+
+  /*
+    The fragment goes with the filter.
+
+    `/settings?section=lending#rules-heading` carried the heading twice: as a
+    parameter the chip row read, and as a fragment that moved the browser with
+    no JavaScript. On `/settings/lending` there is one section on the page, so
+    there is nothing to jump to — and a fragment left on the end would make
+    the rail's own href stop matching the page it opens, because the entry is
+    compared on its path.
+  */
+  return match.path + (search ? `?${search}` : '');
 }
 
 /**

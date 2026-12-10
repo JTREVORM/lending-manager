@@ -2042,3 +2042,333 @@
     box-shadow: none;
   }
 }
+
+/* ---------------------------------------------------------------------------
+   The register's own controls
+   ---------------------------------------------------------------------------
+   The toolbar, the sortable column heading, the row-action icons and menu,
+   the dialog the import and the extra filters open in, and the footer that
+   carries the row count and pagination.
+
+   Every value here is the design system's: `--color-*` tokens, the 36px
+   desktop / 44px touch control heights the page actions already use, and the
+   same 0.4–0.8rem radii as `.register-panel`. Nothing introduces a colour or
+   a type size that was not already in this file.
+   --------------------------------------------------------------------------- */
+
+.register-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.register-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 36px;
+  padding: 0.45rem 0.8rem;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 0.4rem;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.register-tool:hover:not(:disabled) {
+  background: var(--color-surface-hover);
+  color: var(--color-accent);
+}
+.register-tool:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.register-tool-primary {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  color: var(--color-accent-contrast);
+}
+.register-tool-primary:hover:not(:disabled) {
+  background: var(--color-accent-hover);
+  color: var(--color-accent-contrast);
+}
+.register-tool-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.15rem;
+  height: 1.15rem;
+  padding: 0 0.3rem;
+  border-radius: 999px;
+  background: var(--color-accent);
+  color: var(--color-accent-contrast);
+  font-size: 0.65rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A column heading that sorts. Still a heading: it carries the column's own
+   type, with the direction indicator after it. */
+.register-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font: inherit;
+  color: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+.register-sort:hover {
+  color: var(--color-accent);
+}
+
+.register-check-cell {
+  width: 2.25rem;
+  padding-inline: var(--table-pad-x, 0.75rem);
+  text-align: center;
+}
+.register-check {
+  width: 1rem;
+  height: 1rem;
+  accent-color: var(--color-accent);
+  cursor: pointer;
+}
+
+.register-actions-head,
+.register-actions-cell {
+  padding-inline: var(--table-pad-x, 0.75rem);
+  text-align: right;
+  white-space: nowrap;
+}
+.register-actions-head {
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+
+.register-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+}
+
+.register-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.35rem;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+.register-icon:hover {
+  background: var(--color-surface-hover);
+  color: var(--color-accent);
+}
+.register-icon-disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.register-icon-disabled:hover {
+  background: none;
+  color: var(--color-text-muted);
+}
+
+/* The per-row menu. Anchored to its button; flipped to the left edge on a
+   phone, where a right-anchored menu would leave the viewport. */
+.register-menu {
+  position: relative;
+  display: inline-block;
+}
+.register-menu-list {
+  position: absolute;
+  inset-inline-end: 0;
+  top: calc(100% + 0.25rem);
+  z-index: 30;
+  min-width: 14rem;
+  padding: 0.25rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.5rem;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+  text-align: start;
+}
+.register-menu-list a {
+  display: block;
+  padding: 0.5rem 0.6rem;
+  border-radius: 0.35rem;
+  color: var(--color-text);
+  font-size: 0.8rem;
+}
+.register-menu-list a:hover {
+  background: var(--color-surface-hover);
+  color: var(--color-accent);
+}
+.register-menu-danger {
+  color: var(--color-danger) !important;
+}
+.register-menu-danger:hover {
+  background: var(--color-danger-surface) !important;
+  color: var(--color-danger) !important;
+}
+
+.register-rows {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+}
+.register-rows select {
+  height: 32px;
+  padding-inline: 0.4rem;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 0.35rem;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 0.75rem;
+}
+
+.register-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.75rem;
+}
+.register-footer > nav[aria-label='Pagination'] {
+  margin: 0;
+}
+
+/* The dialog. One panel, centred, scrolling inside itself so a 200-row import
+   preview cannot push the page. */
+.register-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: color-mix(in oklab, var(--color-text) 45%, transparent);
+}
+.register-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  width: min(48rem, 100%);
+  max-height: min(85vh, 48rem);
+  overflow: auto;
+  padding: 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.8rem;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+.register-dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.register-dialog-head h2 {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--color-text);
+}
+.register-dialog-head button {
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.35rem;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+.register-dialog-head button:hover {
+  background: var(--color-surface-hover);
+  color: var(--color-text);
+}
+.register-dialog-note {
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+.register-dialog-error {
+  color: var(--color-danger);
+  font-size: 0.75rem;
+  line-height: 1.5;
+  font-weight: 600;
+}
+.register-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  padding-top: 0.25rem;
+  border-top: 1px solid var(--color-border);
+}
+
+.register-more-filters {
+  display: grid;
+  gap: 0.75rem;
+}
+.register-more-filters label {
+  display: grid;
+  gap: 0.3rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-text);
+}
+.register-more-filters input,
+.register-more-filters select {
+  height: 36px;
+  padding-inline: 0.5rem;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 0.4rem;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+
+/* The import preview sits in the shared table shell, which brings its own
+   scroller, caption and header. All this adds is the width it may take. */
+.register-preview {
+  min-width: 0;
+}
+
+@media (max-width: 767px) {
+  .register-tool {
+    min-height: 44px;
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+  .register-icon {
+    width: 2.5rem;
+    height: 2.5rem;
+  }
+  .register-menu-list {
+    inset-inline: auto 0;
+    min-width: 12rem;
+  }
+  .register-more-filters input,
+  .register-more-filters select {
+    min-height: 44px;
+    font-size: 1rem;
+  }
+  .register-footer {
+    justify-content: space-between;
+  }
+}
+
+@media print {
+  .register-tools,
+  .register-row-actions,
+  .register-check-cell,
+  .register-actions-head,
+  .register-actions-cell,
+  .register-rows,
+  .register-dialog-backdrop {
+    display: none !important;
+  }
+}

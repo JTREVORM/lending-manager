@@ -103,7 +103,13 @@ const CLIENT_PAGE: ClientPage = {
 
 describe('the client directory', () => {
   it('offers a labelled search box and status filter', () => {
-    render(<ClientDirectory page={CLIENT_PAGE} filter={{ query: '', status: '' }} />);
+    render(
+      <ClientDirectory
+        page={CLIENT_PAGE}
+        filter={{ query: '', status: '' }}
+        permissions={[]}
+      />,
+    );
 
     // `getByLabelText` only finds these if the label is genuinely associated,
     // which is the thing worth asserting.
@@ -112,7 +118,13 @@ describe('the client directory', () => {
   });
 
   it('offers every status as a filter', () => {
-    render(<ClientDirectory page={CLIENT_PAGE} filter={{ query: '', status: '' }} />);
+    render(
+      <ClientDirectory
+        page={CLIENT_PAGE}
+        filter={{ query: '', status: '' }}
+        permissions={[]}
+      />,
+    );
 
     const select = screen.getByLabelText('Status');
     const options = within(select).getAllByRole('option');
@@ -123,7 +135,11 @@ describe('the client directory', () => {
 
   it('renders both a card list and a table, so neither layout is a scroll', () => {
     const { container } = render(
-      <ClientDirectory page={CLIENT_PAGE} filter={{ query: '', status: '' }} />,
+      <ClientDirectory
+        page={CLIENT_PAGE}
+        filter={{ query: '', status: '' }}
+        permissions={[]}
+      />,
     );
 
     // Cards up to `md`, a table from `md`. A table at 320px either scrolls
@@ -133,14 +149,24 @@ describe('the client directory', () => {
   });
 
   it('gives the table a caption for screen readers', () => {
-    render(<ClientDirectory page={CLIENT_PAGE} filter={{ query: '', status: '' }} />);
+    render(
+      <ClientDirectory
+        page={CLIENT_PAGE}
+        filter={{ query: '', status: '' }}
+        permissions={[]}
+      />,
+    );
 
     expect(screen.getByText(/Client directory, newest registration first/)).toBeTruthy();
   });
 
   it('announces the result count politely rather than silently', () => {
     const { container } = render(
-      <ClientDirectory page={CLIENT_PAGE} filter={{ query: '', status: '' }} />,
+      <ClientDirectory
+        page={CLIENT_PAGE}
+        filter={{ query: '', status: '' }}
+        permissions={[]}
+      />,
     );
 
     const live = container.querySelector('[aria-live="polite"]');
@@ -150,7 +176,11 @@ describe('the client directory', () => {
 
   it('constrains every card and cell against a 320px overflow', () => {
     const { container } = render(
-      <ClientDirectory page={CLIENT_PAGE} filter={{ query: '', status: '' }} />,
+      <ClientDirectory
+        page={CLIENT_PAGE}
+        filter={{ query: '', status: '' }}
+        permissions={[]}
+      />,
     );
 
     // A grid item defaults to `min-width: auto`, so one long unbroken value
@@ -162,7 +192,11 @@ describe('the client directory', () => {
 
   it('shows no National Identification Number anywhere', () => {
     const { container } = render(
-      <ClientDirectory page={CLIENT_PAGE} filter={{ query: '', status: '' }} />,
+      <ClientDirectory
+        page={CLIENT_PAGE}
+        filter={{ query: '', status: '' }}
+        permissions={[]}
+      />,
     );
 
     // Not a display decision: the column lives in a different table behind a
@@ -173,7 +207,13 @@ describe('the client directory', () => {
   });
 
   it('states the status in words, not only in colour', () => {
-    render(<ClientDirectory page={CLIENT_PAGE} filter={{ query: '', status: '' }} />);
+    render(
+      <ClientDirectory
+        page={CLIENT_PAGE}
+        filter={{ query: '', status: '' }}
+        permissions={[]}
+      />,
+    );
 
     // Colour alone fails a colour-blind reader and a printout.
     expect(screen.getAllByText('Active').length).toBeGreaterThan(0);
@@ -185,6 +225,7 @@ describe('the client directory', () => {
       <ClientDirectory
         page={{ clients: [], page: 1, hasMore: false }}
         filter={{ query: 'zzz', status: '' }}
+        permissions={[]}
       />,
     );
 
@@ -197,6 +238,7 @@ describe('the client directory', () => {
       <ClientDirectory
         page={{ clients: [], page: 1, hasMore: false }}
         filter={{ query: '', status: '' }}
+        permissions={[]}
       />,
     );
 
@@ -211,6 +253,7 @@ describe('the client directory', () => {
       <ClientDirectory
         page={{ ...CLIENT_PAGE, page: 1, hasMore: true }}
         filter={{ query: '', status: '' }}
+        permissions={[]}
       />,
     );
 
@@ -239,6 +282,7 @@ describe('the client directory', () => {
           ],
         }}
         filter={{ query: '', status: '' }}
+        permissions={[]}
       />,
     );
 
