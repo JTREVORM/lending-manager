@@ -16,6 +16,7 @@ import {
 } from 'react';
 
 import { PageHeader } from '@/components/ui/page-header';
+import { RegisterPageTools } from '@/components/ui/register-page-tools';
 
 /**
  * The unified register layout.
@@ -236,6 +237,7 @@ export function RegisterPage({
         {actions.some(Boolean) ? (
           <div className="register-actions print:hidden">{actions}</div>
         ) : null}
+        <RegisterPageTools name={name} />
         {content}
       </section>
     </div>

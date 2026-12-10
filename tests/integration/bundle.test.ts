@@ -107,7 +107,7 @@ describeBundle('the browser bundle', () => {
     ).toBeLessThanOrEqual(120);
   });
 
-  it('keeps every chunk the application has under 800 KB gzipped in total', () => {
+  it('keeps every chunk the application has under 840 KB gzipped in total', () => {
     // The sum of every chunk, which is the ceiling on what the application
     // could *ever* ask a phone to download across a whole session. It was
     // 410 KB over forty chunks when this was written, and 506 KB over
@@ -580,12 +580,14 @@ describeBundle('the browser bundle', () => {
     // exactly where each track left it, and `package.json` gains no
     // dependency from either side.
     //
-    // ## 750 → 800, for the register toolkit and the one-page application
+    // ## 750 → 840, for the register toolkit, the one-page application and
+    // export on every register
     //
-    // Measured 791 KB across 124 chunks, so 800 keeps the headroom every
-    // raise before this one left. Two pieces of client code account for it:
-    // the shared register toolkit, and the loan application now being one
-    // screen instead of five.
+    // Measured 824 KB across 126 chunks, so 840 keeps the headroom every
+    // raise before this one left. Three pieces of client code account for it:
+    // the shared register toolkit, the loan application now being one screen
+    // instead of five, and the export-and-print strip the redesign puts above
+    // every register.
     //
     // What the fourteen kilobytes bought: the toolbars the client asked to be
     // made real. Before this, a register's search, sort, selection, rows-shown,
@@ -642,9 +644,25 @@ describeBundle('the browser bundle', () => {
     //     or permission logic is duplicated in the browser.
     //   - **`/loans/new` is budgeted.** It joined the per-page ceilings in
     //     `tests/e2e/specs/performance.spec.ts`, which are unchanged.
+    //
+    // Export and print on every register is the last 33 KB, and it is 33 and
+    // not 53: `components/ui/register-page-tools.tsx` first imported its CSV
+    // writer from the register toolkit, which pulled the selection hook, the
+    // dialog and the action menu into forty page bundles with no use for
+    // them. The three functions it actually needs are now in
+    // `lib/registers/csv.ts`, which the toolkit re-exports, and that split
+    // measured 844 → 824.
+    //
+    // What is left is the strip itself, once per register route: two buttons
+    // and the function that reads the rendered table. It is on every register
+    // because the client asked for the toolbars to work, and a strip that
+    // exports exactly the rows and columns on the page — the same ones a
+    // role is permitted to see — is the one thing all forty can honestly
+    // offer. The registers with typed exporters of their own hide it rather
+    // than showing two export buttons.
     const total = chunks.reduce((sum, path) => sum + gzippedSize(path), 0);
 
-    expect(Math.round(total / 1024)).toBeLessThanOrEqual(800);
+    expect(Math.round(total / 1024)).toBeLessThanOrEqual(840);
   });
 
   it('emits no source map for the browser', () => {
