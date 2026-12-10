@@ -136,6 +136,16 @@ const PAGES = [
   // route is a Server Component: the register's table, the audit history and
   // every sentence the forms show.
   '/agency/categories',
+  // The Lovable redesign. Three routes, for the same reason as every entry
+  // above: this round raised the bundle-total ceiling from 750 to 800, and a
+  // total raised without the new work under a per-page budget would be a
+  // total raised on trust.
+  //
+  // `/loans/new` is the one-page application — the heaviest client component
+  // in the system now, and the screen that replaced five. `/clients` and
+  // `/loans` were already here and now carry the shared register toolkit, so
+  // their existing budgets measure it.
+  '/loans/new',
 ] as const;
 
 interface PageCost {

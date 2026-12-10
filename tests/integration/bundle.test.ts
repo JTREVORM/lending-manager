@@ -107,7 +107,7 @@ describeBundle('the browser bundle', () => {
     ).toBeLessThanOrEqual(120);
   });
 
-  it('keeps every chunk the application has under 770 KB gzipped in total', () => {
+  it('keeps every chunk the application has under 800 KB gzipped in total', () => {
     // The sum of every chunk, which is the ceiling on what the application
     // could *ever* ask a phone to download across a whole session. It was
     // 410 KB over forty chunks when this was written, and 506 KB over
@@ -580,10 +580,12 @@ describeBundle('the browser bundle', () => {
     // exactly where each track left it, and `package.json` gains no
     // dependency from either side.
     //
-    // ## 750 → 770, for the register toolkit
+    // ## 750 → 800, for the register toolkit and the one-page application
     //
-    // Measured 764 KB across 121 chunks — two *fewer* than the 123 behind 750
-    // — so 770 keeps the headroom every raise before this one left.
+    // Measured 791 KB across 124 chunks, so 800 keeps the headroom every
+    // raise before this one left. Two pieces of client code account for it:
+    // the shared register toolkit, and the loan application now being one
+    // screen instead of five.
     //
     // What the fourteen kilobytes bought: the toolbars the client asked to be
     // made real. Before this, a register's search, sort, selection, rows-shown,
@@ -619,9 +621,30 @@ describeBundle('the browser bundle', () => {
     //   - **Permissions are props, not a fetch.** The toolkit takes the
     //     capability list the server already resolved, so no register ships a
     //     session-context client.
+    //
+    // The one-page application is the larger half, and it is a *net* saving
+    // in what a staff member downloads to take a loan. It replaced a draft
+    // form followed by four screens — the application page, the guarantor
+    // forms, the collateral forms and the document panel — each with its own
+    // client chunk, all of which a single application loaded in turn. Those
+    // screens still exist, because an application refused half-way is still
+    // finished a piece at a time, so their chunks are still counted in this
+    // total; what changed is that the common path now loads one of them.
+    //
+    //   - **No new dependency, again.** The form is the same `Field`,
+    //     `SelectField`, `FormSection` and `Button` primitives every other
+    //     form uses, and the arithmetic is `lib/domain/loan.ts` and
+    //     `lib/domain/repayment-schedule.ts`, which the browser already
+    //     carried for the old preview.
+    //   - **The submission is a composition, not a second implementation.**
+    //     `lib/loans/application-submission.ts` is server code; it calls the
+    //     same actions the five screens called, so none of their validation
+    //     or permission logic is duplicated in the browser.
+    //   - **`/loans/new` is budgeted.** It joined the per-page ceilings in
+    //     `tests/e2e/specs/performance.spec.ts`, which are unchanged.
     const total = chunks.reduce((sum, path) => sum + gzippedSize(path), 0);
 
-    expect(Math.round(total / 1024)).toBeLessThanOrEqual(770);
+    expect(Math.round(total / 1024)).toBeLessThanOrEqual(800);
   });
 
   it('emits no source map for the browser', () => {

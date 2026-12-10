@@ -1,10 +1,12 @@
 import { Banknote } from 'lucide-react';
 
-import { LoanForm } from '@/components/loans/loan-form';
+import { LoanApplicationForm } from '@/components/loans/loan-application-form';
 import { Alert } from '@/components/ui/alert';
 import { PageHeader } from '@/components/ui/page-header';
 import { ROUTES } from '@/config/app';
 import { guardPermission } from '@/lib/auth/guard';
+import { requirePermission } from '@/lib/auth/context';
+import { getCurrentConsentTerms } from '@/lib/data/loan-application';
 import { loadLoanFormData } from '@/lib/data/loan-form';
 
 export const metadata = { title: 'New loan' };
@@ -20,7 +22,11 @@ export const metadata = { title: 'New loan' };
 export default async function NewLoanPage() {
   await guardPermission(`${ROUTES.loans}/new`, 'loans:create');
 
-  const data = await loadLoanFormData();
+  const [actor, data, consentTerms] = await Promise.all([
+    requirePermission('loans:create'),
+    loadLoanFormData(),
+    getCurrentConsentTerms(),
+  ]);
 
   return (
     <div className="min-w-0 space-y-6">
@@ -30,7 +36,7 @@ export default async function NewLoanPage() {
         back={{ href: ROUTES.loans, label: 'Loans' }}
         title="New loan application"
         description={
-          'Choose the product first: it decides the amounts, the periods, the rate and what else the application asks for. A loan number is issued when the draft is saved.'
+          'Enter the loan details, watch the live calculation, add the guarantors and any security, then submit. The existing lending and approval rules still apply, and no money is released here.'
         }
       />
 
@@ -48,11 +54,13 @@ export default async function NewLoanPage() {
         </Alert>
       ) : null}
 
-      <LoanForm
+      <LoanApplicationForm
         clients={data.clients}
         frequencies={data.frequencies}
         products={data.products}
         settings={data.settings}
+        roles={actor.roles}
+        consentTerms={consentTerms}
       />
     </div>
   );

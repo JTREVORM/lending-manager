@@ -72,7 +72,7 @@ export async function loadLoanFormData(): Promise<LoanFormData> {
       .maybeSingle(),
     supabase
       .from('repayment_frequencies')
-      .select('key, label')
+      .select('key, label, interval_days, cadence_kind, month_anchor')
       .eq('is_active', true)
       .order('sort_order', { ascending: true }),
     // Only active clients: Phase 3's `canBorrow` rule, applied as a filter
@@ -154,6 +154,9 @@ export async function loadLoanFormData(): Promise<LoanFormData> {
     frequencies: (frequenciesResult.data ?? []).map((frequency) => ({
       key: frequency.key,
       label: frequency.label,
+      intervalDays: frequency.interval_days,
+      cadenceKind: frequency.cadence_kind,
+      monthAnchor: frequency.month_anchor,
     })),
     clients: (clientsResult.data ?? []).map((client) => ({
       id: client.id,

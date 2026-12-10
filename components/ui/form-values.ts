@@ -195,3 +195,60 @@ export function useFormValues<Values extends object>(
     formRef,
   };
 }
+
+/**
+ * The same, for a form whose field names are not known when it is written.
+ *
+ * The one-page loan application repeats a block of guarantor fields and a
+ * block of collateral fields as many times as the staff member needs, so its
+ * names are `guarantor.2.phone` rather than a fixed list. Everything above
+ * applies unchanged — a refusal must not cost a re-entry, and a `<select>`
+ * must be written back after React's post-action reset — but the record of
+ * answers has to grow as blocks are added.
+ *
+ * It never clears itself: the application navigates away on success, so the
+ * only reset that matters is the one this hook exists to undo.
+ */
+export interface DynamicAnswers {
+  /** Every answer held, by field name. */
+  readonly values: Readonly<Record<string, string | boolean>>;
+  /** One answer as text, or the fallback where it has not been given. */
+  readonly text: (name: string, fallback?: string) => string;
+  /** One answer as a tick. */
+  readonly flag: (name: string) => boolean;
+  readonly set: (name: string, value: string | boolean) => void;
+}
+
+/**
+ * The form element's ref is returned beside the answers rather than on them,
+ * so a component can hand the answers to a child without handing it a ref:
+ * `react-hooks/refs` reads passing an object that carries one as reading the
+ * ref during render, and it is right to — the child has no business with it.
+ */
+export interface DynamicFormValues extends DynamicAnswers {
+  /** Attach to the `<form>`. Without it the selects cannot be restored. */
+  readonly formRef: RefObject<HTMLFormElement | null>;
+}
+
+export function useDynamicFormValues(
+  result: { readonly ok: boolean } | undefined,
+): DynamicFormValues {
+  const [values, setValues] = useState<Record<string, string | boolean>>({});
+
+  const formRef = useRef<HTMLFormElement>(null);
+
+  useControlWriteBack(values, result, formRef);
+
+  return {
+    values,
+    text: (name, fallback = '') => {
+      const held = values[name];
+      return typeof held === 'string' ? held : fallback;
+    },
+    flag: (name) => values[name] === true,
+    set: (name, value) => {
+      setValues((current) => ({ ...current, [name]: value }));
+    },
+    formRef,
+  };
+}

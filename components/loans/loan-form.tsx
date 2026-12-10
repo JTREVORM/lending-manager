@@ -71,6 +71,16 @@ export interface ClientOption {
 export interface FrequencyOption {
   readonly key: string;
   readonly label: string;
+  /**
+   * Days between collections, and which kind of step that is.
+   *
+   * Carried so the one-page application can generate the real collection
+   * schedule for the cadence the staff member chose, rather than assuming a
+   * daily one. Read from `repayment_frequencies`, server-side, like the label.
+   */
+  readonly intervalDays: number | null;
+  readonly cadenceKind: string;
+  readonly monthAnchor: string | null;
 }
 
 const PROFILE_PROMPTS: Readonly<Record<string, string>> = {
