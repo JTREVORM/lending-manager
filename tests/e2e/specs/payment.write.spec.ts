@@ -237,8 +237,12 @@ test.describe('recording a payment', () => {
     const reference = page.getByLabel('Transaction reference');
     await expect(reference).toBeVisible();
     await expect(
-      page.getByText(/The reference Bank Transfer issued for this payment/i),
+      page.getByText(/copy the transaction id exactly as Bank Transfer issued it/i),
     ).toBeVisible();
+    // And what it must not be. On 9 December 2026 the date went into this
+    // field, had already been used on a payment taken earlier that evening,
+    // and the posting was refused — one network transaction is one payment.
+    await expect(page.getByText(/Not today’s date/i)).toBeVisible();
     await expect(page.getByRole('button', { name: /^continue$/i })).toBeDisabled();
 
     await reference.fill(`FT${String(Date.now()).slice(-9)}`);
