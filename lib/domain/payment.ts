@@ -276,11 +276,33 @@ export function referenceRule(channels: readonly PaymentChannel[]): ReferenceRul
  */
 export const EXTERNAL_REFERENCE_LABEL = 'Transaction reference';
 
-/** The hint beside that field: what to type, and where it came from. */
+/**
+ * The hint beside that field: what to type, where it came from, and what it
+ * is not.
+ *
+ * Saying what it is *not* is unusual for a hint and is here for a reason. On
+ * 9 December 2026 an Owner spent seven minutes unable to record an Airtel
+ * repayment because the date had been typed into this field, and that date
+ * had already been used on a payment taken earlier the same evening. One
+ * network transaction is one payment, so the second was refused —
+ * correctly, and for a reason the hint had not warned about. It said only
+ * "The reference Airtel Money issued for this payment", which nobody reads
+ * as "not the date".
+ *
+ * Phase 7, F17 still holds: the channel's own name carries the specificity
+ * and there is no list of codes here, so a channel the Owner registers
+ * tomorrow is described as accurately as the four seeded ones.
+ */
 export function externalReferenceHint(channel: PaymentChannel | undefined): string {
-  return channel === undefined
-    ? 'The reference from the other side of the payment.'
-    : `The reference ${channel.name} issued for this payment. It is what makes the posting reconcilable and a duplicate detectable.`;
+  const issuer = channel === undefined ? 'the other side of the payment' : channel.name;
+
+  return (
+    `Copy the transaction ID exactly as ${issuer} issued it — from the confirmation ` +
+    'message on the phone, or the slip. Not today’s date, and not the phone number: ' +
+    'it is the one code that identifies this transfer, so it is what makes the ' +
+    'posting reconcilable and stops the same payment being recorded twice. A code ' +
+    'that has already been recorded is refused.'
+  );
 }
 
 /**
