@@ -16,6 +16,9 @@ export default tseslint.config(
       // reports the framework's rules against minified vendor code.
       '.e2e/**',
       'next-env.d.ts',
+      // Verbatim Lovable redesign sources, kept for reference during the
+      // integration. Not built, not imported; they import Lovable-only shims.
+      'reference/**',
     ],
   },
 

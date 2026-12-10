@@ -1,0 +1,1882 @@
+[
+ {
+  "kind": "page",
+  "source": "src/app/(app)/account/page.tsx",
+  "route": "/account",
+  "file": "src/routes/account.index.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/account/password/page.tsx",
+  "route": "/account/password",
+  "file": "src/routes/account.password.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/agency/accounts/[accountId]/page.tsx",
+  "route": "/agency/accounts/:accountId",
+  "file": "src/routes/agency.accounts.$accountId.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/agency/banking/accounts/page.tsx",
+  "route": "/agency/banking/accounts",
+  "file": "src/routes/agency.banking.accounts.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/agency/banking/page.tsx",
+  "route": "/agency/banking",
+  "file": "src/routes/agency.banking.index.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/agency/cash-banking/page.tsx",
+  "route": "/agency/cash-banking",
+  "file": "src/routes/agency.cash-banking.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/agency/categories/page.tsx",
+  "route": "/agency/categories",
+  "file": "src/routes/agency.categories.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/agency/commission/page.tsx",
+  "route": "/agency/commission",
+  "file": "src/routes/agency.commission.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/agency/exceptions/page.tsx",
+  "route": "/agency/exceptions",
+  "file": "src/routes/agency.exceptions.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/agency/float/page.tsx",
+  "route": "/agency/float",
+  "file": "src/routes/agency.float.index.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/agency/float/replenish/page.tsx",
+  "route": "/agency/float/replenish",
+  "file": "src/routes/agency.float.replenish.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/agency/history/[transactionId]/page.tsx",
+  "route": "/agency/history/:transactionId",
+  "file": "src/routes/agency.history.$transactionId.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/agency/history/page.tsx",
+  "route": "/agency/history",
+  "file": "src/routes/agency.history.index.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/agency/lines/page.tsx",
+  "route": "/agency/lines",
+  "file": "src/routes/agency.lines.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/agency/money/[providerCode]/commission/page.tsx",
+  "route": "/agency/money/:providerCode/commission",
+  "file": "src/routes/agency.money.$providerCode.commission.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/agency/money/[providerCode]/page.tsx",
+  "route": "/agency/money/:providerCode",
+  "file": "src/routes/agency.money.$providerCode.index.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/agency/money/[providerCode]/statements/page.tsx",
+  "route": "/agency/money/:providerCode/statements",
+  "file": "src/routes/agency.money.$providerCode.statements.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/agency/money/page.tsx",
+  "route": "/agency/money",
+  "file": "src/routes/agency.money.index.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/agency/page.tsx",
+  "route": "/agency",
+  "file": "src/routes/agency.index.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/agency/payables/page.tsx",
+  "route": "/agency/payables",
+  "file": "src/routes/agency.payables.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/agency/pending/page.tsx",
+  "route": "/agency/pending",
+  "file": "src/routes/agency.pending.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/agency/providers/page.tsx",
+  "route": "/agency/providers",
+  "file": "src/routes/agency.providers.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/agency/reconciliation/cash/page.tsx",
+  "route": "/agency/reconciliation/cash",
+  "file": "src/routes/agency.reconciliation.cash.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/agency/reconciliation/float/page.tsx",
+  "route": "/agency/reconciliation/float",
+  "file": "src/routes/agency.reconciliation.float.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/agency/record/page.tsx",
+  "route": "/agency/record",
+  "file": "src/routes/agency.record.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/agency/reports/page.tsx",
+  "route": "/agency/reports",
+  "file": "src/routes/agency.reports.index.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/agency/staffing/page.tsx",
+  "route": "/agency/staffing",
+  "file": "src/routes/agency.staffing.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/agency/transfers/page.tsx",
+  "route": "/agency/transfers",
+  "file": "src/routes/agency.transfers.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/audit/page.tsx",
+  "route": "/audit",
+  "file": "src/routes/audit.index.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/beneficiaries/[beneficiaryId]/page.tsx",
+  "route": "/beneficiaries/:beneficiaryId",
+  "file": "src/routes/beneficiaries.$beneficiaryId.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/beneficiaries/new/page.tsx",
+  "route": "/beneficiaries/new",
+  "file": "src/routes/beneficiaries.new.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/beneficiaries/page.tsx",
+  "route": "/beneficiaries",
+  "file": "src/routes/beneficiaries.index.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/benefits/approvals/page.tsx",
+  "route": "/benefits/approvals",
+  "file": "src/routes/benefits.approvals.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/benefits/claims/[claimId]/page.tsx",
+  "route": "/benefits/claims/:claimId",
+  "file": "src/routes/benefits.claims.$claimId.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/benefits/claims/new/page.tsx",
+  "route": "/benefits/claims/new",
+  "file": "src/routes/benefits.claims.new.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/benefits/claims/page.tsx",
+  "route": "/benefits/claims",
+  "file": "src/routes/benefits.claims.index.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/benefits/page.tsx",
+  "route": "/benefits",
+  "file": "src/routes/benefits.index.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/benefits/payments/page.tsx",
+  "route": "/benefits/payments",
+  "file": "src/routes/benefits.payments.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/benefits/reports/page.tsx",
+  "route": "/benefits/reports",
+  "file": "src/routes/benefits.reports.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/clients/[clientId]/edit/page.tsx",
+  "route": "/clients/:clientId/edit",
+  "file": "src/routes/clients.$clientId.edit.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/clients/[clientId]/page.tsx",
+  "route": "/clients/:clientId",
+  "file": "src/routes/clients.$clientId.index.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/clients/new/page.tsx",
+  "route": "/clients/new",
+  "file": "src/routes/clients.new.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/clients/page.tsx",
+  "route": "/clients",
+  "file": "src/routes/clients.index.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/finance/capital/page.tsx",
+  "route": "/finance/capital",
+  "file": "src/routes/finance.capital.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/finance/deposits/page.tsx",
+  "route": "/finance/deposits",
+  "file": "src/routes/finance.deposits.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/finance/expenses/new/page.tsx",
+  "route": "/finance/expenses/new",
+  "file": "src/routes/finance.expenses.new.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/finance/expenses/page.tsx",
+  "route": "/finance/expenses",
+  "file": "src/routes/finance.expenses.index.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/finance/income/new/page.tsx",
+  "route": "/finance/income/new",
+  "file": "src/routes/finance.income.new.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/finance/income/page.tsx",
+  "route": "/finance/income",
+  "file": "src/routes/finance.income.index.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/finance/ledger/page.tsx",
+  "route": "/finance/ledger",
+  "file": "src/routes/finance.ledger.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/finance/page.tsx",
+  "route": "/finance",
+  "file": "src/routes/finance.index.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/finance/receipts/page.tsx",
+  "route": "/finance/receipts",
+  "file": "src/routes/finance.receipts.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/finance/reconciliation/new/page.tsx",
+  "route": "/finance/reconciliation/new",
+  "file": "src/routes/finance.reconciliation.new.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/finance/reconciliation/page.tsx",
+  "route": "/finance/reconciliation",
+  "file": "src/routes/finance.reconciliation.index.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/finance/transfers/new/page.tsx",
+  "route": "/finance/transfers/new",
+  "file": "src/routes/finance.transfers.new.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/finance/transfers/page.tsx",
+  "route": "/finance/transfers",
+  "file": "src/routes/finance.transfers.index.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/finance/trial-balance/page.tsx",
+  "route": "/finance/trial-balance",
+  "file": "src/routes/finance.trial-balance.index.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/guarantors/[guarantorId]/edit/page.tsx",
+  "route": "/guarantors/:guarantorId/edit",
+  "file": "src/routes/guarantors.$guarantorId.edit.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/guarantors/[guarantorId]/page.tsx",
+  "route": "/guarantors/:guarantorId",
+  "file": "src/routes/guarantors.$guarantorId.index.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/guarantors/new/page.tsx",
+  "route": "/guarantors/new",
+  "file": "src/routes/guarantors.new.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/guarantors/page.tsx",
+  "route": "/guarantors",
+  "file": "src/routes/guarantors.index.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/guarantors/register/page.tsx",
+  "route": "/guarantors/register",
+  "file": "src/routes/guarantors.register.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/loans/[loanId]/application/page.tsx",
+  "route": "/loans/:loanId/application",
+  "file": "src/routes/loans.$loanId.application.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/loans/[loanId]/edit/page.tsx",
+  "route": "/loans/:loanId/edit",
+  "file": "src/routes/loans.$loanId.edit.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/loans/[loanId]/page.tsx",
+  "route": "/loans/:loanId",
+  "file": "src/routes/loans.$loanId.index.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/loans/[loanId]/statement/page.tsx",
+  "route": "/loans/:loanId/statement",
+  "file": "src/routes/loans.$loanId.statement.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/loans/by-product/page.tsx",
+  "route": "/loans/by-product",
+  "file": "src/routes/loans.by-product.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/loans/new/page.tsx",
+  "route": "/loans/new",
+  "file": "src/routes/loans.new.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/loans/page.tsx",
+  "route": "/loans",
+  "file": "src/routes/loans.index.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/meetings/[meetingId]/page.tsx",
+  "route": "/meetings/:meetingId",
+  "file": "src/routes/meetings.$meetingId.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/meetings/actions/[recordId]/page.tsx",
+  "route": "/meetings/actions/:recordId",
+  "file": "src/routes/meetings.actions.$recordId.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/meetings/fines/[fineId]/page.tsx",
+  "route": "/meetings/fines/:fineId",
+  "file": "src/routes/meetings.fines.$fineId.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/meetings/fines/page.tsx",
+  "route": "/meetings/fines",
+  "file": "src/routes/meetings.fines.index.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/meetings/new/page.tsx",
+  "route": "/meetings/new",
+  "file": "src/routes/meetings.new.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/meetings/notices/[recordId]/page.tsx",
+  "route": "/meetings/notices/:recordId",
+  "file": "src/routes/meetings.notices.$recordId.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/meetings/page.tsx",
+  "route": "/meetings",
+  "file": "src/routes/meetings.index.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/member-loans/new/page.tsx",
+  "route": "/member-loans/new",
+  "file": "src/routes/member-loans.new.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/member-loans/page.tsx",
+  "route": "/member-loans",
+  "file": "src/routes/member-loans.index.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/membership/[membershipId]/page.tsx",
+  "route": "/membership/:membershipId",
+  "file": "src/routes/membership.$membershipId.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/membership/enrol/page.tsx",
+  "route": "/membership/enrol",
+  "file": "src/routes/membership.enrol.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/membership/page.tsx",
+  "route": "/membership",
+  "file": "src/routes/membership.index.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/membership/policies/[policyId]/page.tsx",
+  "route": "/membership/policies/:policyId",
+  "file": "src/routes/membership.policies.$policyId.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/membership/policies/new/page.tsx",
+  "route": "/membership/policies/new",
+  "file": "src/routes/membership.policies.new.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/membership/policies/page.tsx",
+  "route": "/membership/policies",
+  "file": "src/routes/membership.policies.index.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/membership/policies/transitions/page.tsx",
+  "route": "/membership/policies/transitions",
+  "file": "src/routes/membership.policies.transitions.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/membership/settings/page.tsx",
+  "route": "/membership/settings",
+  "file": "src/routes/membership.settings.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/no-access/page.tsx",
+  "route": "/no-access",
+  "file": "src/routes/no-access.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/notifications/page.tsx",
+  "route": "/notifications",
+  "file": "src/routes/notifications.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/overdue/page.tsx",
+  "route": "/overdue",
+  "file": "src/routes/overdue.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/page.tsx",
+  "route": "/",
+  "file": "src/routes/index.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/payments/[paymentId]/page.tsx",
+  "route": "/payments/:paymentId",
+  "file": "src/routes/payments.$paymentId.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/payments/new/page.tsx",
+  "route": "/payments/new",
+  "file": "src/routes/payments.new.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/payments/page.tsx",
+  "route": "/payments",
+  "file": "src/routes/payments.index.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/payments/summary/page.tsx",
+  "route": "/payments/summary",
+  "file": "src/routes/payments.summary.index.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/recovery/page.tsx",
+  "route": "/recovery",
+  "file": "src/routes/recovery.index.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/reports/aging/page.tsx",
+  "route": "/reports/aging",
+  "file": "src/routes/reports.aging.index.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/reports/arrears/page.tsx",
+  "route": "/reports/arrears",
+  "file": "src/routes/reports.arrears.index.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/reports/clients/page.tsx",
+  "route": "/reports/clients",
+  "file": "src/routes/reports.clients.index.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/reports/collateral/page.tsx",
+  "route": "/reports/collateral",
+  "file": "src/routes/reports.collateral.index.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/reports/collections/page.tsx",
+  "route": "/reports/collections",
+  "file": "src/routes/reports.collections.index.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/reports/grace/page.tsx",
+  "route": "/reports/grace",
+  "file": "src/routes/reports.grace.index.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/reports/guarantors/page.tsx",
+  "route": "/reports/guarantors",
+  "file": "src/routes/reports.guarantors.index.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/reports/loans/page.tsx",
+  "route": "/reports/loans",
+  "file": "src/routes/reports.loans.index.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/reports/page.tsx",
+  "route": "/reports",
+  "file": "src/routes/reports.index.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/reports/penalties/page.tsx",
+  "route": "/reports/penalties",
+  "file": "src/routes/reports.penalties.index.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/reports/recovery/page.tsx",
+  "route": "/reports/recovery",
+  "file": "src/routes/reports.recovery.index.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/savings/[savingsAccountId]/deposit/page.tsx",
+  "route": "/savings/:savingsAccountId/deposit",
+  "file": "src/routes/savings.$savingsAccountId.deposit.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/savings/[savingsAccountId]/page.tsx",
+  "route": "/savings/:savingsAccountId",
+  "file": "src/routes/savings.$savingsAccountId.index.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/savings/[savingsAccountId]/statement/page.tsx",
+  "route": "/savings/:savingsAccountId/statement",
+  "file": "src/routes/savings.$savingsAccountId.statement.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/savings/[savingsAccountId]/withdraw/page.tsx",
+  "route": "/savings/:savingsAccountId/withdraw",
+  "file": "src/routes/savings.$savingsAccountId.withdraw.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/savings/page.tsx",
+  "route": "/savings",
+  "file": "src/routes/savings.index.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/savings/withdrawals/[requestId]/page.tsx",
+  "route": "/savings/withdrawals/:requestId",
+  "file": "src/routes/savings.withdrawals.$requestId.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/savings/withdrawals/page.tsx",
+  "route": "/savings/withdrawals",
+  "file": "src/routes/savings.withdrawals.index.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/settings/page.tsx",
+  "route": "/settings",
+  "file": "src/routes/settings.index.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/settings/payments/page.tsx",
+  "route": "/settings/payments",
+  "file": "src/routes/settings.payments.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/settings/products/[productId]/page.tsx",
+  "route": "/settings/products/:productId",
+  "file": "src/routes/settings.products.$productId.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/settings/products/new/page.tsx",
+  "route": "/settings/products/new",
+  "file": "src/routes/settings.products.new.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/settings/products/page.tsx",
+  "route": "/settings/products",
+  "file": "src/routes/settings.products.index.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/users/[profileId]/page.tsx",
+  "route": "/users/:profileId",
+  "file": "src/routes/users.$profileId.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/users/new/page.tsx",
+  "route": "/users/new",
+  "file": "src/routes/users.new.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(app)/users/page.tsx",
+  "route": "/users",
+  "file": "src/routes/users.index.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(auth)/login/page.tsx",
+  "route": "/login",
+  "file": "src/routes/login.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(portal)/portal/benefits/page.tsx",
+  "route": "/portal/benefits",
+  "file": "src/routes/portal.benefits.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(portal)/portal/loans/[loanId]/page.tsx",
+  "route": "/portal/loans/:loanId",
+  "file": "src/routes/portal.loans.$loanId.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(portal)/portal/loans/page.tsx",
+  "route": "/portal/loans",
+  "file": "src/routes/portal.loans.index.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(portal)/portal/membership/page.tsx",
+  "route": "/portal/membership",
+  "file": "src/routes/portal.membership.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(portal)/portal/notifications/page.tsx",
+  "route": "/portal/notifications",
+  "file": "src/routes/portal.notifications.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(portal)/portal/page.tsx",
+  "route": "/portal",
+  "file": "src/routes/portal.index.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(portal)/portal/profile/page.tsx",
+  "route": "/portal/profile",
+  "file": "src/routes/portal.profile.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(portal)/portal/repayments/page.tsx",
+  "route": "/portal/repayments",
+  "file": "src/routes/portal.repayments.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(portal)/portal/savings/page.tsx",
+  "route": "/portal/savings",
+  "file": "src/routes/portal.savings.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/(portal)/portal/statements/page.tsx",
+  "route": "/portal/statements",
+  "file": "src/routes/portal.statements.tsx"
+ },
+ {
+  "kind": "page",
+  "source": "src/app/offline/page.tsx",
+  "route": "/offline",
+  "file": "src/routes/offline.tsx"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/clients/page.tsx",
+  "route": "/clients/active",
+  "file": "src/routes/clients.active.tsx",
+  "title": "Active Clients",
+  "module": "Clients",
+  "original": "/clients?status=active",
+  "permission": "clients:view"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/clients/page.tsx",
+  "route": "/clients/inactive",
+  "file": "src/routes/clients.inactive.tsx",
+  "title": "Inactive Clients",
+  "module": "Clients",
+  "original": "/clients?status=inactive",
+  "permission": "clients:view"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/clients/page.tsx",
+  "route": "/clients/suspended",
+  "file": "src/routes/clients.suspended.tsx",
+  "title": "Suspended Clients",
+  "module": "Clients",
+  "original": "/clients?status=suspended",
+  "permission": "clients:view"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/clients/page.tsx",
+  "route": "/clients/blacklisted",
+  "file": "src/routes/clients.blacklisted.tsx",
+  "title": "Blacklisted Clients",
+  "module": "Clients",
+  "original": "/clients?status=blacklisted",
+  "permission": "clients:view"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/audit/page.tsx",
+  "route": "/audit/clients-history",
+  "file": "src/routes/audit.clients-history.tsx",
+  "title": "Client History",
+  "module": "Clients",
+  "original": "/audit?entity=client",
+  "permission": "audit:view"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/membership/page.tsx",
+  "route": "/membership/active",
+  "file": "src/routes/membership.active.tsx",
+  "title": "Active Members",
+  "module": "Membership",
+  "original": "/membership?status=active",
+  "permission": "membership:view"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/membership/page.tsx",
+  "route": "/membership/pending",
+  "file": "src/routes/membership.pending.tsx",
+  "title": "Pending Applications",
+  "module": "Membership",
+  "original": "/membership?status=pending",
+  "permission": "membership:view"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/membership/page.tsx",
+  "route": "/membership/suspended",
+  "file": "src/routes/membership.suspended.tsx",
+  "title": "Suspended Members",
+  "module": "Membership",
+  "original": "/membership?status=suspended",
+  "permission": "membership:view"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/membership/page.tsx",
+  "route": "/membership/withdrawn",
+  "file": "src/routes/membership.withdrawn.tsx",
+  "title": "Former Members",
+  "module": "Membership",
+  "original": "/membership?status=withdrawn",
+  "permission": "membership:view"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/audit/page.tsx",
+  "route": "/audit/membership-history",
+  "file": "src/routes/audit.membership-history.tsx",
+  "title": "Membership History",
+  "module": "Membership",
+  "original": "/audit?entity=membership",
+  "permission": "audit:view"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/savings/page.tsx",
+  "route": "/savings/active",
+  "file": "src/routes/savings.active.tsx",
+  "title": "Active Accounts",
+  "module": "Member Savings",
+  "original": "/savings?status=active",
+  "permission": "savings:view"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/savings/page.tsx",
+  "route": "/savings/dormant",
+  "file": "src/routes/savings.dormant.tsx",
+  "title": "Dormant Accounts",
+  "module": "Member Savings",
+  "original": "/savings?status=dormant",
+  "permission": "savings:view"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/audit/page.tsx",
+  "route": "/audit/savings-history",
+  "file": "src/routes/audit.savings-history.tsx",
+  "title": "Savings History",
+  "module": "Member Savings",
+  "original": "/audit?entity=savings",
+  "permission": "audit:view"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/member-loans/page.tsx",
+  "route": "/member-loans/eligible-members",
+  "file": "src/routes/member-loans.eligible-members.tsx",
+  "title": "Who Can Borrow",
+  "module": "Member Lending",
+  "original": "/member-loans?tab=members",
+  "permission": "member_loans:view_eligibility"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/member-loans/page.tsx",
+  "route": "/member-loans/loans",
+  "file": "src/routes/member-loans.loans.tsx",
+  "title": "Member Loans",
+  "module": "Member Lending",
+  "original": "/member-loans?tab=loans",
+  "permission": "member_loans:view_eligibility"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/member-loans/page.tsx",
+  "route": "/member-loans/qualified-members",
+  "file": "src/routes/member-loans.qualified-members.tsx",
+  "title": "Qualified Members",
+  "module": "Member Lending",
+  "original": "/member-loans?tab=members&qualified=qualified",
+  "permission": "member_loans:view_eligibility"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/benefits/claims/page.tsx",
+  "route": "/benefits/claims/submitted",
+  "file": "src/routes/benefits.claims.submitted.tsx",
+  "title": "Awaiting Verification",
+  "module": "Member Benefits",
+  "original": "/benefits/claims?status=submitted",
+  "permission": "benefits:view"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/audit/page.tsx",
+  "route": "/audit/benefits-history",
+  "file": "src/routes/audit.benefits-history.tsx",
+  "title": "Benefits History",
+  "module": "Member Benefits",
+  "original": "/audit?entity=benefit_claim",
+  "permission": "audit:view"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/meetings/page.tsx",
+  "route": "/meetings/upcoming",
+  "file": "src/routes/meetings.upcoming.tsx",
+  "title": "Upcoming Meetings",
+  "module": "Meetings",
+  "original": "/meetings?status=upcoming",
+  "permission": "meetings:view"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/meetings/page.tsx",
+  "route": "/meetings/held",
+  "file": "src/routes/meetings.held.tsx",
+  "title": "Past Meetings",
+  "module": "Meetings",
+  "original": "/meetings?status=held",
+  "permission": "meetings:view"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/loans/page.tsx",
+  "route": "/loans/draft",
+  "file": "src/routes/loans.draft.tsx",
+  "title": "Draft Applications",
+  "module": "Loan Management",
+  "original": "/loans?stage=draft",
+  "permission": "loans:view"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/loans/page.tsx",
+  "route": "/loans/pending-approval",
+  "file": "src/routes/loans.pending-approval.tsx",
+  "title": "Pending Approval",
+  "module": "Loan Management",
+  "original": "/loans?stage=pending_approval",
+  "permission": "loans:view"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/loans/page.tsx",
+  "route": "/loans/approved",
+  "file": "src/routes/loans.approved.tsx",
+  "title": "Approved Loans",
+  "module": "Loan Management",
+  "original": "/loans?stage=approved",
+  "permission": "loans:view"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/loans/page.tsx",
+  "route": "/loans/awaiting-disbursement",
+  "file": "src/routes/loans.awaiting-disbursement.tsx",
+  "title": "Awaiting Disbursement",
+  "module": "Loan Management",
+  "original": "/loans?stage=awaiting_disbursement",
+  "permission": "loans:view"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/loans/page.tsx",
+  "route": "/loans/active",
+  "file": "src/routes/loans.active.tsx",
+  "title": "Active Loans",
+  "module": "Loan Management",
+  "original": "/loans?stage=active",
+  "permission": "loans:view"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/loans/page.tsx",
+  "route": "/loans/grace-period",
+  "file": "src/routes/loans.grace-period.tsx",
+  "title": "Grace Period",
+  "module": "Loan Management",
+  "original": "/loans?stage=grace_period",
+  "permission": "loans:view"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/loans/page.tsx",
+  "route": "/loans/arrears",
+  "file": "src/routes/loans.arrears.tsx",
+  "title": "Arrears",
+  "module": "Loan Management",
+  "original": "/loans?stage=arrears",
+  "permission": "loans:view"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/loans/page.tsx",
+  "route": "/loans/cleared",
+  "file": "src/routes/loans.cleared.tsx",
+  "title": "Cleared Loans",
+  "module": "Loan Management",
+  "original": "/loans?stage=cleared",
+  "permission": "loans:view"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/loans/page.tsx",
+  "route": "/loans/rejected",
+  "file": "src/routes/loans.rejected.tsx",
+  "title": "Rejected",
+  "module": "Loan Management",
+  "original": "/loans?stage=rejected",
+  "permission": "loans:view"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/loans/page.tsx",
+  "route": "/loans/withdrawn",
+  "file": "src/routes/loans.withdrawn.tsx",
+  "title": "Cancelled",
+  "module": "Loan Management",
+  "original": "/loans?stage=withdrawn",
+  "permission": "loans:view"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/audit/page.tsx",
+  "route": "/audit/loans-history",
+  "file": "src/routes/audit.loans-history.tsx",
+  "title": "Loan History",
+  "module": "Loan Management",
+  "original": "/audit?entity=loan",
+  "permission": "audit:view"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/reports/collections/page.tsx",
+  "route": "/reports/collections/today",
+  "file": "src/routes/reports.collections.today.tsx",
+  "title": "Today's Collections",
+  "module": "Collections",
+  "original": "/reports/collections?period=today",
+  "permission": "reports:view_operational"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/payments/page.tsx",
+  "route": "/payments/reversed",
+  "file": "src/routes/payments.reversed.tsx",
+  "title": "Reversals",
+  "module": "Collections",
+  "original": "/payments?status=reversed",
+  "permission": "payments:view"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/payments/summary/page.tsx",
+  "route": "/payments/summary/by-method",
+  "file": "src/routes/payments.summary.by-method.tsx",
+  "title": "Collections by Payment Method",
+  "module": "Collections",
+  "original": "/payments/summary?section=method#by-method",
+  "permission": "payments:view"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/payments/summary/page.tsx",
+  "route": "/payments/summary/by-staff",
+  "file": "src/routes/payments.summary.by-staff.tsx",
+  "title": "Collections by Staff",
+  "module": "Collections",
+  "original": "/payments/summary?section=staff#by-staff",
+  "permission": "payments:view"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/payments/summary/page.tsx",
+  "route": "/payments/summary/by-product",
+  "file": "src/routes/payments.summary.by-product.tsx",
+  "title": "Collections by Loan Product",
+  "module": "Collections",
+  "original": "/payments/summary?section=product#by-product",
+  "permission": "payments:view"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/recovery/page.tsx",
+  "route": "/recovery/risk",
+  "file": "src/routes/recovery.risk.tsx",
+  "title": "Risk Monitoring",
+  "module": "Debt & Security",
+  "original": "/recovery?view=risk",
+  "permission": "recovery:view"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/recovery/page.tsx",
+  "route": "/recovery/follow-ups",
+  "file": "src/routes/recovery.follow-ups.tsx",
+  "title": "Follow-Ups",
+  "module": "Debt & Security",
+  "original": "/recovery?view=follow-ups",
+  "permission": "recovery:view"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/recovery/page.tsx",
+  "route": "/recovery/promises",
+  "file": "src/routes/recovery.promises.tsx",
+  "title": "Promise to Pay",
+  "module": "Debt & Security",
+  "original": "/recovery?view=promises",
+  "permission": "recovery:view"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/recovery/page.tsx",
+  "route": "/recovery/security",
+  "file": "src/routes/recovery.security.tsx",
+  "title": "Collateral / Security",
+  "module": "Debt & Security",
+  "original": "/recovery?view=security",
+  "permission": "recovery:view"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/agency/record/page.tsx",
+  "route": "/agency/workspaces/banking/record",
+  "file": "src/routes/agency.workspaces.banking.record.tsx",
+  "title": "Record Transaction",
+  "module": "Agency",
+  "original": "/agency/record?module=banking",
+  "permission": "agency:write"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/agency/providers/page.tsx",
+  "route": "/agency/workspaces/banking/providers",
+  "file": "src/routes/agency.workspaces.banking.providers.tsx",
+  "title": "Register Bank",
+  "module": "Agency",
+  "original": "/agency/providers?module=banking",
+  "permission": "agency:provider_registration"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/agency/reports/page.tsx",
+  "route": "/agency/workspaces/banking/reports",
+  "file": "src/routes/agency.workspaces.banking.reports.index.tsx",
+  "title": "Reports",
+  "module": "Agency",
+  "original": "/agency/reports?module=banking&scope=banking",
+  "permission": "agency:reports"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/agency/record/page.tsx",
+  "route": "/agency/workspaces/mobile-money/record",
+  "file": "src/routes/agency.workspaces.mobile-money.record.tsx",
+  "title": "Record Transaction",
+  "module": "Agency",
+  "original": "/agency/record?module=mobile_money",
+  "permission": "agency:write"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/agency/providers/page.tsx",
+  "route": "/agency/workspaces/mobile-money/providers",
+  "file": "src/routes/agency.workspaces.mobile-money.providers.tsx",
+  "title": "Register Line",
+  "module": "Agency",
+  "original": "/agency/providers?module=mobile_money",
+  "permission": "agency:provider_registration"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/agency/reports/page.tsx",
+  "route": "/agency/workspaces/mobile-money/reports",
+  "file": "src/routes/agency.workspaces.mobile-money.reports.index.tsx",
+  "title": "Reports",
+  "module": "Agency",
+  "original": "/agency/reports?module=mobile_money&scope=mobile_money",
+  "permission": "agency:reports"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/reports/page.tsx",
+  "route": "/reports/money-in",
+  "file": "src/routes/reports.money-in.tsx",
+  "title": "Collections Reports",
+  "module": "Reports",
+  "original": "/reports?group=money-in",
+  "permission": "reports:view_operational"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/reports/page.tsx",
+  "route": "/reports/behind",
+  "file": "src/routes/reports.behind.tsx",
+  "title": "Arrears & Risk Reports",
+  "module": "Reports",
+  "original": "/reports?group=behind",
+  "permission": "reports:view_operational"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/reports/page.tsx",
+  "route": "/reports/book",
+  "file": "src/routes/reports.book.tsx",
+  "title": "Loan & Client Reports",
+  "module": "Reports",
+  "original": "/reports?group=book",
+  "permission": "reports:view_operational"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/reports/page.tsx",
+  "route": "/reports/security",
+  "file": "src/routes/reports.security.tsx",
+  "title": "Security & Guarantee Reports",
+  "module": "Reports",
+  "original": "/reports?group=security",
+  "permission": "reports:view_operational"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/settings/page.tsx",
+  "route": "/settings/branches",
+  "file": "src/routes/settings.branches.tsx",
+  "title": "Branches",
+  "module": "Branch Network",
+  "original": "/settings?section=branches#branches-heading",
+  "permission": "settings:view"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/finance/page.tsx",
+  "route": "/finance/branch-cash-position",
+  "file": "src/routes/finance.branch-cash-position.tsx",
+  "title": "Branch Cash Position",
+  "module": "Branch Network",
+  "original": "/finance?section=cash#cash-position-heading",
+  "permission": "ledger:view"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/payments/summary/page.tsx",
+  "route": "/payments/summary/by-branch",
+  "file": "src/routes/payments.summary.by-branch.tsx",
+  "title": "Branch Performance",
+  "module": "Branch Network",
+  "original": "/payments/summary?section=branch#by-branch",
+  "permission": "payments:view"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/settings/page.tsx",
+  "route": "/settings/lending",
+  "file": "src/routes/settings.lending.tsx",
+  "title": "Lending Rules",
+  "module": "Administration",
+  "original": "/settings?section=lending#rules-heading",
+  "permission": "settings:view"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/settings/page.tsx",
+  "route": "/settings/guarantors",
+  "file": "src/routes/settings.guarantors.tsx",
+  "title": "Guarantor Rules",
+  "module": "Administration",
+  "original": "/settings?section=guarantors#guarantors-heading",
+  "permission": "settings:view"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/settings/page.tsx",
+  "route": "/settings/finance",
+  "file": "src/routes/settings.finance.tsx",
+  "title": "Finance Settings",
+  "module": "Administration",
+  "original": "/settings?section=finance#finance-heading",
+  "permission": "settings:view"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/settings/page.tsx",
+  "route": "/settings/references",
+  "file": "src/routes/settings.references.tsx",
+  "title": "Reference Numbers",
+  "module": "Administration",
+  "original": "/settings?section=references#references-heading",
+  "permission": "settings:view"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/agency/cash-banking/page.tsx",
+  "route": "/agency/workspaces/banking/cash-banking",
+  "file": "src/routes/agency.workspaces.banking.cash-banking.tsx",
+  "title": "Cash banking",
+  "module": "Agency",
+  "original": "/agency/cash-banking?module=banking",
+  "permission": "agency:write"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/agency/pending/page.tsx",
+  "route": "/agency/workspaces/banking/pending",
+  "file": "src/routes/agency.workspaces.banking.pending.tsx",
+  "title": "Pending verification",
+  "module": "Agency",
+  "original": "/agency/pending?module=banking",
+  "permission": "agency:reports"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/agency/history/page.tsx",
+  "route": "/agency/workspaces/banking/history",
+  "file": "src/routes/agency.workspaces.banking.history.tsx",
+  "title": "Transaction history",
+  "module": "Agency",
+  "original": "/agency/history?module=banking",
+  "permission": "agency:reports"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/agency/float/replenish/page.tsx",
+  "route": "/agency/workspaces/banking/float/replenish",
+  "file": "src/routes/agency.workspaces.banking.float.replenish.tsx",
+  "title": "Float top-ups",
+  "module": "Agency",
+  "original": "/agency/float/replenish?module=banking",
+  "permission": "agency:settlements"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/agency/transfers/page.tsx",
+  "route": "/agency/workspaces/banking/transfers",
+  "file": "src/routes/agency.workspaces.banking.transfers.tsx",
+  "title": "Account transfers",
+  "module": "Agency",
+  "original": "/agency/transfers?module=banking",
+  "permission": "agency:float_trade"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/agency/reconciliation/cash/page.tsx",
+  "route": "/agency/workspaces/banking/reconciliation/cash",
+  "file": "src/routes/agency.workspaces.banking.reconciliation.cash.tsx",
+  "title": "Cash reconciliation",
+  "module": "Agency",
+  "original": "/agency/reconciliation/cash?module=banking",
+  "permission": "agency:reconcile"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/agency/reconciliation/float/page.tsx",
+  "route": "/agency/workspaces/banking/reconciliation/float",
+  "file": "src/routes/agency.workspaces.banking.reconciliation.float.tsx",
+  "title": "Float reconciliation",
+  "module": "Agency",
+  "original": "/agency/reconciliation/float?module=banking",
+  "permission": "agency:reconcile"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/agency/commission/page.tsx",
+  "route": "/agency/workspaces/banking/commission",
+  "file": "src/routes/agency.workspaces.banking.commission.tsx",
+  "title": "Commissions",
+  "module": "Agency",
+  "original": "/agency/commission?module=banking",
+  "permission": "agency:reports"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/agency/payables/page.tsx",
+  "route": "/agency/workspaces/banking/payables",
+  "file": "src/routes/agency.workspaces.banking.payables.tsx",
+  "title": "Settlements",
+  "module": "Agency",
+  "original": "/agency/payables?module=banking",
+  "permission": "agency:reports"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/agency/banking/accounts/page.tsx",
+  "route": "/agency/workspaces/banking/banking/accounts",
+  "file": "src/routes/agency.workspaces.banking.banking.accounts.tsx",
+  "title": "Banks & agent accounts",
+  "module": "Agency",
+  "original": "/agency/banking/accounts?module=banking",
+  "permission": "agency:reports"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/agency/lines/page.tsx",
+  "route": "/agency/workspaces/banking/lines",
+  "file": "src/routes/agency.workspaces.banking.lines.tsx",
+  "title": "Open an agent account",
+  "module": "Agency",
+  "original": "/agency/lines?module=banking",
+  "permission": "agency:providers"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/agency/categories/page.tsx",
+  "route": "/agency/workspaces/banking/categories",
+  "file": "src/routes/agency.workspaces.banking.categories.tsx",
+  "title": "Provider categories",
+  "module": "Agency",
+  "original": "/agency/categories?module=banking",
+  "permission": "agency:providers"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/agency/staffing/page.tsx",
+  "route": "/agency/workspaces/banking/staffing",
+  "file": "src/routes/agency.workspaces.banking.staffing.tsx",
+  "title": "Account authorisations",
+  "module": "Agency",
+  "original": "/agency/staffing?module=banking",
+  "permission": "agency:settlements"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/agency/banking/page.tsx",
+  "route": "/agency/workspaces/banking/banking",
+  "file": "src/routes/agency.workspaces.banking.banking.index.tsx",
+  "title": "Agent Banking overview",
+  "module": "Agency",
+  "original": "/agency/banking?module=banking",
+  "permission": "agency:reports"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/agency/reports/page.tsx",
+  "route": "/agency/workspaces/banking/reports/transactions",
+  "file": "src/routes/agency.workspaces.banking.reports.transactions.tsx",
+  "title": "Transaction reports",
+  "module": "Agency",
+  "original": "/agency/reports?module=banking&scope=banking&section=transactions",
+  "permission": "agency:reports"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/agency/reports/page.tsx",
+  "route": "/agency/workspaces/banking/reports/cash-float",
+  "file": "src/routes/agency.workspaces.banking.reports.cash-float.tsx",
+  "title": "Cash & float reports",
+  "module": "Agency",
+  "original": "/agency/reports?module=banking&scope=banking&section=cash-float",
+  "permission": "agency:reports"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/agency/reports/page.tsx",
+  "route": "/agency/workspaces/banking/reports/commission",
+  "file": "src/routes/agency.workspaces.banking.reports.commission.tsx",
+  "title": "Commission reports",
+  "module": "Agency",
+  "original": "/agency/reports?module=banking&scope=banking&section=commission",
+  "permission": "agency:reports"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/agency/reports/page.tsx",
+  "route": "/agency/workspaces/banking/reports/settlements",
+  "file": "src/routes/agency.workspaces.banking.reports.settlements.tsx",
+  "title": "Settlement reports",
+  "module": "Agency",
+  "original": "/agency/reports?module=banking&scope=banking&section=settlements",
+  "permission": "agency:reports"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/agency/reports/page.tsx",
+  "route": "/agency/workspaces/banking/reports/reconciliation",
+  "file": "src/routes/agency.workspaces.banking.reports.reconciliation.tsx",
+  "title": "Reconciliation reports",
+  "module": "Agency",
+  "original": "/agency/reports?module=banking&scope=banking&section=reconciliation",
+  "permission": "agency:reports"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/agency/reports/page.tsx",
+  "route": "/agency/workspaces/banking/reports/performance",
+  "file": "src/routes/agency.workspaces.banking.reports.performance.tsx",
+  "title": "Agent performance",
+  "module": "Agency",
+  "original": "/agency/reports?module=banking&scope=banking&section=performance",
+  "permission": "agency:reports"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/agency/exceptions/page.tsx",
+  "route": "/agency/workspaces/banking/exceptions",
+  "file": "src/routes/agency.workspaces.banking.exceptions.tsx",
+  "title": "Audit & exception reports",
+  "module": "Agency",
+  "original": "/agency/exceptions?module=banking",
+  "permission": "agency:reports"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/agency/reports/page.tsx",
+  "route": "/agency/workspaces/banking/reports/export",
+  "file": "src/routes/agency.workspaces.banking.reports.export.tsx",
+  "title": "Export centre",
+  "module": "Agency",
+  "original": "/agency/reports?module=banking&scope=banking&section=export",
+  "permission": "agency:reports"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/agency/cash-banking/page.tsx",
+  "route": "/agency/workspaces/mobile-money/cash-banking",
+  "file": "src/routes/agency.workspaces.mobile-money.cash-banking.tsx",
+  "title": "Cash banking",
+  "module": "Agency",
+  "original": "/agency/cash-banking?module=mobile_money",
+  "permission": "agency:write"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/agency/pending/page.tsx",
+  "route": "/agency/workspaces/mobile-money/pending",
+  "file": "src/routes/agency.workspaces.mobile-money.pending.tsx",
+  "title": "Pending verification",
+  "module": "Agency",
+  "original": "/agency/pending?module=mobile_money",
+  "permission": "agency:reports"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/agency/history/page.tsx",
+  "route": "/agency/workspaces/mobile-money/history",
+  "file": "src/routes/agency.workspaces.mobile-money.history.tsx",
+  "title": "Transaction history",
+  "module": "Agency",
+  "original": "/agency/history?module=mobile_money",
+  "permission": "agency:reports"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/agency/float/replenish/page.tsx",
+  "route": "/agency/workspaces/mobile-money/float/replenish",
+  "file": "src/routes/agency.workspaces.mobile-money.float.replenish.tsx",
+  "title": "Float top-ups",
+  "module": "Agency",
+  "original": "/agency/float/replenish?module=mobile_money",
+  "permission": "agency:settlements"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/agency/transfers/page.tsx",
+  "route": "/agency/workspaces/mobile-money/transfers",
+  "file": "src/routes/agency.workspaces.mobile-money.transfers.tsx",
+  "title": "Account transfers",
+  "module": "Agency",
+  "original": "/agency/transfers?module=mobile_money",
+  "permission": "agency:float_trade"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/agency/reconciliation/cash/page.tsx",
+  "route": "/agency/workspaces/mobile-money/reconciliation/cash",
+  "file": "src/routes/agency.workspaces.mobile-money.reconciliation.cash.tsx",
+  "title": "Cash reconciliation",
+  "module": "Agency",
+  "original": "/agency/reconciliation/cash?module=mobile_money",
+  "permission": "agency:reconcile"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/agency/reconciliation/float/page.tsx",
+  "route": "/agency/workspaces/mobile-money/reconciliation/float",
+  "file": "src/routes/agency.workspaces.mobile-money.reconciliation.float.tsx",
+  "title": "Float reconciliation",
+  "module": "Agency",
+  "original": "/agency/reconciliation/float?module=mobile_money",
+  "permission": "agency:reconcile"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/agency/commission/page.tsx",
+  "route": "/agency/workspaces/mobile-money/commission",
+  "file": "src/routes/agency.workspaces.mobile-money.commission.tsx",
+  "title": "Commissions",
+  "module": "Agency",
+  "original": "/agency/commission?module=mobile_money",
+  "permission": "agency:reports"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/agency/payables/page.tsx",
+  "route": "/agency/workspaces/mobile-money/payables",
+  "file": "src/routes/agency.workspaces.mobile-money.payables.tsx",
+  "title": "Settlements",
+  "module": "Agency",
+  "original": "/agency/payables?module=mobile_money",
+  "permission": "agency:reports"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/agency/banking/accounts/page.tsx",
+  "route": "/agency/workspaces/mobile-money/banking/accounts",
+  "file": "src/routes/agency.workspaces.mobile-money.banking.accounts.tsx",
+  "title": "Registered lines",
+  "module": "Agency",
+  "original": "/agency/banking/accounts?module=mobile_money",
+  "permission": "agency:reports"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/agency/lines/page.tsx",
+  "route": "/agency/workspaces/mobile-money/lines",
+  "file": "src/routes/agency.workspaces.mobile-money.lines.tsx",
+  "title": "Open a line",
+  "module": "Agency",
+  "original": "/agency/lines?module=mobile_money",
+  "permission": "agency:providers"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/agency/categories/page.tsx",
+  "route": "/agency/workspaces/mobile-money/categories",
+  "file": "src/routes/agency.workspaces.mobile-money.categories.tsx",
+  "title": "Provider categories",
+  "module": "Agency",
+  "original": "/agency/categories?module=mobile_money",
+  "permission": "agency:providers"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/agency/staffing/page.tsx",
+  "route": "/agency/workspaces/mobile-money/staffing",
+  "file": "src/routes/agency.workspaces.mobile-money.staffing.tsx",
+  "title": "Line authorisations",
+  "module": "Agency",
+  "original": "/agency/staffing?module=mobile_money",
+  "permission": "agency:settlements"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/agency/money/page.tsx",
+  "route": "/agency/workspaces/mobile-money/money",
+  "file": "src/routes/agency.workspaces.mobile-money.money.tsx",
+  "title": "Mobile Money overview",
+  "module": "Agency",
+  "original": "/agency/money?module=mobile_money",
+  "permission": "agency:reports"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/agency/reports/page.tsx",
+  "route": "/agency/workspaces/mobile-money/reports/transactions",
+  "file": "src/routes/agency.workspaces.mobile-money.reports.transactions.tsx",
+  "title": "Transaction reports",
+  "module": "Agency",
+  "original": "/agency/reports?module=mobile_money&scope=mobile_money&section=transactions",
+  "permission": "agency:reports"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/agency/reports/page.tsx",
+  "route": "/agency/workspaces/mobile-money/reports/cash-float",
+  "file": "src/routes/agency.workspaces.mobile-money.reports.cash-float.tsx",
+  "title": "Cash & float reports",
+  "module": "Agency",
+  "original": "/agency/reports?module=mobile_money&scope=mobile_money&section=cash-float",
+  "permission": "agency:reports"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/agency/reports/page.tsx",
+  "route": "/agency/workspaces/mobile-money/reports/commission",
+  "file": "src/routes/agency.workspaces.mobile-money.reports.commission.tsx",
+  "title": "Commission reports",
+  "module": "Agency",
+  "original": "/agency/reports?module=mobile_money&scope=mobile_money&section=commission",
+  "permission": "agency:reports"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/agency/reports/page.tsx",
+  "route": "/agency/workspaces/mobile-money/reports/settlements",
+  "file": "src/routes/agency.workspaces.mobile-money.reports.settlements.tsx",
+  "title": "Settlement reports",
+  "module": "Agency",
+  "original": "/agency/reports?module=mobile_money&scope=mobile_money&section=settlements",
+  "permission": "agency:reports"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/agency/reports/page.tsx",
+  "route": "/agency/workspaces/mobile-money/reports/reconciliation",
+  "file": "src/routes/agency.workspaces.mobile-money.reports.reconciliation.tsx",
+  "title": "Reconciliation reports",
+  "module": "Agency",
+  "original": "/agency/reports?module=mobile_money&scope=mobile_money&section=reconciliation",
+  "permission": "agency:reports"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/agency/reports/page.tsx",
+  "route": "/agency/workspaces/mobile-money/reports/performance",
+  "file": "src/routes/agency.workspaces.mobile-money.reports.performance.tsx",
+  "title": "Agent performance",
+  "module": "Agency",
+  "original": "/agency/reports?module=mobile_money&scope=mobile_money&section=performance",
+  "permission": "agency:reports"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/agency/exceptions/page.tsx",
+  "route": "/agency/workspaces/mobile-money/exceptions",
+  "file": "src/routes/agency.workspaces.mobile-money.exceptions.tsx",
+  "title": "Audit & exception reports",
+  "module": "Agency",
+  "original": "/agency/exceptions?module=mobile_money",
+  "permission": "agency:reports"
+ },
+ {
+  "kind": "submodule",
+  "source": "src/app/(app)/agency/reports/page.tsx",
+  "route": "/agency/workspaces/mobile-money/reports/export",
+  "file": "src/routes/agency.workspaces.mobile-money.reports.export.tsx",
+  "title": "Export centre",
+  "module": "Agency",
+  "original": "/agency/reports?module=mobile_money&scope=mobile_money&section=export",
+  "permission": "agency:reports"
+ },
+ {
+  "kind": "export",
+  "source": "src/app/(app)/agency/reports/export/route.ts",
+  "route": "/agency/reports/export",
+  "file": "src/routes/agency.reports.export.tsx"
+ },
+ {
+  "kind": "export",
+  "source": "src/app/(app)/finance/trial-balance/export/route.ts",
+  "route": "/finance/trial-balance/export",
+  "file": "src/routes/finance.trial-balance.export.tsx"
+ },
+ {
+  "kind": "export",
+  "source": "src/app/(app)/reports/aging/export/route.ts",
+  "route": "/reports/aging/export",
+  "file": "src/routes/reports.aging.export.tsx"
+ },
+ {
+  "kind": "export",
+  "source": "src/app/(app)/reports/arrears/export/route.ts",
+  "route": "/reports/arrears/export",
+  "file": "src/routes/reports.arrears.export.tsx"
+ },
+ {
+  "kind": "export",
+  "source": "src/app/(app)/reports/clients/export/route.ts",
+  "route": "/reports/clients/export",
+  "file": "src/routes/reports.clients.export.tsx"
+ },
+ {
+  "kind": "export",
+  "source": "src/app/(app)/reports/collateral/export/route.ts",
+  "route": "/reports/collateral/export",
+  "file": "src/routes/reports.collateral.export.tsx"
+ },
+ {
+  "kind": "export",
+  "source": "src/app/(app)/reports/collections/export/route.ts",
+  "route": "/reports/collections/export",
+  "file": "src/routes/reports.collections.export.tsx"
+ },
+ {
+  "kind": "export",
+  "source": "src/app/(app)/reports/grace/export/route.ts",
+  "route": "/reports/grace/export",
+  "file": "src/routes/reports.grace.export.tsx"
+ },
+ {
+  "kind": "export",
+  "source": "src/app/(app)/reports/guarantors/export/route.ts",
+  "route": "/reports/guarantors/export",
+  "file": "src/routes/reports.guarantors.export.tsx"
+ },
+ {
+  "kind": "export",
+  "source": "src/app/(app)/reports/loans/export/route.ts",
+  "route": "/reports/loans/export",
+  "file": "src/routes/reports.loans.export.tsx"
+ },
+ {
+  "kind": "export",
+  "source": "src/app/(app)/reports/penalties/export/route.ts",
+  "route": "/reports/penalties/export",
+  "file": "src/routes/reports.penalties.export.tsx"
+ },
+ {
+  "kind": "export",
+  "source": "src/app/(app)/reports/recovery/export/route.ts",
+  "route": "/reports/recovery/export",
+  "file": "src/routes/reports.recovery.export.tsx"
+ }
+]

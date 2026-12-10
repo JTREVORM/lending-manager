@@ -44,5 +44,5 @@
     "vitest.config.mts",
     ".next/dev/types/**/*.ts"
   ],
-  "exclude": ["node_modules", ".next", "coverage", "out", "build"]
+  "exclude": ["node_modules", ".next", "coverage", "out", "build", "reference"]
 }
