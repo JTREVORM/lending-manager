@@ -574,6 +574,7 @@ export default async function LoanDetailPage({
 
           <ScheduleSummary
             installmentCount={schedule.installmentCount}
+            standardInstallment={schedule.standardInstallment}
             firstDueDate={schedule.firstDueDate}
             finalDueDate={schedule.finalDueDate}
             totalScheduledPrincipal={schedule.totalScheduledPrincipal}

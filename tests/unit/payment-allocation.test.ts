@@ -990,7 +990,9 @@ describe('balance derivation', () => {
   it('tracks paid and remaining through a sequence of payments', () => {
     let obligations = contractObligations(200_000, 2, 1);
 
-    const amounts = [4_333, 8_666, 100_000, 50_000];
+    // The standard collection on this loan is 4,500, so the first two
+    // payments are exactly one collection and exactly two.
+    const amounts = [4_500, 9_000, 100_000, 50_000];
     let paid = 0;
 
     for (const amount of amounts) {

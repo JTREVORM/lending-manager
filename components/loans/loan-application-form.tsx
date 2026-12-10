@@ -29,12 +29,13 @@
  * amount, a period, a cadence, a date and at most a proposed rate.
  * `public.approve_loan` computes the contractual breakdown.
  *
- * Two figures are shown for the daily collection, deliberately. The
- * instalment is the contractual one, to the shilling. The rounded figure
- * beside it is what a collector asks for at the door, labelled as collection
- * guidance, because the business collects in notes and nobody carries change
- * for UGX 3,833. Rounding the instalment itself would overstate what the
- * borrower agreed to pay, so the form never does.
+ * One figure is shown for the daily collection, and it is the one a collector
+ * asks for at the door: the repayment, rounded up to the next UGX 500, because
+ * the business collects in notes and nobody carries change for UGX 6,017.
+ * There is no second "guidance" figure beside it any more, and no range —
+ * `generateRepaymentSchedule` and `generate_loan_schedule` both build the plan
+ * from this figure, and the plan stops once the agreed total is gathered, so
+ * the rounding shortens the loan by a day or two rather than overcharging it.
  */
 import Link from 'next/link';
 import { useActionState, useEffect, useMemo, useState } from 'react';
@@ -59,7 +60,6 @@ import { formatBps, toBps } from '@/lib/domain/rate';
 import {
   applicationPreview,
   bpsToPercent,
-  collectionGuidance,
   percentToBps,
   shouldApproveOnSubmission,
   COLLECTION_ROUNDING_UGX,
@@ -698,9 +698,11 @@ export function LoanApplicationForm({
 /**
  * The live figures.
  *
- * The collection line is two figures under two names, which is the point: the
- * instalment is contractual, and the rounded figure is what is asked for at
- * the door. See `collectionGuidance`.
+ * One collection figure, not two and not a range. The daily repayment *is* the
+ * rounded figure now — `generateRepaymentSchedule` builds the plan from it and
+ * `generate_loan_schedule` writes it — so printing a contractual instalment
+ * beside a rounded "guidance" one would be showing a figure the schedule no
+ * longer contains.
  */
 function LiveCalculation({
   preview,
@@ -727,54 +729,27 @@ function LiveCalculation({
         <Figure label="Total interest" amount={preview?.totalInterest} />
         <Figure label="Total repayable" amount={preview?.totalExpectedRepayment} />
         <Figure
-          label={`Instalment (${frequencyLabel.toLowerCase()})`}
-          amount={collections?.minimum}
-          maximum={collections?.maximum}
-        />
-        <Figure
-          label="Collection guidance"
-          amount={
-            collections === null ? undefined : collectionGuidance(collections.maximum)
-          }
+          label={`Repayment (${frequencyLabel.toLowerCase()})`}
+          amount={collections?.amount}
         />
       </dl>
 
       <p className="text-text-muted mt-3 text-xs">
         {collections === null
-          ? 'Enter the amount and the intended date to see the instalment.'
-          : `${String(collections.count)} collections from the intended date, at ${formatBps(toBps(rateBps))} a month. The instalment is the contractual figure; the guidance is it rounded up to the next ${formatUgx(toUgx(COLLECTION_ROUNDING_UGX))} for collecting in notes, and is not what the borrower owes.`}{' '}
+          ? 'Enter the amount and the intended date to see the repayment.'
+          : `${String(collections.count)} collections from the intended date, at ${formatBps(toBps(rateBps))} a month, each rounded up to the next ${formatUgx(toUgx(COLLECTION_ROUNDING_UGX))} so it can be collected in notes. The last collection carries ${formatUgx(toUgx(collections.finalAmount))}, which is what is left of the total repayable — the borrower pays no more than that.`}{' '}
         Approval and disbursement confirm the final figures and the collection dates.
       </p>
     </section>
   );
 }
 
-function Figure({
-  label,
-  amount,
-  maximum,
-}: {
-  readonly label: string;
-  readonly amount?: number;
-  readonly maximum?: number;
-}) {
+function Figure({ label, amount }: { readonly label: string; readonly amount?: number }) {
   return (
     <div className="min-w-0">
       <dt className="text-text-muted">{label}</dt>
       <dd className="text-text mt-1 font-semibold break-words tabular-nums">
-        {amount === undefined ? (
-          '—'
-        ) : (
-          <>
-            <Money amount={toUgx(amount)} />
-            {maximum !== undefined && maximum !== amount ? (
-              <>
-                {' – '}
-                <Money amount={toUgx(maximum)} />
-              </>
-            ) : null}
-          </>
-        )}
+        {amount === undefined ? '—' : <Money amount={toUgx(amount)} />}
       </dd>
     </div>
   );

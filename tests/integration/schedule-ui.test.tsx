@@ -70,9 +70,11 @@ describe('the repayment schedule table', () => {
 
     expect(firstRow).toBeDefined();
     expect(firstRow?.textContent).toContain('11 Oct 2026');
-    expect(firstRow?.textContent).toContain('3,333');
-    expect(firstRow?.textContent).toContain('1,000');
-    expect(firstRow?.textContent).toContain('4,333');
+    // The standard rounded collection on this loan, split pro rata: 4,500,
+    // of which 826 is interest.
+    expect(firstRow?.textContent).toContain('3,674');
+    expect(firstRow?.textContent).toContain('826');
+    expect(firstRow?.textContent).toContain('4,500');
   });
 
   it('names the contractual month each collection belongs to', () => {
@@ -288,6 +290,7 @@ describe('the repayment schedule table', () => {
 describe('the schedule summary', () => {
   const PROPS = {
     installmentCount: 60,
+    standardInstallment: 4_500,
     firstDueDate: toBusinessDate('2026-10-11'),
     finalDueDate: toBusinessDate('2026-12-09'),
     totalScheduledPrincipal: 200_000,
@@ -303,6 +306,8 @@ describe('the schedule summary', () => {
     render(<ScheduleSummary {...PROPS} />);
 
     expect(screen.getByText('60')).toBeInTheDocument();
+    // The one figure a collector asks for, named on the schedule itself.
+    expect(screen.getByText('UGX 4,500')).toBeInTheDocument();
     expect(screen.getByText('11 Oct 2026')).toBeInTheDocument();
     expect(screen.getByText('9 Dec 2026')).toBeInTheDocument();
     expect(screen.getByText('10 Oct 2026')).toBeInTheDocument();

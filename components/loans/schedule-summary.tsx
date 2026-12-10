@@ -17,6 +17,7 @@ import { MONTH_ANCHOR_LABELS, type MonthAnchor } from '@/lib/domain/repayment-sc
  */
 export function ScheduleSummary({
   installmentCount,
+  standardInstallment,
   firstDueDate,
   finalDueDate,
   totalScheduledPrincipal,
@@ -29,6 +30,12 @@ export function ScheduleSummary({
   reconciles,
 }: {
   readonly installmentCount: number;
+  /**
+   * The standard collection: one figure, in whole UGX 500 notes, which is what
+   * a collector asks for on every day but the last. See the rounding decision
+   * in `lib/domain/repayment-schedule.ts`.
+   */
+  readonly standardInstallment: number;
   readonly firstDueDate: BusinessDate;
   readonly finalDueDate: BusinessDate;
   readonly totalScheduledPrincipal: number;
@@ -61,6 +68,16 @@ export function ScheduleSummary({
             <dt className="text-text-muted text-sm">Collections</dt>
             <dd className="text-text text-lg font-semibold tabular-nums">
               {installmentCount}
+            </dd>
+          </div>
+
+          <div className="min-w-0">
+            <dt className="text-text-muted text-sm">Repayment</dt>
+            <dd className="text-text text-lg font-semibold tabular-nums">
+              <Money amount={toUgx(standardInstallment)} />
+              <span className="text-text-muted ml-1 text-sm font-normal">
+                each collection
+              </span>
             </dd>
           </div>
 

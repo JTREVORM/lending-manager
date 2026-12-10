@@ -83,7 +83,7 @@ async function sqlSchedule(
               ) as step
        ),
        windows as (
-         select c.period_number, c.principal_portion, c.interest,
+         select c.period_number,
                 (a.start_date + ((c.period_number - 1) || ' months')::interval)::date
                   as win_start,
                 (a.start_date + (c.period_number || ' months')::interval)::date
@@ -91,38 +91,84 @@ async function sqlSchedule(
          from contract c, anchor a
        ),
        assigned as (
-         select w.period_number, w.principal_portion, w.interest, c.due_date,
+         select w.period_number, c.due_date,
+                pg_catalog.row_number() over (order by c.due_date) as loan_position,
                 pg_catalog.row_number() over (
                   partition by w.period_number order by c.due_date
-                ) as period_position,
-                pg_catalog.count(*) over (partition by w.period_number) as period_count,
-                pg_catalog.row_number() over (order by c.due_date) as loan_position
+                ) as period_position
          from windows w
          join cadence c on c.due_date >= w.win_start and c.due_date < w.win_end
+       ),
+       -- The standard collection: the agreed total over the collections the
+       -- cadence produces, rounded up to the next note, in the same two
+       -- integer ceilings the function uses.
+       figures as (
+         select
+           (select pg_catalog.sum(principal_portion + interest)::bigint from contract)
+             as contract_total,
+           (select pg_catalog.sum(interest)::bigint from contract) as interest_total,
+           (select pg_catalog.count(*)::integer from assigned) as collections
+       ),
+       standard as (
+         select
+           f.contract_total,
+           f.collections,
+           case
+             when f.contract_total = 0 then 0::bigint
+             else ((((f.contract_total + f.collections - 1) / f.collections) + 499) / 500)
+                    * 500
+           end as amount
+         from figures f
+       ),
+       plan as (
+         select
+           s.contract_total,
+           s.amount,
+           case
+             when s.amount = 0 then s.collections
+             else ((s.contract_total + s.amount - 1) / s.amount)::integer
+           end as used
+         from standard s
+       ),
+       -- The collections the rounding leaves, each with the stretch of the
+       -- contract it gathers.
+       kept as (
+         select
+           a.period_number,
+           a.due_date,
+           a.loan_position,
+           a.period_position,
+           ((a.loan_position - 1) * p.amount) as span_from,
+           least(a.loan_position * p.amount, p.contract_total) as span_to
+         from assigned a, plan p
+         where a.loan_position <= p.used
+       ),
+       split as (
+         select
+           k.period_number,
+           k.due_date,
+           k.loan_position,
+           k.period_position,
+           (k.span_to - k.span_from) as amount,
+           case
+             when f.contract_total = 0 then 0::bigint
+             else pg_catalog.div(k.span_to::numeric * f.interest_total,
+                                 f.contract_total::numeric)::bigint
+                - pg_catalog.div(k.span_from::numeric * f.interest_total,
+                                 f.contract_total::numeric)::bigint
+           end as interest
+         from kept k, figures f
        )
      select
-       a.loan_position::text              as installment_number,
-       a.period_number::text              as period_number,
-       a.period_position::text            as period_installment_number,
-       a.due_date::text                   as due_date,
-       ((a.principal_portion / a.period_count)
-         + case when a.period_position
-                     > a.period_count - (a.principal_portion % a.period_count)
-                then 1 else 0 end)::text  as scheduled_principal,
-       ((a.interest / a.period_count)
-         + case when a.period_position
-                     > a.period_count - (a.interest % a.period_count)
-                then 1 else 0 end)::text  as scheduled_interest,
-       ((a.principal_portion / a.period_count)
-         + case when a.period_position
-                     > a.period_count - (a.principal_portion % a.period_count)
-                then 1 else 0 end
-        + (a.interest / a.period_count)
-         + case when a.period_position
-                     > a.period_count - (a.interest % a.period_count)
-                then 1 else 0 end)::text  as expected_amount
-     from assigned a
-     order by a.loan_position`,
+       s.loan_position::text        as installment_number,
+       s.period_number::text        as period_number,
+       s.period_position::text      as period_installment_number,
+       s.due_date::text             as due_date,
+       (s.amount - s.interest)::text as scheduled_principal,
+       s.interest::text             as scheduled_interest,
+       s.amount::text               as expected_amount
+     from split s
+     order by s.loan_position`,
     [disbursementDate, intervalDays, String(periods.length)],
   );
 }

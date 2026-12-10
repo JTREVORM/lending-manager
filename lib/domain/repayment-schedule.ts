@@ -77,6 +77,90 @@ export const MAX_SUPPORTED_INSTALLMENTS = 5000;
 /** Largest collection interval the engine accepts, matching the database. */
 export const MAX_SUPPORTED_INTERVAL_DAYS = 365;
 
+/**
+ * The note the business collects in, and the step every collection is a
+ * multiple of.
+ *
+ * The collectors work in UGX 500 notes and nobody at the door carries change,
+ * so a collection of UGX 6,017 is a figure that cannot actually be handed
+ * over. The client asked for one standard collection, rounded up to the next
+ * 500, and that is now what the schedule *is* rather than a hint printed
+ * beside it.
+ */
+export const COLLECTION_ROUNDING_UGX = 500;
+
+/**
+ * An amount rounded up to the next whole collection step.
+ *
+ * Written with `%` rather than a division and a ceiling, because this is money
+ * and `scripts/audit-financial-arithmetic.mjs` is right to refuse a float
+ * division on an amount: the remainder and the addition are exact on every
+ * integer the engine can hold.
+ */
+export function roundUpToCollectionStep(amount: number): number {
+  const remainder = amount % COLLECTION_ROUNDING_UGX;
+
+  return remainder === 0 ? amount : amount + (COLLECTION_ROUNDING_UGX - remainder);
+}
+
+/**
+ * `ceil(amount / divisor)` on whole shillings, exactly.
+ *
+ * `BigInt`, for the reason the audit insists on: a double division is a float
+ * division, and this figure decides what a borrower is asked for every day.
+ * It is also the same integer PostgreSQL's own integer division produces,
+ * which is what keeps the two engines in step.
+ */
+function ceilDivide(amount: number, divisor: number): number {
+  const a = BigInt(amount);
+  const b = BigInt(divisor);
+
+  return Number((a + b - 1n) / b);
+}
+
+/**
+ * How a schedule's money was allocated across its collections.
+ *
+ *   `per_period`    Every schedule generated before the rounding decision:
+ *                   each contractual month's own principal and own interest
+ *                   divided evenly across the collections inside that month,
+ *                   remainder on that month's last collection. Reconciles
+ *                   month by month, and produces a collection of UGX 6,017.
+ *
+ *   `rounded_flat`  One standard collection for the whole loan, rounded **up**
+ *                   to the next `COLLECTION_ROUNDING_UGX`, repeated until what
+ *                   is left is less than it, and a final collection carrying
+ *                   exactly that remainder. Reconciles at the loan level, to
+ *                   the shilling, against the agreed total repayable — so the
+ *                   borrower pays no more than was agreed, and the collections
+ *                   the rounding makes unnecessary are dropped rather than
+ *                   collected.
+ *
+ * Both are live. `per_period` is what every stored schedule was built by and
+ * is how a stored schedule is re-checked; `rounded_flat` is what a new loan
+ * gets. A schedule says which it used, so neither is read by the other's
+ * rules.
+ */
+export const SCHEDULE_ALLOCATIONS = ['per_period', 'rounded_flat'] as const;
+export type ScheduleAllocation = (typeof SCHEDULE_ALLOCATIONS)[number];
+
+export function isScheduleAllocation(value: unknown): value is ScheduleAllocation {
+  return (
+    typeof value === 'string' &&
+    (SCHEDULE_ALLOCATIONS as readonly string[]).includes(value)
+  );
+}
+
+/**
+ * The generator version a `fixed_days` schedule under each allocation carries.
+ *
+ * Stated here because the database writes it and this module reads it back:
+ * `lib/data/schedules.ts` decides which rules to re-check a stored schedule
+ * against from this, which is what keeps every loan disbursed before the
+ * rounding decision checked by the rules it was actually built under.
+ */
+export const ROUNDED_FLAT_GENERATOR_VERSION = 3;
+
 export class ScheduleGenerationError extends Error {
   /**
    * A machine-readable code, so the interface and the tests can identify which
@@ -270,6 +354,20 @@ export interface ScheduleGenerationInput {
    * the decision: a guessed collection date is worse than no schedule.
    */
   readonly monthAnchor?: MonthAnchor | null;
+
+  /**
+   * How the money is allocated across the collections.
+   *
+   * Defaults to `rounded_flat`, which is what a new loan gets: one standard
+   * collection rounded up to the next UGX 500. A caller re-checking a schedule
+   * generated before that decision passes `per_period`, so an existing
+   * agreement is read by the rules it was written under.
+   *
+   * Ignored for a `calendar_month` cadence, which collects each contractual
+   * month's whole obligation in one go: there is nothing to divide and so
+   * nothing to round.
+   */
+  readonly allocation?: ScheduleAllocation;
 }
 
 /** One scheduled collection. Every amount is whole shillings. */
@@ -308,6 +406,16 @@ export interface RepaymentSchedule {
   readonly intervalDays: number | null;
   /** Null for a fixed-day cadence. */
   readonly monthAnchor: MonthAnchor | null;
+  /** Which allocation rules produced the figures below. */
+  readonly allocation: ScheduleAllocation;
+  /**
+   * The one standard collection, under `rounded_flat`.
+   *
+   * Every collection is exactly this except the last, which carries whatever
+   * is left of the agreed total. Null for a `per_period` or calendar schedule,
+   * which has no single standard figure.
+   */
+  readonly standardInstallment: UgxAmount | null;
   /** The first collection date. One interval after disbursement. */
   readonly firstDueDate: BusinessDate;
   /**
@@ -380,6 +488,14 @@ export function generateRepaymentSchedule(
 ): RepaymentSchedule {
   const { disbursementDate, periods } = input;
   const cadenceKind = input.cadenceKind ?? 'fixed_days';
+
+  // A calendar-monthly collection gathers one contractual month in one go, so
+  // there is nothing to divide and nothing to round: its allocation is always
+  // per-period, whatever a caller asks for.
+  const allocation: ScheduleAllocation =
+    cadenceKind === 'calendar_month'
+      ? 'per_period'
+      : (input.allocation ?? 'rounded_flat');
 
   // --- Input validation ----------------------------------------------------
   // Refused rather than coerced. Every one of these would otherwise produce a
@@ -656,47 +772,187 @@ export function generateRepaymentSchedule(
   const windows: SchedulePeriodWindow[] = [];
   let installmentNumber = 0;
 
-  for (const [index, period] of periods.entries()) {
-    const dates = datesByPeriod[index] ?? [];
-    const windowStart = bounds[index];
-    const windowEnd = bounds[index + 1];
+  const contractTotal = periods.reduce(
+    (total, period) => total + period.totalObligation,
+    0,
+  );
 
-    /* c8 ignore next 3 -- unreachable: bounds has an entry per period plus one. */
-    if (windowStart === undefined || windowEnd === undefined) continue;
+  let standardInstallment: UgxAmount | null = null;
 
-    // Each month's own figures, split across that month's own collections.
-    // Remainder on the last collection of this month, so the remainder never
-    // leaves the month that produced it.
-    const principalParts = divideEvenly(period.principalPortion, dates.length, {
-      remainder: 'last',
+  if (allocation === 'rounded_flat') {
+    /*
+      One standard collection for the whole loan.
+
+      ## The figure
+
+      `contractTotal / collections`, rounded **up** to the next UGX 500. The
+      business collects in notes and nobody at the door carries change, so a
+      collection of UGX 6,017 is a figure that cannot be handed over: 6,017
+      becomes 6,500, 6,500 stays 6,500, 6,517 becomes 7,000.
+
+      ## Why that cannot overcharge anybody
+
+      Rounding every collection up and then collecting all of them would take
+      up to 499 shillings a day more than the borrower agreed to — which is
+      the reason this was guidance beside the instalment rather than the
+      instalment itself. What makes it safe to be the instalment is the other
+      half of the rule: the schedule stops when the agreed total is gathered.
+
+      So the standard figure is collected `ceil(total / standard)` times at
+      most, the last of those carries exactly what is left, and the
+      collections the rounding made unnecessary are dropped. The loan
+      reconciles to the shilling against `total_expected_repayment` — the
+      borrower pays the agreed total and not one shilling more, over slightly
+      fewer days.
+
+      ## Principal and interest
+
+      Split pro rata on the cumulative amount collected, as a difference of
+      running totals: `floor(cum × interest / total)`. That is the construction
+      `import_legacy_loan` already uses for exactly this shape of schedule — a
+      flat daily figure with the remainder on the last collection — and it is
+      what makes the columns come to the agreed principal and the agreed
+      interest to the shilling rather than approximately, with no remainder to
+      place anywhere.
+
+      It also keeps interest where the contract puts it: spread over the
+      collections rather than gathered first. A collection of 11,500 on a
+      115,000 loan carrying 15,000 of interest is 1,500 of interest and 10,000
+      of principal, every time.
+
+      `loan_period_number` still says which contractual month the collection
+      *date* falls in, which is what the windows, the grouped displays and the
+      date invariants are stated against. What a month no longer has under this
+      allocation is its own reconciliation: a standard collection does not
+      divide a month evenly, and the identity that holds — and is asserted — is
+      the loan's.
+    */
+    const ordered: { readonly dueDate: BusinessDate; readonly periodIndex: number }[] =
+      [];
+
+    datesByPeriod.forEach((dates, index) => {
+      for (const dueDate of dates) ordered.push({ dueDate, periodIndex: index });
     });
-    const interestParts = divideEvenly(period.interest, dates.length, {
-      remainder: 'last',
-    });
 
-    for (const [position, dueDate] of dates.entries()) {
-      const scheduledPrincipal = principalParts[position] ?? toUgx(0);
-      const scheduledInterest = interestParts[position] ?? toUgx(0);
+    const standard =
+      contractTotal === 0
+        ? 0
+        : roundUpToCollectionStep(ceilDivide(contractTotal, ordered.length));
+
+    const used = standard === 0 ? ordered.length : ceilDivide(contractTotal, standard);
+
+    standardInstallment = toUgx(standard);
+
+    const contractInterest = periods.reduce(
+      (total, period) => total + period.interest,
+      0,
+    );
+
+    /*
+      The interest in everything collected up to and including a point.
+
+      `BigInt` because the product of two shilling figures overflows a double
+      at nine digits each, and this has to be the same integer the database's
+      own exact integer division of that product produces — a parity
+      disagreement here would be a shilling on a borrower's statement.
+    */
+    const interestThrough = (cumulative: number): number =>
+      contractTotal === 0
+        ? 0
+        : Number((BigInt(cumulative) * BigInt(contractInterest)) / BigInt(contractTotal));
+
+    const positions = new Map<number, number>();
+
+    for (let index = 0; index < used; index += 1) {
+      const slot = ordered[index];
+
+      /* c8 ignore next 3 -- unreachable: used is bounded by ordered.length. */
+      if (slot === undefined) continue;
+
+      const from = index * standard;
+      const to = standard === 0 ? 0 : Math.min(from + standard, contractTotal);
+      const amount = to - from;
+
+      const interest = interestThrough(to) - interestThrough(from);
+
+      const period = periods[slot.periodIndex];
+
+      /* c8 ignore next 3 -- unreachable: periodIndex indexes periods. */
+      if (period === undefined) continue;
+
+      const position = (positions.get(period.periodNumber) ?? 0) + 1;
+      positions.set(period.periodNumber, position);
 
       installmentNumber += 1;
 
       installments.push({
         installmentNumber,
         loanPeriodNumber: period.periodNumber,
-        periodInstallmentNumber: position + 1,
-        dueDate,
-        scheduledPrincipal,
-        scheduledInterest,
-        expectedAmount: toUgx(scheduledPrincipal + scheduledInterest),
+        periodInstallmentNumber: position,
+        dueDate: slot.dueDate,
+        scheduledPrincipal: toUgx(amount - interest),
+        scheduledInterest: toUgx(interest),
+        expectedAmount: toUgx(amount),
       });
     }
 
-    windows.push({
-      periodNumber: period.periodNumber,
-      startDate: windowStart,
-      endDateExclusive: windowEnd,
-      installmentCount: dates.length,
-    });
+    for (const [index, period] of periods.entries()) {
+      const windowStart = bounds[index];
+      const windowEnd = bounds[index + 1];
+
+      /* c8 ignore next 3 -- unreachable: bounds has an entry per period plus one. */
+      if (windowStart === undefined || windowEnd === undefined) continue;
+
+      windows.push({
+        periodNumber: period.periodNumber,
+        startDate: windowStart,
+        endDateExclusive: windowEnd,
+        installmentCount: positions.get(period.periodNumber) ?? 0,
+      });
+    }
+  } else {
+    for (const [index, period] of periods.entries()) {
+      const dates = datesByPeriod[index] ?? [];
+      const windowStart = bounds[index];
+      const windowEnd = bounds[index + 1];
+
+      /* c8 ignore next 3 -- unreachable: bounds has an entry per period plus one. */
+      if (windowStart === undefined || windowEnd === undefined) continue;
+
+      // Each month's own figures, split across that month's own collections.
+      // Remainder on the last collection of this month, so the remainder never
+      // leaves the month that produced it.
+      const principalParts = divideEvenly(period.principalPortion, dates.length, {
+        remainder: 'last',
+      });
+      const interestParts = divideEvenly(period.interest, dates.length, {
+        remainder: 'last',
+      });
+
+      for (const [position, dueDate] of dates.entries()) {
+        const scheduledPrincipal = principalParts[position] ?? toUgx(0);
+        const scheduledInterest = interestParts[position] ?? toUgx(0);
+
+        installmentNumber += 1;
+
+        installments.push({
+          installmentNumber,
+          loanPeriodNumber: period.periodNumber,
+          periodInstallmentNumber: position + 1,
+          dueDate,
+          scheduledPrincipal,
+          scheduledInterest,
+          expectedAmount: toUgx(scheduledPrincipal + scheduledInterest),
+        });
+      }
+
+      windows.push({
+        periodNumber: period.periodNumber,
+        startDate: windowStart,
+        endDateExclusive: windowEnd,
+        installmentCount: dates.length,
+      });
+    }
   }
 
   const firstInstallment = installments[0];
@@ -717,6 +973,8 @@ export function generateRepaymentSchedule(
     cadenceKind,
     intervalDays,
     monthAnchor,
+    allocation,
+    standardInstallment,
     firstDueDate: firstInstallment.dueDate,
     finalDueDate: lastInstallment.dueDate,
     totalScheduledPrincipal: sumUgx(
@@ -754,7 +1012,7 @@ export function assertScheduleInvariants(
   schedule: RepaymentSchedule,
   periods: readonly SchedulePeriodInput[],
 ): void {
-  const { installments, disbursementDate } = schedule;
+  const { installments, disbursementDate, allocation } = schedule;
 
   const fail = (code: ScheduleFailureCode, message: string): never => {
     throw new ScheduleGenerationError(code, `Schedule invariant violated: ${message}`);
@@ -771,7 +1029,14 @@ export function assertScheduleInvariants(
   // afterwards could never fire and would be protection in name only.
   // Checking it first also makes the error the useful one — "period 2
   // principal sums to 99,999, not 100,000" names a lost shilling directly.
-  for (const period of periods) {
+  //
+  // Under `rounded_flat` the month-by-month identity is deliberately not one
+  // of them: a standard collection does not divide a contractual month
+  // evenly, and the schedule is an allocation of the *loan's* total rather
+  // than of each month's. What is checked there instead is the standard figure
+  // itself and the loan-level total below — which is the figure the borrower
+  // agreed to, and the one `generate_loan_schedule` reconciles against.
+  for (const period of allocation === 'per_period' ? periods : []) {
     const forPeriod = installments.filter(
       (installment) => installment.loanPeriodNumber === period.periodNumber,
     );
@@ -830,6 +1095,42 @@ export function assertScheduleInvariants(
       'reconciliation_failed',
       `the schedule collects ${String(schedule.totalScheduledAmount)} against a contractual total of ${String(contractTotal)}.`,
     );
+  }
+
+  if (allocation === 'rounded_flat') {
+    const standard = schedule.standardInstallment;
+
+    if (standard === null) {
+      fail(
+        'reconciliation_failed',
+        'a schedule of one standard collection does not say what that collection is.',
+      );
+    } else {
+      if (installments.length > 1 && standard % COLLECTION_ROUNDING_UGX !== 0) {
+        fail(
+          'reconciliation_failed',
+          `the standard collection of ${String(standard)} is not a multiple of ${String(COLLECTION_ROUNDING_UGX)}.`,
+        );
+      }
+
+      for (const [index, installment] of installments.entries()) {
+        const last = index === installments.length - 1;
+
+        if (!last && installment.expectedAmount !== standard) {
+          fail(
+            'reconciliation_failed',
+            `collection ${String(installment.installmentNumber)} expects ${String(installment.expectedAmount)}, which is not the standard collection of ${String(standard)}.`,
+          );
+        }
+
+        if (last && installment.expectedAmount > standard) {
+          fail(
+            'reconciliation_failed',
+            `the final collection expects ${String(installment.expectedAmount)}, more than the standard collection of ${String(standard)}.`,
+          );
+        }
+      }
+    }
   }
 
   const summedPrincipal = installments.reduce(

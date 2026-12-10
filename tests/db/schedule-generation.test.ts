@@ -230,9 +230,21 @@ describeDb('repayment schedule generation', () => {
       }
     }
 
-    it('reconciles every contractual month independently, not just the loan total', async () => {
-      // The stronger check: a loan total can balance while two months are
-      // wrong in opposite directions.
+    it('collects one standard rounded figure, with the remainder on the last', async () => {
+      /*
+        The identity a rounded schedule has, in place of the per-month one.
+
+        A standard collection does not divide a contractual month evenly —
+        that is what having one figure rather than one per month means — so a
+        month no longer reconciles against its own obligation. What holds, and
+        what the borrower's agreement actually is, is the loan: every
+        collection but the last is exactly the standard figure, the last
+        carries what is left, and the two come to the agreed total.
+
+        780,000 over the 91 collection dates in three months is 8,571.43, so
+        the standard collection is 9,000 — and 9,000 × 87 would be 783,000, so
+        the plan stops at 87 with 6,000 on the last.
+      */
       const scenario = await createLoanScenario();
       const loanId = await createDraftLoan(scenario.clientId, {
         principal: 600_000,
@@ -242,20 +254,23 @@ describeDb('repayment schedule generation', () => {
 
       await disburseOnDate(loanId, scenario, '2026-10-10');
 
-      const mismatches = await query<{ period_number: number }>(
-        `select lp.period_number
-           from public.loan_periods lp
-           join public.loan_installments li on li.loan_period_id = lp.id
-          where lp.loan_id = $1
-          group by lp.period_number, lp.principal_portion, lp.interest,
-                   lp.total_obligation
-         having sum(li.scheduled_principal) <> lp.principal_portion
-             or sum(li.scheduled_interest)  <> lp.interest
-             or sum(li.expected_amount)     <> lp.total_obligation`,
-        [loanId],
-      );
+      const rows = await installmentsFor(loanId);
 
-      expect(mismatches).toEqual([]);
+      expect(sum(rows, 'expected_amount')).toBe(780_000);
+      expect(rows).toHaveLength(87);
+
+      const amounts = rows.map((row) => Number(row.expected_amount));
+
+      expect(new Set(amounts.slice(0, -1))).toEqual(new Set([9_000]));
+      expect(amounts.at(-1)).toBe(6_000);
+
+      // Every figure is a whole number of UGX 500 notes, which is the point of
+      // the rounding: nothing on the sheet needs change.
+      expect(amounts.filter((amount) => amount % 500 !== 0)).toEqual([]);
+
+      // And no collection is larger than the standard one, so the rounding
+      // cannot have overcharged a day.
+      expect(Math.max(...amounts)).toBe(9_000);
     });
 
     it('matches the hand-computed daily schedule for 200,000 over 2 months', async () => {
@@ -270,29 +285,37 @@ describeDb('repayment schedule generation', () => {
 
       const rows = await installmentsFor(loanId);
 
-      // Month 1: 10 Oct to 10 Nov is 31 days, so a daily cadence starting
-      // 11 Oct fits 30 collections, 11 Oct .. 9 Nov.
-      // Month 2: 10 Nov to 10 Dec is 30 days, cadence 10 Nov .. 9 Dec = 30.
-      expect(rows).toHaveLength(60);
+      /*
+        Month 1: 10 Oct to 10 Nov is 31 days, so a daily cadence starting
+        11 Oct fits 30 collections, 11 Oct .. 9 Nov. Month 2: 10 Nov to 10 Dec
+        is 30 days, cadence 10 Nov .. 9 Dec = 30. Sixty collection dates.
 
-      // Month 1 carries 130,000: principal 100,000 / 30 = 3,333 remainder 10,
-      // so the last ten collections carry 3,334; interest 30,000 / 30 = 1,000.
+        The contract is 245,000, so the standard collection is
+        ceil(245,000 / 60) = 4,084 rounded up to 4,500 — and 4,500 gathers the
+        whole 245,000 in 55 collections, the 55th carrying 2,000. The last five
+        dates are not written: the loan is paid.
+      */
+      expect(rows).toHaveLength(55);
+
+      /*
+        Principal and interest are split pro rata on the cumulative amount, as
+        a difference of running totals, so interest is spread over the
+        collections rather than gathered first: 4,500 × 45,000 / 245,000 is
+        826.5, so the first collection carries 826 of interest and 3,674 of
+        principal, and the shilling the floor dropped lands on a later
+        collection rather than being lost.
+      */
       expect(rows[0]).toMatchObject({
         installment_number: 1,
         loan_period_number: 1,
         period_installment_number: 1,
         due_date: '2026-10-11',
-        scheduled_principal: '3333',
-        scheduled_interest: '1000',
-        expected_amount: '4333',
+        scheduled_principal: '3674',
+        scheduled_interest: '826',
+        expected_amount: '4500',
       });
 
-      // The twenty-first collection is the first to carry a remainder
-      // shilling: 21 > 30 - 10.
-      expect(rows[20]?.scheduled_principal).toBe('3334');
-      expect(rows[19]?.scheduled_principal).toBe('3333');
-
-      // The last collection of month 1 is the day before the boundary.
+      // The last collection of month 1 is still the day before the boundary.
       expect(rows[29]).toMatchObject({
         due_date: '2026-11-09',
         loan_period_number: 1,
@@ -305,15 +328,20 @@ describeDb('repayment schedule generation', () => {
         due_date: '2026-11-10',
         loan_period_number: 2,
         period_installment_number: 1,
-        scheduled_principal: '3333',
-        scheduled_interest: '500',
-        expected_amount: '3833',
+        expected_amount: '4500',
       });
 
-      expect(rows.at(-1)?.due_date).toBe('2026-12-09');
+      expect(rows.at(-1)).toMatchObject({
+        due_date: '2026-12-04',
+        expected_amount: '2000',
+      });
+
+      expect(sum(rows, 'expected_amount')).toBe(245_000);
+      expect(sum(rows, 'scheduled_principal')).toBe(200_000);
+      expect(sum(rows, 'scheduled_interest')).toBe(45_000);
     });
 
-    it('gives the third month 31 collections for 600,000 daily, not 30', async () => {
+    it('gives each month the collections its own length allows, ending early', async () => {
       const scenario = await createLoanScenario();
       const loanId = await createDraftLoan(scenario.clientId, {
         principal: 600_000,
@@ -330,10 +358,18 @@ describeDb('repayment schedule generation', () => {
         [loanId],
       );
 
-      // 10 Oct–10 Nov = 31 days, 10 Nov–10 Dec = 30, 10 Dec–10 Jan = 31. The
-      // cadence starts the day after disbursement, giving 30, 30, 31 — 91 in
-      // total, not the 90 that "daily means 30 a month" would predict.
-      expect(counts.map((row) => Number(row.n))).toEqual([30, 30, 31]);
+      /*
+        10 Oct–10 Nov = 31 days, 10 Nov–10 Dec = 30, 10 Dec–10 Jan = 31. The
+        cadence starts the day after disbursement, so it offers 30, 30, 31 —
+        91 dates in total, not the 90 that "daily means 30 a month" would
+        predict. The window arithmetic is what the first two months prove: 30
+        and 30, not 29 and 31.
+
+        The third month gets 27 of its 31, because the standard collection of
+        9,000 gathers the agreed 780,000 four days before the term ends. The
+        borrower pays the agreed total, over four fewer days.
+      */
+      expect(counts.map((row) => Number(row.n))).toEqual([30, 30, 27]);
     });
   });
 
@@ -443,9 +479,10 @@ describeDb('repayment schedule generation', () => {
 
       // Windows anchored on 31 Jan: [31 Jan, 28 Feb) = 28 days → 27
       // collections; [28 Feb, 31 Mar) = 31 days → 31; [31 Mar, 30 Apr) = 30
-      // days → 30. The 31st returns in March because every boundary is
-      // computed from the disbursement date, not stepped from the last one.
-      expect(counts.map((row) => Number(row.n))).toEqual([27, 31, 30]);
+      // days → 30, of which the rounding needs 29. The 31st returns in March
+      // because every boundary is computed from the disbursement date, not
+      // stepped from the last one.
+      expect(counts.map((row) => Number(row.n))).toEqual([27, 31, 29]);
     });
 
     it('uses the leap day when it exists', async () => {
@@ -461,10 +498,12 @@ describeDb('repayment schedule generation', () => {
       const rows = await installmentsFor(loanId);
 
       // 31 Jan 2028 + 1 month clamps to 29 Feb 2028, a 29-day window, so the
-      // cadence 1 Feb .. 28 Feb is 28 collections — one more than the
-      // common-year case above.
-      expect(rows).toHaveLength(28);
-      expect(rows.at(-1)?.due_date).toBe('2028-02-28');
+      // cadence 1 Feb .. 28 Feb offers 28 collections — one more than the
+      // common-year case above. 115,000 over 28 is 4,107.14, so the standard
+      // collection is 4,500 and 26 of them gather the loan, the last carrying
+      // 2,500.
+      expect(rows).toHaveLength(26);
+      expect(rows.at(-1)?.due_date).toBe('2028-02-26');
       expect(sum(rows, 'expected_amount')).toBe(115_000);
     });
 
@@ -943,7 +982,7 @@ describeDb('repayment schedule generation', () => {
         repayment_frequency: 'every_3_days',
         interval_days: 3,
         total_scheduled_amount: 780_000,
-        generator_version: 1,
+        generator_version: 3,
       });
 
       // The completion date is named, because Phase 7 reads it and an

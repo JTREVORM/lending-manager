@@ -3413,3 +3413,58 @@ operation and has no business becoming polymorphic.
 with no float account it is the only record of where the money is owed. It is
 optional everywhere else, so no existing row and no existing fixture had to
 change.
+
+## ADR-074 — The rounded daily collection is the instalment, and the plan stops at the agreed total
+
+**Decision.** A `fixed_days` schedule collects **one standard figure** for the
+whole loan: the agreed total repayable divided by the collection dates the
+cadence offers, rounded **up** to the next UGX 500. It is collected
+`ceil(total / standard)` times at most, the last of those carries exactly what
+is left, and the collections the rounding makes unnecessary are not written.
+Generator version **3**; migration `20261210000100`.
+
+**What this replaces.** The instalment used to be each contractual month's own
+principal and interest divided evenly across the collections inside that
+month — so a schedule asked for UGX 6,017 on a Tuesday, and the screens printed
+a second "collection guidance" figure beside it, rounded up to the next 500 and
+explicitly *not* what the borrower owed.
+
+That was the right caution and the wrong resolution. The collectors work in
+UGX 500 notes and nobody at the door carries change, so the figure that was
+actually collected was never the one the schedule reconciled against, and the
+books disagreed with the system by a few hundred shillings a day. Two figures
+under two names on a collection sheet is a figure nobody can collect and a
+figure nobody will.
+
+**Why rounding up cannot overcharge a borrower.** Rounding every collection up
+*and collecting all of them* would take up to 499 shillings a day more than was
+agreed, which is why the rounded figure was guidance in the first place. What
+makes it safe as the instalment is the other half of the rule: the schedule
+stops when the agreed total is gathered. A 200,000 loan at 15% over one month
+is 230,000 across 30 daily collections — 7,666.67 each, so a standard
+collection of 8,000, collected 28 times, and a final collection of 6,000 on the
+29th day. The borrower pays 230,000, to the shilling, over 29 days instead of
+30. `generate_loan_schedule` asserts exactly that against
+`total_expected_repayment` before the transaction commits, as it always did.
+
+**What a contractual month still is.** `loan_period_number` still says which
+contractual month a collection's *date* falls in: the period windows, the
+grouped displays and every date invariant are unchanged. What a month no longer
+has is its own reconciliation — a standard collection does not divide a month
+evenly, which is the whole point of there being one figure rather than one per
+month — so the identity that holds is the loan's, plus a check on the standard
+figure itself. Principal and interest are split pro rata on the cumulative
+amount collected, `div(cum × interest, total)` as a difference of running
+totals, which is the construction `import_legacy_loan` already used for exactly
+this shape of schedule and which keeps a 11,500 collection on a 115,000 loan at
+1,500 interest and 10,000 principal.
+
+**Only new loans.** Generation is idempotent and runs once, inside the
+disbursement transaction, so no stored schedule moved: every active loan and
+every imported one keeps the plan its borrower agreed to. The allocation a
+schedule was built by is read back from its stored `generator_version`
+(`lib/data/schedules.ts`), so a loan disbursed before this is still re-checked
+month by month and a loan disbursed after it at the loan level — neither is read
+by the other's rules. `tests/db/schedule-parity.test.ts` drives 300 generated
+contracts through both engines and asserts they agree installment by
+installment.

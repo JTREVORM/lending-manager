@@ -2,8 +2,9 @@
  * The one-page application's own rules.
  *
  * Ported from the redesign's own suite, and extended where the decisions
- * differ from it: the daily figure here is guidance *beside* the contractual
- * instalment rather than instead of it, so both are asserted.
+ * differ from it: the rounded daily figure *is* the repayment now rather than
+ * guidance beside a contractual instalment, so the preview quotes one figure
+ * and it is asserted against the engine that writes the schedule.
  */
 import { describe, expect, it } from 'vitest';
 
@@ -11,7 +12,6 @@ import {
   COLLECTION_ROUNDING_UGX,
   applicationPreview,
   bpsToPercent,
-  collectionGuidance,
   percentToBps,
   shouldApproveOnSubmission,
 } from '@/lib/loans/application-policy';
@@ -38,21 +38,9 @@ describe('who the approval checks run for on submission', () => {
   });
 });
 
-describe('the collection guidance', () => {
-  it('rounds up to the next 500', () => {
-    expect(collectionGuidance(3833)).toBe(4000);
-    expect(collectionGuidance(3400)).toBe(3500);
-    expect(collectionGuidance(4000)).toBe(4000);
-  });
-
-  it('is the step the business collects in', () => {
+describe('the collection step', () => {
+  it('is the note the business collects in', () => {
     expect(COLLECTION_ROUNDING_UGX).toBe(500);
-  });
-
-  it('is never below the instalment it guides', () => {
-    for (const amount of [1, 499, 500, 3833, 8518, 125_001]) {
-      expect(collectionGuidance(amount)).toBeGreaterThanOrEqual(amount);
-    }
   });
 });
 
@@ -99,16 +87,22 @@ describe('the live calculation', () => {
       ...daily,
     });
 
-    expect(preview?.collections?.count).toBe(27);
-    expect(preview?.collections?.minimum).toBe(8518);
-    expect(preview?.collections?.maximum).toBe(8520);
+    // 10 Feb to 10 March is 28 days, so the cadence offers 27 collections
+    // rather than the 30 that "daily means 30 a month" would predict.
+    // 230,000 over 27 is 8,518.52, which rounds up to 9,000 — and 9,000
+    // gathers the whole 230,000 in 26 collections, the last carrying 5,000.
+    expect(preview?.collections?.count).toBe(26);
+    expect(preview?.collections?.amount).toBe(9_000);
   });
 
-  it('keeps the instalment contractual and the guidance separate', () => {
-    // The decision the client confirmed: the rounded figure may be displayed
-    // as collection guidance and must not misrepresent the instalment. This
-    // is that, as an assertion — the preview carries the exact figures, and
-    // the rounding is applied by the caller for display only.
+  it('quotes one rounded repayment that still comes to the total exactly', () => {
+    /*
+      The decision the client confirmed: one standard daily repayment, rounded
+      up to the next 500, and no second figure beside it. What makes that safe
+      is the final collection — the plan stops when the agreed total is
+      gathered, so the rounded figure is collected a few times fewer rather
+      than a few hundred shillings too often.
+    */
     const preview = applicationPreview({
       principalText: '115000',
       termMonths: '1',
@@ -117,22 +111,18 @@ describe('the live calculation', () => {
       ...daily,
     });
 
-    const instalment = preview?.collections?.maximum ?? 0;
+    const repayment = preview?.collections?.amount ?? 0;
+    const final = preview?.collections?.finalAmount ?? 0;
     const count = preview?.collections?.count ?? 0;
+    const total = preview?.totalExpectedRepayment ?? 0;
 
-    expect(instalment % COLLECTION_ROUNDING_UGX).not.toBe(0);
-    expect(collectionGuidance(instalment)).toBeGreaterThan(instalment);
+    expect(repayment % COLLECTION_ROUNDING_UGX).toBe(0);
+    expect(final).toBeLessThanOrEqual(repayment);
+    expect(final).toBeGreaterThan(0);
 
-    // The collections sum to the loan exactly, which is what makes the
-    // instalment the contractual figure. Collecting the guidance instead
-    // would take 20 shillings a day more than the borrower owes — small, and
-    // the reason the two are shown under different names.
-    const scheduled = (count - 1) * (preview?.collections?.minimum ?? 0) + instalment;
-
-    expect(scheduled).toBeLessThanOrEqual(preview?.totalExpectedRepayment ?? 0);
-    expect(count * collectionGuidance(instalment)).toBeGreaterThan(
-      preview?.totalExpectedRepayment ?? 0,
-    );
+    // To the shilling, which is the whole point: the borrower pays the agreed
+    // total and not one shilling more.
+    expect((count - 1) * repayment + final).toBe(total);
   });
 
   it('quotes no collections until an intended date is given', () => {

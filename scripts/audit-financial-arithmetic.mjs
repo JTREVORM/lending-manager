@@ -229,6 +229,38 @@ const ACKNOWLEDGED = [
       'total_interest and total_expected_repayment are the paper figures ' +
       'themselves, and the schedule is built from those.',
   },
+
+  // The standard rounded collection, migration 20261210000100. Both engines
+  // compute it in exact integer arithmetic — `roundUpToCollectionStep` uses a
+  // remainder, `ceilDivide` uses BigInt, and the SQL below uses `div`, which
+  // is integer division and not a decimal one. The casts are there *because*
+  // this is money: the product of two shilling figures overflows a bigint, and
+  // `numeric` is the only exact type wide enough to hold it. No decimal
+  // arithmetic happens on either side of the cast, and the TypeScript and SQL
+  // results are compared installment by installment in
+  // `tests/db/schedule-parity.test.ts`.
+  {
+    path: 'supabase/migrations/20261210000100_standard_rounded_daily_collection.sql',
+    snippet: 'pg_catalog.div(k.span_to::numeric * v_interest_total',
+    reason:
+      'exact integer division of a product too wide for a bigint, which is ' +
+      'what `numeric` is for. `div` truncates exactly; nothing decimal is ' +
+      'computed, and the result is cast straight back to bigint.',
+  },
+  {
+    path: 'supabase/migrations/20261210000100_standard_rounded_daily_collection.sql',
+    snippet: 'pg_catalog.div(k.span_from::numeric * v_interest_total',
+    reason:
+      'the lower end of the same cumulative split, by the same exact integer ' +
+      'division.',
+  },
+  {
+    path: 'supabase/migrations/20261210000100_standard_rounded_daily_collection.sql',
+    snippet: 'v_contract_total::numeric)::bigint',
+    reason:
+      'the divisor of those two divisions, cast so the division stays exact ' +
+      'and cast straight back to bigint.',
+  },
 ];
 
 const findings = [];

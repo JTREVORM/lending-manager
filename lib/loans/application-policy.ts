@@ -38,24 +38,14 @@ export function shouldApproveOnSubmission(roles: readonly RoleKey[]): boolean {
   );
 }
 
-/** The rounding step the business collects daily payments in. */
-export const COLLECTION_ROUNDING_UGX = 500;
-
 /**
- * The daily figure a collector asks for, rounded up to the next UGX 500.
+ * The rounding step the business collects daily payments in.
  *
- * **Guidance, not the instalment.** The client asked for the rounded figure
- * because that is what is actually collected at the door — nobody carries
- * change for UGX 3,833 — but a loan's instalment is the contractual one, and
- * rounding it would overstate what the borrower agreed to pay by up to 499
- * shillings a day. So the form shows both, each under its own name: the
- * contractual instalment is the instalment, and this is the collection
- * guidance beside it. Nothing here is submitted, and no schedule is written
- * from it.
+ * Re-exported from the schedule engine, which is where it now belongs: the
+ * rounded figure is the instalment rather than guidance printed beside one, so
+ * the step is a rule of the schedule and not of this form.
  */
-export function collectionGuidance(amount: number): number {
-  return Math.ceil(amount / COLLECTION_ROUNDING_UGX) * COLLECTION_ROUNDING_UGX;
-}
+export { COLLECTION_ROUNDING_UGX } from '@/lib/domain/repayment-schedule';
 
 /**
  * A monthly rate typed as a percentage, in basis points.
@@ -76,10 +66,19 @@ export function bpsToPercent(bps: number): string {
 }
 
 export interface ApplicationCollections {
-  /** The smallest and largest collection in the schedule. */
-  readonly minimum: number;
-  readonly maximum: number;
-  /** How many collections the cadence produces over the whole term. */
+  /**
+   * The one standard collection: the total repayable spread over the
+   * collection dates and rounded **up** to the next UGX 500.
+   *
+   * One figure, not a range. Every collection is exactly this except the last,
+   * which carries whatever is left of the agreed total — so the borrower is
+   * quoted the figure a collector will actually ask for, and the schedule
+   * still comes to the agreed total and no more.
+   */
+  readonly amount: number;
+  /** What the final collection carries, which is never more than `amount`. */
+  readonly finalAmount: number;
+  /** How many collections the loan actually takes. */
   readonly count: number;
 }
 
@@ -149,12 +148,16 @@ export function applicationPreview(input: PreviewInput): ApplicationPreview | nu
     });
 
     const amounts = schedule.installments.map((row) => row.expectedAmount);
+    const standard = schedule.standardInstallment;
+
+    /* c8 ignore next 3 -- unreachable: a fixed-day preview always has one. */
+    if (standard === null) return { ...calculation, collections: null };
 
     return {
       ...calculation,
       collections: {
-        minimum: Math.min(...amounts),
-        maximum: Math.max(...amounts),
+        amount: standard,
+        finalAmount: amounts.at(-1) ?? standard,
         count: amounts.length,
       },
     };

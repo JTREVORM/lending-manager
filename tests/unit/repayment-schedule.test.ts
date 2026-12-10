@@ -31,6 +31,7 @@ import { calculateLoan } from '@/lib/domain/loan';
 import { toUgx, type UgxAmount } from '@/lib/domain/money';
 import {
   assertScheduleInvariants,
+  COLLECTION_ROUNDING_UGX,
   disbursementBusinessDate,
   generateRepaymentSchedule,
   INSTALLMENT_DATE_STATE_LABELS,
@@ -38,6 +39,7 @@ import {
   installmentDateState,
   MAX_SUPPORTED_INTERVAL_DAYS,
   periodWindow,
+  roundUpToCollectionStep,
   SCHEDULE_FAILURE_CODES,
   ScheduleGenerationError,
   type SchedulePeriodInput,
@@ -223,12 +225,16 @@ describe('the three confirmed loans', () => {
     );
 
     it.each([1, 2, 3])(
-      'reconciles every contractual month independently at an interval of %i day(s)',
+      'reconciles every contractual month independently under the per-period allocation, at an interval of %i day(s)',
       (intervalDays) => {
+        // The rules every loan disbursed before the rounding decision was
+        // written by, and the rules a stored schedule is still re-checked
+        // against. See `ScheduleAllocation`.
         const schedule = generateRepaymentSchedule({
           disbursementDate: DISBURSED,
           periods,
           intervalDays,
+          allocation: 'per_period',
         });
 
         for (const contractual of periods) {
@@ -244,11 +250,12 @@ describe('the three confirmed loans', () => {
     );
   });
 
-  it('matches the hand-computed daily schedule for 200,000 over 2 months', () => {
+  it('matches the hand-computed per-period schedule for 200,000 over 2 months', () => {
     const schedule = generateRepaymentSchedule({
       disbursementDate: DISBURSED,
       periods: [period(1, 100_000, 30_000), period(2, 100_000, 15_000)],
       intervalDays: 1,
+      allocation: 'per_period',
     });
 
     // Month 1 window: 10 Oct inclusive to 10 Nov exclusive = 31 days, so a
@@ -300,11 +307,14 @@ describe('the three confirmed loans', () => {
     expect(sumBy(schedule.installments, 'expectedAmount')).toBe(245_000);
   });
 
-  it('gives the third month 31 collections for 600,000 daily, not 30', () => {
+  it('gives the third month 31 collection dates for 600,000 daily, not 30', () => {
+    // The cadence, which is what this is about, so the allocation is held at
+    // the one that writes a collection on every date the cadence offers.
     const schedule = generateRepaymentSchedule({
       disbursementDate: DISBURSED,
       periods: contractFor(600_000, 3),
       intervalDays: 1,
+      allocation: 'per_period',
     });
 
     // 10 Oct–10 Nov = 31 days, 10 Nov–10 Dec = 30, 10 Dec–10 Jan = 31.
@@ -331,6 +341,7 @@ describe('the three confirmed loans', () => {
           disbursementDate: DISBURSED,
           periods,
           intervalDays,
+          allocation: 'per_period',
         }).finalDueDate,
     );
 
@@ -518,6 +529,7 @@ describe('month-end and leap-year disbursements', () => {
       disbursementDate: d('2027-01-31'),
       periods,
       intervalDays: 1,
+      allocation: 'per_period',
     });
 
     expect(schedule.windows.map((window) => window.installmentCount)).toEqual([27, 31]);
@@ -558,6 +570,7 @@ describe('month-end and leap-year disbursements', () => {
       disbursementDate: d('2026-08-31'),
       periods: contractFor(400_000, 2),
       intervalDays: 1,
+      allocation: 'per_period',
     });
 
     // Month 1: 31 Aug inclusive to 30 Sep exclusive — the clamp, because
@@ -582,7 +595,177 @@ describe('month-end and leap-year disbursements', () => {
 // Remainder handling
 // ---------------------------------------------------------------------------
 
-describe('remainder handling', () => {
+// ---------------------------------------------------------------------------
+// The standard rounded collection
+// ---------------------------------------------------------------------------
+
+describe('the standard rounded collection', () => {
+  it('rounds an amount up to the next note', () => {
+    expect(roundUpToCollectionStep(6_017)).toBe(6_500);
+    expect(roundUpToCollectionStep(6_500)).toBe(6_500);
+    expect(roundUpToCollectionStep(6_517)).toBe(7_000);
+    expect(roundUpToCollectionStep(7_001)).toBe(7_500);
+  });
+
+  it('is the step the business collects in', () => {
+    expect(COLLECTION_ROUNDING_UGX).toBe(500);
+  });
+
+  it('is what every collection but the last carries', () => {
+    /*
+      200,000 over one month at 15% is 230,000 across the 30 collection dates
+      between 11 October and 9 November: 7,666.67 a day, so a standard
+      collection of 8,000. Twenty-eight of those is 224,000 and the
+      twenty-ninth carries the remaining 6,000 — so the plan is 29 collections
+      and the thirtieth date is not written, because the loan is paid.
+    */
+    const schedule = generateRepaymentSchedule({
+      disbursementDate: d('2026-10-10'),
+      periods: contractFor(200_000, 1),
+      intervalDays: 1,
+    });
+
+    expect(schedule.allocation).toBe('rounded_flat');
+    expect(schedule.standardInstallment).toBe(8_000);
+    expect(schedule.installments).toHaveLength(29);
+
+    const amounts = schedule.installments.map((row) => row.expectedAmount);
+
+    expect(new Set(amounts.slice(0, -1))).toEqual(new Set([8_000]));
+    expect(amounts.at(-1)).toBe(6_000);
+    expect(sumBy(schedule.installments, 'expectedAmount')).toBe(230_000);
+
+    expect(schedule.firstDueDate).toBe('2026-10-11');
+    expect(schedule.finalDueDate).toBe('2026-11-08');
+  });
+
+  it('spreads interest over the collections rather than gathering it first', () => {
+    // 115,000 over ten collections of 11,500, carrying 15,000 of interest:
+    // 11,500 × 15,000 / 115,000 = 1,500 exactly, so every collection is 1,500
+    // of interest and 10,000 of principal — which is also what the per-period
+    // allocation produced for this loan, and what the payment suites assert.
+    const schedule = generateRepaymentSchedule({
+      disbursementDate: d('2026-10-10'),
+      periods: contractFor(100_000, 1),
+      intervalDays: 3,
+    });
+
+    expect(schedule.installments).toHaveLength(10);
+
+    for (const installment of schedule.installments) {
+      expect(installment.expectedAmount).toBe(11_500);
+      expect(installment.scheduledInterest).toBe(1_500);
+      expect(installment.scheduledPrincipal).toBe(10_000);
+    }
+  });
+
+  it('never collects more than the agreed total, at any cadence or amount', () => {
+    for (const principal of [100_000, 115_000, 200_001, 777_777, 1_250_000]) {
+      for (const termMonths of [1, 2, 3]) {
+        for (const intervalDays of [1, 2, 3, 7]) {
+          const contract = calculateLoan({
+            principal: toUgx(principal),
+            monthlyInterestRateBps: 1_500,
+            termMonths,
+          });
+
+          const schedule = generateRepaymentSchedule({
+            disbursementDate: d('2026-10-10'),
+            periods: contract.periods,
+            intervalDays,
+          });
+
+          const context = `${String(principal)} / ${String(termMonths)}m / ${String(intervalDays)}d`;
+          const standard = schedule.standardInstallment ?? 0;
+          const amounts = schedule.installments.map((row) => row.expectedAmount);
+
+          // The agreed total, to the shilling — the figure that makes the
+          // rounding safe to collect.
+          expect(sumBy(schedule.installments, 'expectedAmount'), context).toBe(
+            contract.totalExpectedRepayment,
+          );
+          expect(standard % COLLECTION_ROUNDING_UGX, context).toBe(0);
+          expect(Math.max(...amounts), context).toBe(standard);
+          expect(Math.min(...amounts), context).toBeGreaterThan(0);
+
+          // Principal and interest are the contract's own, redistributed and
+          // not restated.
+          expect(schedule.totalScheduledPrincipal, context).toBe(contract.principal);
+          expect(schedule.totalScheduledInterest, context).toBe(contract.totalInterest);
+        }
+      }
+    }
+  });
+
+  it('keeps a collection inside the contractual month its date falls in', () => {
+    const schedule = generateRepaymentSchedule({
+      disbursementDate: d('2026-10-10'),
+      periods: contractFor(600_000, 3),
+      intervalDays: 1,
+    });
+
+    // The windows still describe the calendar, and the plan still ends inside
+    // the final one: what the rounding changes is how many of a month's dates
+    // are used, never which month a date belongs to.
+    expect(schedule.windows.map((window) => window.installmentCount)).toEqual([
+      30, 30, 27,
+    ]);
+    expect(schedule.installments.at(-1)?.loanPeriodNumber).toBe(3);
+  });
+
+  it('refuses a plan whose collections are not the standard one', () => {
+    const periods = contractFor(200_000, 1);
+    const sound = generateRepaymentSchedule({
+      disbursementDate: d('2026-10-10'),
+      periods,
+      intervalDays: 1,
+    });
+
+    // A shilling moved from the final collection onto the first: the loan
+    // total still balances, and the standard figure no longer holds.
+    const tampered = {
+      ...sound,
+      installments: sound.installments.map((row, index) => {
+        if (index === 0) {
+          return {
+            ...row,
+            scheduledInterest: toUgx(row.scheduledInterest + 1),
+            expectedAmount: toUgx(row.expectedAmount + 1),
+          };
+        }
+
+        if (index === sound.installments.length - 1) {
+          return {
+            ...row,
+            scheduledPrincipal: toUgx(row.scheduledPrincipal - 1),
+            expectedAmount: toUgx(row.expectedAmount - 1),
+          };
+        }
+
+        return row;
+      }),
+    };
+
+    expect(() => assertScheduleInvariants(tampered, periods)).toThrow(
+      /not the standard collection of 8000/,
+    );
+  });
+
+  it('refuses a standard collection that is not a whole number of notes', () => {
+    const periods = contractFor(200_000, 1);
+    const sound = generateRepaymentSchedule({
+      disbursementDate: d('2026-10-10'),
+      periods,
+      intervalDays: 1,
+    });
+
+    expect(() =>
+      assertScheduleInvariants({ ...sound, standardInstallment: toUgx(8_001) }, periods),
+    ).toThrow(/not a multiple of 500/);
+  });
+});
+
+describe('remainder handling under the per-period allocation', () => {
   it('places a principal remainder on the final collections of its own month', () => {
     // 100,001 over 3 collections: base 33,333, remainder 2, so the last two
     // carry one extra shilling each. 33,333 + 33,334 + 33,334 = 100,001.
@@ -592,6 +775,7 @@ describe('remainder handling', () => {
       // collections: 20 Oct, 30 Oct, 9 Nov.
       periods: [period(1, 100_001, 0)],
       intervalDays: 10,
+      allocation: 'per_period',
     });
 
     expect(schedule.installments).toHaveLength(3);
@@ -607,6 +791,7 @@ describe('remainder handling', () => {
       disbursementDate: d('2026-10-10'),
       periods: [period(1, 0, 1_000)],
       intervalDays: 10,
+      allocation: 'per_period',
     });
 
     expect(schedule.installments.map((row) => row.scheduledInterest)).toEqual([
@@ -625,6 +810,7 @@ describe('remainder handling', () => {
       disbursementDate: d('2026-10-10'),
       periods,
       intervalDays: 10,
+      allocation: 'per_period',
     });
 
     for (const contractual of periods) {
@@ -666,6 +852,7 @@ describe('remainder handling', () => {
       disbursementDate: d('2026-10-10'),
       periods: [period(1, 30_000, 7)],
       intervalDays: 1,
+      allocation: 'per_period',
     });
 
     expect(schedule.installments).toHaveLength(30);
@@ -729,24 +916,46 @@ describe('exact-sum property across generated loans', () => {
         termMonths,
       });
 
+      // Both allocations, every iteration: the one new loans get, and the one
+      // every stored schedule was written by and is still re-checked against.
       const schedule = generateRepaymentSchedule({
         disbursementDate,
         periods: contract.periods,
         intervalDays,
       });
 
+      const legacy = generateRepaymentSchedule({
+        disbursementDate,
+        periods: contract.periods,
+        intervalDays,
+        allocation: 'per_period',
+      });
+
       const context = `principal ${String(principal)}, term ${String(termMonths)}, bps ${String(bps)}, interval ${String(intervalDays)}, disbursed ${disbursementDate}`;
 
-      // The loan total.
-      expect(schedule.totalScheduledAmount, context).toBe(
-        contract.totalExpectedRepayment,
-      );
-      expect(schedule.totalScheduledPrincipal, context).toBe(contract.principal);
-      expect(schedule.totalScheduledInterest, context).toBe(contract.totalInterest);
+      // The loan total, under both.
+      for (const plan of [schedule, legacy]) {
+        expect(plan.totalScheduledAmount, context).toBe(contract.totalExpectedRepayment);
+        expect(plan.totalScheduledPrincipal, context).toBe(contract.principal);
+        expect(plan.totalScheduledInterest, context).toBe(contract.totalInterest);
+      }
 
-      // And every contractual month, independently.
+      // The rounded plan: one standard collection in whole notes, nothing
+      // larger than it, and never more collections than the cadence offers.
+      const standard = schedule.standardInstallment ?? 0;
+      const amounts = schedule.installments.map((row) => row.expectedAmount);
+
+      expect(standard % 500, context).toBe(0);
+      expect(Math.max(...amounts), context).toBe(standard);
+      expect(new Set(amounts.slice(0, -1)).size, context).toBeLessThanOrEqual(1);
+      expect(amounts.at(-1), context).toBeGreaterThan(0);
+      expect(schedule.installments.length, context).toBeLessThanOrEqual(
+        legacy.installments.length,
+      );
+
+      // And every contractual month of the per-period plan, independently.
       for (const contractual of contract.periods) {
-        const rows = schedule.installments.filter(
+        const rows = legacy.installments.filter(
           (row) => row.loanPeriodNumber === contractual.periodNumber,
         );
 
@@ -989,10 +1198,13 @@ describe('refusals', () => {
 describe('assertScheduleInvariants', () => {
   const periods = [period(1, 100_000, 30_000), period(2, 100_000, 15_000)];
 
+  // The per-period allocation, because these tests are about the month-by-month
+  // conservation checks. The rounded allocation's own checks are below.
   const sound = generateRepaymentSchedule({
     disbursementDate: d('2026-10-10'),
     periods,
     intervalDays: 1,
+    allocation: 'per_period',
   });
 
   it('accepts a sound schedule', () => {

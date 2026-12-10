@@ -6,6 +6,8 @@ import { toBusinessDate, type BusinessDate } from '@/lib/domain/datetime';
 import { toUgx, type UgxAmount } from '@/lib/domain/money';
 import {
   assertScheduleInvariants,
+  ROUNDED_FLAT_GENERATOR_VERSION,
+  type ScheduleAllocation,
   isMonthAnchor,
   isRepaymentCadenceKind,
   type MonthAnchor,
@@ -74,6 +76,11 @@ export interface LoanScheduleView {
   readonly header: LoanScheduleHeader;
   readonly installments: readonly LoanInstallment[];
   readonly installmentCount: number;
+  /**
+   * The standard collection — the one figure a collector asks for, every day
+   * but the last.
+   */
+  readonly standardInstallment: UgxAmount;
   readonly firstDueDate: BusinessDate;
   /** The last collection date — the loan's scheduled completion date. */
   readonly finalDueDate: BusinessDate;
@@ -193,6 +200,18 @@ export async function getLoanSchedule(
     header,
     installments,
     installmentCount: installments.length,
+    /*
+      The standard collection: the one figure a collector asks for.
+
+      Read off the plan rather than recomputed, so it is the figure the rows
+      actually carry. Every collection but the last is exactly it, so the
+      largest is it — and on a schedule written before the rounding decision,
+      where the collections vary by a shilling or two, the largest is still
+      the honest answer to "how much a day".
+    */
+    standardInstallment: toUgx(
+      Math.max(...installments.map((row) => row.expectedAmount)),
+    ),
     firstDueDate: first.dueDate,
     finalDueDate: last.dueDate,
     totalScheduledPrincipal,
@@ -232,6 +251,23 @@ export async function verifyStoredSchedule(loanId: string): Promise<string | nul
     return 'The schedule has no collections.';
   }
 
+  /*
+    Which rules this schedule was built under.
+
+    Read from the stored generator version rather than assumed, which is what
+    keeps every agreement already in the book checked by the rules it was
+    actually written by: a loan disbursed before the rounding decision divides
+    each contractual month evenly and reconciles month by month, and a loan
+    disbursed after it collects one standard figure and reconciles at the loan
+    level. Checking the first by the second's rules would report a defect in a
+    sound agreement, and the reverse would miss one.
+  */
+  const allocation: ScheduleAllocation =
+    header.cadenceKind === 'fixed_days' &&
+    header.generatorVersion >= ROUNDED_FLAT_GENERATOR_VERSION
+      ? 'rounded_flat'
+      : 'per_period';
+
   const rebuilt: RepaymentSchedule = {
     installments: installments.map((row): ScheduledInstallment => ({
       installmentNumber: row.installmentNumber,
@@ -247,6 +283,13 @@ export async function verifyStoredSchedule(loanId: string): Promise<string | nul
     cadenceKind: header.cadenceKind,
     intervalDays: header.intervalDays,
     monthAnchor: header.monthAnchor,
+    allocation,
+    // The standard collection, read back off the plan: every collection but
+    // the last is exactly it, so the largest of them is it.
+    standardInstallment:
+      allocation === 'rounded_flat'
+        ? toUgx(Math.max(...installments.map((row) => row.expectedAmount)))
+        : null,
     firstDueDate: first.dueDate,
     finalDueDate: last.dueDate,
     totalScheduledPrincipal: toUgx(
