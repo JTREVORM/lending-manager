@@ -72,7 +72,7 @@ import { toPublicError } from '@/lib/errors';
 
 export interface LoanApplicationResult extends LoanActionResult {
   /** Where the application ended up, when it got that far. */
-  readonly status?: 'pending_approval' | 'approved';
+  readonly status?: 'draft' | 'pending_approval' | 'approved';
 }
 
 /** The fields of one repeated block, with the prefix taken off. */
@@ -120,12 +120,25 @@ export async function submitLoanApplicationAction(
 ): Promise<LoanApplicationResult> {
   let loanId: string | undefined;
 
+  /**
+   * Which button was pressed.
+   *
+   * The screen offers both acts, because both are real: an application taken
+   * at the counter with the borrower present is finished in one go, and one
+   * that is waiting on a guarantor's signature or a copy of an ID is saved
+   * and finished later. "Start application" writes everything that has been
+   * answered — the loan, the guarantors, the security, the document — and
+   * stops before submission, which is what the staged workflow has always
+   * done and what the application page continues.
+   */
+  const draftOnly = form.get('intent') === 'draft';
+
   try {
     // Both capabilities up front: this form does both acts, and finding out
     // after the loan exists that the actor may not submit it would leave a
     // draft nobody asked for.
     const actor = await requirePermission('loans:create');
-    await requirePermission('loans:submit');
+    if (!draftOnly) await requirePermission('loans:submit');
 
     const terms = createLoanSchema.safeParse(plain(form));
 
@@ -158,8 +171,9 @@ export async function submitLoanApplicationAction(
     // B5, preserved: where the product requires supporting documents, the
     // application is not submittable without one. The form marks the field
     // required for the same products, so this is the floor rather than the
-    // first the staff member hears of it.
-    if (product.requires_supporting_documents === true && !hasDocument) {
+    // first the staff member hears of it. A draft is exempt, because filing
+    // the document later is one of the reasons a draft exists.
+    if (!draftOnly && product.requires_supporting_documents === true && !hasDocument) {
       return {
         ok: false,
         message:
@@ -356,6 +370,16 @@ export async function submitLoanApplicationAction(
       form.set('kind', 'supporting');
       form.delete('loanGuarantorId');
       check(await uploadLoanDocumentAction(undefined, form));
+    }
+
+    if (draftOnly) {
+      return {
+        ok: true,
+        loanId,
+        status: 'draft',
+        message:
+          'The application has been saved and given a loan number. Finish it below and submit it when it is complete.',
+      };
     }
 
     const submitted = await submitLoanAction(undefined, form);

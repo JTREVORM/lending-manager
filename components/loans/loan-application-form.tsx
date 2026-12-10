@@ -37,7 +37,7 @@
  * borrower agreed to pay, so the form never does.
  */
 import Link from 'next/link';
-import { useActionState, useMemo, useState } from 'react';
+import { useActionState, useEffect, useMemo, useState } from 'react';
 
 import { FormSection, FullWidth } from '@/components/clients/form-section';
 import { SelectField } from '@/components/clients/select-field';
@@ -92,6 +92,27 @@ export function LoanApplicationForm({
   const [state, action, pending] = useActionState(submitLoanApplicationAction, undefined);
 
   const { formRef, ...answers } = useDynamicFormValues(state);
+
+  /*
+    Where the staff member lands.
+
+    A draft goes to its application page, which is where the rest of it is
+    finished and where the staged workflow has always continued. A submitted
+    application goes to the loan itself, which is where its decision is shown
+    — awaiting approval, or awaiting disbursement where the approval checks
+    passed. A full navigation rather than a router push, so the page is read
+    fresh: the loan it opens was written by this submission.
+  */
+  const destination =
+    state?.ok === true && state.loanId !== undefined
+      ? state.status === 'draft'
+        ? `${ROUTES.loans}/${state.loanId}/application`
+        : `${ROUTES.loans}/${state.loanId}`
+      : null;
+
+  useEffect(() => {
+    if (destination !== null) window.location.assign(destination);
+  }, [destination]);
 
   const initial = products.find((item) => item.isDefault) ?? products[0];
 
@@ -206,6 +227,16 @@ export function LoanApplicationForm({
 
   const approvesOnSubmission = shouldApproveOnSubmission(roles);
   const saved = state?.loanId !== undefined && state.ok !== false;
+
+  const blocked =
+    pending ||
+    saved ||
+    products.length === 0 ||
+    clients.length === 0 ||
+    amountInvalid ||
+    belowMinimum ||
+    aboveMaximum ||
+    rateInvalid;
 
   return (
     <form ref={formRef} action={action} className="min-w-0 space-y-5" noValidate>
@@ -633,21 +664,32 @@ export function LoanApplicationForm({
           No money is released by this form.
         </p>
 
-        <Button
-          type="submit"
-          disabled={
-            pending ||
-            saved ||
-            products.length === 0 ||
-            clients.length === 0 ||
-            amountInvalid ||
-            belowMinimum ||
-            aboveMaximum ||
-            rateInvalid
-          }
-        >
-          {pending ? 'Submitting…' : 'Submit application'}
-        </Button>
+        <div className="flex flex-col gap-3 sm:flex-row-reverse sm:justify-end">
+          <Button type="submit" name="intent" value="submit" disabled={blocked}>
+            {pending ? 'Working…' : 'Submit application'}
+          </Button>
+
+          {/*
+            The other half of the screen's job. An application waiting on a
+            guarantor's signature or a copy of an ID is saved with everything
+            answered so far and finished on its application page, which is
+            what the staged workflow has always done.
+          */}
+          <Button
+            type="submit"
+            name="intent"
+            value="draft"
+            variant="outline"
+            disabled={blocked}
+          >
+            Start application
+          </Button>
+        </div>
+
+        <p className="text-text-muted text-sm">
+          Start application saves what is answered and gives the loan its number; nothing
+          is submitted until it is complete.
+        </p>
       </fieldset>
     </form>
   );
@@ -793,7 +835,7 @@ function GuarantorBlock({
   return (
     <FormSection title={`Guarantor ${String(index + 1)}`}>
       <SelectField
-        label="Guarantor"
+        label="Guarantor type"
         name={`${prefix}kind`}
         defaultValue="client"
         onValueChange={(value) => {
@@ -807,7 +849,7 @@ function GuarantorBlock({
 
       {kind === 'client' ? (
         <SelectField
-          label="Which client"
+          label="Guarantor from the register"
           name={`${prefix}guarantorClientId`}
           defaultValue=""
           onValueChange={(value) => {
