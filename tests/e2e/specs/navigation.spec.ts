@@ -431,12 +431,12 @@ test.describe('the desktop rail', () => {
       },
       { path: '/reports/aging', opens: 'Branch Network', entry: 'Branch Portfolio' },
       {
-        path: '/settings?section=branches',
+        path: '/settings/branches',
         opens: 'Branch Network',
         entry: 'Branches',
       },
       {
-        path: '/settings?section=finance',
+        path: '/settings/finance',
         opens: 'Administration',
         entry: 'Finance Settings',
       },

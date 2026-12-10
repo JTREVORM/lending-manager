@@ -1,5 +1,9 @@
 import { FilterChips, type FilterChip } from '@/components/agency/filter-chips';
-import { canonicalDestination } from '@/lib/architecture/navigation';
+import {
+  canonicalDestination,
+  originalPath,
+  pageSearch,
+} from '@/lib/architecture/navigation';
 import {
   AGENCY_MODULE_META,
   AGENCY_SECTION_GROUPS,
@@ -64,7 +68,13 @@ export function AgencyModuleNav({
   readonly search: string;
   readonly className?: string;
 }) {
-  const current = new URLSearchParams(search);
+  // On a dedicated address the module and the section are part of the page's
+  // identity rather than of the request's query, so they are put back before
+  // anything is read from it: `/agency/workspaces/banking/reports/commission`
+  // is the same screen as `/agency/reports?module=banking&section=commission`,
+  // and both have to mark the same chip.
+  const base = originalPath(pathname);
+  const current = pageSearch(pathname, new URLSearchParams(search));
   const agencyModule = moduleFromParams({
     module: current.get('module') ?? undefined,
     scope: current.get('scope') ?? undefined,
@@ -82,7 +92,7 @@ export function AgencyModuleNav({
   // what distinguish the Reports chips from each other; `module` is carried on
   // most links and is the same on all of them, so it is not compared.
   const matches = (href: string): boolean => {
-    if (navPath(href) !== pathname) return false;
+    if (navPath(href) !== base) return false;
     const want = new Map(navQuery(href));
     for (const key of ['section', 'scope', 'category'] as const) {
       if ((want.get(key) ?? '') !== (current.get(key) ?? '')) return false;
