@@ -1,4 +1,5 @@
 import { AlertTriangle } from 'lucide-react';
+import { RegisterPage } from '@/components/ui/register-page';
 import { OverdueList } from '@/components/delinquency/overdue-list';
 import { PageHeader } from '@/components/ui/page-header';
 import { ROUTES } from '@/config/app';
@@ -34,7 +35,7 @@ export const metadata = { title: 'Overdue' };
  * surprise nobody asked for. The figures here are honest about which charges
  * exist and which are due to be made.
  */
-export default async function OverduePage({
+async function OverduePage({
   searchParams,
 }: {
   readonly searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -91,4 +92,20 @@ export default async function OverduePage({
       />
     </div>
   );
+}
+
+/*
+ * The register layout.
+ *
+ * `RegisterPage` recomposes what this page returns into the shape every
+ * register in the application now shares — banner, page-scoped counts, then
+ * one panel holding the actions, the filters, the table, the count and the
+ * pagination. It is applied here, around the page's own output, rather than
+ * inside the return above: the page keeps deciding what it shows, who may see
+ * it and what it queries, and this decides only how those parts are arranged.
+ */
+export default async function OverduePageRegister(
+  props: Parameters<typeof OverduePage>[0],
+) {
+  return <RegisterPage>{await OverduePage(props)}</RegisterPage>;
 }

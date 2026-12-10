@@ -5,6 +5,7 @@ import {
   type CategoryField as RegistryField,
   type Choice,
 } from '@/components/agency/category-forms';
+import { RegisterPage } from '@/components/ui/register-page';
 import { AgencyReadError } from '@/components/agency/read-failure';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -167,7 +168,7 @@ function changePhrase(entry: PaymentRegistryRevision): string {
  * a retired cash kind keeps reporting its balance on the cash position for as
  * long as a branch holds money under it. §8. What stops is new use.
  */
-export default async function PaymentRegistriesPage() {
+async function PaymentRegistriesPage() {
   await guardPermission(ROUTES.paymentRegistries, 'finance:settings');
 
   const [kinds, channels, history, accounts, accountFloors] = await Promise.all([
@@ -1000,4 +1001,18 @@ export default async function PaymentRegistriesPage() {
       </Card>
     </div>
   );
+}
+
+/*
+ * The register layout.
+ *
+ * `RegisterPage` recomposes what this page returns into the shape every
+ * register in the application now shares — banner, page-scoped counts, then
+ * one panel holding the actions, the filters, the table, the count and the
+ * pagination. It is applied here, around the page's own output, rather than
+ * inside the return above: the page keeps deciding what it shows, who may see
+ * it and what it queries, and this decides only how those parts are arranged.
+ */
+export default async function PaymentRegistriesPageRegister() {
+  return <RegisterPage>{await PaymentRegistriesPage()}</RegisterPage>;
 }

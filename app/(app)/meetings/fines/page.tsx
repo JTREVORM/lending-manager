@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { Scale } from 'lucide-react';
 
+import { RegisterPage } from '@/components/ui/register-page';
 import { Card } from '@/components/ui/card';
 import { DataTable, TableCell, TableHead, TableRow } from '@/components/ui/data-table';
 import { DateValue } from '@/components/ui/data-value';
@@ -12,7 +13,7 @@ import { createSupabaseServerClient } from '@/lib/supabase/server';
 
 export const metadata = { title: 'Meeting fines' };
 
-export default async function MeetingFinesPage() {
+async function MeetingFinesPage() {
   await guardPermission('/meetings/fines', 'fines:view');
   const db = await createSupabaseServerClient();
   const [register, summary] = await Promise.all([
@@ -152,4 +153,18 @@ export default async function MeetingFinesPage() {
       </Card>
     </div>
   );
+}
+
+/*
+ * The register layout.
+ *
+ * `RegisterPage` recomposes what this page returns into the shape every
+ * register in the application now shares — banner, page-scoped counts, then
+ * one panel holding the actions, the filters, the table, the count and the
+ * pagination. It is applied here, around the page's own output, rather than
+ * inside the return above: the page keeps deciding what it shows, who may see
+ * it and what it queries, and this decides only how those parts are arranged.
+ */
+export default async function MeetingFinesPageRegister() {
+  return <RegisterPage>{await MeetingFinesPage()}</RegisterPage>;
 }

@@ -1,5 +1,6 @@
 import { Layers, Landmark, Smartphone } from 'lucide-react';
 
+import { RegisterPage } from '@/components/ui/register-page';
 import { CategoryForm, type Choice } from '@/components/agency/category-forms';
 import { AgencyReadError } from '@/components/agency/read-failure';
 import { Alert } from '@/components/ui/alert';
@@ -146,7 +147,7 @@ function modelsPhrase(category: AgencyProviderCategoryRow): string {
  * category, their float, their commission and their transactions, and every
  * historical row stays in every report. What stops is registration.
  */
-export default async function AgencyProviderCategoriesPage({
+async function AgencyProviderCategoriesPage({
   searchParams,
 }: {
   readonly searchParams: Promise<ParamRecord>;
@@ -675,4 +676,20 @@ export default async function AgencyProviderCategoriesPage({
       </Card>
     </div>
   );
+}
+
+/*
+ * The register layout.
+ *
+ * `RegisterPage` recomposes what this page returns into the shape every
+ * register in the application now shares — banner, page-scoped counts, then
+ * one panel holding the actions, the filters, the table, the count and the
+ * pagination. It is applied here, around the page's own output, rather than
+ * inside the return above: the page keeps deciding what it shows, who may see
+ * it and what it queries, and this decides only how those parts are arranged.
+ */
+export default async function AgencyProviderCategoriesPageRegister(
+  props: Parameters<typeof AgencyProviderCategoriesPage>[0],
+) {
+  return <RegisterPage>{await AgencyProviderCategoriesPage(props)}</RegisterPage>;
 }

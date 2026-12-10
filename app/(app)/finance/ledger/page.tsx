@@ -1,5 +1,6 @@
 import { ScrollText } from 'lucide-react';
 
+import { RegisterPage } from '@/components/ui/register-page';
 import { DataTable, TableCell, TableHead, TableRow } from '@/components/ui/data-table';
 import { DateValue } from '@/components/ui/data-value';
 import { EmptyTableRow } from '@/components/ui/states';
@@ -24,7 +25,7 @@ export const metadata = { title: 'General ledger' };
  * Narrowed by account through the query string, which is what the balance
  * cards link into.
  */
-export default async function GeneralLedgerPage({
+async function GeneralLedgerPage({
   searchParams,
 }: {
   readonly searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -159,4 +160,20 @@ export default async function GeneralLedgerPage({
       </DataTable>
     </div>
   );
+}
+
+/*
+ * The register layout.
+ *
+ * `RegisterPage` recomposes what this page returns into the shape every
+ * register in the application now shares — banner, page-scoped counts, then
+ * one panel holding the actions, the filters, the table, the count and the
+ * pagination. It is applied here, around the page's own output, rather than
+ * inside the return above: the page keeps deciding what it shows, who may see
+ * it and what it queries, and this decides only how those parts are arranged.
+ */
+export default async function GeneralLedgerPageRegister(
+  props: Parameters<typeof GeneralLedgerPage>[0],
+) {
+  return <RegisterPage>{await GeneralLedgerPage(props)}</RegisterPage>;
 }

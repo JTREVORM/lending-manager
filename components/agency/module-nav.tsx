@@ -1,4 +1,5 @@
 import { FilterChips, type FilterChip } from '@/components/agency/filter-chips';
+import { canonicalDestination } from '@/lib/architecture/navigation';
 import {
   AGENCY_MODULE_META,
   AGENCY_SECTION_GROUPS,
@@ -94,7 +95,10 @@ export function AgencyModuleNav({
     chips: sections
       .filter((section) => section.group === group)
       .map((section): FilterChip => ({
-        href: section.href,
+        // The chip points at the section's own address; whether it is the
+        // current one is still decided by the query the request carried, which
+        // is what distinguishes the seven `?section=` views of one screen.
+        href: canonicalDestination(section.href),
         label: section.label,
         active: matches(section.href),
       })),

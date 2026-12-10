@@ -1,5 +1,6 @@
 import { HandCoins } from 'lucide-react';
 
+import { RegisterPage } from '@/components/ui/register-page';
 import { AgencyReadError } from '@/components/agency/read-failure';
 
 import { CommissionSettlementRegister } from '@/components/agency/settlement-registers';
@@ -26,7 +27,7 @@ export const metadata = { title: 'Commission' };
  * between providers, so an account-level total would mix them. Nothing on
  * this page adds a provider's figures up differently from the database.
  */
-export default async function AgencyCommissionPage() {
+async function AgencyCommissionPage() {
   const context = await guardPermission(ROUTES.agencyCommission, 'agency:reports');
 
   const [rows, settlements, accounts] = await Promise.all([
@@ -157,4 +158,18 @@ export default async function AgencyCommissionPage() {
       )}
     </div>
   );
+}
+
+/*
+ * The register layout.
+ *
+ * `RegisterPage` recomposes what this page returns into the shape every
+ * register in the application now shares — banner, page-scoped counts, then
+ * one panel holding the actions, the filters, the table, the count and the
+ * pagination. It is applied here, around the page's own output, rather than
+ * inside the return above: the page keeps deciding what it shows, who may see
+ * it and what it queries, and this decides only how those parts are arranged.
+ */
+export default async function AgencyCommissionPageRegister() {
+  return <RegisterPage>{await AgencyCommissionPage()}</RegisterPage>;
 }

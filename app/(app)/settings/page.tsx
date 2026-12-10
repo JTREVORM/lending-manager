@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardHeader } from '@/components/ui/card';
+import { ScopedSection } from '@/components/ui/scoped-section';
 import { CompanyForm } from '@/components/settings/company-form';
 import { DateValue, PhoneValue } from '@/components/ui/data-value';
 import { FinanceSettingsForm, LendingRulesForm } from '@/components/settings/rules-forms';
@@ -149,7 +150,7 @@ export default async function SettingsPage({
       />
 
       {/* --- 1. Company -------------------------------------------------- */}
-      <section aria-labelledby="company-heading">
+      <ScopedSection headingId="company-heading">
         <SectionHeader
           id="company-heading"
           title="Company"
@@ -226,7 +227,7 @@ export default async function SettingsPage({
             </p>
           </Card>
         )}
-      </section>
+      </ScopedSection>
 
       {/* --- 2. Loan products -------------------------------------------- */}
       <section aria-labelledby="products-heading">
@@ -292,7 +293,7 @@ export default async function SettingsPage({
       </section>
 
       {/* --- 3. Lending rules -------------------------------------------- */}
-      <section aria-labelledby="rules-heading">
+      <ScopedSection headingId="rules-heading">
         <SectionHeader
           id="rules-heading"
           title="Lending rules"
@@ -357,10 +358,10 @@ export default async function SettingsPage({
             </Card>
           </div>
         )}
-      </section>
+      </ScopedSection>
 
       {/* --- 4. Guarantor rules ------------------------------------------ */}
-      <section aria-labelledby="guarantors-heading">
+      <ScopedSection headingId="guarantors-heading">
         <SectionHeader
           id="guarantors-heading"
           title="Guarantor rules"
@@ -406,10 +407,10 @@ export default async function SettingsPage({
             />
           </dl>
         </Card>
-      </section>
+      </ScopedSection>
 
       {/* --- 5. Finance --------------------------------------------------- */}
-      <section aria-labelledby="finance-heading">
+      <ScopedSection headingId="finance-heading">
         <SectionHeader
           id="finance-heading"
           title="Finance"
@@ -489,10 +490,10 @@ export default async function SettingsPage({
             </dl>
           </Card>
         )}
-      </section>
+      </ScopedSection>
 
       {/* --- 6. Branches -------------------------------------------------- */}
-      <section aria-labelledby="branches-heading">
+      <ScopedSection headingId="branches-heading">
         <SectionHeader
           id="branches-heading"
           title="Branches"
@@ -545,10 +546,10 @@ export default async function SettingsPage({
             branches:create capability.
           </p>
         </Card>
-      </section>
+      </ScopedSection>
 
       {/* --- 7. References ------------------------------------------------ */}
-      <section aria-labelledby="references-heading">
+      <ScopedSection headingId="references-heading">
         <SectionHeader
           id="references-heading"
           title="References and repayment cadences"
@@ -616,7 +617,7 @@ export default async function SettingsPage({
             </p>
           </Card>
         </div>
-      </section>
+      </ScopedSection>
 
       {/* --- Who may change what ----------------------------------------- */}
       <section aria-labelledby="editing-heading">

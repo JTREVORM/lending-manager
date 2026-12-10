@@ -1,6 +1,7 @@
 import { Smartphone } from 'lucide-react';
 import Link from 'next/link';
 
+import { RegisterPage } from '@/components/ui/register-page';
 import { AgencyReadError } from '@/components/agency/read-failure';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -39,7 +40,7 @@ export const metadata = { title: 'Mobile Money' };
  * is one screen driven by the provider's own row rather than two screens
  * that would drift apart.
  */
-export default async function AgencyMoneyPage() {
+async function AgencyMoneyPage() {
   await guardPermission(ROUTES.agencyMoney, 'agency:reports');
 
   // Scoped to this module. Both views are scoped by float model rather than
@@ -311,4 +312,18 @@ export default async function AgencyMoneyPage() {
       </Alert>
     </div>
   );
+}
+
+/*
+ * The register layout.
+ *
+ * `RegisterPage` recomposes what this page returns into the shape every
+ * register in the application now shares — banner, page-scoped counts, then
+ * one panel holding the actions, the filters, the table, the count and the
+ * pagination. It is applied here, around the page's own output, rather than
+ * inside the return above: the page keeps deciding what it shows, who may see
+ * it and what it queries, and this decides only how those parts are arranged.
+ */
+export default async function AgencyMoneyPageRegister() {
+  return <RegisterPage>{await AgencyMoneyPage()}</RegisterPage>;
 }

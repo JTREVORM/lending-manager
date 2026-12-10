@@ -1,0 +1,1251 @@
+[
+  {
+    "path": "/clients/active",
+    "base": "/clients",
+    "label": "Active Clients",
+    "module": "Clients",
+    "moduleId": "clients",
+    "fixed": {
+      "status": "active"
+    },
+    "permission": "clients:view",
+    "href": "/clients?status=active"
+  },
+  {
+    "path": "/clients/inactive",
+    "base": "/clients",
+    "label": "Inactive Clients",
+    "module": "Clients",
+    "moduleId": "clients",
+    "fixed": {
+      "status": "inactive"
+    },
+    "permission": "clients:view",
+    "href": "/clients?status=inactive"
+  },
+  {
+    "path": "/clients/suspended",
+    "base": "/clients",
+    "label": "Suspended Clients",
+    "module": "Clients",
+    "moduleId": "clients",
+    "fixed": {
+      "status": "suspended"
+    },
+    "permission": "clients:view",
+    "href": "/clients?status=suspended"
+  },
+  {
+    "path": "/clients/blacklisted",
+    "base": "/clients",
+    "label": "Blacklisted Clients",
+    "module": "Clients",
+    "moduleId": "clients",
+    "fixed": {
+      "status": "blacklisted"
+    },
+    "permission": "clients:view",
+    "href": "/clients?status=blacklisted"
+  },
+  {
+    "path": "/audit/clients-history",
+    "base": "/audit",
+    "label": "Client History",
+    "module": "Clients",
+    "moduleId": "clients",
+    "fixed": {
+      "entity": "client"
+    },
+    "permission": "audit:view",
+    "href": "/audit?entity=client"
+  },
+  {
+    "path": "/membership/active",
+    "base": "/membership",
+    "label": "Active Members",
+    "module": "Membership",
+    "moduleId": "membership",
+    "fixed": {
+      "status": "active"
+    },
+    "permission": "membership:view",
+    "href": "/membership?status=active"
+  },
+  {
+    "path": "/membership/pending",
+    "base": "/membership",
+    "label": "Pending Applications",
+    "module": "Membership",
+    "moduleId": "membership",
+    "fixed": {
+      "status": "pending"
+    },
+    "permission": "membership:view",
+    "href": "/membership?status=pending"
+  },
+  {
+    "path": "/membership/suspended",
+    "base": "/membership",
+    "label": "Suspended Members",
+    "module": "Membership",
+    "moduleId": "membership",
+    "fixed": {
+      "status": "suspended"
+    },
+    "permission": "membership:view",
+    "href": "/membership?status=suspended"
+  },
+  {
+    "path": "/membership/withdrawn",
+    "base": "/membership",
+    "label": "Former Members",
+    "module": "Membership",
+    "moduleId": "membership",
+    "fixed": {
+      "status": "withdrawn"
+    },
+    "permission": "membership:view",
+    "href": "/membership?status=withdrawn"
+  },
+  {
+    "path": "/audit/membership-history",
+    "base": "/audit",
+    "label": "Membership History",
+    "module": "Membership",
+    "moduleId": "membership",
+    "fixed": {
+      "entity": "membership"
+    },
+    "permission": "audit:view",
+    "href": "/audit?entity=membership"
+  },
+  {
+    "path": "/savings/active",
+    "base": "/savings",
+    "label": "Active Accounts",
+    "module": "Member Savings",
+    "moduleId": "savings",
+    "fixed": {
+      "status": "active"
+    },
+    "permission": "savings:view",
+    "href": "/savings?status=active"
+  },
+  {
+    "path": "/savings/dormant",
+    "base": "/savings",
+    "label": "Dormant Accounts",
+    "module": "Member Savings",
+    "moduleId": "savings",
+    "fixed": {
+      "status": "dormant"
+    },
+    "permission": "savings:view",
+    "href": "/savings?status=dormant"
+  },
+  {
+    "path": "/audit/savings-history",
+    "base": "/audit",
+    "label": "Savings History",
+    "module": "Member Savings",
+    "moduleId": "savings",
+    "fixed": {
+      "entity": "savings"
+    },
+    "permission": "audit:view",
+    "href": "/audit?entity=savings"
+  },
+  {
+    "path": "/member-loans/eligible-members",
+    "base": "/member-loans",
+    "label": "Who Can Borrow",
+    "module": "Member Lending",
+    "moduleId": "member_loans",
+    "fixed": {
+      "tab": "members"
+    },
+    "permission": "member_loans:view_eligibility",
+    "href": "/member-loans?tab=members"
+  },
+  {
+    "path": "/member-loans/loans",
+    "base": "/member-loans",
+    "label": "Member Loans",
+    "module": "Member Lending",
+    "moduleId": "member_loans",
+    "fixed": {
+      "tab": "loans"
+    },
+    "permission": "member_loans:view_eligibility",
+    "href": "/member-loans?tab=loans"
+  },
+  {
+    "path": "/member-loans/qualified-members",
+    "base": "/member-loans",
+    "label": "Qualified Members",
+    "module": "Member Lending",
+    "moduleId": "member_loans",
+    "fixed": {
+      "tab": "members",
+      "qualified": "qualified"
+    },
+    "permission": "member_loans:view_eligibility",
+    "href": "/member-loans?tab=members&qualified=qualified"
+  },
+  {
+    "path": "/benefits/claims/submitted",
+    "base": "/benefits/claims",
+    "label": "Awaiting Verification",
+    "module": "Member Benefits",
+    "moduleId": "benefits",
+    "fixed": {
+      "status": "submitted"
+    },
+    "permission": "benefits:view",
+    "requires": ["benefits:assess"],
+    "href": "/benefits/claims?status=submitted"
+  },
+  {
+    "path": "/audit/benefits-history",
+    "base": "/audit",
+    "label": "Benefits History",
+    "module": "Member Benefits",
+    "moduleId": "benefits",
+    "fixed": {
+      "entity": "benefit_claim"
+    },
+    "permission": "audit:view",
+    "href": "/audit?entity=benefit_claim"
+  },
+  {
+    "path": "/meetings/upcoming",
+    "base": "/meetings",
+    "label": "Upcoming Meetings",
+    "module": "Meetings",
+    "moduleId": "meetings",
+    "fixed": {
+      "status": "upcoming"
+    },
+    "permission": "meetings:view",
+    "href": "/meetings?status=upcoming"
+  },
+  {
+    "path": "/meetings/held",
+    "base": "/meetings",
+    "label": "Past Meetings",
+    "module": "Meetings",
+    "moduleId": "meetings",
+    "fixed": {
+      "status": "held"
+    },
+    "permission": "meetings:view",
+    "href": "/meetings?status=held"
+  },
+  {
+    "path": "/loans/draft",
+    "base": "/loans",
+    "label": "Draft Applications",
+    "module": "Loan Management",
+    "moduleId": "loans",
+    "fixed": {
+      "stage": "draft"
+    },
+    "permission": "loans:view",
+    "href": "/loans?stage=draft"
+  },
+  {
+    "path": "/loans/pending-approval",
+    "base": "/loans",
+    "label": "Pending Approval",
+    "module": "Loan Management",
+    "moduleId": "loans",
+    "fixed": {
+      "stage": "pending_approval"
+    },
+    "permission": "loans:view",
+    "href": "/loans?stage=pending_approval"
+  },
+  {
+    "path": "/loans/approved",
+    "base": "/loans",
+    "label": "Approved Loans",
+    "module": "Loan Management",
+    "moduleId": "loans",
+    "fixed": {
+      "stage": "approved"
+    },
+    "permission": "loans:view",
+    "href": "/loans?stage=approved"
+  },
+  {
+    "path": "/loans/awaiting-disbursement",
+    "base": "/loans",
+    "label": "Awaiting Disbursement",
+    "module": "Loan Management",
+    "moduleId": "loans",
+    "fixed": {
+      "stage": "awaiting_disbursement"
+    },
+    "permission": "loans:view",
+    "href": "/loans?stage=awaiting_disbursement"
+  },
+  {
+    "path": "/loans/active",
+    "base": "/loans",
+    "label": "Active Loans",
+    "module": "Loan Management",
+    "moduleId": "loans",
+    "fixed": {
+      "stage": "active"
+    },
+    "permission": "loans:view",
+    "href": "/loans?stage=active"
+  },
+  {
+    "path": "/loans/grace-period",
+    "base": "/loans",
+    "label": "Grace Period",
+    "module": "Loan Management",
+    "moduleId": "loans",
+    "fixed": {
+      "stage": "grace_period"
+    },
+    "permission": "loans:view",
+    "href": "/loans?stage=grace_period"
+  },
+  {
+    "path": "/loans/arrears",
+    "base": "/loans",
+    "label": "Arrears",
+    "module": "Loan Management",
+    "moduleId": "loans",
+    "fixed": {
+      "stage": "arrears"
+    },
+    "permission": "loans:view",
+    "href": "/loans?stage=arrears"
+  },
+  {
+    "path": "/loans/cleared",
+    "base": "/loans",
+    "label": "Cleared Loans",
+    "module": "Loan Management",
+    "moduleId": "loans",
+    "fixed": {
+      "stage": "cleared"
+    },
+    "permission": "loans:view",
+    "href": "/loans?stage=cleared"
+  },
+  {
+    "path": "/loans/rejected",
+    "base": "/loans",
+    "label": "Rejected",
+    "module": "Loan Management",
+    "moduleId": "loans",
+    "fixed": {
+      "stage": "rejected"
+    },
+    "permission": "loans:view",
+    "href": "/loans?stage=rejected"
+  },
+  {
+    "path": "/loans/withdrawn",
+    "base": "/loans",
+    "label": "Cancelled",
+    "module": "Loan Management",
+    "moduleId": "loans",
+    "fixed": {
+      "stage": "withdrawn"
+    },
+    "permission": "loans:view",
+    "href": "/loans?stage=withdrawn"
+  },
+  {
+    "path": "/audit/loans-history",
+    "base": "/audit",
+    "label": "Loan History",
+    "module": "Loan Management",
+    "moduleId": "loans",
+    "fixed": {
+      "entity": "loan"
+    },
+    "permission": "audit:view",
+    "href": "/audit?entity=loan"
+  },
+  {
+    "path": "/reports/collections/today",
+    "base": "/reports/collections",
+    "label": "Today's Collections",
+    "module": "Collections",
+    "moduleId": "collections",
+    "fixed": {
+      "period": "today"
+    },
+    "permission": "reports:view_operational",
+    "requires": ["payments:view"],
+    "href": "/reports/collections?period=today"
+  },
+  {
+    "path": "/payments/reversed",
+    "base": "/payments",
+    "label": "Reversals",
+    "module": "Collections",
+    "moduleId": "collections",
+    "fixed": {
+      "status": "reversed"
+    },
+    "permission": "payments:view",
+    "href": "/payments?status=reversed"
+  },
+  {
+    "path": "/payments/summary/by-method",
+    "base": "/payments/summary",
+    "label": "Collections by Payment Method",
+    "module": "Collections",
+    "moduleId": "collections",
+    "fixed": {
+      "section": "method"
+    },
+    "permission": "payments:view",
+    "href": "/payments/summary?section=method#by-method"
+  },
+  {
+    "path": "/payments/summary/by-staff",
+    "base": "/payments/summary",
+    "label": "Collections by Staff",
+    "module": "Collections",
+    "moduleId": "collections",
+    "fixed": {
+      "section": "staff"
+    },
+    "permission": "payments:view",
+    "href": "/payments/summary?section=staff#by-staff"
+  },
+  {
+    "path": "/payments/summary/by-product",
+    "base": "/payments/summary",
+    "label": "Collections by Loan Product",
+    "module": "Collections",
+    "moduleId": "collections",
+    "fixed": {
+      "section": "product"
+    },
+    "permission": "payments:view",
+    "href": "/payments/summary?section=product#by-product"
+  },
+  {
+    "path": "/recovery/risk",
+    "base": "/recovery",
+    "label": "Risk Monitoring",
+    "module": "Debt & Security",
+    "moduleId": "debt",
+    "fixed": {
+      "view": "risk"
+    },
+    "permission": "recovery:view",
+    "href": "/recovery?view=risk"
+  },
+  {
+    "path": "/recovery/follow-ups",
+    "base": "/recovery",
+    "label": "Follow-Ups",
+    "module": "Debt & Security",
+    "moduleId": "debt",
+    "fixed": {
+      "view": "follow-ups"
+    },
+    "permission": "recovery:view",
+    "href": "/recovery?view=follow-ups"
+  },
+  {
+    "path": "/recovery/promises",
+    "base": "/recovery",
+    "label": "Promise to Pay",
+    "module": "Debt & Security",
+    "moduleId": "debt",
+    "fixed": {
+      "view": "promises"
+    },
+    "permission": "recovery:view",
+    "href": "/recovery?view=promises"
+  },
+  {
+    "path": "/recovery/security",
+    "base": "/recovery",
+    "label": "Collateral / Security",
+    "module": "Debt & Security",
+    "moduleId": "debt",
+    "fixed": {
+      "view": "security"
+    },
+    "permission": "recovery:view",
+    "href": "/recovery?view=security"
+  },
+  {
+    "path": "/agency/workspaces/banking/record",
+    "base": "/agency/record",
+    "label": "Record Transaction",
+    "module": "Agency",
+    "moduleId": "agency",
+    "fixed": {
+      "module": "banking"
+    },
+    "permission": "agency:write",
+    "href": "/agency/record?module=banking"
+  },
+  {
+    "path": "/agency/workspaces/banking/providers",
+    "base": "/agency/providers",
+    "label": "Register Bank",
+    "module": "Agency",
+    "moduleId": "agency",
+    "fixed": {
+      "module": "banking"
+    },
+    "permission": "agency:provider_registration",
+    "href": "/agency/providers?module=banking"
+  },
+  {
+    "path": "/agency/workspaces/banking/reports",
+    "base": "/agency/reports",
+    "label": "Reports",
+    "module": "Agency",
+    "moduleId": "agency",
+    "fixed": {
+      "module": "banking",
+      "scope": "banking"
+    },
+    "permission": "agency:reports",
+    "href": "/agency/reports?module=banking&scope=banking"
+  },
+  {
+    "path": "/agency/workspaces/mobile-money/record",
+    "base": "/agency/record",
+    "label": "Record Transaction",
+    "module": "Agency",
+    "moduleId": "agency",
+    "fixed": {
+      "module": "mobile_money"
+    },
+    "permission": "agency:write",
+    "href": "/agency/record?module=mobile_money"
+  },
+  {
+    "path": "/agency/workspaces/mobile-money/providers",
+    "base": "/agency/providers",
+    "label": "Register Line",
+    "module": "Agency",
+    "moduleId": "agency",
+    "fixed": {
+      "module": "mobile_money"
+    },
+    "permission": "agency:provider_registration",
+    "href": "/agency/providers?module=mobile_money"
+  },
+  {
+    "path": "/agency/workspaces/mobile-money/reports",
+    "base": "/agency/reports",
+    "label": "Reports",
+    "module": "Agency",
+    "moduleId": "agency",
+    "fixed": {
+      "module": "mobile_money",
+      "scope": "mobile_money"
+    },
+    "permission": "agency:reports",
+    "href": "/agency/reports?module=mobile_money&scope=mobile_money"
+  },
+  {
+    "path": "/reports/money-in",
+    "base": "/reports",
+    "label": "Collections Reports",
+    "module": "Reports",
+    "moduleId": "reports",
+    "fixed": {
+      "group": "money-in"
+    },
+    "permission": "reports:view_operational",
+    "requires": ["payments:view"],
+    "href": "/reports?group=money-in"
+  },
+  {
+    "path": "/reports/behind",
+    "base": "/reports",
+    "label": "Arrears & Risk Reports",
+    "module": "Reports",
+    "moduleId": "reports",
+    "fixed": {
+      "group": "behind"
+    },
+    "permission": "reports:view_operational",
+    "requires": ["delinquency:view"],
+    "href": "/reports?group=behind"
+  },
+  {
+    "path": "/reports/book",
+    "base": "/reports",
+    "label": "Loan & Client Reports",
+    "module": "Reports",
+    "moduleId": "reports",
+    "fixed": {
+      "group": "book"
+    },
+    "permission": "reports:view_operational",
+    "requires": ["clients:view"],
+    "href": "/reports?group=book"
+  },
+  {
+    "path": "/reports/security",
+    "base": "/reports",
+    "label": "Security & Guarantee Reports",
+    "module": "Reports",
+    "moduleId": "reports",
+    "fixed": {
+      "group": "security"
+    },
+    "permission": "reports:view_operational",
+    "requires": ["reports:view_financial", "guarantors:view"],
+    "href": "/reports?group=security"
+  },
+  {
+    "path": "/settings/branches",
+    "base": "/settings",
+    "label": "Branches",
+    "module": "Branch Network",
+    "moduleId": "branches",
+    "fixed": {
+      "section": "branches"
+    },
+    "permission": "settings:view",
+    "href": "/settings?section=branches#branches-heading"
+  },
+  {
+    "path": "/finance/branch-cash-position",
+    "base": "/finance",
+    "label": "Branch Cash Position",
+    "module": "Branch Network",
+    "moduleId": "branches",
+    "fixed": {
+      "section": "cash"
+    },
+    "permission": "ledger:view",
+    "href": "/finance?section=cash#cash-position-heading"
+  },
+  {
+    "path": "/payments/summary/by-branch",
+    "base": "/payments/summary",
+    "label": "Branch Performance",
+    "module": "Branch Network",
+    "moduleId": "branches",
+    "fixed": {
+      "section": "branch"
+    },
+    "permission": "payments:view",
+    "href": "/payments/summary?section=branch#by-branch"
+  },
+  {
+    "path": "/settings/lending",
+    "base": "/settings",
+    "label": "Lending Rules",
+    "module": "Administration",
+    "moduleId": "administration",
+    "fixed": {
+      "section": "lending"
+    },
+    "permission": "settings:view",
+    "href": "/settings?section=lending#rules-heading"
+  },
+  {
+    "path": "/settings/guarantors",
+    "base": "/settings",
+    "label": "Guarantor Rules",
+    "module": "Administration",
+    "moduleId": "administration",
+    "fixed": {
+      "section": "guarantors"
+    },
+    "permission": "settings:view",
+    "href": "/settings?section=guarantors#guarantors-heading"
+  },
+  {
+    "path": "/settings/finance",
+    "base": "/settings",
+    "label": "Finance Settings",
+    "module": "Administration",
+    "moduleId": "administration",
+    "fixed": {
+      "section": "finance"
+    },
+    "permission": "settings:view",
+    "href": "/settings?section=finance#finance-heading"
+  },
+  {
+    "path": "/settings/references",
+    "base": "/settings",
+    "label": "Reference Numbers",
+    "module": "Administration",
+    "moduleId": "administration",
+    "fixed": {
+      "section": "references"
+    },
+    "permission": "settings:view",
+    "href": "/settings?section=references#references-heading"
+  },
+  {
+    "path": "/agency/workspaces/banking/cash-banking",
+    "base": "/agency/cash-banking",
+    "label": "Cash banking",
+    "module": "Agency",
+    "moduleId": "agency",
+    "fixed": {
+      "module": "banking"
+    },
+    "permission": "agency:write",
+    "href": "/agency/cash-banking?module=banking"
+  },
+  {
+    "path": "/agency/workspaces/banking/pending",
+    "base": "/agency/pending",
+    "label": "Pending verification",
+    "module": "Agency",
+    "moduleId": "agency",
+    "fixed": {
+      "module": "banking"
+    },
+    "permission": "agency:reports",
+    "href": "/agency/pending?module=banking"
+  },
+  {
+    "path": "/agency/workspaces/banking/history",
+    "base": "/agency/history",
+    "label": "Transaction history",
+    "module": "Agency",
+    "moduleId": "agency",
+    "fixed": {
+      "module": "banking"
+    },
+    "permission": "agency:reports",
+    "href": "/agency/history?module=banking"
+  },
+  {
+    "path": "/agency/workspaces/banking/float/replenish",
+    "base": "/agency/float/replenish",
+    "label": "Float top-ups",
+    "module": "Agency",
+    "moduleId": "agency",
+    "fixed": {
+      "module": "banking"
+    },
+    "permission": "agency:settlements",
+    "href": "/agency/float/replenish?module=banking"
+  },
+  {
+    "path": "/agency/workspaces/banking/transfers",
+    "base": "/agency/transfers",
+    "label": "Account transfers",
+    "module": "Agency",
+    "moduleId": "agency",
+    "fixed": {
+      "module": "banking"
+    },
+    "permission": "agency:float_trade",
+    "href": "/agency/transfers?module=banking"
+  },
+  {
+    "path": "/agency/workspaces/banking/reconciliation/cash",
+    "base": "/agency/reconciliation/cash",
+    "label": "Cash reconciliation",
+    "module": "Agency",
+    "moduleId": "agency",
+    "fixed": {
+      "module": "banking"
+    },
+    "permission": "agency:reconcile",
+    "href": "/agency/reconciliation/cash?module=banking"
+  },
+  {
+    "path": "/agency/workspaces/banking/reconciliation/float",
+    "base": "/agency/reconciliation/float",
+    "label": "Float reconciliation",
+    "module": "Agency",
+    "moduleId": "agency",
+    "fixed": {
+      "module": "banking"
+    },
+    "permission": "agency:reconcile",
+    "href": "/agency/reconciliation/float?module=banking"
+  },
+  {
+    "path": "/agency/workspaces/banking/commission",
+    "base": "/agency/commission",
+    "label": "Commissions",
+    "module": "Agency",
+    "moduleId": "agency",
+    "fixed": {
+      "module": "banking"
+    },
+    "permission": "agency:reports",
+    "href": "/agency/commission?module=banking"
+  },
+  {
+    "path": "/agency/workspaces/banking/payables",
+    "base": "/agency/payables",
+    "label": "Settlements",
+    "module": "Agency",
+    "moduleId": "agency",
+    "fixed": {
+      "module": "banking"
+    },
+    "permission": "agency:reports",
+    "href": "/agency/payables?module=banking"
+  },
+  {
+    "path": "/agency/workspaces/banking/banking/accounts",
+    "base": "/agency/banking/accounts",
+    "label": "Banks & agent accounts",
+    "module": "Agency",
+    "moduleId": "agency",
+    "fixed": {
+      "module": "banking"
+    },
+    "permission": "agency:reports",
+    "href": "/agency/banking/accounts?module=banking"
+  },
+  {
+    "path": "/agency/workspaces/banking/lines",
+    "base": "/agency/lines",
+    "label": "Open an agent account",
+    "module": "Agency",
+    "moduleId": "agency",
+    "fixed": {
+      "module": "banking"
+    },
+    "permission": "agency:providers",
+    "href": "/agency/lines?module=banking"
+  },
+  {
+    "path": "/agency/workspaces/banking/categories",
+    "base": "/agency/categories",
+    "label": "Provider categories",
+    "module": "Agency",
+    "moduleId": "agency",
+    "fixed": {
+      "module": "banking"
+    },
+    "permission": "agency:providers",
+    "href": "/agency/categories?module=banking"
+  },
+  {
+    "path": "/agency/workspaces/banking/staffing",
+    "base": "/agency/staffing",
+    "label": "Account authorisations",
+    "module": "Agency",
+    "moduleId": "agency",
+    "fixed": {
+      "module": "banking"
+    },
+    "permission": "agency:settlements",
+    "href": "/agency/staffing?module=banking"
+  },
+  {
+    "path": "/agency/workspaces/banking/banking",
+    "base": "/agency/banking",
+    "label": "Agent Banking overview",
+    "module": "Agency",
+    "moduleId": "agency",
+    "fixed": {
+      "module": "banking"
+    },
+    "permission": "agency:reports",
+    "href": "/agency/banking?module=banking"
+  },
+  {
+    "path": "/agency/workspaces/banking/reports/transactions",
+    "base": "/agency/reports",
+    "label": "Transaction reports",
+    "module": "Agency",
+    "moduleId": "agency",
+    "fixed": {
+      "module": "banking",
+      "scope": "banking",
+      "section": "transactions"
+    },
+    "permission": "agency:reports",
+    "href": "/agency/reports?module=banking&scope=banking&section=transactions"
+  },
+  {
+    "path": "/agency/workspaces/banking/reports/cash-float",
+    "base": "/agency/reports",
+    "label": "Cash & float reports",
+    "module": "Agency",
+    "moduleId": "agency",
+    "fixed": {
+      "module": "banking",
+      "scope": "banking",
+      "section": "cash-float"
+    },
+    "permission": "agency:reports",
+    "href": "/agency/reports?module=banking&scope=banking&section=cash-float"
+  },
+  {
+    "path": "/agency/workspaces/banking/reports/commission",
+    "base": "/agency/reports",
+    "label": "Commission reports",
+    "module": "Agency",
+    "moduleId": "agency",
+    "fixed": {
+      "module": "banking",
+      "scope": "banking",
+      "section": "commission"
+    },
+    "permission": "agency:reports",
+    "href": "/agency/reports?module=banking&scope=banking&section=commission"
+  },
+  {
+    "path": "/agency/workspaces/banking/reports/settlements",
+    "base": "/agency/reports",
+    "label": "Settlement reports",
+    "module": "Agency",
+    "moduleId": "agency",
+    "fixed": {
+      "module": "banking",
+      "scope": "banking",
+      "section": "settlements"
+    },
+    "permission": "agency:reports",
+    "href": "/agency/reports?module=banking&scope=banking&section=settlements"
+  },
+  {
+    "path": "/agency/workspaces/banking/reports/reconciliation",
+    "base": "/agency/reports",
+    "label": "Reconciliation reports",
+    "module": "Agency",
+    "moduleId": "agency",
+    "fixed": {
+      "module": "banking",
+      "scope": "banking",
+      "section": "reconciliation"
+    },
+    "permission": "agency:reports",
+    "href": "/agency/reports?module=banking&scope=banking&section=reconciliation"
+  },
+  {
+    "path": "/agency/workspaces/banking/reports/performance",
+    "base": "/agency/reports",
+    "label": "Agent performance",
+    "module": "Agency",
+    "moduleId": "agency",
+    "fixed": {
+      "module": "banking",
+      "scope": "banking",
+      "section": "performance"
+    },
+    "permission": "agency:reports",
+    "href": "/agency/reports?module=banking&scope=banking&section=performance"
+  },
+  {
+    "path": "/agency/workspaces/banking/exceptions",
+    "base": "/agency/exceptions",
+    "label": "Audit & exception reports",
+    "module": "Agency",
+    "moduleId": "agency",
+    "fixed": {
+      "module": "banking"
+    },
+    "permission": "agency:reports",
+    "href": "/agency/exceptions?module=banking"
+  },
+  {
+    "path": "/agency/workspaces/banking/reports/export",
+    "base": "/agency/reports",
+    "label": "Export centre",
+    "module": "Agency",
+    "moduleId": "agency",
+    "fixed": {
+      "module": "banking",
+      "scope": "banking",
+      "section": "export"
+    },
+    "permission": "agency:reports",
+    "href": "/agency/reports?module=banking&scope=banking&section=export"
+  },
+  {
+    "path": "/agency/workspaces/mobile-money/cash-banking",
+    "base": "/agency/cash-banking",
+    "label": "Cash banking",
+    "module": "Agency",
+    "moduleId": "agency",
+    "fixed": {
+      "module": "mobile_money"
+    },
+    "permission": "agency:write",
+    "href": "/agency/cash-banking?module=mobile_money"
+  },
+  {
+    "path": "/agency/workspaces/mobile-money/pending",
+    "base": "/agency/pending",
+    "label": "Pending verification",
+    "module": "Agency",
+    "moduleId": "agency",
+    "fixed": {
+      "module": "mobile_money"
+    },
+    "permission": "agency:reports",
+    "href": "/agency/pending?module=mobile_money"
+  },
+  {
+    "path": "/agency/workspaces/mobile-money/history",
+    "base": "/agency/history",
+    "label": "Transaction history",
+    "module": "Agency",
+    "moduleId": "agency",
+    "fixed": {
+      "module": "mobile_money"
+    },
+    "permission": "agency:reports",
+    "href": "/agency/history?module=mobile_money"
+  },
+  {
+    "path": "/agency/workspaces/mobile-money/float/replenish",
+    "base": "/agency/float/replenish",
+    "label": "Float top-ups",
+    "module": "Agency",
+    "moduleId": "agency",
+    "fixed": {
+      "module": "mobile_money"
+    },
+    "permission": "agency:settlements",
+    "href": "/agency/float/replenish?module=mobile_money"
+  },
+  {
+    "path": "/agency/workspaces/mobile-money/transfers",
+    "base": "/agency/transfers",
+    "label": "Account transfers",
+    "module": "Agency",
+    "moduleId": "agency",
+    "fixed": {
+      "module": "mobile_money"
+    },
+    "permission": "agency:float_trade",
+    "href": "/agency/transfers?module=mobile_money"
+  },
+  {
+    "path": "/agency/workspaces/mobile-money/reconciliation/cash",
+    "base": "/agency/reconciliation/cash",
+    "label": "Cash reconciliation",
+    "module": "Agency",
+    "moduleId": "agency",
+    "fixed": {
+      "module": "mobile_money"
+    },
+    "permission": "agency:reconcile",
+    "href": "/agency/reconciliation/cash?module=mobile_money"
+  },
+  {
+    "path": "/agency/workspaces/mobile-money/reconciliation/float",
+    "base": "/agency/reconciliation/float",
+    "label": "Float reconciliation",
+    "module": "Agency",
+    "moduleId": "agency",
+    "fixed": {
+      "module": "mobile_money"
+    },
+    "permission": "agency:reconcile",
+    "href": "/agency/reconciliation/float?module=mobile_money"
+  },
+  {
+    "path": "/agency/workspaces/mobile-money/commission",
+    "base": "/agency/commission",
+    "label": "Commissions",
+    "module": "Agency",
+    "moduleId": "agency",
+    "fixed": {
+      "module": "mobile_money"
+    },
+    "permission": "agency:reports",
+    "href": "/agency/commission?module=mobile_money"
+  },
+  {
+    "path": "/agency/workspaces/mobile-money/payables",
+    "base": "/agency/payables",
+    "label": "Settlements",
+    "module": "Agency",
+    "moduleId": "agency",
+    "fixed": {
+      "module": "mobile_money"
+    },
+    "permission": "agency:reports",
+    "href": "/agency/payables?module=mobile_money"
+  },
+  {
+    "path": "/agency/workspaces/mobile-money/banking/accounts",
+    "base": "/agency/banking/accounts",
+    "label": "Registered lines",
+    "module": "Agency",
+    "moduleId": "agency",
+    "fixed": {
+      "module": "mobile_money"
+    },
+    "permission": "agency:reports",
+    "href": "/agency/banking/accounts?module=mobile_money"
+  },
+  {
+    "path": "/agency/workspaces/mobile-money/lines",
+    "base": "/agency/lines",
+    "label": "Open a line",
+    "module": "Agency",
+    "moduleId": "agency",
+    "fixed": {
+      "module": "mobile_money"
+    },
+    "permission": "agency:providers",
+    "href": "/agency/lines?module=mobile_money"
+  },
+  {
+    "path": "/agency/workspaces/mobile-money/categories",
+    "base": "/agency/categories",
+    "label": "Provider categories",
+    "module": "Agency",
+    "moduleId": "agency",
+    "fixed": {
+      "module": "mobile_money"
+    },
+    "permission": "agency:providers",
+    "href": "/agency/categories?module=mobile_money"
+  },
+  {
+    "path": "/agency/workspaces/mobile-money/staffing",
+    "base": "/agency/staffing",
+    "label": "Line authorisations",
+    "module": "Agency",
+    "moduleId": "agency",
+    "fixed": {
+      "module": "mobile_money"
+    },
+    "permission": "agency:settlements",
+    "href": "/agency/staffing?module=mobile_money"
+  },
+  {
+    "path": "/agency/workspaces/mobile-money/money",
+    "base": "/agency/money",
+    "label": "Mobile Money overview",
+    "module": "Agency",
+    "moduleId": "agency",
+    "fixed": {
+      "module": "mobile_money"
+    },
+    "permission": "agency:reports",
+    "href": "/agency/money?module=mobile_money"
+  },
+  {
+    "path": "/agency/workspaces/mobile-money/reports/transactions",
+    "base": "/agency/reports",
+    "label": "Transaction reports",
+    "module": "Agency",
+    "moduleId": "agency",
+    "fixed": {
+      "module": "mobile_money",
+      "scope": "mobile_money",
+      "section": "transactions"
+    },
+    "permission": "agency:reports",
+    "href": "/agency/reports?module=mobile_money&scope=mobile_money&section=transactions"
+  },
+  {
+    "path": "/agency/workspaces/mobile-money/reports/cash-float",
+    "base": "/agency/reports",
+    "label": "Cash & float reports",
+    "module": "Agency",
+    "moduleId": "agency",
+    "fixed": {
+      "module": "mobile_money",
+      "scope": "mobile_money",
+      "section": "cash-float"
+    },
+    "permission": "agency:reports",
+    "href": "/agency/reports?module=mobile_money&scope=mobile_money&section=cash-float"
+  },
+  {
+    "path": "/agency/workspaces/mobile-money/reports/commission",
+    "base": "/agency/reports",
+    "label": "Commission reports",
+    "module": "Agency",
+    "moduleId": "agency",
+    "fixed": {
+      "module": "mobile_money",
+      "scope": "mobile_money",
+      "section": "commission"
+    },
+    "permission": "agency:reports",
+    "href": "/agency/reports?module=mobile_money&scope=mobile_money&section=commission"
+  },
+  {
+    "path": "/agency/workspaces/mobile-money/reports/settlements",
+    "base": "/agency/reports",
+    "label": "Settlement reports",
+    "module": "Agency",
+    "moduleId": "agency",
+    "fixed": {
+      "module": "mobile_money",
+      "scope": "mobile_money",
+      "section": "settlements"
+    },
+    "permission": "agency:reports",
+    "href": "/agency/reports?module=mobile_money&scope=mobile_money&section=settlements"
+  },
+  {
+    "path": "/agency/workspaces/mobile-money/reports/reconciliation",
+    "base": "/agency/reports",
+    "label": "Reconciliation reports",
+    "module": "Agency",
+    "moduleId": "agency",
+    "fixed": {
+      "module": "mobile_money",
+      "scope": "mobile_money",
+      "section": "reconciliation"
+    },
+    "permission": "agency:reports",
+    "href": "/agency/reports?module=mobile_money&scope=mobile_money&section=reconciliation"
+  },
+  {
+    "path": "/agency/workspaces/mobile-money/reports/performance",
+    "base": "/agency/reports",
+    "label": "Agent performance",
+    "module": "Agency",
+    "moduleId": "agency",
+    "fixed": {
+      "module": "mobile_money",
+      "scope": "mobile_money",
+      "section": "performance"
+    },
+    "permission": "agency:reports",
+    "href": "/agency/reports?module=mobile_money&scope=mobile_money&section=performance"
+  },
+  {
+    "path": "/agency/workspaces/mobile-money/exceptions",
+    "base": "/agency/exceptions",
+    "label": "Audit & exception reports",
+    "module": "Agency",
+    "moduleId": "agency",
+    "fixed": {
+      "module": "mobile_money"
+    },
+    "permission": "agency:reports",
+    "href": "/agency/exceptions?module=mobile_money"
+  },
+  {
+    "path": "/agency/workspaces/mobile-money/reports/export",
+    "base": "/agency/reports",
+    "label": "Export centre",
+    "module": "Agency",
+    "moduleId": "agency",
+    "fixed": {
+      "module": "mobile_money",
+      "scope": "mobile_money",
+      "section": "export"
+    },
+    "permission": "agency:reports",
+    "href": "/agency/reports?module=mobile_money&scope=mobile_money&section=export"
+  }
+]

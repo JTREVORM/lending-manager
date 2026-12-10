@@ -1,7 +1,9 @@
 'use client';
 
+import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 
+import { submoduleForPath } from '@/lib/architecture/navigation';
 import { cn } from '@/lib/utils/cn';
 
 /**
@@ -51,6 +53,7 @@ export function SectionTabs({
 }) {
   const [active, setActive] = useState(initial ?? tabs[0]?.id);
   const ref = useRef<HTMLElement>(null);
+  const dedicated = submoduleForPath(usePathname()) !== undefined;
 
   useEffect(() => {
     const sections = tabs
@@ -74,6 +77,17 @@ export function SectionTabs({
       observer.disconnect();
     };
   }, [tabs]);
+
+  /*
+   * Not on a dedicated page.
+   *
+   * This control lists the views of a screen so a reader can move between them.
+   * On `/settings/lending` or `/recovery/promises` the reader has arrived at one
+   * of those views by name, from the rail: the row would be offering them a
+   * choice the address has already made, and the rail is where that choice now
+   * lives. On the screen's own address it renders exactly as before.
+   */
+  if (dedicated) return null;
 
   return (
     <nav

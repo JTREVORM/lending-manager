@@ -1,3 +1,4 @@
+import { scopeShowsSlice } from '@/lib/architecture/page-scope';
 import { Alert } from '@/components/ui/alert';
 import { Card } from '@/components/ui/card';
 import { MagnitudeChart } from '@/components/charts/magnitude-chart';
@@ -195,6 +196,11 @@ function SliceTable({
   readonly chartTitle: string;
   readonly chartCaption: string;
 }) {
+  // `/payments/summary/by-staff` is this screen's staff slice at its own
+  // address, so the other four do not belong on it. On the screen's own
+  // address every slice renders, as it always has.
+  if (!scopeShowsSlice(id)) return null;
+
   if (slices.length === 0) {
     return (
       <Card className="min-w-0">

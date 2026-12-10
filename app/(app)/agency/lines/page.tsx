@@ -7,6 +7,7 @@ import {
   CommissionSourceForm,
   ServiceLimitForm,
 } from '@/components/agency/agent-line-forms';
+import { RegisterPage } from '@/components/ui/register-page';
 import { AgencyReadError } from '@/components/agency/read-failure';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -82,7 +83,7 @@ export async function generateMetadata({
  * and the screen says the check could not be made — not that the line is
  * clear, which is the failure mode this project has hunted since Phase 19.
  */
-export default async function AgencyAgentLinesPage({
+async function AgencyAgentLinesPage({
   searchParams,
 }: {
   readonly searchParams: Promise<ParamRecord>;
@@ -321,4 +322,20 @@ export default async function AgencyAgentLinesPage({
       {providers.ok ? <CommissionSourceForm providers={moduleProviders} /> : null}
     </div>
   );
+}
+
+/*
+ * The register layout.
+ *
+ * `RegisterPage` recomposes what this page returns into the shape every
+ * register in the application now shares — banner, page-scoped counts, then
+ * one panel holding the actions, the filters, the table, the count and the
+ * pagination. It is applied here, around the page's own output, rather than
+ * inside the return above: the page keeps deciding what it shows, who may see
+ * it and what it queries, and this decides only how those parts are arranged.
+ */
+export default async function AgencyAgentLinesPageRegister(
+  props: Parameters<typeof AgencyAgentLinesPage>[0],
+) {
+  return <RegisterPage>{await AgencyAgentLinesPage(props)}</RegisterPage>;
 }

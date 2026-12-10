@@ -1,6 +1,7 @@
 import { CalendarDays } from 'lucide-react';
 import Link from 'next/link';
 
+import { RegisterPage } from '@/components/ui/register-page';
 import { MeetingRegister } from '@/components/meetings/meeting-register';
 import { MeetingActionBadge } from '@/components/meetings/meeting-badges';
 import { Card } from '@/components/ui/card';
@@ -40,7 +41,7 @@ export const metadata = { title: 'Meetings' };
  * Both are omitted when empty rather than shown as a zero: an empty
  * commitments panel is not information, and the list below is the page.
  */
-export default async function MeetingsPage({
+async function MeetingsPage({
   searchParams,
 }: {
   readonly searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -162,4 +163,20 @@ export default async function MeetingsPage({
       />
     </div>
   );
+}
+
+/*
+ * The register layout.
+ *
+ * `RegisterPage` recomposes what this page returns into the shape every
+ * register in the application now shares — banner, page-scoped counts, then
+ * one panel holding the actions, the filters, the table, the count and the
+ * pagination. It is applied here, around the page's own output, rather than
+ * inside the return above: the page keeps deciding what it shows, who may see
+ * it and what it queries, and this decides only how those parts are arranged.
+ */
+export default async function MeetingsPageRegister(
+  props: Parameters<typeof MeetingsPage>[0],
+) {
+  return <RegisterPage>{await MeetingsPage(props)}</RegisterPage>;
 }

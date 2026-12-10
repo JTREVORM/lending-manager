@@ -1,5 +1,6 @@
 import { Banknote } from 'lucide-react';
 
+import { RegisterPage } from '@/components/ui/register-page';
 import { AgencyReadError } from '@/components/agency/read-failure';
 
 import {
@@ -31,7 +32,7 @@ export const metadata = { title: 'Physical cash reconciliation' };
  * anything. That refusal is the database's; this screen only spares the
  * officer from walking into it.
  */
-export default async function AgencyCashReconciliationPage() {
+async function AgencyCashReconciliationPage() {
   const context = await guardPermission(ROUTES.agencyCashCount, 'agency:reconcile');
 
   const [rows, accounts] = await Promise.all([
@@ -82,4 +83,18 @@ export default async function AgencyCashReconciliationPage() {
       )}
     </div>
   );
+}
+
+/*
+ * The register layout.
+ *
+ * `RegisterPage` recomposes what this page returns into the shape every
+ * register in the application now shares — banner, page-scoped counts, then
+ * one panel holding the actions, the filters, the table, the count and the
+ * pagination. It is applied here, around the page's own output, rather than
+ * inside the return above: the page keeps deciding what it shows, who may see
+ * it and what it queries, and this decides only how those parts are arranged.
+ */
+export default async function AgencyCashReconciliationPageRegister() {
+  return <RegisterPage>{await AgencyCashReconciliationPage()}</RegisterPage>;
 }

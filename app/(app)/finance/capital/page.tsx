@@ -1,5 +1,6 @@
 import { PiggyBank } from 'lucide-react';
 
+import { RegisterPage } from '@/components/ui/register-page';
 import { CapitalRegister } from '@/components/finance/capital-register';
 import { PageHeader } from '@/components/ui/page-header';
 import { ROUTES } from '@/config/app';
@@ -58,7 +59,7 @@ export const metadata = { title: 'Capital introduced' };
  * two cases apart; `capital_sole_authorized_officer()` is the database
  * asking it again, which is what actually decides.
  */
-export default async function CapitalPage() {
+async function CapitalPage() {
   const context = await guardPermission(ROUTES.capital, 'capital:view');
 
   const [fundings, accounts, capitalAccounts, otherVerifiers, otherReversers] =
@@ -126,4 +127,18 @@ export default async function CapitalPage() {
       />
     </>
   );
+}
+
+/*
+ * The register layout.
+ *
+ * `RegisterPage` recomposes what this page returns into the shape every
+ * register in the application now shares — banner, page-scoped counts, then
+ * one panel holding the actions, the filters, the table, the count and the
+ * pagination. It is applied here, around the page's own output, rather than
+ * inside the return above: the page keeps deciding what it shows, who may see
+ * it and what it queries, and this decides only how those parts are arranged.
+ */
+export default async function CapitalPageRegister() {
+  return <RegisterPage>{await CapitalPage()}</RegisterPage>;
 }

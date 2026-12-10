@@ -1,4 +1,5 @@
 import { FilterChips } from '@/components/agency/filter-chips';
+import { canonicalDestination } from '@/lib/architecture/navigation';
 import { Card, CardHeader } from '@/components/ui/card';
 import { ROUTES } from '@/config/app';
 import { REPORT_PERIOD_LABELS, REPORT_PERIODS } from '@/lib/domain/reporting';
@@ -49,7 +50,7 @@ export function AgencyReportFilters({
         <FilterChips
           label="Report"
           options={AGENCY_REPORT_SECTIONS.map((section) => ({
-            href: agencyReportHref(filter, section),
+            href: canonicalDestination(agencyReportHref(filter, section)),
             label: AGENCY_REPORT_SECTION_META[section].label,
             active: filter.section === section,
           }))}
@@ -58,7 +59,9 @@ export function AgencyReportFilters({
         <FilterChips
           label="Business"
           options={AGENCY_REPORT_SCOPES.map((scope) => ({
-            href: `${ROUTES.agencyReports}${agencyReportQuery(filter, { scope, provider: null })}`,
+            href: canonicalDestination(
+              `${ROUTES.agencyReports}${agencyReportQuery(filter, { scope, provider: null })}`,
+            ),
             label: AGENCY_SCOPE_LABELS[scope],
             active: filter.providerCode === null && filter.scope === scope,
           }))}
@@ -69,12 +72,16 @@ export function AgencyReportFilters({
             label="Provider"
             options={[
               {
-                href: `${ROUTES.agencyReports}${agencyReportQuery(filter, { provider: null })}`,
+                href: canonicalDestination(
+                  `${ROUTES.agencyReports}${agencyReportQuery(filter, { provider: null })}`,
+                ),
                 label: 'Every provider',
                 active: filter.providerCode === null,
               },
               ...providers.map((provider) => ({
-                href: `${ROUTES.agencyReports}${agencyReportQuery(filter, { provider: provider.code })}`,
+                href: canonicalDestination(
+                  `${ROUTES.agencyReports}${agencyReportQuery(filter, { provider: provider.code })}`,
+                ),
                 label: provider.name,
                 active: filter.providerCode === provider.code,
               })),
@@ -86,14 +93,16 @@ export function AgencyReportFilters({
           label="Period"
           options={REPORT_PERIODS.filter((period) => period !== 'custom').map(
             (period) => ({
-              href: `${ROUTES.agencyReports}?${new URLSearchParams({
-                ...(filter.section === 'overview' ? {} : { section: filter.section }),
-                ...(filter.scope === 'all' ? {} : { scope: filter.scope }),
-                ...(filter.providerCode === null
-                  ? {}
-                  : { provider: filter.providerCode }),
-                period,
-              }).toString()}`,
+              href: canonicalDestination(
+                `${ROUTES.agencyReports}?${new URLSearchParams({
+                  ...(filter.section === 'overview' ? {} : { section: filter.section }),
+                  ...(filter.scope === 'all' ? {} : { scope: filter.scope }),
+                  ...(filter.providerCode === null
+                    ? {}
+                    : { provider: filter.providerCode }),
+                  period,
+                }).toString()}`,
+              ),
               label: REPORT_PERIOD_LABELS[period],
               active: filter.period === period,
             }),

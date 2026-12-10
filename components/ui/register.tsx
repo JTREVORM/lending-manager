@@ -3,6 +3,11 @@
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useTransition, type ReactNode } from 'react';
 
+import {
+  canonicalDestination,
+  originalPath,
+  pageSearch,
+} from '@/lib/architecture/navigation';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -42,12 +47,30 @@ function useQueryFilters(): {
   const searchParams = useSearchParams();
   const [isPending, startTransition] = useTransition();
 
+  /*
+    Writes the new filter state as an address.
+
+    On a screen's own address this is what it always was: set the parameter,
+    replace the URL. On a dedicated page it has to do slightly more, because
+    the page re-applies its own filter after the query string is read — so
+    setting `?status=suspended` on `/clients/active` would change the URL and
+    show the same rows, which is a control that looks alive and does nothing.
+
+    So the state is assembled against the original screen's address, with this
+    page's fixed filters included, and the result is canonicalised: picking
+    "Suspended" on `/clients/active` lands on `/clients/suspended`, and
+    picking a value that has no page of its own lands on the screen itself
+    with that filter in the query. Either way the reader's search term and page
+    number survive, because canonicalising only removes the parameters the
+    destination is named for.
+  */
   function write(mutate: (params: URLSearchParams) => void): void {
-    const next = new URLSearchParams(searchParams.toString());
+    const next = pageSearch(pathname, searchParams);
     mutate(next);
     const query = next.toString();
+    const base = originalPath(pathname);
     startTransition(() => {
-      router.replace(query === '' ? pathname : `${pathname}?${query}`);
+      router.replace(canonicalDestination(query === '' ? base : `${base}?${query}`));
     });
   }
 
@@ -116,7 +139,7 @@ export function RegisterFilters({
         : 'sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr]';
 
   return (
-    <Card className="min-w-0 space-y-4 print:hidden">
+    <Card data-register-filters="" className="min-w-0 space-y-4 print:hidden">
       <div className={cn('grid min-w-0 gap-4', columns)}>
         {search === undefined ? null : (
           <div className="min-w-0 space-y-1.5">
@@ -164,7 +187,11 @@ export function RegisterFilters({
       {children}
 
       {summary === undefined ? null : (
-        <div aria-live="polite" className="text-text-muted text-[13px]">
+        <div
+          data-register-count=""
+          aria-live="polite"
+          className="text-text-muted text-[13px]"
+        >
           {isPending ? 'Searching…' : summary}
         </div>
       )}

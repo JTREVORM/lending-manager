@@ -5,6 +5,8 @@ import { useId, useState, type FormEvent } from 'react';
 
 import { SlidersHorizontal } from 'lucide-react';
 
+import { canonicalDestination, originalPath } from '@/lib/architecture/navigation';
+
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { REPORT_PERIODS, REPORT_PERIOD_LABELS } from '@/lib/domain/reporting';
@@ -96,7 +98,18 @@ export function ReportFilters({
       query.set(name, value);
     }
 
-    router.replace(query.size === 0 ? pathname : `${pathname}?${query.toString()}`);
+    /*
+      Assembled against the report's own address and then canonicalised, for
+      the reason `components/ui/register.tsx` gives: a dedicated page re-applies
+      the filter it is named for, so `/reports/collections/today` would ignore a
+      newly chosen period. Canonicalising sends the reader to the page for the
+      period they picked when there is one, and to the report with that period
+      in the query when there is not.
+    */
+    const base = originalPath(pathname);
+    router.replace(
+      canonicalDestination(query.size === 0 ? base : `${base}?${query.toString()}`),
+    );
   };
 
   const hasPeriod = filters.some((filter) => filter.kind === 'period');

@@ -1,5 +1,6 @@
 import { Scale } from 'lucide-react';
 
+import { RegisterPage } from '@/components/ui/register-page';
 import { ReconciliationRegister } from '@/components/finance/registers';
 import { ActionLink, PageHeader } from '@/components/ui/page-header';
 import { Alert } from '@/components/ui/alert';
@@ -19,7 +20,7 @@ export const metadata = { title: 'Reconciliation' };
  * does, it stays visible indefinitely. An unresolved count is surfaced at the
  * top rather than left to be found.
  */
-export default async function ReconciliationPage() {
+async function ReconciliationPage() {
   const context = await guardPermission(ROUTES.reconciliation, 'reconciliation:view');
   const rows = await getReconciliations({ limit: 50 });
 
@@ -55,4 +56,18 @@ export default async function ReconciliationPage() {
       />
     </div>
   );
+}
+
+/*
+ * The register layout.
+ *
+ * `RegisterPage` recomposes what this page returns into the shape every
+ * register in the application now shares — banner, page-scoped counts, then
+ * one panel holding the actions, the filters, the table, the count and the
+ * pagination. It is applied here, around the page's own output, rather than
+ * inside the return above: the page keeps deciding what it shows, who may see
+ * it and what it queries, and this decides only how those parts are arranged.
+ */
+export default async function ReconciliationPageRegister() {
+  return <RegisterPage>{await ReconciliationPage()}</RegisterPage>;
 }

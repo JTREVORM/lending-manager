@@ -1,5 +1,6 @@
 import { ArrowLeftRight } from 'lucide-react';
 
+import { RegisterPage } from '@/components/ui/register-page';
 import { TransferRegister } from '@/components/finance/registers';
 import { ActionLink, PageHeader } from '@/components/ui/page-header';
 import { ROUTES } from '@/config/app';
@@ -18,7 +19,7 @@ export const metadata = { title: 'Transfers' };
  * common error in a hand-kept cash book, and the schema is what makes it
  * unavailable here.
  */
-export default async function TransfersPage() {
+async function TransfersPage() {
   const context = await guardPermission(ROUTES.transfers, 'transfers:view');
   const rows = await getTransfers({ limit: 50 });
 
@@ -43,4 +44,18 @@ export default async function TransfersPage() {
       />
     </div>
   );
+}
+
+/*
+ * The register layout.
+ *
+ * `RegisterPage` recomposes what this page returns into the shape every
+ * register in the application now shares — banner, page-scoped counts, then
+ * one panel holding the actions, the filters, the table, the count and the
+ * pagination. It is applied here, around the page's own output, rather than
+ * inside the return above: the page keeps deciding what it shows, who may see
+ * it and what it queries, and this decides only how those parts are arranged.
+ */
+export default async function TransfersPageRegister() {
+  return <RegisterPage>{await TransfersPage()}</RegisterPage>;
 }

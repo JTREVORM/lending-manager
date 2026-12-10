@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { ArrowLeft, type LucideIcon } from 'lucide-react';
 import type { ComponentProps, ReactNode } from 'react';
 
+import { pageScope } from '@/lib/architecture/page-scope';
 import { cn } from '@/lib/utils/cn';
 
 /**
@@ -81,6 +82,23 @@ export function PageHeader({
 }: PageHeaderProps) {
   const hasActions = primaryAction !== undefined || secondaryActions !== undefined;
 
+  /*
+    On a dedicated page, the banner says what the page is.
+
+    `/clients/active` is the client register with one filter already answered,
+    and the register's own component passes "Clients" and "Client Register" —
+    correct for the screen, and not what a reader who followed "Active
+    Clients" from the rail should be told they are looking at. The dedicated
+    page's own name takes the title and the screen's area becomes the eyebrow,
+    so the rail, the breadcrumb and the banner all say the same three words.
+
+    Only the two strings move. Nothing else about the page changes, and on a
+    screen's own address there is no scope and nothing is overridden.
+  */
+  const scope = pageScope();
+  const heading = scope === null ? title : scope.label;
+  const area = scope === null ? eyebrow : scope.module;
+
   return (
     <div className={cn('mb-4 min-w-0 space-y-3', className)}>
       {back !== undefined ? (
@@ -94,20 +112,23 @@ export function PageHeader({
       ) : null}
 
       {/* The banner. `p-5 sm:p-6` is the reference's own padding. */}
-      <div className="page-banner p-5 sm:p-6">
+      <div data-page-banner="" className="page-banner p-5 sm:p-6">
         {/* The eyebrow chip: a translucent white pill with an amber icon,
             naming the area of the business this screen belongs to. */}
-        {eyebrow !== undefined ? (
-          <p className="mb-2 inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-[11px] font-semibold text-blue-100">
+        {area !== undefined ? (
+          <p
+            data-page-eyebrow=""
+            className="mb-2 inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-[11px] font-semibold text-blue-100"
+          >
             {Icon === undefined ? null : (
               <Icon aria-hidden="true" className="size-3.5 text-amber-400" />
             )}
-            {eyebrow}
+            {area}
           </p>
         ) : null}
 
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <h1 className="t-page-title min-w-0 break-words text-white">{title}</h1>
+        <div data-page-title="" className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <h1 className="t-page-title min-w-0 break-words text-white">{heading}</h1>
           {status}
         </div>
 

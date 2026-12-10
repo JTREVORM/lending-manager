@@ -1,4 +1,5 @@
 import { Users } from 'lucide-react';
+import { RegisterPage } from '@/components/ui/register-page';
 import { ClientDirectory } from '@/components/clients/client-directory';
 import { ActionLink, PageHeader } from '@/components/ui/page-header';
 import { ROUTES } from '@/config/app';
@@ -19,7 +20,7 @@ export const metadata = { title: 'Clients' };
  * capability gets no rows however they ask — and a borrower gets at most their
  * own, through the identity clause rather than through a capability.
  */
-export default async function ClientsPage({
+async function ClientsPage({
   searchParams,
 }: {
   readonly searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -62,4 +63,20 @@ export default async function ClientsPage({
       />
     </div>
   );
+}
+
+/*
+ * The register layout.
+ *
+ * `RegisterPage` recomposes what this page returns into the shape every
+ * register in the application now shares — banner, page-scoped counts, then
+ * one panel holding the actions, the filters, the table, the count and the
+ * pagination. It is applied here, around the page's own output, rather than
+ * inside the return above: the page keeps deciding what it shows, who may see
+ * it and what it queries, and this decides only how those parts are arranged.
+ */
+export default async function ClientsPageRegister(
+  props: Parameters<typeof ClientsPage>[0],
+) {
+  return <RegisterPage>{await ClientsPage(props)}</RegisterPage>;
 }

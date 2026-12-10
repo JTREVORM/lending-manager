@@ -1,6 +1,7 @@
 import { Landmark } from 'lucide-react';
 import Link from 'next/link';
 
+import { RegisterPage } from '@/components/ui/register-page';
 import { AgentAccountTable } from '@/components/agency/agent-accounts';
 import { ProviderReadinessBadge } from '@/components/agency/badges';
 import { AgencyReadError } from '@/components/agency/read-failure';
@@ -49,7 +50,7 @@ export const metadata = { title: 'Agent Banking' };
  * configuration is done and the registration is not. Omitting it would make
  * it indistinguishable from a bank nobody set up.
  */
-export default async function AgentBankingPage() {
+async function AgentBankingPage() {
   await guardPermission(ROUTES.agencyBanking, 'agency:reports');
 
   // Phase 7, F16. This screen used to ask for the `agency_banking` category
@@ -217,4 +218,18 @@ export default async function AgentBankingPage() {
       )}
     </div>
   );
+}
+
+/*
+ * The register layout.
+ *
+ * `RegisterPage` recomposes what this page returns into the shape every
+ * register in the application now shares — banner, page-scoped counts, then
+ * one panel holding the actions, the filters, the table, the count and the
+ * pagination. It is applied here, around the page's own output, rather than
+ * inside the return above: the page keeps deciding what it shows, who may see
+ * it and what it queries, and this decides only how those parts are arranged.
+ */
+export default async function AgentBankingPageRegister() {
+  return <RegisterPage>{await AgentBankingPage()}</RegisterPage>;
 }

@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 
+import { PageBreadcrumb } from '@/components/layout/breadcrumb';
+
 import { CompanyLogo } from '@/components/brand/company-logo';
 import type { AuthContext } from '@/lib/auth/context';
 import { getPortalBranding } from '@/lib/data/company';
@@ -124,6 +126,7 @@ export async function PortalShell({
         id="main-content"
         className="mx-auto w-full max-w-5xl px-4 py-5 pb-24 sm:px-6 md:pb-10"
       >
+        <PageBreadcrumb />
         {children}
       </main>
 

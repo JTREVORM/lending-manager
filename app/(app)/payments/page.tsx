@@ -1,4 +1,5 @@
 import { Receipt } from 'lucide-react';
+import { RegisterPage } from '@/components/ui/register-page';
 import { PaymentRegister } from '@/components/payments/payment-register';
 import { Card } from '@/components/ui/card';
 import { Money } from '@/components/ui/money';
@@ -31,7 +32,7 @@ export const metadata = { title: 'Payments' };
  * it. Showing the subtraction now would be making a judgement this phase has
  * no basis for.
  */
-export default async function PaymentsPage({
+async function PaymentsPage({
   searchParams,
 }: {
   readonly searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -164,4 +165,20 @@ export default async function PaymentsPage({
       </section>
     </div>
   );
+}
+
+/*
+ * The register layout.
+ *
+ * `RegisterPage` recomposes what this page returns into the shape every
+ * register in the application now shares — banner, page-scoped counts, then
+ * one panel holding the actions, the filters, the table, the count and the
+ * pagination. It is applied here, around the page's own output, rather than
+ * inside the return above: the page keeps deciding what it shows, who may see
+ * it and what it queries, and this decides only how those parts are arranged.
+ */
+export default async function PaymentsPageRegister(
+  props: Parameters<typeof PaymentsPage>[0],
+) {
+  return <RegisterPage>{await PaymentsPage(props)}</RegisterPage>;
 }

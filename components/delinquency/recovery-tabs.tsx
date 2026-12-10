@@ -3,6 +3,7 @@
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useTransition } from 'react';
 
+import { canonicalDestination, originalPath } from '@/lib/architecture/navigation';
 import { RECOVERY_VIEWS } from '@/lib/domain/debt-views';
 import { cn } from '@/lib/utils/cn';
 
@@ -36,8 +37,22 @@ export function RecoveryTabs({ view }: { readonly view: string }) {
     params.delete('page');
     params.delete('bucket');
 
+    /*
+      Each view has an address of its own now, so the strip moves between
+      addresses rather than between query strings on one.
+
+      It has to. On `/recovery/promises` the page's fixed `?view=promises` is
+      reapplied after the search params are read, so setting `?view=security`
+      on that path would change the URL and not the page — a control that
+      looks alive and does nothing. Rebuilding the link from the original
+      screen's address and canonicalising it lands on `/recovery/security`,
+      and the same code still works on `/recovery` itself.
+    */
+    const search = params.toString();
+    const base = originalPath(pathname);
+
     startTransition(() => {
-      router.replace(`${pathname}?${params.toString()}`);
+      router.replace(canonicalDestination(`${base}${search ? `?${search}` : ''}`));
     });
   }
 

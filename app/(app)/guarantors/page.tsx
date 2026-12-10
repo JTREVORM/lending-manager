@@ -1,5 +1,6 @@
 import { HeartHandshake } from 'lucide-react';
 
+import { RegisterPage } from '@/components/ui/register-page';
 import { GuarantorDirectory } from '@/components/guarantors/guarantor-directory';
 import { ActionLink, PageHeader } from '@/components/ui/page-header';
 import { ROUTES } from '@/config/app';
@@ -16,7 +17,7 @@ export const metadata = { title: 'Guarantors' };
  * Reachable with `guarantors:view`, which no borrower holds — so this screen
  * does not exist for them at any URL, not merely in their navigation.
  */
-export default async function GuarantorsPage({
+async function GuarantorsPage({
   searchParams,
 }: {
   readonly searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -74,4 +75,20 @@ export default async function GuarantorsPage({
       <GuarantorDirectory page={page} query={filter.query ?? ''} />
     </div>
   );
+}
+
+/*
+ * The register layout.
+ *
+ * `RegisterPage` recomposes what this page returns into the shape every
+ * register in the application now shares — banner, page-scoped counts, then
+ * one panel holding the actions, the filters, the table, the count and the
+ * pagination. It is applied here, around the page's own output, rather than
+ * inside the return above: the page keeps deciding what it shows, who may see
+ * it and what it queries, and this decides only how those parts are arranged.
+ */
+export default async function GuarantorsPageRegister(
+  props: Parameters<typeof GuarantorsPage>[0],
+) {
+  return <RegisterPage>{await GuarantorsPage(props)}</RegisterPage>;
 }

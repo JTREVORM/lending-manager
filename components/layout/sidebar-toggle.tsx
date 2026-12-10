@@ -12,6 +12,7 @@ import {
   type ReactNode,
 } from 'react';
 
+import { PageBreadcrumb } from '@/components/layout/breadcrumb';
 import { cn } from '@/lib/utils/cn';
 
 /**
@@ -228,7 +229,10 @@ export function SidebarToggle({
           'print:ml-0 print:px-0 print:pt-0 print:pb-0',
         )}
       >
-        <div className="mx-auto w-full max-w-[90rem]">{children}</div>
+        <div className="mx-auto w-full max-w-[90rem]">
+          <PageBreadcrumb />
+          {children}
+        </div>
       </main>
     </div>
   );

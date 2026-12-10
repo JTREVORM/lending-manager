@@ -1,5 +1,6 @@
 import { PiggyBank } from 'lucide-react';
 
+import { RegisterPage } from '@/components/ui/register-page';
 import { AgencyReadError } from '@/components/agency/read-failure';
 
 import { ProviderReadinessBadge } from '@/components/agency/badges';
@@ -22,7 +23,7 @@ export const metadata = { title: 'Float and tills' };
  * account, read from `agency_float_balances`. A provider with several tills
  * appears once per till, because they are funded and reconciled separately.
  */
-export default async function AgencyFloatPage() {
+async function AgencyFloatPage() {
   const context = await guardPermission(ROUTES.agencyFloat, 'agency:reports');
   const read = await getAgencyFloatBalances();
 
@@ -133,4 +134,18 @@ export default async function AgencyFloatPage() {
       </DataTable>
     </div>
   );
+}
+
+/*
+ * The register layout.
+ *
+ * `RegisterPage` recomposes what this page returns into the shape every
+ * register in the application now shares — banner, page-scoped counts, then
+ * one panel holding the actions, the filters, the table, the count and the
+ * pagination. It is applied here, around the page's own output, rather than
+ * inside the return above: the page keeps deciding what it shows, who may see
+ * it and what it queries, and this decides only how those parts are arranged.
+ */
+export default async function AgencyFloatPageRegister() {
+  return <RegisterPage>{await AgencyFloatPage()}</RegisterPage>;
 }

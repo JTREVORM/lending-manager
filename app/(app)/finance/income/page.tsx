@@ -1,5 +1,6 @@
 import { Landmark } from 'lucide-react';
 
+import { RegisterPage } from '@/components/ui/register-page';
 import { IncomeRegister } from '@/components/finance/registers';
 import { ActionLink, PageHeader } from '@/components/ui/page-header';
 import { ROUTES } from '@/config/app';
@@ -18,7 +19,7 @@ export const metadata = { title: 'Other income' };
  * Allowing a hand-typed fee into Interest Income would break the Phase 10
  * reconciliation that proves interest income equals interest collected.
  */
-export default async function OtherIncomePage() {
+async function OtherIncomePage() {
   const context = await guardPermission(ROUTES.otherIncome, 'income:view');
   const rows = await getOtherIncome({ limit: 50 });
 
@@ -47,4 +48,18 @@ export default async function OtherIncomePage() {
       </p>
     </div>
   );
+}
+
+/*
+ * The register layout.
+ *
+ * `RegisterPage` recomposes what this page returns into the shape every
+ * register in the application now shares — banner, page-scoped counts, then
+ * one panel holding the actions, the filters, the table, the count and the
+ * pagination. It is applied here, around the page's own output, rather than
+ * inside the return above: the page keeps deciding what it shows, who may see
+ * it and what it queries, and this decides only how those parts are arranged.
+ */
+export default async function OtherIncomePageRegister() {
+  return <RegisterPage>{await OtherIncomePage()}</RegisterPage>;
 }

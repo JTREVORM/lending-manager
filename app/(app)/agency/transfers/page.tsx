@@ -1,5 +1,6 @@
 import { ArrowLeftRight } from 'lucide-react';
 
+import { RegisterPage } from '@/components/ui/register-page';
 import { FloatTradeForm } from '@/components/agency/float-trade-forms';
 import { FloatTradeRegister } from '@/components/agency/float-trade-register';
 import { AgencyReadError } from '@/components/agency/read-failure';
@@ -62,7 +63,7 @@ function readProvider(params: SearchParams): string | null {
  * own account. A screen that worked it out would be a second opinion on a
  * figure the journal settles.
  */
-export default async function AgencyTransfersPage({
+async function AgencyTransfersPage({
   searchParams,
 }: {
   readonly searchParams: Promise<SearchParams>;
@@ -225,4 +226,20 @@ export default async function AgencyTransfersPage({
       </Card>
     </div>
   );
+}
+
+/*
+ * The register layout.
+ *
+ * `RegisterPage` recomposes what this page returns into the shape every
+ * register in the application now shares — banner, page-scoped counts, then
+ * one panel holding the actions, the filters, the table, the count and the
+ * pagination. It is applied here, around the page's own output, rather than
+ * inside the return above: the page keeps deciding what it shows, who may see
+ * it and what it queries, and this decides only how those parts are arranged.
+ */
+export default async function AgencyTransfersPageRegister(
+  props: Parameters<typeof AgencyTransfersPage>[0],
+) {
+  return <RegisterPage>{await AgencyTransfersPage(props)}</RegisterPage>;
 }

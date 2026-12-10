@@ -1,5 +1,6 @@
 import { ShieldAlert } from 'lucide-react';
 
+import { RegisterPage } from '@/components/ui/register-page';
 import { Alert } from '@/components/ui/alert';
 import { RetryButton } from '@/components/ui/retry-button';
 import { Card } from '@/components/ui/card';
@@ -57,7 +58,7 @@ export const metadata = { title: 'Debt & Security' };
  * risk view shows. One read serving both is why the chips can afford to say
  * "9" where the loan register's stage tabs deliberately do not.
  */
-export default async function RecoveryPage({
+async function RecoveryPage({
   searchParams,
 }: {
   readonly searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -242,4 +243,20 @@ export default async function RecoveryPage({
       />
     </div>
   );
+}
+
+/*
+ * The register layout.
+ *
+ * `RegisterPage` recomposes what this page returns into the shape every
+ * register in the application now shares — banner, page-scoped counts, then
+ * one panel holding the actions, the filters, the table, the count and the
+ * pagination. It is applied here, around the page's own output, rather than
+ * inside the return above: the page keeps deciding what it shows, who may see
+ * it and what it queries, and this decides only how those parts are arranged.
+ */
+export default async function RecoveryPageRegister(
+  props: Parameters<typeof RecoveryPage>[0],
+) {
+  return <RegisterPage>{await RecoveryPage(props)}</RegisterPage>;
 }

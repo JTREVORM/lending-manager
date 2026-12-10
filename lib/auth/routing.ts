@@ -15,6 +15,7 @@
  */
 
 import { ROUTES } from '@/config/app';
+import { originalPath } from '@/lib/architecture/navigation';
 import type { Permission } from '@/lib/permissions';
 
 /**
@@ -361,6 +362,18 @@ export function isGuardRefusalReason(value: string | null): boolean {
  */
 export function permissionForPath(pathname: string): Permission | null {
   if (isPublicPath(pathname)) return null;
+
+  // A dedicated operational page is one filtered view of an original screen,
+  // so it requires exactly what that screen requires — resolved here, once,
+  // rather than by each caller.
+  //
+  // Prefix matching alone would get most of them right and a few of them
+  // dangerously wrong. `/agency/workspaces/banking/record` is the Agency
+  // module's record-transaction screen, which guards `agency:write`; the
+  // longest prefix that matches the dedicated path is `/agency`, which guards
+  // reading. Asking the table what the page *is* closes that gap for every
+  // one of the hundred and one.
+  pathname = originalPath(pathname);
 
   const match = ROUTE_PERMISSIONS.filter(
     ({ prefix }) =>

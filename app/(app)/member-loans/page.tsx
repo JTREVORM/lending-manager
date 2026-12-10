@@ -1,5 +1,6 @@
 import { HandCoins } from 'lucide-react';
 
+import { RegisterPage } from '@/components/ui/register-page';
 import { MemberEligibilityRegister } from '@/components/member-loans/eligibility-register';
 import { MemberLendingStatus } from '@/components/member-loans/member-lending-status';
 import { MemberLoanRegister } from '@/components/member-loans/member-loan-register';
@@ -53,7 +54,7 @@ export const metadata = { title: 'Member Loans' };
  * banner that announced the whole programme was paralysed would be both untrue
  * and counter-productive — Phase 1's lesson, restated.
  */
-export default async function MemberLoansPage({
+async function MemberLoansPage({
   searchParams,
 }: {
   readonly searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -165,4 +166,20 @@ export default async function MemberLoansPage({
       )}
     </div>
   );
+}
+
+/*
+ * The register layout.
+ *
+ * `RegisterPage` recomposes what this page returns into the shape every
+ * register in the application now shares — banner, page-scoped counts, then
+ * one panel holding the actions, the filters, the table, the count and the
+ * pagination. It is applied here, around the page's own output, rather than
+ * inside the return above: the page keeps deciding what it shows, who may see
+ * it and what it queries, and this decides only how those parts are arranged.
+ */
+export default async function MemberLoansPageRegister(
+  props: Parameters<typeof MemberLoansPage>[0],
+) {
+  return <RegisterPage>{await MemberLoansPage(props)}</RegisterPage>;
 }

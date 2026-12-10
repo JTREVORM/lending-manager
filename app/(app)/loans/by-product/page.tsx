@@ -1,6 +1,7 @@
 import { PackageOpen } from 'lucide-react';
 import Link from 'next/link';
 
+import { RegisterPage } from '@/components/ui/register-page';
 import { Card } from '@/components/ui/card';
 import {
   DataTable,
@@ -32,7 +33,7 @@ export const metadata = { title: 'Loans by product' };
  * one no longer does, and adding either would make this table disagree with
  * the dashboard it will feed in Phase 8.
  */
-export default async function LoansByProductPage() {
+async function LoansByProductPage() {
   await guardPermission(`${ROUTES.loans}/by-product`, 'loans:view');
 
   const rows = await getPortfolioByProduct();
@@ -207,4 +208,18 @@ export default async function LoansByProductPage() {
       )}
     </div>
   );
+}
+
+/*
+ * The register layout.
+ *
+ * `RegisterPage` recomposes what this page returns into the shape every
+ * register in the application now shares — banner, page-scoped counts, then
+ * one panel holding the actions, the filters, the table, the count and the
+ * pagination. It is applied here, around the page's own output, rather than
+ * inside the return above: the page keeps deciding what it shows, who may see
+ * it and what it queries, and this decides only how those parts are arranged.
+ */
+export default async function LoansByProductPageRegister() {
+  return <RegisterPage>{await LoansByProductPage()}</RegisterPage>;
 }

@@ -29,6 +29,28 @@ import {
   type PortalFeatureFlags,
 } from './nav-items';
 
+/**
+ * The module the reader last opened by hand, for as long as this tab lives.
+ *
+ * The rail expires a hand-opened module on navigation and falls back to the
+ * module holding the new page, which is right whenever the reader followed a
+ * link inside the module they opened. It is wrong in the one case that is not
+ * a module at all: open Loans while reading the dashboard, then go back to the
+ * dashboard, and the branch the reader opened closes itself.
+ *
+ * Deliberately outside React state. It is not rendered from — `openModule`
+ * reads it only as the fallback when the URL names no module — so nothing has
+ * to re-render when it changes, and it must survive the unmount that a route
+ * change gives this component. It resets on reload, which is the right
+ * lifetime for a reader's idea of where they are.
+ */
+const lastOpened: { module: NavModuleId | null } = { module: null };
+
+/** Records the reader's choice. Called from the toggle, never during render. */
+function rememberModule(id: NavModuleId | null): void {
+  lastOpened.module = id;
+}
+
 export interface PrimaryNavProps {
   readonly variant: 'sidebar' | 'bottom-bar';
   /**
@@ -215,10 +237,12 @@ function StaffRail({
   } | null>(null);
 
   const chosen = opened !== null && opened.path === pathname ? opened.module : undefined;
-  const openModule = chosen === undefined ? currentModule : chosen;
+  const openModule = chosen === undefined ? (currentModule ?? lastOpened.module) : chosen;
 
   const toggle = (id: NavModuleId): void => {
-    setOpened({ module: openModule === id ? null : id, path: pathname });
+    const next = openModule === id ? null : id;
+    rememberModule(next);
+    setOpened({ module: next, path: pathname });
   };
 
   /*

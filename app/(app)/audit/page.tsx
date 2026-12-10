@@ -1,5 +1,6 @@
 import { ScrollText } from 'lucide-react';
 
+import { RegisterPage } from '@/components/ui/register-page';
 import { AuditLog } from '@/components/audit/audit-log';
 import { Alert } from '@/components/ui/alert';
 import { ReportFilters } from '@/components/reports/report-filters';
@@ -49,7 +50,7 @@ export const metadata = { title: 'Audit trail' };
  * viewer's browser. The same record must read the same way to everybody who
  * opens it, which is the point of an audit trail. §81.
  */
-export default async function AuditPage({
+async function AuditPage({
   searchParams,
 }: {
   readonly searchParams: Promise<ParamRecord>;
@@ -142,4 +143,18 @@ export default async function AuditPage({
       />
     </div>
   );
+}
+
+/*
+ * The register layout.
+ *
+ * `RegisterPage` recomposes what this page returns into the shape every
+ * register in the application now shares — banner, page-scoped counts, then
+ * one panel holding the actions, the filters, the table, the count and the
+ * pagination. It is applied here, around the page's own output, rather than
+ * inside the return above: the page keeps deciding what it shows, who may see
+ * it and what it queries, and this decides only how those parts are arranged.
+ */
+export default async function AuditPageRegister(props: Parameters<typeof AuditPage>[0]) {
+  return <RegisterPage>{await AuditPage(props)}</RegisterPage>;
 }

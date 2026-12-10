@@ -19,11 +19,12 @@ import {
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
+import { canonicalDestination } from '@/lib/architecture/navigation';
 import { ROUTES } from '@/config/app';
 import {
   AGENCY_MODULE_META,
-  agencyModuleEntries,
-  type AgencyModuleEntry,
+  agencyModuleSections,
+  type AgencyModuleSection,
 } from '@/lib/agency/modules';
 import type { Permission } from '@/lib/permissions';
 
@@ -260,7 +261,7 @@ export const BOTTOM_BAR_SLOTS = 4;
  * Reached often enough that opening a module to find it would be a cost.
  */
 export const DASHBOARD_ITEM: NavItem = {
-  href: ROUTES.dashboard,
+  href: canonicalDestination(ROUTES.dashboard),
   label: 'Dashboard',
   shortLabel: 'Home',
   icon: LayoutDashboard,
@@ -280,7 +281,7 @@ export const DASHBOARD_ITEM: NavItem = {
  * is what somebody standing at the counter needs.
  */
 export const NOTIFICATIONS_ITEM: NavItem = {
-  href: ROUTES.notifications,
+  href: canonicalDestination(ROUTES.notifications),
   label: 'Notifications',
   shortLabel: 'Alerts',
   icon: Bell,
@@ -300,17 +301,24 @@ export const NOTIFICATIONS_ITEM: NavItem = {
  * them yet.
  */
 /**
- * One of a module's three §6.1 entries, as a rail row.
+ * One of a module's destinations, as a rail row.
  *
  * The entry itself is declared in `lib/agency/modules.ts`, beside the sections
  * that fold in behind it, so the rail and the in-module navigation are one
  * list read twice rather than two lists maintained separately. All this adds
  * is the delivery phase, which is a property of the rail and not of the
  * module.
+ *
+ * The rail now carries every destination the module offers rather than three
+ * of them. §6.1's three-entry shape existed because the other twenty-four
+ * were `?section=` and `?module=` views of shared screens, and a rail branch
+ * standing in for a tab strip is what it forbade. Each of them is a page in
+ * its own right now, so listing them is listing pages, and `AgencyModuleNav`
+ * still offers them on every screen inside the module.
  */
-function moduleNavItem(entry: AgencyModuleEntry): NavItem {
+function moduleNavItem(entry: AgencyModuleSection): NavItem {
   return {
-    href: entry.href,
+    href: canonicalDestination(entry.href),
     label: entry.label,
     permission: entry.permission,
     ...(entry.requires === undefined ? {} : { requires: entry.requires }),
@@ -325,38 +333,38 @@ export const NAV_MODULES: readonly NavModule[] = [
     icon: Users,
     items: [
       {
-        href: ROUTES.clients,
+        href: canonicalDestination(ROUTES.clients),
         label: 'Client Register',
         permission: 'clients:view',
         phase: 3,
       },
       {
-        href: `${ROUTES.clients}/new`,
+        href: canonicalDestination(`${ROUTES.clients}/new`),
         label: 'New Client',
         permission: 'clients:view',
         requires: ['clients:create'],
         phase: 3,
       },
       {
-        href: `${ROUTES.clients}?status=active`,
+        href: canonicalDestination(`${ROUTES.clients}?status=active`),
         label: 'Active Clients',
         permission: 'clients:view',
         phase: 3,
       },
       {
-        href: `${ROUTES.clients}?status=inactive`,
+        href: canonicalDestination(`${ROUTES.clients}?status=inactive`),
         label: 'Inactive Clients',
         permission: 'clients:view',
         phase: 3,
       },
       {
-        href: `${ROUTES.clients}?status=suspended`,
+        href: canonicalDestination(`${ROUTES.clients}?status=suspended`),
         label: 'Suspended Clients',
         permission: 'clients:view',
         phase: 3,
       },
       {
-        href: `${ROUTES.clients}?status=blacklisted`,
+        href: canonicalDestination(`${ROUTES.clients}?status=blacklisted`),
         label: 'Blacklisted Clients',
         permission: 'clients:view',
         phase: 3,
@@ -364,7 +372,7 @@ export const NAV_MODULES: readonly NavModule[] = [
       {
         // The audit trail filtered to client records: who changed what, and
         // when. The only history of a client this system keeps.
-        href: `${ROUTES.audit}?entity=client`,
+        href: canonicalDestination(`${ROUTES.audit}?entity=client`),
         label: 'Client History',
         permission: 'audit:view',
         phase: 2,
@@ -395,7 +403,7 @@ export const NAV_MODULES: readonly NavModule[] = [
     icon: BadgeCheck,
     items: [
       {
-        href: ROUTES.membership,
+        href: canonicalDestination(ROUTES.membership),
         label: 'Membership Register',
         permission: 'membership:view',
         phase: 21,
@@ -405,32 +413,32 @@ export const NAV_MODULES: readonly NavModule[] = [
         // under `/membership`, so `membership:view` — and `requires` carries
         // what the page itself demands. The rail then offers no entry that
         // would refuse the person who clicks it.
-        href: ROUTES.enrolMember,
+        href: canonicalDestination(ROUTES.enrolMember),
         label: 'Enrol a Member',
         permission: 'membership:view',
         requires: ['membership:create'],
         phase: 22,
       },
       {
-        href: `${ROUTES.membership}?status=active`,
+        href: canonicalDestination(`${ROUTES.membership}?status=active`),
         label: 'Active Members',
         permission: 'membership:view',
         phase: 21,
       },
       {
-        href: `${ROUTES.membership}?status=pending`,
+        href: canonicalDestination(`${ROUTES.membership}?status=pending`),
         label: 'Pending Applications',
         permission: 'membership:view',
         phase: 21,
       },
       {
-        href: `${ROUTES.membership}?status=suspended`,
+        href: canonicalDestination(`${ROUTES.membership}?status=suspended`),
         label: 'Suspended Members',
         permission: 'membership:view',
         phase: 21,
       },
       {
-        href: `${ROUTES.membership}?status=withdrawn`,
+        href: canonicalDestination(`${ROUTES.membership}?status=withdrawn`),
         label: 'Former Members',
         permission: 'membership:view',
         phase: 21,
@@ -448,7 +456,7 @@ export const NAV_MODULES: readonly NavModule[] = [
       // beside the content they move to, where a reader can see all five at
       // once.
       {
-        href: ROUTES.membershipSettings,
+        href: canonicalDestination(ROUTES.membershipSettings),
         label: 'Membership Settings',
         permission: 'membership:view',
         phase: 21,
@@ -458,7 +466,7 @@ export const NAV_MODULES: readonly NavModule[] = [
         // than the one that reads them. A Secretary sees the settings in
         // force on the settings page; the register of every version the
         // business has ever had is an Owner's and an auditor's screen.
-        href: ROUTES.membershipPolicies,
+        href: canonicalDestination(ROUTES.membershipPolicies),
         label: 'Configuration History',
         permission: 'membership_policy:manage',
         phase: 21,
@@ -467,7 +475,7 @@ export const NAV_MODULES: readonly NavModule[] = [
         // The audit trail filtered to membership records: who enrolled whom,
         // who changed a status, and when. The same shape the Clients module
         // gives its own history entry.
-        href: `${ROUTES.audit}?entity=membership`,
+        href: canonicalDestination(`${ROUTES.audit}?entity=membership`),
         label: 'Membership History',
         permission: 'audit:view',
         phase: 21,
@@ -493,25 +501,25 @@ export const NAV_MODULES: readonly NavModule[] = [
     icon: PiggyBank,
     items: [
       {
-        href: ROUTES.savings,
+        href: canonicalDestination(ROUTES.savings),
         label: 'Savings Register',
         permission: 'savings:view',
         phase: 22,
       },
       {
-        href: `${ROUTES.savings}?status=active`,
+        href: canonicalDestination(`${ROUTES.savings}?status=active`),
         label: 'Active Accounts',
         permission: 'savings:view',
         phase: 22,
       },
       {
-        href: `${ROUTES.savings}?status=dormant`,
+        href: canonicalDestination(`${ROUTES.savings}?status=dormant`),
         label: 'Dormant Accounts',
         permission: 'savings:view',
         phase: 22,
       },
       {
-        href: ROUTES.savingsWithdrawals,
+        href: canonicalDestination(ROUTES.savingsWithdrawals),
         label: 'Withdrawal Requests',
         permission: 'savings:approve_withdrawal',
         phase: 22,
@@ -520,7 +528,7 @@ export const NAV_MODULES: readonly NavModule[] = [
         // Who took a deposit, who approved a withdrawal, who reversed what.
         // The same shape the Clients and Membership modules give their own
         // history entries.
-        href: `${ROUTES.audit}?entity=savings`,
+        href: canonicalDestination(`${ROUTES.audit}?entity=savings`),
         label: 'Savings History',
         permission: 'audit:view',
         phase: 22,
@@ -551,25 +559,27 @@ export const NAV_MODULES: readonly NavModule[] = [
     icon: HandCoins,
     items: [
       {
-        href: `${ROUTES.memberLoans}?tab=members`,
+        href: canonicalDestination(`${ROUTES.memberLoans}?tab=members`),
         label: 'Who Can Borrow',
         permission: 'member_loans:view_eligibility',
         phase: 23,
       },
       {
-        href: `${ROUTES.memberLoans}?tab=loans`,
+        href: canonicalDestination(`${ROUTES.memberLoans}?tab=loans`),
         label: 'Member Loans',
         permission: 'member_loans:view_eligibility',
         phase: 23,
       },
       {
-        href: `${ROUTES.memberLoans}?tab=members&qualified=qualified`,
+        href: canonicalDestination(
+          `${ROUTES.memberLoans}?tab=members&qualified=qualified`,
+        ),
         label: 'Qualified Members',
         permission: 'member_loans:view_eligibility',
         phase: 23,
       },
       {
-        href: ROUTES.newMemberLoan,
+        href: canonicalDestination(ROUTES.newMemberLoan),
         label: 'New Application',
         permission: 'member_loans:create',
         phase: 23,
@@ -601,19 +611,19 @@ export const NAV_MODULES: readonly NavModule[] = [
     icon: HeartHandshake,
     items: [
       {
-        href: ROUTES.benefits,
+        href: canonicalDestination(ROUTES.benefits),
         label: 'Benefits Dashboard',
         permission: 'benefits:view',
         phase: 24,
       },
       {
-        href: ROUTES.benefitClaims,
+        href: canonicalDestination(ROUTES.benefitClaims),
         label: 'Claims Register',
         permission: 'benefits:view',
         phase: 24,
       },
       {
-        href: ROUTES.newBenefitClaim,
+        href: canonicalDestination(ROUTES.newBenefitClaim),
         label: 'New Claim',
         permission: 'benefits:view',
         requires: ['benefits:claim'],
@@ -621,32 +631,32 @@ export const NAV_MODULES: readonly NavModule[] = [
       },
       {
         // Claims submitted and waiting for somebody to check the documents.
-        href: `${ROUTES.benefitClaims}?status=submitted`,
+        href: canonicalDestination(`${ROUTES.benefitClaims}?status=submitted`),
         label: 'Awaiting Verification',
         permission: 'benefits:view',
         requires: ['benefits:assess'],
         phase: 24,
       },
       {
-        href: ROUTES.benefitApprovals,
+        href: canonicalDestination(ROUTES.benefitApprovals),
         label: 'Approval Queue',
         permission: 'benefits:approve',
         phase: 24,
       },
       {
-        href: ROUTES.benefitPayments,
+        href: canonicalDestination(ROUTES.benefitPayments),
         label: 'Benefit Payments',
         permission: 'benefits:pay',
         phase: 24,
       },
       {
-        href: ROUTES.benefitReports,
+        href: canonicalDestination(ROUTES.benefitReports),
         label: 'Benefits Reports',
         permission: 'benefits:view',
         phase: 24,
       },
       {
-        href: ROUTES.beneficiaries,
+        href: canonicalDestination(ROUTES.beneficiaries),
         label: 'Beneficiary Register',
         permission: 'beneficiaries:view',
         phase: 24,
@@ -655,7 +665,7 @@ export const NAV_MODULES: readonly NavModule[] = [
         // Who recorded a beneficiary, who verified it, who assessed a claim
         // and who approved it. The same shape the Clients, Membership and
         // Savings modules give their own history entries.
-        href: `${ROUTES.audit}?entity=benefit_claim`,
+        href: canonicalDestination(`${ROUTES.audit}?entity=benefit_claim`),
         label: 'Benefits History',
         permission: 'audit:view',
         phase: 24,
@@ -679,25 +689,25 @@ export const NAV_MODULES: readonly NavModule[] = [
     icon: CalendarDays,
     items: [
       {
-        href: ROUTES.meetings,
+        href: canonicalDestination(ROUTES.meetings),
         label: 'Meetings Calendar',
         permission: 'meetings:view',
         phase: 24,
       },
       {
-        href: `${ROUTES.meetings}?status=upcoming`,
+        href: canonicalDestination(`${ROUTES.meetings}?status=upcoming`),
         label: 'Upcoming Meetings',
         permission: 'meetings:view',
         phase: 24,
       },
       {
-        href: `${ROUTES.meetings}?status=held`,
+        href: canonicalDestination(`${ROUTES.meetings}?status=held`),
         label: 'Past Meetings',
         permission: 'meetings:view',
         phase: 24,
       },
       {
-        href: ROUTES.newMeeting,
+        href: canonicalDestination(ROUTES.newMeeting),
         label: 'Schedule Meeting',
         permission: 'meetings:view',
         requires: ['meetings:manage'],
@@ -715,62 +725,62 @@ export const NAV_MODULES: readonly NavModule[] = [
     icon: Banknote,
     items: [
       {
-        href: ROUTES.loans,
+        href: canonicalDestination(ROUTES.loans),
         label: 'Loan Register',
         permission: 'loans:view',
         phase: 4,
       },
       {
-        href: `${ROUTES.loans}/new`,
+        href: canonicalDestination(`${ROUTES.loans}/new`),
         label: 'New Loan Application',
         permission: 'loans:view',
         requires: ['loans:create'],
         phase: 4,
       },
       {
-        href: `${ROUTES.loans}?stage=draft`,
+        href: canonicalDestination(`${ROUTES.loans}?stage=draft`),
         label: 'Draft Applications',
         permission: 'loans:view',
         phase: 13,
       },
       {
-        href: `${ROUTES.loans}?stage=pending_approval`,
+        href: canonicalDestination(`${ROUTES.loans}?stage=pending_approval`),
         label: 'Pending Approval',
         permission: 'loans:view',
         phase: 13,
       },
       {
-        href: `${ROUTES.loans}?stage=approved`,
+        href: canonicalDestination(`${ROUTES.loans}?stage=approved`),
         label: 'Approved Loans',
         permission: 'loans:view',
         phase: 13,
       },
       {
-        href: `${ROUTES.loans}?stage=awaiting_disbursement`,
+        href: canonicalDestination(`${ROUTES.loans}?stage=awaiting_disbursement`),
         label: 'Awaiting Disbursement',
         permission: 'loans:view',
         phase: 13,
       },
       {
-        href: `${ROUTES.loans}?stage=active`,
+        href: canonicalDestination(`${ROUTES.loans}?stage=active`),
         label: 'Active Loans',
         permission: 'loans:view',
         phase: 13,
       },
       {
-        href: `${ROUTES.loans}?stage=grace_period`,
+        href: canonicalDestination(`${ROUTES.loans}?stage=grace_period`),
         label: 'Grace Period',
         permission: 'loans:view',
         phase: 13,
       },
       {
-        href: `${ROUTES.loans}?stage=arrears`,
+        href: canonicalDestination(`${ROUTES.loans}?stage=arrears`),
         label: 'Arrears',
         permission: 'loans:view',
         phase: 13,
       },
       {
-        href: `${ROUTES.loans}?stage=cleared`,
+        href: canonicalDestination(`${ROUTES.loans}?stage=cleared`),
         label: 'Cleared Loans',
         permission: 'loans:view',
         phase: 13,
@@ -779,13 +789,13 @@ export const NAV_MODULES: readonly NavModule[] = [
         // Two stages, two entries. The workflow distinguishes a decision that
         // went against the applicant from an application they withdrew, and
         // one row cannot point at both.
-        href: `${ROUTES.loans}?stage=rejected`,
+        href: canonicalDestination(`${ROUTES.loans}?stage=rejected`),
         label: 'Rejected',
         permission: 'loans:view',
         phase: 13,
       },
       {
-        href: `${ROUTES.loans}?stage=withdrawn`,
+        href: canonicalDestination(`${ROUTES.loans}?stage=withdrawn`),
         label: 'Cancelled',
         permission: 'loans:view',
         phase: 13,
@@ -793,14 +803,14 @@ export const NAV_MODULES: readonly NavModule[] = [
       {
         // The product breakdown is a monthly management read; the register's
         // own link to it is `prefetch={false}` for the same reason.
-        href: `${ROUTES.loans}/by-product`,
+        href: canonicalDestination(`${ROUTES.loans}/by-product`),
         label: 'Loans by Product',
         permission: 'loans:view',
         phase: 13,
         prefetch: false,
       },
       {
-        href: `${ROUTES.audit}?entity=loan`,
+        href: canonicalDestination(`${ROUTES.audit}?entity=loan`),
         label: 'Loan History',
         permission: 'audit:view',
         phase: 2,
@@ -813,14 +823,14 @@ export const NAV_MODULES: readonly NavModule[] = [
     icon: Receipt,
     items: [
       {
-        href: `${ROUTES.payments}/new`,
+        href: canonicalDestination(`${ROUTES.payments}/new`),
         label: 'Collect Payment',
         permission: 'payments:view',
         requires: ['payments:create'],
         phase: 6,
       },
       {
-        href: ROUTES.payments,
+        href: canonicalDestination(ROUTES.payments),
         label: 'Payment History',
         permission: 'payments:view',
         phase: 6,
@@ -829,20 +839,20 @@ export const NAV_MODULES: readonly NavModule[] = [
         // `period=today` resolves in the *business* timezone, which is why
         // this points at the report rather than at a hand-built date range on
         // the register.
-        href: `${ROUTES.reports}/collections?period=today`,
+        href: canonicalDestination(`${ROUTES.reports}/collections?period=today`),
         label: "Today's Collections",
         permission: 'reports:view_operational',
         requires: ['payments:view'],
         phase: 8,
       },
       {
-        href: `${ROUTES.payments}?status=reversed`,
+        href: canonicalDestination(`${ROUTES.payments}?status=reversed`),
         label: 'Reversals',
         permission: 'payments:view',
         phase: 6,
       },
       {
-        href: ROUTES.collectionSummary,
+        href: canonicalDestination(ROUTES.collectionSummary),
         label: 'Collection Summary',
         permission: 'payments:view',
         phase: 13,
@@ -852,19 +862,23 @@ export const NAV_MODULES: readonly NavModule[] = [
       // slice belongs to Branch Network, which is the module a reader asking
       // a branch question opens.
       {
-        href: `${ROUTES.collectionSummary}?section=method#by-method`,
+        href: canonicalDestination(
+          `${ROUTES.collectionSummary}?section=method#by-method`,
+        ),
         label: 'Collections by Payment Method',
         permission: 'payments:view',
         phase: 13,
       },
       {
-        href: `${ROUTES.collectionSummary}?section=staff#by-staff`,
+        href: canonicalDestination(`${ROUTES.collectionSummary}?section=staff#by-staff`),
         label: 'Collections by Staff',
         permission: 'payments:view',
         phase: 13,
       },
       {
-        href: `${ROUTES.collectionSummary}?section=product#by-product`,
+        href: canonicalDestination(
+          `${ROUTES.collectionSummary}?section=product#by-product`,
+        ),
         label: 'Collections by Loan Product',
         permission: 'payments:view',
         phase: 13,
@@ -881,41 +895,41 @@ export const NAV_MODULES: readonly NavModule[] = [
     icon: ShieldAlert,
     items: [
       {
-        href: ROUTES.overdue,
+        href: canonicalDestination(ROUTES.overdue),
         label: 'Overdue Loans',
         permission: 'delinquency:view',
         phase: 7,
       },
       {
-        href: ROUTES.recovery,
+        href: canonicalDestination(ROUTES.recovery),
         label: 'Aging Buckets',
         permission: 'recovery:view',
         phase: 14,
         prefetch: false,
       },
       {
-        href: `${ROUTES.recovery}?view=risk`,
+        href: canonicalDestination(`${ROUTES.recovery}?view=risk`),
         label: 'Risk Monitoring',
         permission: 'recovery:view',
         phase: 14,
         prefetch: false,
       },
       {
-        href: `${ROUTES.recovery}?view=follow-ups`,
+        href: canonicalDestination(`${ROUTES.recovery}?view=follow-ups`),
         label: 'Follow-Ups',
         permission: 'recovery:view',
         phase: 14,
         prefetch: false,
       },
       {
-        href: `${ROUTES.recovery}?view=promises`,
+        href: canonicalDestination(`${ROUTES.recovery}?view=promises`),
         label: 'Promise to Pay',
         permission: 'recovery:view',
         phase: 14,
         prefetch: false,
       },
       {
-        href: `${ROUTES.recovery}?view=security`,
+        href: canonicalDestination(`${ROUTES.recovery}?view=security`),
         label: 'Collateral / Security',
         permission: 'recovery:view',
         phase: 14,
@@ -926,7 +940,7 @@ export const NAV_MODULES: readonly NavModule[] = [
         // undertaking still binds. This is the one the brief means by "the
         // main Guarantors Register", and it belongs here: a guarantor is
         // security on a loan.
-        href: ROUTES.guarantorRegister,
+        href: canonicalDestination(ROUTES.guarantorRegister),
         label: 'Guarantors',
         permission: 'guarantors:view',
         phase: 14,
@@ -935,7 +949,7 @@ export const NAV_MODULES: readonly NavModule[] = [
       {
         // The people records, where a new guarantor is captured. Distinct
         // from the register above, which is the undertakings.
-        href: ROUTES.guarantors,
+        href: canonicalDestination(ROUTES.guarantors),
         label: 'Guarantor Directory',
         permission: 'guarantors:view',
         phase: 3,
@@ -949,14 +963,14 @@ export const NAV_MODULES: readonly NavModule[] = [
         //
         // `requires` carries what the page guards, so the entry disappears
         // rather than refuses for a role holding only `guarantors:view`.
-        href: `${ROUTES.guarantors}/new`,
+        href: canonicalDestination(`${ROUTES.guarantors}/new`),
         label: 'Register a Guarantor',
         permission: 'guarantors:view',
         requires: ['guarantors:create'],
         phase: 3,
       },
       {
-        href: `${ROUTES.reports}/guarantors`,
+        href: canonicalDestination(`${ROUTES.reports}/guarantors`),
         label: 'Guarantor Exposure',
         permission: 'reports:view_operational',
         requires: ['reports:view_financial', 'guarantors:view'],
@@ -967,7 +981,7 @@ export const NAV_MODULES: readonly NavModule[] = [
         // "Arrears Report", not "Arrears": Loan Management already carries
         // the arrears *stage* of the register, and two rows called the same
         // thing is a screen reader reading one name twice.
-        href: `${ROUTES.reports}/arrears`,
+        href: canonicalDestination(`${ROUTES.reports}/arrears`),
         label: 'Arrears Report',
         permission: 'reports:view_operational',
         requires: ['delinquency:view'],
@@ -975,7 +989,7 @@ export const NAV_MODULES: readonly NavModule[] = [
         prefetch: false,
       },
       {
-        href: `${ROUTES.reports}/penalties`,
+        href: canonicalDestination(`${ROUTES.reports}/penalties`),
         label: 'Penalties',
         permission: 'reports:view_operational',
         requires: ['reports:view_financial', 'penalties:view'],
@@ -985,7 +999,7 @@ export const NAV_MODULES: readonly NavModule[] = [
       {
         // The recovery file: every call, visit, message, notice and promise
         // recorded against a loan, in the order it happened.
-        href: `${ROUTES.reports}/recovery`,
+        href: canonicalDestination(`${ROUTES.reports}/recovery`),
         label: 'Recovery Notes',
         permission: 'reports:view_operational',
         requires: ['recovery:view'],
@@ -1000,25 +1014,25 @@ export const NAV_MODULES: readonly NavModule[] = [
     icon: Landmark,
     items: [
       {
-        href: ROUTES.finance,
+        href: canonicalDestination(ROUTES.finance),
         label: 'Cash Position',
         permission: 'ledger:view',
         phase: 11,
       },
       {
-        href: ROUTES.transfers,
+        href: canonicalDestination(ROUTES.transfers),
         label: 'Transfers',
         permission: 'transfers:view',
         phase: 11,
       },
       {
-        href: ROUTES.expenses,
+        href: canonicalDestination(ROUTES.expenses),
         label: 'Expenses',
         permission: 'expenses:view',
         phase: 11,
       },
       {
-        href: ROUTES.otherIncome,
+        href: canonicalDestination(ROUTES.otherIncome),
         label: 'Other Income',
         permission: 'income:view',
         phase: 11,
@@ -1027,19 +1041,19 @@ export const NAV_MODULES: readonly NavModule[] = [
         // Decision A. What has come in and has not been counted yet. Placed
         // before Reconciliation because confirming a receipt is a daily act
         // and counting a drawer is a periodic one.
-        href: ROUTES.receipts,
+        href: canonicalDestination(ROUTES.receipts),
         label: 'Cash Received',
         permission: 'receipts:view',
         phase: 11,
       },
       {
-        href: ROUTES.deposits,
+        href: canonicalDestination(ROUTES.deposits),
         label: 'Bank Deposits',
         permission: 'deposits:view',
         phase: 11,
       },
       {
-        href: ROUTES.reconciliation,
+        href: canonicalDestination(ROUTES.reconciliation),
         label: 'Reconciliation',
         permission: 'reconciliation:view',
         phase: 11,
@@ -1050,13 +1064,13 @@ export const NAV_MODULES: readonly NavModule[] = [
         // accounting: an equity contribution and a bank loan each post a
         // journal entry, and the register is read beside the trial balance
         // it explains.
-        href: ROUTES.capital,
+        href: canonicalDestination(ROUTES.capital),
         label: 'Capital',
         permission: 'capital:view',
         phase: 11,
       },
       {
-        href: ROUTES.ledger,
+        href: canonicalDestination(ROUTES.ledger),
         label: 'General Ledger',
         permission: 'ledger:view',
         phase: 11,
@@ -1071,7 +1085,7 @@ export const NAV_MODULES: readonly NavModule[] = [
         // page, and the liquidity position is the total on the cash position
         // cards. A third and fourth row pointing at those two screens would
         // be the same figures under two more names.
-        href: ROUTES.trialBalance,
+        href: canonicalDestination(ROUTES.trialBalance),
         label: 'Trial Balance',
         permission: 'ledger:view',
         phase: 18,
@@ -1135,14 +1149,14 @@ export const NAV_MODULES: readonly NavModule[] = [
         id: 'agency-banking',
         label: AGENCY_MODULE_META.banking.label,
         icon: Landmark,
-        items: agencyModuleEntries('banking').map(moduleNavItem),
+        items: agencyModuleSections('banking').map(moduleNavItem),
         emptyLabel: 'No bank is configured yet',
       },
       {
         id: 'agency-money',
         label: AGENCY_MODULE_META.mobile_money.label,
         icon: Smartphone,
-        items: agencyModuleEntries('mobile_money').map(moduleNavItem),
+        items: agencyModuleSections('mobile_money').map(moduleNavItem),
         emptyLabel: 'No Mobile Money provider is configured yet',
       },
     ],
@@ -1158,34 +1172,34 @@ export const NAV_MODULES: readonly NavModule[] = [
     icon: ChartColumn,
     items: [
       {
-        href: ROUTES.reports,
+        href: canonicalDestination(ROUTES.reports),
         label: 'Reports Centre',
         permission: 'reports:view_operational',
         phase: 8,
       },
       {
-        href: `${ROUTES.reports}?group=money-in`,
+        href: canonicalDestination(`${ROUTES.reports}?group=money-in`),
         label: 'Collections Reports',
         permission: 'reports:view_operational',
         requires: ['payments:view'],
         phase: 16,
       },
       {
-        href: `${ROUTES.reports}?group=behind`,
+        href: canonicalDestination(`${ROUTES.reports}?group=behind`),
         label: 'Arrears & Risk Reports',
         permission: 'reports:view_operational',
         requires: ['delinquency:view'],
         phase: 16,
       },
       {
-        href: `${ROUTES.reports}?group=book`,
+        href: canonicalDestination(`${ROUTES.reports}?group=book`),
         label: 'Loan & Client Reports',
         permission: 'reports:view_operational',
         requires: ['clients:view'],
         phase: 16,
       },
       {
-        href: `${ROUTES.reports}?group=security`,
+        href: canonicalDestination(`${ROUTES.reports}?group=security`),
         label: 'Security & Guarantee Reports',
         permission: 'reports:view_operational',
         requires: ['reports:view_financial', 'guarantors:view'],
@@ -1206,19 +1220,25 @@ export const NAV_MODULES: readonly NavModule[] = [
     icon: Network,
     items: [
       {
-        href: `${ROUTES.settings}?section=branches#branches-heading`,
+        href: canonicalDestination(
+          `${ROUTES.settings}?section=branches#branches-heading`,
+        ),
         label: 'Branches',
         permission: 'settings:view',
         phase: 12,
       },
       {
-        href: `${ROUTES.finance}?section=cash#cash-position-heading`,
+        href: canonicalDestination(
+          `${ROUTES.finance}?section=cash#cash-position-heading`,
+        ),
         label: 'Branch Cash Position',
         permission: 'ledger:view',
         phase: 11,
       },
       {
-        href: `${ROUTES.collectionSummary}?section=branch#by-branch`,
+        href: canonicalDestination(
+          `${ROUTES.collectionSummary}?section=branch#by-branch`,
+        ),
         label: 'Branch Performance',
         permission: 'payments:view',
         phase: 13,
@@ -1226,7 +1246,7 @@ export const NAV_MODULES: readonly NavModule[] = [
       {
         // The aging report carries a branch column and a branch filter, and
         // is the per-branch view of the live book.
-        href: `${ROUTES.reports}/aging`,
+        href: canonicalDestination(`${ROUTES.reports}/aging`),
         label: 'Branch Portfolio',
         permission: 'reports:view_operational',
         requires: ['reports:view_financial', 'delinquency:view'],
@@ -1241,7 +1261,7 @@ export const NAV_MODULES: readonly NavModule[] = [
     icon: Settings,
     items: [
       {
-        href: ROUTES.users,
+        href: canonicalDestination(ROUTES.users),
         label: 'Users',
         permission: 'users:view',
         phase: 2,
@@ -1249,7 +1269,7 @@ export const NAV_MODULES: readonly NavModule[] = [
       {
         // Beside Settings rather than inside it: a Secretary/Treasurer holds
         // `products:view` and no `settings:view` at all.
-        href: ROUTES.loanProducts,
+        href: canonicalDestination(ROUTES.loanProducts),
         label: 'Loan Products',
         permission: 'products:view',
         phase: 12,
@@ -1260,31 +1280,35 @@ export const NAV_MODULES: readonly NavModule[] = [
       // fragment, which moves the browser with no JavaScript at all.
       // "Branches" is in Branch Network, where a reader looks for it.
       {
-        href: ROUTES.settings,
+        href: canonicalDestination(ROUTES.settings),
         label: 'Company Settings',
         permission: 'settings:view',
         phase: 3,
       },
       {
-        href: `${ROUTES.settings}?section=lending#rules-heading`,
+        href: canonicalDestination(`${ROUTES.settings}?section=lending#rules-heading`),
         label: 'Lending Rules',
         permission: 'settings:view',
         phase: 3,
       },
       {
-        href: `${ROUTES.settings}?section=guarantors#guarantors-heading`,
+        href: canonicalDestination(
+          `${ROUTES.settings}?section=guarantors#guarantors-heading`,
+        ),
         label: 'Guarantor Rules',
         permission: 'settings:view',
         phase: 3,
       },
       {
-        href: `${ROUTES.settings}?section=finance#finance-heading`,
+        href: canonicalDestination(`${ROUTES.settings}?section=finance#finance-heading`),
         label: 'Finance Settings',
         permission: 'settings:view',
         phase: 3,
       },
       {
-        href: `${ROUTES.settings}?section=references#references-heading`,
+        href: canonicalDestination(
+          `${ROUTES.settings}?section=references#references-heading`,
+        ),
         label: 'Reference Numbers',
         permission: 'settings:view',
         phase: 3,
@@ -1297,19 +1321,19 @@ export const NAV_MODULES: readonly NavModule[] = [
         // what the seven database functions behind it require — a reader who
         // could open it on `settings:view` alone would meet a refusal on
         // every form.
-        href: ROUTES.paymentRegistries,
+        href: canonicalDestination(ROUTES.paymentRegistries),
         label: 'Payment Methods',
         permission: 'finance:settings',
         phase: 7,
       },
       {
-        href: ROUTES.audit,
+        href: canonicalDestination(ROUTES.audit),
         label: 'Audit Trail',
         permission: 'audit:view',
         phase: 2,
       },
       {
-        href: ROUTES.account,
+        href: canonicalDestination(ROUTES.account),
         label: 'My Account',
         permission: 'account:view',
         phase: 2,
@@ -1394,7 +1418,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
  */
 export const PORTAL_NAV_ITEMS: readonly NavItem[] = [
   {
-    href: ROUTES.portal,
+    href: canonicalDestination(ROUTES.portal),
     label: 'Dashboard',
     shortLabel: 'Home',
     icon: LayoutDashboard,
@@ -1403,7 +1427,7 @@ export const PORTAL_NAV_ITEMS: readonly NavItem[] = [
     bottomBarRank: 1,
   },
   {
-    href: ROUTES.portalLoans,
+    href: canonicalDestination(ROUTES.portalLoans),
     label: 'My Loans',
     shortLabel: 'Loans',
     icon: Banknote,
@@ -1412,7 +1436,7 @@ export const PORTAL_NAV_ITEMS: readonly NavItem[] = [
     bottomBarRank: 2,
   },
   {
-    href: ROUTES.portalRepayments,
+    href: canonicalDestination(ROUTES.portalRepayments),
     label: 'Repayments',
     shortLabel: 'Repay',
     icon: CalendarDays,
@@ -1421,7 +1445,7 @@ export const PORTAL_NAV_ITEMS: readonly NavItem[] = [
     bottomBarRank: 3,
   },
   {
-    href: ROUTES.portalStatements,
+    href: canonicalDestination(ROUTES.portalStatements),
     label: 'Statements and Receipts',
     shortLabel: 'Receipts',
     icon: Receipt,
@@ -1429,7 +1453,7 @@ export const PORTAL_NAV_ITEMS: readonly NavItem[] = [
     phase: 3,
   },
   {
-    href: ROUTES.portalSavings,
+    href: canonicalDestination(ROUTES.portalSavings),
     label: 'My Savings',
     shortLabel: 'Savings',
     icon: PiggyBank,
@@ -1438,7 +1462,7 @@ export const PORTAL_NAV_ITEMS: readonly NavItem[] = [
     portalFeature: 'savings',
   },
   {
-    href: ROUTES.portalMembership,
+    href: canonicalDestination(ROUTES.portalMembership),
     label: 'Membership',
     shortLabel: 'Member',
     icon: BadgeCheck,
@@ -1447,7 +1471,7 @@ export const PORTAL_NAV_ITEMS: readonly NavItem[] = [
     portalFeature: 'membership',
   },
   {
-    href: ROUTES.portalBenefits,
+    href: canonicalDestination(ROUTES.portalBenefits),
     label: 'Benefits',
     shortLabel: 'Benefits',
     icon: HeartHandshake,
@@ -1456,7 +1480,7 @@ export const PORTAL_NAV_ITEMS: readonly NavItem[] = [
     portalFeature: 'benefits',
   },
   {
-    href: ROUTES.portalNotifications,
+    href: canonicalDestination(ROUTES.portalNotifications),
     label: 'Notifications',
     shortLabel: 'Alerts',
     icon: Bell,
@@ -1467,7 +1491,7 @@ export const PORTAL_NAV_ITEMS: readonly NavItem[] = [
     // `portalProfile`, not `account`. `/account` renders in the staff frame,
     // so a customer who opened it from here lost the portal menu and had only
     // the browser's back button to return with.
-    href: ROUTES.portalProfile,
+    href: canonicalDestination(ROUTES.portalProfile),
     label: 'My Profile',
     shortLabel: 'Me',
     icon: UserCircle,
@@ -1751,13 +1775,45 @@ export function currentNavModuleId(
     pathname,
     params,
   );
-  if (current === null) return null;
+  if (current === null) return moduleForArea(modules, pathname);
 
   return (
     modules.find((module) =>
       moduleItems(module).some((item) => item.href === current.href),
     )?.id ?? null
   );
+}
+
+/**
+ * The module an unlisted page belongs to, by the area of the application it
+ * is in.
+ *
+ * Every rail entry has its own address now, and the Agency entries all live
+ * under `/agency/workspaces/...`. A provider's detail page at
+ * `/agency/money/MTN` is therefore no entry's prefix, and the rail would show
+ * no module open on a page that plainly belongs to one. The first path
+ * segment settles it: the module holding the most entries in that area.
+ *
+ * Only reached when no entry matched, so it cannot override a real match.
+ */
+function moduleForArea(
+  modules: readonly NavModule[],
+  pathname: string,
+): NavModuleId | null {
+  const area = pathname.split('/').find(Boolean);
+  if (area === undefined) return null;
+
+  let best: { id: NavModuleId; count: number } | null = null;
+
+  for (const candidate of modules) {
+    const count = moduleItems(candidate).filter(
+      (item) => navPath(item.href).split('/').find(Boolean) === area,
+    ).length;
+    if (count > 0 && (best === null || count > best.count))
+      best = { id: candidate.id, count };
+  }
+
+  return best?.id ?? null;
 }
 
 // ---------------------------------------------------------------------------

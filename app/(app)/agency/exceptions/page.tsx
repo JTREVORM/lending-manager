@@ -1,5 +1,6 @@
 import { TriangleAlert } from 'lucide-react';
 
+import { RegisterPage } from '@/components/ui/register-page';
 import { AgencyReadError } from '@/components/agency/read-failure';
 
 import { Alert } from '@/components/ui/alert';
@@ -61,7 +62,7 @@ const KIND: Readonly<
   },
 };
 
-export default async function AgencyExceptionsPage() {
+async function AgencyExceptionsPage() {
   await guardPermission(ROUTES.agencyExceptions, 'agency:reports');
   const read = await getAgencyExceptions();
 
@@ -168,4 +169,18 @@ export default async function AgencyExceptionsPage() {
       })}
     </div>
   );
+}
+
+/*
+ * The register layout.
+ *
+ * `RegisterPage` recomposes what this page returns into the shape every
+ * register in the application now shares — banner, page-scoped counts, then
+ * one panel holding the actions, the filters, the table, the count and the
+ * pagination. It is applied here, around the page's own output, rather than
+ * inside the return above: the page keeps deciding what it shows, who may see
+ * it and what it queries, and this decides only how those parts are arranged.
+ */
+export default async function AgencyExceptionsPageRegister() {
+  return <RegisterPage>{await AgencyExceptionsPage()}</RegisterPage>;
 }

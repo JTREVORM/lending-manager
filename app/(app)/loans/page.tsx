@@ -1,5 +1,6 @@
 import { Banknote } from 'lucide-react';
 
+import { RegisterPage } from '@/components/ui/register-page';
 import { LoanRegister } from '@/components/loans/loan-register';
 import { ActionLink, PageHeader } from '@/components/ui/page-header';
 import { ROUTES } from '@/config/app';
@@ -90,7 +91,7 @@ export function generateMetadata({
  * Level Security means a caller without the capability gets no rows however
  * they ask.
  */
-export default async function LoansPage({
+async function LoansPage({
   searchParams,
 }: {
   readonly searchParams: Promise<SearchParams>;
@@ -174,4 +175,18 @@ export default async function LoansPage({
       />
     </div>
   );
+}
+
+/*
+ * The register layout.
+ *
+ * `RegisterPage` recomposes what this page returns into the shape every
+ * register in the application now shares — banner, page-scoped counts, then
+ * one panel holding the actions, the filters, the table, the count and the
+ * pagination. It is applied here, around the page's own output, rather than
+ * inside the return above: the page keeps deciding what it shows, who may see
+ * it and what it queries, and this decides only how those parts are arranged.
+ */
+export default async function LoansPageRegister(props: Parameters<typeof LoansPage>[0]) {
+  return <RegisterPage>{await LoansPage(props)}</RegisterPage>;
 }

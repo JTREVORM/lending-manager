@@ -5,6 +5,7 @@ import { CashPosition } from '@/components/finance/cash-position';
 import { Card } from '@/components/ui/card';
 import { PageHeader, SectionHeader } from '@/components/ui/page-header';
 import { SectionTabs } from '@/components/ui/section-tabs';
+import { ScopedSection } from '@/components/ui/scoped-section';
 import { ROUTES } from '@/config/app';
 import { contextCan } from '@/lib/auth/context';
 import { guardPermission } from '@/lib/auth/guard';
@@ -127,7 +128,7 @@ export default async function FinancePage({
         ]}
       />
 
-      <section aria-labelledby="cash-position-heading" className="min-w-0 space-y-3">
+      <ScopedSection headingId="cash-position-heading" className="min-w-0 space-y-3">
         <SectionHeader id="cash-position-heading" title="Cash position" />
         <CashPosition
           positions={positions}
@@ -138,7 +139,7 @@ export default async function FinancePage({
           Read from the ledger. Every figure is the sum of its account’s postings, so it
           agrees with the trial balance by construction.
         </p>
-      </section>
+      </ScopedSection>
 
       <section aria-labelledby="money-movement-heading" className="min-w-0 space-y-3">
         <SectionHeader id="money-movement-heading" title="Money movement" />

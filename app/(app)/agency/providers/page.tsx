@@ -4,6 +4,7 @@ import {
   CategoryForm as RegistryForm,
   type Choice,
 } from '@/components/agency/category-forms';
+import { RegisterPage } from '@/components/ui/register-page';
 import { AgencyReadError } from '@/components/agency/read-failure';
 
 import { ProviderReadinessBadge } from '@/components/agency/badges';
@@ -159,7 +160,7 @@ function ratePercent(bps: number): string {
   return `${String(whole)}.${String(fraction).padStart(2, '0')}%`;
 }
 
-export default async function AgencyProvidersPage({
+async function AgencyProvidersPage({
   searchParams,
 }: {
   readonly searchParams: Promise<ParamRecord>;
@@ -760,4 +761,20 @@ export default async function AgencyProvidersPage({
       ) : null}
     </div>
   );
+}
+
+/*
+ * The register layout.
+ *
+ * `RegisterPage` recomposes what this page returns into the shape every
+ * register in the application now shares — banner, page-scoped counts, then
+ * one panel holding the actions, the filters, the table, the count and the
+ * pagination. It is applied here, around the page's own output, rather than
+ * inside the return above: the page keeps deciding what it shows, who may see
+ * it and what it queries, and this decides only how those parts are arranged.
+ */
+export default async function AgencyProvidersPageRegister(
+  props: Parameters<typeof AgencyProvidersPage>[0],
+) {
+  return <RegisterPage>{await AgencyProvidersPage(props)}</RegisterPage>;
 }
