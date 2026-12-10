@@ -28,6 +28,7 @@
  */
 
 import { revalidatePath } from 'next/cache';
+import { unstable_rethrow } from 'next/navigation';
 
 import { ROUTES } from '@/config/app';
 import { requirePermission } from '@/lib/auth/context';
@@ -80,6 +81,39 @@ function revalidateLoan(loanId: string): void {
   revalidatePath(`${ROUTES.loans}/${loanId}`);
   revalidatePath(`${ROUTES.loans}/${loanId}/application`);
   revalidatePath(ROUTES.loans);
+}
+
+/**
+ * Answer the form, whatever happens.
+ *
+ * An action that throws does not reach the form at all. React re-throws on
+ * the client, the root error boundary replaces the whole screen with
+ * "Something went wrong", and every answer on the form is lost — which on 10
+ * December 2026 is what a guarantor's signing became, because the officer's
+ * session had expired by the time the undertaking was signed and the proxy
+ * answered the action's POST with a redirect to the sign-in page.
+ *
+ * `lib/supabase/proxy.ts` no longer does that. This is the second half of the
+ * same correction and the one that does not depend on knowing the cause: an
+ * unexpected failure is turned into a sentence on the form, next to the
+ * answers, which stay where they are. `unstable_rethrow` first, because
+ * `redirect()` and `notFound()` are thrown control flow and swallowing one
+ * would break navigation rather than report it.
+ */
+async function answering(
+  describe: string,
+  work: () => Promise<ActionResult>,
+): Promise<ActionResult> {
+  try {
+    return await work();
+  } catch (error) {
+    unstable_rethrow(error);
+
+    const publicError = toPublicError(error);
+    logger.error(`${describe} failed unexpectedly.`, { code: publicError.code });
+
+    return { ok: false, message: publicError.message };
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -455,73 +489,107 @@ export async function recordGuarantorConsentAction(
   _previous: ActionResult | undefined,
   formData: FormData,
 ): Promise<ActionResult> {
-  try {
-    await requirePermission('guarantors:link');
-  } catch (error) {
-    return { ok: false, message: toPublicError(error).message };
-  }
+  return await answering('Recording a guarantor undertaking', async () => {
+    try {
+      await requirePermission('guarantors:link');
+    } catch (error) {
+      const publicError = toPublicError(error);
 
-  const parsed = parseSafely(recordGuarantorConsentSchema, {
-    loanId: formData.get('loanId'),
-    loanGuarantorId: formData.get('loanGuarantorId'),
-    signatureName: formData.get('signatureName'),
-    witnessName: formData.get('witnessName'),
-    witnessPhone: formData.get('witnessPhone'),
-    consentPlace: formData.get('consentPlace'),
-    accepted: formData.get('accepted') ?? undefined,
+      // A session that ended while the undertaking was being read is the
+      // commonest refusal on this form, and "Please sign in to continue." on
+      // its own reads like the work is gone. It is not: every answer is still
+      // on the form, so the sentence says what to do with it.
+      if (publicError.code === 'NOT_AUTHENTICATED') {
+        return {
+          ok: false,
+          message:
+            'Your session has ended. Sign in again in another tab, then press "Record the undertaking" again — the answers on this form are kept.',
+        };
+      }
+
+      return { ok: false, message: publicError.message };
+    }
+
+    const parsed = parseSafely(recordGuarantorConsentSchema, {
+      loanId: formData.get('loanId'),
+      loanGuarantorId: formData.get('loanGuarantorId'),
+      signatureName: formData.get('signatureName'),
+      witnessName: formData.get('witnessName'),
+      witnessPhone: formData.get('witnessPhone'),
+      consentPlace: formData.get('consentPlace'),
+      accepted: formData.get('accepted') ?? undefined,
+    });
+
+    if (!parsed.success) {
+      return {
+        ok: false,
+        message: 'Please check the highlighted fields.',
+        fieldErrors: parsed.error.fieldErrors,
+      };
+    }
+
+    const input = parsed.data;
+    const supabase = await createSupabaseServerClient();
+
+    const { data: terms, error: termsError } = await supabase
+      .from('guarantor_consent_terms')
+      .select('id, version')
+      .eq('is_current', true)
+      .maybeSingle();
+
+    if (termsError !== null || terms === null) {
+      logger.error('No guarantor undertaking is in force.', { code: termsError?.code });
+      return {
+        ok: false,
+        message:
+          'No guarantor undertaking is currently published, so a consent cannot be recorded. Contact your administrator.',
+      };
+    }
+
+    // `select('id')` so the answer carries the rows that changed. Without it
+    // an update that matched nothing — a row-level policy declining it, an
+    // identifier from a page left open while the guarantor was removed — came
+    // back with no error, and the form said the undertaking had been recorded
+    // when nothing had been written. A signature is not something to report
+    // on faith.
+    const { data: updated, error } = await supabase
+      .from('loan_guarantors')
+      .update({
+        consent_terms_id: terms.id,
+        consent_version: terms.version,
+        consented_at: new Date().toISOString(),
+        signature_name: input.signatureName,
+        witness_name: input.witnessName,
+        witness_phone: input.witnessPhone,
+        consent_place: input.consentPlace,
+      })
+      .eq('id', input.loanGuarantorId)
+      .eq('loan_id', input.loanId)
+      .select('id');
+
+    if (error !== null) {
+      logger.warn('Could not record a guarantor consent.', { code: error.code });
+      return { ok: false, message: friendly(error) };
+    }
+
+    if (updated === null || updated.length === 0) {
+      logger.warn('A guarantor undertaking matched no row.', {
+        loanId: input.loanId,
+      });
+      return {
+        ok: false,
+        message:
+          'This guarantor is no longer on the application, so the undertaking could not be recorded. Reload the page and check the guarantors listed.',
+      };
+    }
+
+    revalidateLoan(input.loanId);
+
+    return {
+      ok: true,
+      message: `The undertaking has been recorded against version ${terms.version}.`,
+    };
   });
-
-  if (!parsed.success) {
-    return {
-      ok: false,
-      message: 'Please check the highlighted fields.',
-      fieldErrors: parsed.error.fieldErrors,
-    };
-  }
-
-  const input = parsed.data;
-  const supabase = await createSupabaseServerClient();
-
-  const { data: terms, error: termsError } = await supabase
-    .from('guarantor_consent_terms')
-    .select('id, version')
-    .eq('is_current', true)
-    .maybeSingle();
-
-  if (termsError !== null || terms === null) {
-    logger.error('No guarantor undertaking is in force.', { code: termsError?.code });
-    return {
-      ok: false,
-      message:
-        'No guarantor undertaking is currently published, so a consent cannot be recorded. Contact your administrator.',
-    };
-  }
-
-  const { error } = await supabase
-    .from('loan_guarantors')
-    .update({
-      consent_terms_id: terms.id,
-      consent_version: terms.version,
-      consented_at: new Date().toISOString(),
-      signature_name: input.signatureName,
-      witness_name: input.witnessName,
-      witness_phone: input.witnessPhone,
-      consent_place: input.consentPlace,
-    })
-    .eq('id', input.loanGuarantorId)
-    .eq('loan_id', input.loanId);
-
-  if (error !== null) {
-    logger.warn('Could not record a guarantor consent.', { code: error.code });
-    return { ok: false, message: friendly(error) };
-  }
-
-  revalidateLoan(input.loanId);
-
-  return {
-    ok: true,
-    message: `The undertaking has been recorded against version ${terms.version}.`,
-  };
 }
 
 // ---------------------------------------------------------------------------

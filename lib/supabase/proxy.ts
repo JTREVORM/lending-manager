@@ -167,9 +167,30 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
   const hasSession = typeof claims?.claims.sub === 'string';
   const pathname = request.nextUrl.pathname;
 
+  // A Server Action arrives as a POST carrying `Next-Action`. React's client
+  // is waiting for an action's reply on that request, and a redirect to the
+  // sign-in page is an HTML document it cannot read: it throws, the root
+  // error boundary replaces the entire screen with "Something went wrong",
+  // and everything the operator had typed goes with it.
+  //
+  // That is how an expired session became a crash on 10 December 2026. A
+  // guarantor spent several minutes reading the undertaking before signing
+  // it; by the time the officer pressed "Record the undertaking" the access
+  // token had expired and the refresh was refused, so this redirect fired on
+  // the action's POST. Nothing was saved, nothing was explained, and the five
+  // answers on the form were lost.
+  //
+  // So an action request is let through instead. That concedes nothing: this
+  // proxy was never the authorization boundary (see the header), every action
+  // calls `requirePermission` itself before it touches anything, and Row
+  // Level Security refuses an anonymous caller underneath that. What the
+  // action does with no session is return "Please sign in to continue." —
+  // a sentence, on the form, with every answer still in place.
+  const isServerAction = request.method === 'POST' && request.headers.has('next-action');
+
   // Anonymous visitor heading somewhere protected. Redirecting here, rather
   // than from a page, means no protected markup is ever generated.
-  if (!hasSession && !isPublicPath(pathname)) {
+  if (!hasSession && !isPublicPath(pathname) && !isServerAction) {
     const url = request.nextUrl.clone();
     url.pathname = ROUTES.login;
     url.search = '';
