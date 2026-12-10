@@ -94,20 +94,30 @@ export interface LoanPage {
 }
 
 /** A client snapshot as captured at approval. */
+/**
+ * The borrower's details as they stood when the loan was written.
+ *
+ * The personal details are nullable for the same reason they are on the client
+ * record: a snapshot taken from a legacy register row carries only what the
+ * register held. `fromLegacyImport` says which kind of snapshot this is, so a
+ * blank field can be read as "the paper record did not say" rather than as a
+ * gap in the capture.
+ */
 export interface LoanClientSnapshot {
   readonly clientId: string;
   readonly clientNumber: string;
   readonly fullName: string;
-  readonly phone: string;
+  readonly phone: string | null;
   readonly alternativePhone: string | null;
-  readonly sex: string;
-  readonly dateOfBirth: string;
-  readonly occupation: string;
+  readonly sex: string | null;
+  readonly dateOfBirth: string | null;
+  readonly occupation: string | null;
   readonly businessType: string | null;
-  readonly villageArea: string;
-  readonly district: string;
+  readonly villageArea: string | null;
+  readonly district: string | null;
   readonly clientStatusAtOrigination: string;
   readonly capturedAt: string;
+  readonly fromLegacyImport: boolean;
 }
 
 export interface LoanGuarantorSnapshot {
@@ -486,6 +496,7 @@ export async function getLoanClientSnapshot(
     district: data.district,
     clientStatusAtOrigination: data.client_status_at_origination,
     capturedAt: data.captured_at,
+    fromLegacyImport: data.from_legacy_import,
   };
 }
 

@@ -213,6 +213,9 @@ describeDb('row level security', () => {
       'client_identities:INSERT',
       'client_identities:SELECT',
       'client_identities:UPDATE',
+      // The legacy cutover. The Secretary's worklist of clients still missing a
+      // required personal detail. SELECT only, like every other view.
+      'client_incomplete_profiles:SELECT',
       'client_remarks:INSERT',
       'client_remarks:SELECT',
       'clients:INSERT',
@@ -254,6 +257,10 @@ describeDb('row level security', () => {
       'journal_lines:SELECT',
       'ledger_account_balances:SELECT',
       'ledger_accounts:SELECT',
+      // The cutover provenance table. SELECT only: the rows are written by
+      // `import_legacy_loan`, which runs as the table owner, and UPDATE and
+      // DELETE are refused by trigger as well as left ungranted.
+      'legacy_loan_imports:SELECT',
       // Phase 14. Aging, SELECT only like every other derived view.
       'loan_aging:SELECT',
       'loan_application_profile:SELECT',
@@ -579,6 +586,10 @@ describeDb('row level security', () => {
       'journal_entries:SELECT',
       'journal_lines:SELECT',
       'ledger_accounts:SELECT',
+      // The legacy cutover. A read policy only, for the reason the ledger's are:
+      // the rows are written by a definer function, and UPDATE and DELETE are
+      // refused by trigger.
+      'legacy_loan_imports:SELECT',
       'loan_business_details:INSERT',
       'loan_business_details:SELECT',
       'loan_business_details:UPDATE',
@@ -1139,6 +1150,10 @@ describeDb('views', () => {
         // branch total is never a funding source.
         'cash_account_availability',
         'cash_account_kind_register',
+        // The legacy cutover. The Secretary's worklist: clients still missing a
+        // required personal detail, which details are missing, and whether they
+        // are currently repaying.
+        'client_incomplete_profiles',
         'collections_today',
         // Phase 9. The company's own identity, readable by every signed-in
         // user including borrowers. The only SECURITY DEFINER view in the
@@ -1311,7 +1326,13 @@ describeDb('views', () => {
     // without `finance:settings`.
     // And one from Phase 7 §5: `agency_service_register`, also
     // security_invoker, over the services an Owner has configured.
-    expect(rows.filter((row) => row.grantee === 'authenticated')).toHaveLength(81);
+    // And one from the legacy cutover: `client_incomplete_profiles`, the
+    // Secretary's worklist of clients still missing a personal detail. Also
+    // security_invoker, so the clients table's own policy decides what it
+    // returns. Its first draft granted select without revoking first and
+    // arrived with DELETE granted to anonymous visitors — the second time
+    // this assertion has caught exactly that, and why it counts.
+    expect(rows.filter((row) => row.grantee === 'authenticated')).toHaveLength(82);
   });
 });
 
@@ -1617,6 +1638,12 @@ describeDb('privileged functions', () => {
       'client_portal_account_state',
       'client_remarks_stamp_author',
       'clients_assign_client_number',
+      // The cutover's guards. Each fires as the table owner, which is what a
+      // trigger does, and each refuses a write no route should make: forging
+      // the legacy mark, taking a new loan on an incomplete profile,
+      // writing an opening paid-to-date by hand, disbursing a carried-over
+      // loan, or opening one loan twice on the ledger.
+      'clients_guard_legacy_provenance',
       'clients_guard_privileged_columns',
       'clients_stamp_branch',
       'clients_stamp_provenance',
@@ -1640,6 +1667,7 @@ describeDb('privileged functions', () => {
       'death_confirmation_count',
       'decide_savings_withdrawal',
       'disburse_loan',
+      'disburse_loan_legacy_guard',
       'enrol_member',
       'ensure_agency_float_account',
       'ensure_branch_cash_account',
@@ -1650,6 +1678,11 @@ describeDb('privileged functions', () => {
       'guarantor_consent_terms_guard',
       'guarantors_guard_privileged_columns',
       'guarantors_stamp_provenance',
+      // The cutover's one write function: one source row, one loan, one
+      // transaction. DEFINER because it writes the client, the loan, the
+      // schedule, the opening paid-to-date and the journal entry together,
+      // every one of which is owner-written everywhere else here.
+      'import_legacy_loan',
       // Polytos Phase 3. The predicate that narrows `clients:create_login` and
       // `clients:manage_login` to customer logins: a profile linked to a
       // client record, holding the client role, holding no staff role.
@@ -1661,6 +1694,7 @@ describeDb('privileged functions', () => {
       'issue_membership_consent_code',
       'journal_assert_balanced',
       'journal_entries_assert_balanced',
+      'journal_entries_assert_one_opening',
       'journal_entries_guard_update',
       'journal_lines_assert_balanced',
       'journal_lines_assert_funded',
@@ -1682,7 +1716,11 @@ describeDb('privileged functions', () => {
       'loan_guarantors_guard_removal',
       'loan_guarantors_guard_snapshot',
       'loan_guarantors_stamp_actor',
+      // Reads the provenance table to answer one question, asked by the
+      // disbursement guard and by the ledger backfill.
+      'loan_is_legacy_import',
       'loan_payments_assign_number',
+      'loan_payments_guard_legacy_opening',
       'loan_payments_guard_mutation',
       'loan_products_stamp_actor',
       'loan_products_within_business_rules',
@@ -1710,6 +1748,7 @@ describeDb('privileged functions', () => {
       // reverted separately.
       'loans_guard_member_terms',
       'loans_guard_transition',
+      'loans_require_complete_client_profile',
       'loans_stamp_branch',
       'loans_stamp_product',
       'lock_agency_provider_balance',
@@ -2336,6 +2375,12 @@ describeDb('privileged functions', () => {
       'certify_agency_commission_reconciliation',
       'client_has_live_loan',
       'client_has_outstanding_loan',
+      // The legacy cutover. The profile-completion form asks which of the six
+      // personal details a carried-over client is still missing. Granted
+      // because the form calls it directly; security invoker, so the caller's
+      // own policy on `clients` still decides, and the answer is column names
+      // rather than any value.
+      'client_missing_details',
       'client_outstanding_loans',
       'client_portal_account_state',
       'close_agency_agent_line',
@@ -2389,6 +2434,9 @@ describeDb('privileged functions', () => {
       'issue_membership_consent_code',
       'ledger_account_balance',
       'loan_collection_period_total',
+      // Whether a loan was carried over, which the loan screen asks so it can
+      // hide a disbursement action that would be refused anyway.
+      'loan_is_legacy_import',
       'loan_outstanding',
       // Phase 7, all three SECURITY INVOKER for the same reason. The as-of
       // balance is a read-only historical figure: no mutation accepts a date,

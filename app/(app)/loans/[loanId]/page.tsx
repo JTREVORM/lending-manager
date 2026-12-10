@@ -62,7 +62,12 @@ import {
 } from '@/lib/data/security';
 import { getCompanyBranding } from '@/lib/data/company';
 import { businessToday } from '@/lib/domain/datetime';
-import { formatCalendarDate, formatRecordedDate, maskNin } from '@/lib/domain/client';
+import {
+  formatCalendarDate,
+  formatClientLocation,
+  formatRecordedDate,
+  maskNin,
+} from '@/lib/domain/client';
 import { toUgx } from '@/lib/domain/money';
 import { formatBps, toBps } from '@/lib/domain/rate';
 import { PhoneValue } from '@/components/ui/data-value';
@@ -627,9 +632,19 @@ export default async function LoanDetailPage({
               <Detail label="Phone">
                 <PhoneValue value={clientSnapshot.phone} />
               </Detail>
-              <Detail label="Occupation">{clientSnapshot.occupation}</Detail>
+              {/*
+                A snapshot taken from a legacy register row holds only what the
+                register held, so these can be absent. Rendered as missing
+                rather than as a bare comma with nothing either side of it.
+              */}
+              <Detail label="Occupation">
+                {clientSnapshot.occupation ?? <span className="text-text-muted">—</span>}
+              </Detail>
               <Detail label="Location">
-                {clientSnapshot.villageArea}, {clientSnapshot.district}
+                {formatClientLocation(
+                  clientSnapshot.villageArea,
+                  clientSnapshot.district,
+                ) ?? <span className="text-text-muted">—</span>}
               </Detail>
               <Detail label="Status at approval">
                 {clientSnapshot.clientStatusAtOrigination}

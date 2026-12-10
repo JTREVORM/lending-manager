@@ -15,6 +15,7 @@ import { getPaymentChannels } from '@/lib/data/finance';
 import { getActiveMembershipPolicy, listClientMemberships } from '@/lib/data/membership';
 import { getMembershipAvailability } from '@/lib/data/membership-settings';
 import { listWitnessCandidates } from '@/lib/data/savings';
+import { formatClientLocation } from '@/lib/domain/client';
 import { activityBlockedReason } from '@/lib/domain/membership';
 import { mintEnrolmentKey } from '@/lib/membership/actions';
 import { uuidSchema } from '@/lib/validation/common';
@@ -313,9 +314,9 @@ export default async function EnrolMemberPage({
                   </span>
                 </div>
                 <div className="text-text-muted mt-1 flex flex-wrap gap-x-3 text-xs">
-                  <span>{client.phone}</span>
+                  <span>{client.phone ?? '—'}</span>
                   <span>
-                    {client.villageArea}, {client.district}
+                    {formatClientLocation(client.villageArea, client.district) ?? '—'}
                   </span>
                 </div>
               </RowLink>

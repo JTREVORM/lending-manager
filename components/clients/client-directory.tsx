@@ -17,7 +17,11 @@ import {
 } from '@/components/ui/register';
 import { EmptyState } from '@/components/ui/states';
 import { ClientStatusBadge } from './client-status-badge';
-import { CLIENT_STATUSES, CLIENT_STATUS_LABELS } from '@/lib/domain/client';
+import {
+  CLIENT_STATUSES,
+  CLIENT_STATUS_LABELS,
+  formatClientLocation,
+} from '@/lib/domain/client';
 import type { ClientPage } from '@/lib/data/clients';
 import { DateValue, PhoneValue } from '@/components/ui/data-value';
 
@@ -126,7 +130,9 @@ export function ClientDirectory({
                     <div className="min-w-0">
                       <dt className="text-text-muted">Location</dt>
                       <dd className="text-text break-words">
-                        {client.villageArea}, {client.district}
+                        {formatClientLocation(client.villageArea, client.district) ?? (
+                          <span className="text-text-muted">—</span>
+                        )}
                       </dd>
                     </div>
                   </dl>
@@ -173,10 +179,12 @@ export function ClientDirectory({
                       width="place"
                       wrap="clamp"
                       hideBelow="lg"
-                      title={`${client.villageArea}, ${client.district}`}
+                      title={
+                        formatClientLocation(client.villageArea, client.district) ?? ''
+                      }
                       className="text-text-muted"
                     >
-                      {client.villageArea}, {client.district}
+                      {formatClientLocation(client.villageArea, client.district) ?? '—'}
                     </TableCell>
                     <TableCell width="date" hideBelow="lg" className="text-text-muted">
                       <DateValue value={client.registeredAt} />

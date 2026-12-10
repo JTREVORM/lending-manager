@@ -115,6 +115,31 @@ export const SEX_LABELS: Readonly<Record<Sex, string>> = {
 };
 
 // ---------------------------------------------------------------------------
+// Where they live
+// ---------------------------------------------------------------------------
+
+/**
+ * Village or area and district as one line, or null when neither is on file.
+ *
+ * A client carried over from the paper register may have one, the other or
+ * neither: the register held a name and a loan, and the six personal details
+ * were made optional for exactly those records. Joined here rather than
+ * written as `{villageArea}, {district}` at each of the five places that show
+ * it, because that spelling renders a lone comma when a part is missing, and a
+ * lone comma reads as a defect rather than as an absent fact.
+ */
+export function formatClientLocation(
+  villageArea: string | null,
+  district: string | null,
+): string | null {
+  const line = [villageArea, district]
+    .filter((part): part is string => part !== null && part.trim() !== '')
+    .join(', ');
+
+  return line === '' ? null : line;
+}
+
+// ---------------------------------------------------------------------------
 // Remarks
 // ---------------------------------------------------------------------------
 

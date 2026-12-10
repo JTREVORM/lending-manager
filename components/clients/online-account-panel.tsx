@@ -67,8 +67,11 @@ export function OnlineAccountPanel({
 }: {
   readonly clientId: string;
   readonly clientName: string;
-  /** The number they registered with, which prefills the sign-in field. */
-  readonly clientPhone: string;
+  /**
+   * The number they registered with, which prefills the sign-in field. Null
+   * for a legacy-imported record that has no phone number yet.
+   */
+  readonly clientPhone: string | null;
   /** Null when the account state could not be read. */
   readonly account: PortalAccountState | null;
   readonly canCreate: boolean;
