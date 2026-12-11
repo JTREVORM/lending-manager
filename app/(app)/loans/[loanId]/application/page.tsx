@@ -29,6 +29,7 @@ import {
   getLoanApplicationProfile,
   getLoanDocuments,
   getLoanGuarantors,
+  listRegisteredGuarantorCandidates,
   searchGuarantorCandidates,
 } from '@/lib/data/loan-application';
 import {
@@ -139,9 +140,31 @@ export default async function LoanApplicationPage({
   // under the caller's own policies, so a reader without `clients:view` gets
   // nothing — but not asking at all keeps the intent visible here too.
   const candidates =
-    editable && canLink && guarantorSearch !== ''
-      ? await searchGuarantorCandidates(loanId, guarantorSearch)
+    editable && canLink
+      ? await searchGuarantorCandidates(
+          loanId,
+          guarantorSearch === '' ? null : guarantorSearch,
+        )
       : [];
+
+  /*
+    The borrower's own registered guarantors.
+
+    The choice this screen never offered. `searchGuarantorCandidates` above
+    searches the *client* register — another borrower standing for this one —
+    and the capture form registers somebody new. The people in
+    `client_guarantors`, which is what the borrower's profile shows under
+    Guarantors, were reachable from neither. So a staff member who had
+    registered a guarantor on the profile had no way to put them on the loan,
+    and the application went to approval with none.
+
+    Read whether or not the application is still editable: on a submitted one
+    it is what tells the reader that the borrower *has* a guarantor who is not
+    on this loan, which is the sentence the recovery notice needs.
+  */
+  const registeredGuarantors = canLink
+    ? await listRegisteredGuarantorCandidates(loan.clientId, loanId)
+    : [];
 
   // The stricter of the two, which is the rule `validate_loan_for_approval`
   // applies: the business's floor is what every product sits above, and a
@@ -326,10 +349,55 @@ export default async function LoanApplicationPage({
           guarantor captured here appears in the guarantor register immediately.
         </p>
 
+        {/*
+          Recovery, for the applications the defect already produced.
+
+          A submitted application cannot have a guarantor added to it —
+          `loan_guarantors_check_eligibility` refuses the write — so an
+          application that left draft short of its guarantors is stuck:
+          approval refuses it for `insufficient_guarantors` and nothing on this
+          screen could change that. The way out already existed and was only
+          offered on the loan page under "Return for correction instead", which
+          is not where somebody looking at the gap is standing.
+
+          So the gap is named here, with what to do about it and who can do it.
+          Nothing is attached and no consent is implied: putting a named person
+          on the hook for somebody else's debt is a decision a member of staff
+          makes with that person, not something a screen does on their behalf.
+        */}
+        {!editable &&
+        (loan.status === 'pending_approval' || loan.status === 'draft') &&
+        guarantors.length < requiredGuarantors ? (
+          <Alert tone="danger">
+            This application has{' '}
+            {guarantors.length === 0
+              ? 'no guarantor'
+              : guarantors.length === 1
+                ? 'one guarantor'
+                : `${String(guarantors.length)} guarantors`}{' '}
+            and needs {requiredGuarantors === 1 ? 'one' : String(requiredGuarantors)}, so
+            approval will refuse it. Guarantors are part of the application and cannot be
+            changed once it has been submitted.
+            {registeredGuarantors.length > 0
+              ? ` The borrower has ${
+                  registeredGuarantors.length === 1
+                    ? 'a guarantor'
+                    : `${String(registeredGuarantors.length)} guarantors`
+                } registered on their profile — ${registeredGuarantors
+                  .map((candidate) => candidate.fullName)
+                  .join(', ')} — who can be added once it is back in draft.`
+              : ''}{' '}
+            An Owner or Manager should use <strong>Return for correction</strong> on the
+            loan page, which puts it back into draft with the guarantors intact and
+            without cancelling it or starting another application.
+          </Alert>
+        ) : null}
+
         <LoanGuarantorSection
           loanId={loan.id}
           guarantors={guarantors}
           candidates={candidates}
+          registered={registeredGuarantors}
           searchTerm={guarantorSearch}
           terms={terms}
           editable={editable}

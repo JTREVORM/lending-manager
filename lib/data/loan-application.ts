@@ -418,6 +418,113 @@ export async function searchGuarantorCandidates(
 }
 
 // ---------------------------------------------------------------------------
+// The borrower's own register
+// ---------------------------------------------------------------------------
+
+export interface RegisteredGuarantorCandidate {
+  readonly guarantorId: string;
+  readonly linkId: string;
+  readonly fullName: string;
+  readonly phone: string;
+  readonly occupation: string;
+  readonly location: string;
+  readonly district: string | null;
+  /** How the borrower's register says they are related. Prefills the field. */
+  readonly relationshipToClient: string;
+  readonly hasIdentification: boolean;
+  readonly guaranteeingCount: number;
+  readonly alreadyAttached: boolean;
+  readonly eligible: boolean;
+  readonly reasons: readonly string[];
+}
+
+/**
+ * The guarantors already registered against this borrower.
+ *
+ * The choice the loan application never offered. `searchGuarantorCandidates`
+ * above searches the *client* register — another borrower standing for this
+ * one — and the external form captures somebody new. Neither reaches the
+ * people in `client_guarantors`, which is where a borrower's guarantors
+ * actually live and what their profile shows. So a staff member looking at a
+ * guarantor on the client's profile could not put that person on the loan,
+ * and the application went to approval with none.
+ *
+ * Ineligible candidates come back with their reasons rather than being
+ * omitted, for the same reason `searchGuarantorCandidates` does it: the one
+ * thing worse than "cannot be chosen" is "mysteriously absent".
+ */
+export interface RegisteredGuarantorRead {
+  readonly candidates: readonly RegisteredGuarantorCandidate[];
+  /**
+   * The read itself failed — the register was not consulted.
+   *
+   * Load-bearing, and separate from an empty list on purpose. "This borrower
+   * has no guarantor registered" and "we could not find out" are different
+   * sentences, and saying the first when the second is true is how a staff
+   * member ends up registering somebody who was already there, or concluding
+   * that the profile they just looked at was wrong. The screens say which.
+   */
+  readonly failed: boolean;
+}
+
+/**
+ * As `listRegisteredGuarantorCandidates`, but says whether the read worked.
+ *
+ * Prefer this where the screen puts a sentence in front of a person about
+ * what the register holds.
+ */
+export async function readRegisteredGuarantorCandidates(
+  clientId: string,
+  loanId: string | null = null,
+): Promise<RegisteredGuarantorRead> {
+  const supabase = await createSupabaseServerClient();
+
+  const { data, error } = await supabase.rpc('registered_guarantor_candidates', {
+    p_client_id: clientId,
+    p_loan_id: loanId,
+  });
+
+  if (error !== null) {
+    logger.warn("Could not read the borrower's registered guarantors.", {
+      code: error.code,
+    });
+    return { candidates: [], failed: true };
+  }
+
+  const candidates = (data ?? []).map((row) => ({
+    guarantorId: row.guarantor_id,
+    linkId: row.link_id,
+    fullName: row.full_name,
+    phone: row.phone,
+    occupation: row.occupation,
+    location: row.location,
+    district: row.district,
+    relationshipToClient: row.relationship_to_client,
+    hasIdentification: row.has_identification,
+    guaranteeingCount: Number(row.guaranteeing_count),
+    alreadyAttached: row.already_attached,
+    eligible: row.eligible,
+    reasons: row.reasons,
+  }));
+
+  return { candidates, failed: false };
+}
+
+/**
+ * The borrower's registered guarantors, or none when the read failed.
+ *
+ * For callers that only offer the list as choices, where an empty list and a
+ * failed read lead to the same screen: no extra option is offered and nothing
+ * is claimed about the register.
+ */
+export async function listRegisteredGuarantorCandidates(
+  clientId: string,
+  loanId: string | null = null,
+): Promise<readonly RegisteredGuarantorCandidate[]> {
+  return (await readRegisteredGuarantorCandidates(clientId, loanId)).candidates;
+}
+
+// ---------------------------------------------------------------------------
 // Documents
 // ---------------------------------------------------------------------------
 

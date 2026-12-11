@@ -51,6 +51,7 @@ import {
 import {
   attachClientGuarantorAction,
   attachExternalGuarantorAction,
+  attachRegisteredGuarantorAction,
   recordGuarantorConsentAction,
   saveBusinessDetailsAction,
   saveSalaryDetailsAction,
@@ -61,6 +62,7 @@ import { createLoanSchema } from '@/lib/validation/loan';
 import {
   attachClientGuarantorSchema,
   attachExternalGuarantorSchema,
+  attachRegisteredGuarantorSchema,
   businessDetailsSchema,
   recordGuarantorConsentSchema,
   salaryDetailsSchema,
@@ -187,12 +189,52 @@ export async function submitLoanApplicationAction(
 
     for (const index of indexesOf(form, 'guarantor')) {
       const item = section(form, `guarantor.${index}.`);
-      const external = text(item, 'kind') !== 'client';
+      const kind = text(item, 'kind');
+      const external = kind === 'external';
+      const fromRegister = kind === 'registered';
 
-      // An empty block is somebody who pressed "Add guarantor" and changed
-      // their mind, not an error.
-      if (text(item, 'guarantorClientId') === '' && text(item, 'fullName') === '') {
-        continue;
+      const subject = fromRegister
+        ? text(item, 'guarantorId')
+        : external
+          ? text(item, 'fullName')
+          : text(item, 'guarantorClientId');
+
+      /*
+        An untouched block against a block that was started and left unfinished.
+
+        These used to be the same thing: anything without a subject was
+        skipped, silently, and the application was submitted without it. That
+        is the defect LN260001 records — a staff member who could not find
+        their guarantor in the picker left the block as it was, and the
+        submission reported success on a loan with no guarantor, which
+        `validate_loan_for_approval` then refused for `insufficient_guarantors`
+        with no way to add one, the application having left draft.
+
+        So a block that has had *anything* answered — a relationship, a
+        signature, a chosen route other than the one it opened on, any field of
+        a new person — is a guarantor the staff member meant to add, and the
+        submission refuses rather than dropping it. A block with nothing in it
+        at all is still somebody who pressed "Add a guarantor" and changed
+        their mind.
+      */
+      if (subject === '') {
+        const started = [...item.entries()].some(([key, value]) => {
+          if (key === 'kind' || key === 'kindChoice' || key === 'loanId') return false;
+          return typeof value === 'string' && value.trim() !== '';
+        });
+
+        if (!started) continue;
+
+        return {
+          ok: false,
+          message: `Guarantor ${String(Number(index) + 1)} has no person chosen. ${
+            fromRegister
+              ? "Choose one of the borrower's registered guarantors"
+              : external
+                ? 'Enter their name and details'
+                : 'Choose a client'
+          }, or remove the block. Nothing has been saved.`,
+        };
       }
 
       // The loan does not exist yet, so the shape is checked against a
@@ -201,9 +243,11 @@ export async function submitLoanApplicationAction(
       // with it.
       item.set('loanId', terms.data.clientId);
 
-      const schema = external
-        ? attachExternalGuarantorSchema
-        : attachClientGuarantorSchema;
+      const schema = fromRegister
+        ? attachRegisteredGuarantorSchema
+        : external
+          ? attachExternalGuarantorSchema
+          : attachClientGuarantorSchema;
       const parsed = schema.safeParse(plain(item));
 
       if (!parsed.success) {
@@ -267,6 +311,48 @@ export async function submitLoanApplicationAction(
 
       await requirePermission('collateral:manage');
       security.push(item);
+    }
+
+    /*
+      Enough guarantors to be submittable at all.
+
+      `validate_loan_for_approval` is still the authority and still re-checks
+      this at the decision, but it runs *after* submission — and an application
+      that leaves draft cannot have a guarantor added to it, because
+      `loan_guarantors_check_eligibility` refuses the write. So a submission
+      with too few guarantors produced a loan that could never be approved and
+      could never be corrected, reported as a success. LN260001 is that loan.
+
+      The floor is the stricter of the business's own minimum and the product's,
+      which is the same `greatest(...)` the validator computes. A draft is
+      exempt: finishing the guarantors later is one of the reasons a draft
+      exists.
+    */
+    if (!draftOnly) {
+      const { data: settings } = await supabase
+        .from('business_settings')
+        .select('min_guarantors_required')
+        .eq('id', 1)
+        .maybeSingle();
+
+      const required = Math.max(
+        Number(settings?.min_guarantors_required ?? 0),
+        Number(product.min_guarantors ?? 0),
+      );
+
+      if (guarantors.length < required) {
+        return {
+          ok: false,
+          message:
+            required === 1
+              ? `This loan needs a guarantor and none has been added, so nothing has been saved. Choose one of the borrower's registered guarantors above, or capture the person they have brought. Submitting without one would produce an application that cannot be approved and cannot be changed.`
+              : `This loan needs ${String(required)} guarantors and ${
+                  guarantors.length === 0
+                    ? 'none has'
+                    : `only ${String(guarantors.length)} have`
+                } been added, so nothing has been saved. Add the rest above, or save it as a draft and finish it on the application page.`,
+        };
+      }
     }
 
     const profile = product.application_profile;
@@ -335,13 +421,18 @@ export async function submitLoanApplicationAction(
     for (const item of guarantors) {
       item.set('loanId', loanId);
 
-      const external = text(item, 'kind') !== 'client';
+      const kind = text(item, 'kind');
+      const external = kind === 'external';
+      const fromRegister = kind === 'registered';
 
       check(
-        await (external ? attachExternalGuarantorAction : attachClientGuarantorAction)(
-          undefined,
-          item,
-        ),
+        await (
+          fromRegister
+            ? attachRegisteredGuarantorAction
+            : external
+              ? attachExternalGuarantorAction
+              : attachClientGuarantorAction
+        )(undefined, item),
       );
 
       if (text(item, 'accepted') === '') continue;
@@ -351,7 +442,9 @@ export async function submitLoanApplicationAction(
       // guarantor is worse than refusing to record it.
       let query = supabase.from('loan_guarantors').select('id').eq('loan_id', loanId);
 
-      if (external) {
+      if (fromRegister) {
+        query = query.eq('guarantor_id', text(item, 'guarantorId'));
+      } else if (external) {
         const { data: person, error: personError } = await supabase
           .from('guarantors')
           .select('id')
@@ -393,6 +486,41 @@ export async function submitLoanApplicationAction(
       form.set('kind', 'supporting');
       form.delete('loanGuarantorId');
       check(await uploadLoanDocumentAction(undefined, form));
+    }
+
+    /*
+      That the guarantors are actually on the loan, counted in the database.
+
+      Every attachment above returned `ok`, and that used to be the end of it.
+      It is not sufficient, for the same reason the submission's own status is
+      read back below rather than inferred: a write that changed no row —
+      refused by a policy that answers with silence rather than an error, or
+      swallowed by an `on conflict` — reports no error, and a screen that said
+      "submitted" over a loan with no guarantor on it is precisely the defect
+      this file now exists to make impossible.
+
+      So the rows are counted. Fewer than were composed means the application
+      is incomplete, and that is said with the loan number and a link, never
+      as a success.
+    */
+    if (guarantors.length > 0) {
+      const { count, error: countError } = await supabase
+        .from('loan_guarantors')
+        .select('id', { count: 'exact', head: true })
+        .eq('loan_id', loanId);
+
+      if (countError !== null || count === null || count < guarantors.length) {
+        return {
+          ok: false,
+          loanId,
+          status: 'draft',
+          message: `The application was saved as a draft and NOT submitted: ${
+            countError !== null || count === null
+              ? 'the guarantors on it could not be confirmed'
+              : `${String(count)} of ${String(guarantors.length)} guarantors were recorded`
+          }. Open it below, check the guarantors and submit it again. No guarantor has been invented and none has been reported as signed.`,
+        };
+      }
     }
 
     if (draftOnly) {

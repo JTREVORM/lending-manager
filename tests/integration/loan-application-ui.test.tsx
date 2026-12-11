@@ -1,4 +1,5 @@
 import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -14,6 +15,7 @@ import type {
   LoanApplicationProfile,
   LoanDocument,
   LoanGuarantor,
+  RegisteredGuarantorCandidate,
 } from '@/lib/data/loan-application';
 
 /**
@@ -37,6 +39,7 @@ vi.mock('@/lib/loans/application-actions', () => ({
   saveBusinessDetailsAction: vi.fn(),
   attachClientGuarantorAction: vi.fn(),
   attachExternalGuarantorAction: vi.fn(),
+  attachRegisteredGuarantorAction: vi.fn(),
   removeLoanGuarantorAction: vi.fn(),
   recordGuarantorConsentAction: vi.fn(),
   uploadLoanDocumentAction: vi.fn(),
@@ -126,6 +129,7 @@ describe('guarantors on an application', () => {
         loanId={LOAN_ID}
         guarantors={[]}
         candidates={[]}
+        registered={[]}
         searchTerm=""
         terms={TERMS}
         editable
@@ -144,6 +148,7 @@ describe('guarantors on an application', () => {
         loanId={LOAN_ID}
         guarantors={[guarantor()]}
         candidates={[]}
+        registered={[]}
         searchTerm=""
         terms={TERMS}
         editable
@@ -171,6 +176,7 @@ describe('guarantors on an application', () => {
           }),
         ]}
         candidates={[]}
+        registered={[]}
         searchTerm=""
         terms={TERMS}
         editable
@@ -200,6 +206,7 @@ describe('guarantors on an application', () => {
           }),
         ]}
         candidates={[]}
+        registered={[]}
         searchTerm=""
         terms={TERMS}
         editable
@@ -219,6 +226,7 @@ describe('guarantors on an application', () => {
         loanId={LOAN_ID}
         guarantors={[guarantor({ hasIdentification: false })]}
         candidates={[]}
+        registered={[]}
         searchTerm=""
         terms={TERMS}
         editable
@@ -237,6 +245,7 @@ describe('guarantors on an application', () => {
         loanId={LOAN_ID}
         guarantors={[guarantor()]}
         candidates={[]}
+        registered={[]}
         searchTerm=""
         terms={TERMS}
         editable={false}
@@ -256,6 +265,7 @@ describe('guarantors on an application', () => {
         loanId={LOAN_ID}
         guarantors={[]}
         candidates={[]}
+        registered={[]}
         searchTerm=""
         terms={TERMS}
         editable
@@ -268,7 +278,9 @@ describe('guarantors on an application', () => {
     expect(screen.getByText('Search existing clients')).toBeTruthy();
     expect(screen.getByText('Capture a new guarantor')).toBeTruthy();
     expect(
-      screen.getByText(/appears in the guarantor register straight away/i),
+      screen.getByText(
+        /appears in the guarantor register and on the borrower’s profile straight away/i,
+      ),
     ).toBeTruthy();
   });
 
@@ -278,6 +290,7 @@ describe('guarantors on an application', () => {
         loanId={LOAN_ID}
         guarantors={[]}
         candidates={[]}
+        registered={[]}
         searchTerm=""
         terms={TERMS}
         editable
@@ -298,6 +311,7 @@ describe('guarantors on an application', () => {
         loanId={LOAN_ID}
         guarantors={[guarantor()]}
         candidates={[]}
+        registered={[]}
         searchTerm=""
         terms={null}
         editable
@@ -322,6 +336,7 @@ describe('choosing an existing client as guarantor', () => {
         loanId={LOAN_ID}
         guarantors={[]}
         candidates={candidates}
+        registered={[]}
         searchTerm="Okello"
         terms={TERMS}
         editable
@@ -384,6 +399,7 @@ describe('choosing an existing client as guarantor', () => {
         loanId={LOAN_ID}
         guarantors={[]}
         candidates={[]}
+        registered={[]}
         searchTerm=""
         terms={TERMS}
         editable
@@ -401,6 +417,128 @@ describe('choosing an existing client as guarantor', () => {
 });
 
 // ---------------------------------------------------------------------------
+describe("choosing a guarantor from the borrower's own register", () => {
+  /*
+    The defect this covers.
+
+    A guarantor in this business is a person in `guarantors` associated with a
+    borrower through `client_guarantors` — what the client profile shows under
+    Guarantors. The application offered a *client* search and a capture form
+    and neither reached that association, so the guarantor a staff member was
+    looking at on the profile could not be put on the loan. LN260001 reached
+    `pending_approval` with none, a guarantor on its borrower's profile, and a
+    screen that had said the submission succeeded.
+  */
+  function registeredGuarantor(
+    overrides: Partial<RegisteredGuarantorCandidate> = {},
+  ): RegisteredGuarantorCandidate {
+    return {
+      guarantorId: '4d5e6f7a-8b9c-4d0e-9f1a-2b3c4d5e6f7a',
+      linkId: '5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b',
+      fullName: 'Tendo Sofia',
+      phone: '+256755878900',
+      occupation: 'Teacher',
+      location: 'Nsumbi',
+      district: null,
+      relationshipToClient: 'Wife',
+      hasIdentification: true,
+      guaranteeingCount: 0,
+      alreadyAttached: false,
+      eligible: true,
+      reasons: [],
+      ...overrides,
+    };
+  }
+
+  function renderSection(registered: readonly RegisteredGuarantorCandidate[]) {
+    return render(
+      <LoanGuarantorSection
+        loanId={LOAN_ID}
+        guarantors={[]}
+        candidates={[]}
+        registered={registered}
+        searchTerm=""
+        terms={TERMS}
+        editable
+        canLink
+        canCreate
+        requiredCount={1}
+      />,
+    );
+  }
+
+  it("offers the borrower's register as a route of its own", () => {
+    renderSection([registeredGuarantor()]);
+
+    expect(screen.getByText(/From this borrower’s register/i)).toBeTruthy();
+  });
+
+  it('says when a registered guarantor is not yet on the loan', () => {
+    // The sentence that would have stopped LN260001: the person is there, and
+    // she is not on this application.
+    renderSection([registeredGuarantor()]);
+
+    expect(
+      screen.getByText(
+        /Tendo Sofia is registered against this borrower and is not yet on this loan/i,
+      ),
+    ).toBeTruthy();
+  });
+
+  it('does not offer the route at all when the borrower has nobody registered', () => {
+    renderSection([]);
+
+    expect(screen.queryByText(/From this borrower’s register/i)).toBeNull();
+    expect(screen.getByText('Capture a new guarantor')).toBeTruthy();
+  });
+
+  it('lists an ineligible registered guarantor with the reason, not hidden', async () => {
+    renderSection([
+      registeredGuarantor({
+        eligible: false,
+        hasIdentification: false,
+        reasons: ['no_identification'],
+      }),
+    ]);
+
+    await userEvent.click(
+      screen.getByRole('button', { name: /From this borrower’s register/i }),
+    );
+
+    expect(screen.getByText('Tendo Sofia')).toBeTruthy();
+    expect(screen.getByText(/No identification on file/i)).toBeTruthy();
+    expect(screen.getByRole('radio').hasAttribute('disabled')).toBe(true);
+  });
+
+  it('prefills the relationship the register already records', async () => {
+    // Prefilling is not deciding: the field stays editable, because the same
+    // person is a wife on one loan and a business partner on another.
+    renderSection([registeredGuarantor()]);
+
+    await userEvent.click(
+      screen.getByRole('button', { name: /From this borrower’s register/i }),
+    );
+    await userEvent.click(screen.getByRole('radio'));
+
+    const relationship = screen.getByLabelText(/Relationship to the borrower/i);
+    expect((relationship as HTMLInputElement).value).toBe('Wife');
+  });
+
+  it('cannot be submitted until somebody is chosen', async () => {
+    renderSection([registeredGuarantor()]);
+
+    await userEvent.click(
+      screen.getByRole('button', { name: /From this borrower’s register/i }),
+    );
+
+    const add = screen.getByRole('button', { name: /Add this guarantor/i });
+    expect(add.hasAttribute('disabled')).toBe(true);
+
+    await userEvent.click(screen.getByRole('radio'));
+    expect(add.hasAttribute('disabled')).toBe(false);
+  });
+});
+
 describe('the questions a product asks', () => {
   const SALARY_PROFILE: LoanApplicationProfile = {
     loanId: LOAN_ID,

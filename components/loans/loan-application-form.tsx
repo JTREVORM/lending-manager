@@ -50,7 +50,12 @@ import { useDynamicFormValues, type DynamicAnswers } from '@/components/ui/form-
 import { Label } from '@/components/ui/label';
 import { Money } from '@/components/ui/money';
 import { ROUTES } from '@/config/app';
-import type { GuarantorConsentTerms } from '@/lib/data/loan-application';
+import type {
+  GuarantorConsentTerms,
+  RegisteredGuarantorCandidate,
+} from '@/lib/data/loan-application';
+import { describeGuarantorIneligibility } from '@/lib/domain/guarantor';
+import { loadRegisteredGuarantorOptions } from '@/lib/loans/guarantor-options';
 import {
   COLLATERAL_ITEM_TYPES,
   COLLATERAL_ITEM_TYPE_LABELS,
@@ -127,6 +132,51 @@ export function LoanApplicationForm({
   );
   const [guarantorBlocks, setGuarantorBlocks] = useState<readonly number[]>([0]);
   const [securityBlocks, setSecurityBlocks] = useState<readonly number[]>([]);
+
+  /*
+    The borrower's own guarantors, read when the borrower is chosen.
+
+    This is the choice the screen never offered. A guarantor in this business
+    is a person on the borrower's profile — `client_guarantors` — and the
+    picker here only ever listed other *clients* or captured somebody new. So
+    the guarantor a staff member was looking at on the profile was the one
+    person they could not put on the loan, and LN260001 reached approval with
+    none while its borrower's profile showed one.
+
+    Keyed by the borrower, so an answer that arrives after the borrower has
+    been changed again is discarded rather than shown against the wrong
+    person.
+  */
+  const [register, setRegister] = useState<{
+    readonly clientId: string;
+    readonly candidates: readonly RegisteredGuarantorCandidate[];
+    readonly unavailable: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    if (borrowerId === '') return;
+
+    let current = true;
+
+    void loadRegisteredGuarantorOptions(borrowerId).then((options) => {
+      if (current && options.clientId === borrowerId) setRegister(options);
+    });
+
+    return () => {
+      current = false;
+    };
+  }, [borrowerId]);
+
+  /*
+    The register, only where it belongs to the borrower on the screen now.
+
+    Derived rather than cleared in the effect: a `setState` in an effect body
+    is a cascading render, and there is nothing to clear — an answer held for a
+    borrower who is no longer chosen simply does not match, which is the same
+    test that discards a late answer.
+  */
+  const borrowerRegister = register?.clientId === borrowerId ? register : null;
+  const registered = borrowerRegister?.candidates ?? [];
 
   const product = products.find((item) => item.id === productId);
 
@@ -524,12 +574,39 @@ export function LoanApplicationForm({
           <FullWidth>
             {can(roles, 'guarantors:link') ? (
               <div className="min-w-0 space-y-4">
+                {borrowerId === '' ? (
+                  <Alert tone="info">
+                    Choose the borrower first. Their registered guarantors are then
+                    offered here, so somebody already on their profile can be put on this
+                    loan without being re-registered.
+                  </Alert>
+                ) : borrowerRegister === null ? null : borrowerRegister.unavailable ? (
+                  <Alert tone="warning">
+                    This borrower&rsquo;s registered guarantors could not be read, so only
+                    an existing client or a newly captured person can be chosen here.
+                    Check the guarantors on the client&rsquo;s profile before submitting.
+                  </Alert>
+                ) : registered.length === 0 ? (
+                  <Alert tone="info">
+                    This borrower has no guarantor registered on their profile. Capture
+                    the person they have brought below — they are added to the
+                    borrower&rsquo;s register at the same time.
+                  </Alert>
+                ) : (
+                  <Alert tone="success">
+                    {registered.length === 1
+                      ? 'One guarantor is registered against this borrower and is offered below.'
+                      : `${String(registered.length)} guarantors are registered against this borrower and are offered below.`}
+                  </Alert>
+                )}
+
                 {guarantorBlocks.map((index) => (
                   <GuarantorBlock
                     key={index}
                     index={index}
                     answers={answers}
                     clients={clients.filter((item) => item.id !== borrowerId)}
+                    registered={registered}
                     allowExternal={can(roles, 'guarantors:create')}
                     terms={consentTerms}
                     remove={() => {
@@ -788,10 +865,27 @@ function Answer({
   );
 }
 
+/**
+ * One guarantor, by one of three routes.
+ *
+ * ## Why there are three and not two
+ *
+ * There were two: another existing *client*, or somebody captured new. The
+ * person a staff member is usually looking at — the guarantor already on the
+ * borrower's profile, in `client_guarantors` — was neither, so they could not
+ * be chosen at all. Staff who had registered a guarantor on the profile found
+ * an empty picker, left it empty, and the application was submitted with no
+ * guarantor on it. That is the defect LN260001 records.
+ *
+ * So "From this borrower's register" is first, and it is the default whenever
+ * the borrower has one, because it is the answer in all but the first loan a
+ * borrower takes.
+ */
 function GuarantorBlock({
   index,
   answers,
   clients,
+  registered,
   allowExternal,
   terms,
   remove,
@@ -799,34 +893,123 @@ function GuarantorBlock({
   readonly index: number;
   readonly answers: DynamicAnswers;
   readonly clients: readonly ClientOption[];
+  readonly registered: readonly RegisteredGuarantorCandidate[];
   readonly allowExternal: boolean;
   readonly terms: GuarantorConsentTerms | null;
   readonly remove: () => void;
 }) {
   const prefix = `guarantor.${String(index)}.`;
-  const kind = answers.text(`${prefix}kind`, 'client');
+
+  /*
+    The route, and why the default moves.
+
+    Whichever route is offered first is the one most blocks will use, and a
+    default of "an existing client" is what sent staff looking through a list
+    of borrowers for a guarantor who was never in it. Where the borrower has
+    a register, that is the default; where they have none, capturing somebody
+    is — and the select still carries both, so neither is a dead end.
+  */
+  const defaultKind =
+    registered.length > 0 ? 'registered' : allowExternal ? 'external' : 'client';
+  const kind = answers.text(`${prefix}kind`, defaultKind);
+
+  const chosen = answers.text(`${prefix}guarantorId`);
+  const chosenRegistered = registered.find((item) => item.guarantorId === chosen);
+
   const signed = answers.flag(`${prefix}accepted`);
 
   return (
     <FormSection title={`Guarantor ${String(index + 1)}`}>
+      {/*
+        The chosen route is posted in a hidden field as well as held in the
+        select. React empties a form's controls once an action settles, and a
+        select whose value the reconciler has not been told changed is left on
+        its first option — `useControlWriteBack` repairs that, but the hidden
+        field means the submission never depends on the repair having run.
+      */}
+      <input type="hidden" name={`${prefix}kind`} value={kind} />
+
       <SelectField
         label="Guarantor type"
-        name={`${prefix}kind`}
-        defaultValue="client"
+        name={`${prefix}kindChoice`}
+        defaultValue={defaultKind}
+        key={`kind-${String(index)}-${defaultKind}`}
         onValueChange={(value) => {
           answers.set(`${prefix}kind`, value);
         }}
         options={[
+          ...(registered.length > 0
+            ? [{ value: 'registered', label: "From this borrower's register" }]
+            : []),
           { value: 'client', label: 'An existing client' },
           ...(allowExternal ? [{ value: 'external', label: 'Somebody new' }] : []),
         ]}
       />
 
-      {kind === 'client' ? (
+      {kind === 'registered' ? (
+        <>
+          <SelectField
+            label="Registered guarantor"
+            name={`${prefix}guarantorId`}
+            defaultValue=""
+            onValueChange={(value) => {
+              answers.set(`${prefix}guarantorId`, value);
+
+              // The register already records how this person knows the
+              // borrower. Prefilling it is not the same as deciding it: the
+              // field stays editable, because the same person is a wife on
+              // one loan and a business partner on another.
+              const match = registered.find((item) => item.guarantorId === value);
+
+              if (match !== undefined) {
+                answers.set(`${prefix}relationshipToClient`, match.relationshipToClient);
+              }
+            }}
+            options={[
+              { value: '', label: 'Select a registered guarantor…' },
+              ...registered.map((item) => ({
+                value: item.guarantorId,
+                label: item.eligible
+                  ? `${item.fullName} — ${item.relationshipToClient}`
+                  : `${item.fullName} — cannot stand for this loan`,
+              })),
+            ]}
+          />
+
+          <FullWidth>
+            {chosenRegistered === undefined ? (
+              <p className="text-text-muted text-sm">
+                Chosen from the borrower&rsquo;s own profile. The person is referenced,
+                never copied, so their undertaking stays attached to the record the
+                profile shows.
+              </p>
+            ) : chosenRegistered.eligible ? (
+              <p className="text-text-muted text-sm">
+                {chosenRegistered.phone} · {chosenRegistered.occupation} ·{' '}
+                {chosenRegistered.location}
+              </p>
+            ) : (
+              <Alert tone="danger">
+                <ul className="list-disc space-y-0.5 pl-5">
+                  {chosenRegistered.reasons.map((reason) => (
+                    <li key={reason}>
+                      {describeGuarantorIneligibility(reason, {
+                        guaranteeingCount: chosenRegistered.guaranteeingCount,
+                        activeLoanCount: 0,
+                      })}
+                    </li>
+                  ))}
+                </ul>
+              </Alert>
+            )}
+          </FullWidth>
+        </>
+      ) : kind === 'client' ? (
         <SelectField
-          label="Guarantor from the register"
+          label="Guarantor from the client register"
           name={`${prefix}guarantorClientId`}
           defaultValue=""
+          hint="Another borrower standing for this one. The borrower's own registered guarantors are the option above."
           onValueChange={(value) => {
             answers.set(`${prefix}guarantorClientId`, value);
           }}

@@ -10644,6 +10644,32 @@ export type Database = {
         }[];
       };
 
+      /**
+       * The guarantors already registered against a borrower in
+       * `client_guarantors`, each with the reasons they may not stand for this
+       * loan. Advice for the application screen;
+       * `loan_guarantors_check_eligibility` and `validate_loan_for_approval`
+       * remain the enforcement.
+       */
+      registered_guarantor_candidates: {
+        Args: { p_client_id: string; p_loan_id?: string | null };
+        Returns: {
+          guarantor_id: string;
+          link_id: string;
+          full_name: string;
+          phone: string;
+          occupation: string;
+          location: string;
+          district: string | null;
+          relationship_to_client: string;
+          has_identification: boolean;
+          guaranteeing_count: number;
+          already_attached: boolean;
+          eligible: boolean;
+          reasons: string[];
+        }[];
+      };
+
       /** Phase 11. Refuses an account that is not an active cash account. */
       assert_cash_account: {
         Args: { p_account_id: string; p_role: string };

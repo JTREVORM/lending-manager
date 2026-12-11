@@ -43,6 +43,7 @@ import {
 import {
   attachClientGuarantorSchema,
   attachExternalGuarantorSchema,
+  attachRegisteredGuarantorSchema,
   businessDetailsSchema,
   isGuarantorDocumentKind,
   recordGuarantorConsentSchema,
@@ -315,6 +316,68 @@ export async function attachClientGuarantorAction(
 }
 
 /**
+ * Attach a guarantor already registered against this borrower.
+ *
+ * The route the application was missing, and the direct cause of a loan
+ * reaching approval with no guarantor on it. `attachClientGuarantorAction`
+ * above references another *borrower*; `attachExternalGuarantorAction` below
+ * registers somebody new. Neither could name the person already sitting in
+ * `client_guarantors` for this client — the guarantor their profile shows —
+ * so staff who had registered one there had no way to put them on the loan.
+ *
+ * The guarantor is *referenced*, exactly as a client is. A second
+ * `guarantors` row for the same person is how a register comes to hold two of
+ * somebody with different phone numbers, and it would detach the undertaking
+ * from the record the borrower's profile shows.
+ */
+export async function attachRegisteredGuarantorAction(
+  _previous: ActionResult | undefined,
+  formData: FormData,
+): Promise<ActionResult> {
+  try {
+    await requirePermission('guarantors:link');
+  } catch (error) {
+    return { ok: false, message: toPublicError(error).message };
+  }
+
+  const parsed = parseSafely(attachRegisteredGuarantorSchema, {
+    loanId: formData.get('loanId'),
+    guarantorId: formData.get('guarantorId'),
+    relationshipToClient: formData.get('relationshipToClient'),
+  });
+
+  if (!parsed.success) {
+    return {
+      ok: false,
+      message:
+        'Choose a guarantor from the borrower’s register and say how they are related.',
+      fieldErrors: parsed.error.fieldErrors,
+    };
+  }
+
+  const input = parsed.data;
+  const supabase = await createSupabaseServerClient();
+
+  const { error } = await supabase.from('loan_guarantors').insert({
+    loan_id: input.loanId,
+    guarantor_id: input.guarantorId,
+    relationship_to_client: input.relationshipToClient,
+  });
+
+  if (error !== null) {
+    logger.warn('Could not attach a registered guarantor.', { code: error.code });
+    return { ok: false, message: friendly(error) };
+  }
+
+  revalidateLoan(input.loanId);
+
+  return {
+    ok: true,
+    message: 'The guarantor has been added. They still have to sign the undertaking.',
+  };
+}
+
+/**
  * Capture somebody new, from inside the application.
  *
  * Three writes in sequence — the guarantor, their identification, the link to
@@ -424,12 +487,52 @@ export async function attachExternalGuarantorAction(
     };
   }
 
+  /*
+    And onto the borrower's own register.
+
+    A guarantor captured here used to appear in the guarantor register and on
+    this loan, but not under the borrower they had just vouched for — so the
+    client profile said the borrower had no guarantors while the loan said
+    they had one, and the next loan for the same borrower could not offer the
+    person they had already brought. The two registers now say the same thing.
+
+    Not fatal if it is refused: the guarantor is on the application, which is
+    what the loan needs, and a duplicate is not an error — the partial unique
+    index on the pair is exactly the state we want. Anything else is said out
+    loud rather than swallowed.
+  */
+  let registerNote = '';
+
+  const { data: loanRow } = await supabase
+    .from('loans')
+    .select('client_id')
+    .eq('id', input.loanId)
+    .maybeSingle();
+
+  if (loanRow !== null) {
+    const { error: registerError } = await supabase.from('client_guarantors').insert({
+      client_id: loanRow.client_id,
+      guarantor_id: created.id,
+      relationship_to_client: input.relationshipToClient,
+    });
+
+    if (registerError !== null && registerError.code !== '23505') {
+      logger.warn("Could not add a guarantor to the borrower's register.", {
+        code: registerError.code,
+      });
+      registerNote =
+        " They have not been added to the borrower's own guarantor list, which only affects future applications.";
+    }
+
+    revalidatePath(`${ROUTES.clients}/${loanRow.client_id}`);
+  }
+
   revalidateLoan(input.loanId);
   revalidatePath(ROUTES.guarantors);
 
   return {
     ok: true,
-    message: `${input.fullName} has been added to this application and to the guarantor register. They still have to sign the undertaking.`,
+    message: `${input.fullName} has been added to this application and to the guarantor register. They still have to sign the undertaking.${registerNote}`,
   };
 }
 

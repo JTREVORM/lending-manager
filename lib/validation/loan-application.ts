@@ -231,6 +231,33 @@ export const attachClientGuarantorSchema = z.object({
 });
 
 /**
+ * Attaching a guarantor already registered against this borrower.
+ *
+ * The third route, and the one the application was missing. A guarantor in
+ * this business is a person in `public.guarantors` associated with a borrower
+ * through `public.client_guarantors` — which is what the client profile shows
+ * and what staff register when a borrower brings somebody who vouches for
+ * them. Until this existed the application could only offer another *client*
+ * or capture a brand new person, so the one guarantor a staff member was
+ * looking for was the one they could not choose, and applications reached
+ * approval with none.
+ *
+ * The relationship is required here as it is on the other two routes rather
+ * than copied silently from the association: the same person is a wife on one
+ * loan and a business partner on another, and the form prefills the registered
+ * relationship so agreeing with it costs nothing.
+ */
+export const attachRegisteredGuarantorSchema = z.object({
+  loanId: uuidSchema,
+  guarantorId: uuidSchema,
+  relationshipToClient: relationshipSchema,
+});
+
+export type AttachRegisteredGuarantorInput = z.infer<
+  typeof attachRegisteredGuarantorSchema
+>;
+
+/**
  * Capturing somebody new, from inside the application.
  *
  * The whole point of this schema is that it exists: the business should not

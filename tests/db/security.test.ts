@@ -2563,6 +2563,12 @@ describeDb('privileged functions', () => {
       'register_cash_account_kind',
       'register_member_beneficiary',
       'register_payment_channel',
+      // The borrower's own registered guarantors, each with the reasons they
+      // may not stand for a loan. SECURITY INVOKER, like `guarantor_candidates`
+      // beside it, so a caller sees exactly the associations their own
+      // policies admit — `guarantors:view` or nothing. Advice only: the
+      // trigger and the approval validator remain the enforcement.
+      'registered_guarantor_candidates',
       'reject_agency_cash_banking',
       'reject_agency_float_trade',
       'reject_benefit_claim',

@@ -84,6 +84,8 @@ export function describeGuarantorIneligibility(
       return context?.minAgeYears === undefined
         ? 'Below the age the business requires of a guarantor.'
         : `Under ${String(context.minAgeYears)}, the age the business requires of a guarantor.`;
+    case 'guarantor_archived':
+      return 'This guarantor has been archived and cannot stand for a loan.';
     case 'no_identification':
       return 'No identification on file. A guarantor needs a recorded NIN.';
     case 'has_active_loan':

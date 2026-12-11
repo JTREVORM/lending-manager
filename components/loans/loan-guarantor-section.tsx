@@ -16,6 +16,7 @@ import { SelectField } from '@/components/clients/select-field';
 import {
   attachClientGuarantorAction,
   attachExternalGuarantorAction,
+  attachRegisteredGuarantorAction,
   recordGuarantorConsentAction,
   removeLoanGuarantorAction,
 } from '@/lib/loans/application-actions';
@@ -28,6 +29,7 @@ import type {
   GuarantorCandidate,
   GuarantorConsentTerms,
   LoanGuarantor,
+  RegisteredGuarantorCandidate,
 } from '@/lib/data/loan-application';
 import type { ActionResult } from '@/lib/auth/actions';
 
@@ -60,6 +62,7 @@ export function LoanGuarantorSection({
   loanId,
   guarantors,
   candidates,
+  registered,
   searchTerm,
   terms,
   editable,
@@ -70,6 +73,8 @@ export function LoanGuarantorSection({
   readonly loanId: string;
   readonly guarantors: readonly LoanGuarantor[];
   readonly candidates: readonly GuarantorCandidate[];
+  /** The borrower's own registered guarantors, offered before the rest. */
+  readonly registered: readonly RegisteredGuarantorCandidate[];
   readonly searchTerm: string;
   readonly terms: GuarantorConsentTerms | null;
   readonly editable: boolean;
@@ -127,6 +132,7 @@ export function LoanGuarantorSection({
         <AddGuarantor
           loanId={loanId}
           candidates={candidates}
+          registered={registered}
           searchTerm={searchTerm}
           canLink={canLink}
           canCreate={canCreate}
@@ -460,12 +466,14 @@ function RemoveGuarantorForm({
 function AddGuarantor({
   loanId,
   candidates,
+  registered,
   searchTerm,
   canLink,
   canCreate,
 }: {
   readonly loanId: string;
   readonly candidates: readonly GuarantorCandidate[];
+  readonly registered: readonly RegisteredGuarantorCandidate[];
   readonly searchTerm: string;
   readonly canLink: boolean;
   readonly canCreate: boolean;
@@ -479,7 +487,9 @@ function AddGuarantor({
    * survive the round trip, which is the same reason the filter lives in the
    * URL in the first place. Found by a browser test searching for a client.
    */
-  const [mode, setMode] = useState<'none' | 'client' | 'external'>(
+  const attachable = registered.filter((candidate) => !candidate.alreadyAttached);
+
+  const [mode, setMode] = useState<'none' | 'registered' | 'client' | 'external'>(
     searchTerm === '' ? 'none' : 'client',
   );
 
@@ -488,11 +498,32 @@ function AddGuarantor({
       <Card className="min-w-0 space-y-3">
         <h3 className="text-text font-medium">Add a guarantor</h3>
         <p className="text-text-muted text-sm">
-          Either somebody already on the client register, or somebody new. A new guarantor
-          is captured here and appears in the guarantor register straight away — there is
+          Somebody already registered against this borrower, another client standing for
+          them, or somebody new. A new guarantor is captured here and appears in the
+          guarantor register and on the borrower&rsquo;s profile straight away — there is
           no need to register them first.
         </p>
-        <div className="flex flex-col gap-3 sm:flex-row">
+
+        {canLink && attachable.length > 0 ? (
+          <Alert tone="info">
+            {attachable.length === 1
+              ? `${attachable[0]?.fullName ?? 'One guarantor'} is registered against this borrower and is not yet on this loan.`
+              : `${String(attachable.length)} guarantors registered against this borrower are not yet on this loan.`}
+          </Alert>
+        ) : null}
+
+        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+          {canLink && registered.length > 0 ? (
+            <Button
+              type="button"
+              onClick={() => {
+                setMode('registered');
+              }}
+              className="sm:w-auto"
+            >
+              From this borrower&rsquo;s register
+            </Button>
+          ) : null}
           {canLink ? (
             <Button
               type="button"
@@ -526,7 +557,11 @@ function AddGuarantor({
     <Card className="min-w-0 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h3 className="text-text font-medium">
-          {mode === 'client' ? 'Existing client guarantor' : 'New guarantor'}
+          {mode === 'registered'
+            ? "The borrower's registered guarantors"
+            : mode === 'client'
+              ? 'Existing client guarantor'
+              : 'New guarantor'}
         </h3>
         <button
           type="button"
@@ -539,7 +574,9 @@ function AddGuarantor({
         </button>
       </div>
 
-      {mode === 'client' ? (
+      {mode === 'registered' ? (
+        <RegisteredGuarantorPicker loanId={loanId} candidates={registered} />
+      ) : mode === 'client' ? (
         <ClientGuarantorPicker
           loanId={loanId}
           candidates={candidates}
@@ -549,6 +586,151 @@ function AddGuarantor({
         <ExternalGuarantorForm loanId={loanId} />
       )}
     </Card>
+  );
+}
+
+/**
+ * The borrower's own registered guarantors.
+ *
+ * ## Why this picker exists
+ *
+ * A guarantor in this business is a person in `public.guarantors` associated
+ * with a borrower through `public.client_guarantors`. That association is what
+ * the client's profile shows under Guarantors, and it is what staff create
+ * when a borrower brings somebody who vouches for them.
+ *
+ * Until this existed the application offered two other things and called them
+ * both the register: `ClientGuarantorPicker` below searches *clients*, and
+ * `ExternalGuarantorForm` captures somebody new. So the person a staff member
+ * was looking at on the profile could not be attached to the loan at all —
+ * they searched for her, did not find her, and submitted the application
+ * without a guarantor. On LN260001 that application is now stuck at
+ * `pending_approval` with `insufficient_guarantors` and a guarantor on the
+ * borrower's profile who was never asked.
+ *
+ * No search box: a borrower's register is a handful of people, and the whole
+ * of it fits on the screen. The ineligible are shown with the reason rather
+ * than hidden, for the same reason the client picker does it.
+ */
+function RegisteredGuarantorPicker({
+  loanId,
+  candidates,
+}: {
+  readonly loanId: string;
+  readonly candidates: readonly RegisteredGuarantorCandidate[];
+}) {
+  const [state, formAction, pending] = useActionState<ActionResult | undefined, FormData>(
+    attachRegisteredGuarantorAction,
+    undefined,
+  );
+
+  const [selected, setSelected] = useState<string>('');
+
+  /*
+    The relationship, seeded from the register and still editable.
+
+    The association already records how this person knows the borrower, so
+    retyping it is work the screen can do. Editable because the same person is
+    a wife on one loan and a business partner on another — and because the
+    relationship this field posts is the one that goes onto *this* loan, where
+    it is evidence of what the decision was made on.
+  */
+  const [relationship, setRelationship] = useState<string>('');
+
+  const choose = (candidate: RegisteredGuarantorCandidate): void => {
+    setSelected(candidate.guarantorId);
+    setRelationship(candidate.relationshipToClient);
+  };
+
+  if (candidates.length === 0) {
+    return (
+      <p className="text-text-muted text-sm">
+        This borrower has no guarantor registered on their profile. Capture the person
+        they have brought instead — they are added to the borrower&rsquo;s register at the
+        same time.
+      </p>
+    );
+  }
+
+  return (
+    <div className="min-w-0 space-y-4">
+      {state?.message !== undefined ? (
+        <Alert tone={state.ok ? 'success' : 'danger'}>{state.message}</Alert>
+      ) : null}
+
+      <form action={formAction} className="min-w-0 space-y-3" noValidate>
+        <input type="hidden" name="loanId" value={loanId} />
+
+        <fieldset className="min-w-0 space-y-2">
+          <legend className="text-text mb-2 text-sm font-medium">
+            Registered against this borrower
+          </legend>
+
+          {candidates.map((candidate) => (
+            <label
+              key={candidate.guarantorId}
+              className={`border-border flex min-w-0 cursor-pointer items-start gap-3 rounded-lg border p-3 ${
+                candidate.eligible ? 'bg-surface' : 'bg-surface-sunken opacity-80'
+              }`}
+            >
+              <input
+                type="radio"
+                name="guarantorId"
+                value={candidate.guarantorId}
+                disabled={!candidate.eligible}
+                checked={selected === candidate.guarantorId}
+                onChange={() => {
+                  choose(candidate);
+                }}
+                className="accent-accent mt-1 h-5 w-5 shrink-0"
+              />
+              <span className="min-w-0 flex-1">
+                <span className="text-text block font-medium break-words">
+                  {candidate.fullName}
+                </span>
+                <span className="text-text-muted block text-sm">
+                  {candidate.relationshipToClient}
+                  {' · '}
+                  {candidate.phone}
+                  {' · '}
+                  {candidate.occupation}
+                  {' · '}
+                  {candidate.location}
+                </span>
+
+                {candidate.eligible ? (
+                  <span className="text-success mt-1 block text-sm">
+                    Eligible to guarantee this loan.
+                  </span>
+                ) : (
+                  <ul className="text-danger mt-1 list-disc space-y-0.5 pl-5 text-sm">
+                    {candidate.reasons.map((reason) => (
+                      <li key={reason}>
+                        {describeGuarantorIneligibility(reason, {
+                          guaranteeingCount: candidate.guaranteeingCount,
+                        })}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </span>
+            </label>
+          ))}
+        </fieldset>
+
+        <RelationshipField
+          error={state?.fieldErrors?.relationshipToClient?.[0]}
+          value={relationship}
+          onChange={(event) => {
+            setRelationship(event.target.value);
+          }}
+        />
+
+        <Button type="submit" disabled={pending || selected === ''} className="sm:w-auto">
+          {pending ? 'Adding…' : 'Add this guarantor'}
+        </Button>
+      </form>
+    </div>
   );
 }
 
