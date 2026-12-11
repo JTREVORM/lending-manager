@@ -27,9 +27,11 @@ import { getPortfolioAtRisk } from '@/lib/data/security';
 import { getSavingsSummary } from '@/lib/data/savings';
 import {
   getCollectionSummary,
+  getLendingFunds,
   getPendingApprovals,
   getPortfolioSummary,
   getRecoveryWorkload,
+  getTotalExpenses,
   listCollectionSheet,
   listRecentLoanActivity,
   listRecentPayments,
@@ -140,6 +142,23 @@ export default async function DashboardPage() {
   const mayApproveAnything =
     mayApproveTransfers || mayApproveExpenses || mayApproveCounts;
 
+  /**
+   * The business's own money, on the Owner's summary.
+   *
+   * Both capabilities, not either. `cash_account_availability` reads
+   * `journal_lines`, whose policy is `ledger:view`, and the unconfirmed
+   * receipts it subtracts come from `cash_receipt_confirmations`, whose policy
+   * is `receipts:view`. A caller holding only the first would see rows whose
+   * pending figure was nought — so `available` would equal the ledger balance,
+   * and the card would overstate what may be lent. Row Level Security would be
+   * doing its job and the figure would still be wrong, so the section is
+   * offered only to somebody who can see both halves of it.
+   */
+  const seeOwnFunds =
+    seeSensitive &&
+    contextCan(context, 'ledger:view') &&
+    contextCan(context, 'receipts:view');
+
   // Polytos Phase 2. `savings:view_reports` rather than `savings:view`: a
   // Secretary takes deposits all day and does not read the business-wide
   // position, and `savings_summary` refuses them anyway.
@@ -159,6 +178,8 @@ export default async function DashboardPage() {
     pendingApprovals,
     savingsSummary,
     channels,
+    lendingFunds,
+    totalExpenses,
   ] = await allWithLimit(
     [
       // ---- Critical: the figures the page is read for. -------------------
@@ -216,6 +237,14 @@ export default async function DashboardPage() {
       // back to the historical names — so this one is not in the "could not
       // be read" reckoning below.
       () => (seePayments ? getPaymentChannels() : Promise.resolve([])),
+
+      // The business's own money. Last, with the channel register: they are
+      // the ledger's answer to "what is there to lend" and "what has been
+      // spent", which an Owner reads after the loan book rather than instead
+      // of it — and under a ceiling, order decides who runs while the budget
+      // is tightest.
+      () => (seeOwnFunds ? getLendingFunds() : Promise.resolve(null)),
+      () => (seeOwnFunds ? getTotalExpenses() : Promise.resolve(null)),
     ],
     DASHBOARD_READ_LIMIT,
   );
@@ -251,6 +280,8 @@ export default async function DashboardPage() {
     unreadable.push('approvals awaiting a decision');
   if (seeSavingsReports && savingsSummary === null)
     unreadable.push('the savings position');
+  if (seeOwnFunds && lendingFunds === null) unreadable.push('available lending funds');
+  if (seeOwnFunds && totalExpenses === null) unreadable.push('total expenses');
 
   // The hero's greeting and attention line, built from figures already read
   // above — no extra query, and no invented metric.
@@ -392,7 +423,13 @@ export default async function DashboardPage() {
         </Alert>
       ) : null}
 
-      {seeSensitive && portfolio !== null ? <ExecutiveCards summary={portfolio} /> : null}
+      {seeSensitive && portfolio !== null ? (
+        <ExecutiveCards
+          summary={portfolio}
+          funds={lendingFunds}
+          totalExpenses={totalExpenses}
+        />
+      ) : null}
 
       {seeOperational && collections !== null ? (
         <TodayCards summary={collections} canSeeMethods={seePayments} />

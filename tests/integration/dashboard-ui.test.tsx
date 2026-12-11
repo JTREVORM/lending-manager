@@ -13,6 +13,7 @@ import { StatCard } from '@/components/reports/stat-card';
 import { toBusinessDate } from '@/lib/domain/datetime';
 import { toUgx } from '@/lib/domain/money';
 import { METRIC_DEFINITIONS } from '@/lib/domain/reporting';
+import type { LendingFundsPosition } from '@/lib/domain/funds';
 import type {
   CollectionSheetRow,
   CollectionSummary,
@@ -131,6 +132,18 @@ const portfolioSummary: PortfolioSummary = {
   arrearsTotal: toUgx(6_400_000),
   dueTodayTotal: toUgx(40_000),
   currentDueTotal: toUgx(6_440_000),
+};
+
+/**
+ * A funds position whose three figures are deliberately distinct, so a card
+ * that showed the wrong one of them would fail rather than coincide.
+ */
+const lendingFunds: LendingFundsPosition = {
+  ledgerBalance: toUgx(8_000_000),
+  awaitingConfirmation: toUgx(1_200_000),
+  availableForLending: toUgx(6_800_000),
+  receiptsAwaitingConfirmation: 2,
+  accountsCounted: 4,
 };
 
 const sheetRow = (overrides: Partial<CollectionSheetRow> = {}): CollectionSheetRow => ({
@@ -438,10 +451,12 @@ describe('the business summary', () => {
 
   it('shows interest charged beside interest collected', () => {
     // They are rarely equal and the difference is meaningful, so neither
-    // stands in for the other.
+    // stands in for the other. Charged is a headline card and collected is in
+    // the group below it; what matters is that both are on the screen, each
+    // once, so neither amount appears twice under two labels.
     render(<ExecutiveCards summary={portfolioSummary} />);
 
-    expect(screen.getByText('Interest charged')).toBeInTheDocument();
+    expect(screen.getByText('Total interest charged')).toBeInTheDocument();
     expect(screen.getByText('Interest collected')).toBeInTheDocument();
     expect(screen.getByText('UGX 45,000,000')).toBeInTheDocument();
     expect(screen.getByText('UGX 30,000,000')).toBeInTheDocument();
@@ -458,6 +473,172 @@ describe('the business summary', () => {
     render(<ExecutiveCards summary={portfolioSummary} />);
 
     expect(screen.getByText('Reversed payments excluded')).toBeInTheDocument();
+  });
+
+  /**
+   * The Owner could not see how principal disbursed, total collected and the
+   * outstanding balance related to one another. The answer is the order and
+   * the two cards between them, so the order is asserted rather than left to
+   * whoever next edits the file.
+   */
+  it('puts the seven business figures in the order the money moves', () => {
+    render(
+      <ExecutiveCards
+        summary={portfolioSummary}
+        funds={lendingFunds}
+        totalExpenses={toUgx(12_000_000)}
+      />,
+    );
+
+    const labels = screen
+      .getAllByText(
+        /^(Principal disbursed|Total interest charged|Total expected repayment|Total collected|Total outstanding balance|Available lending funds|Total expenses)$/,
+      )
+      .map((node) => node.textContent);
+
+    expect(labels).toEqual([
+      'Principal disbursed',
+      'Total interest charged',
+      'Total expected repayment',
+      'Total collected',
+      'Total outstanding balance',
+      'Available lending funds',
+      'Total expenses',
+    ]);
+  });
+
+  it('never calls the outstanding balance a portfolio', () => {
+    // The Owner's own words. "Outstanding portfolio" invited the reading that
+    // it was a valuation of the book rather than what borrowers owe.
+    render(<ExecutiveCards summary={portfolioSummary} />);
+
+    expect(document.body.textContent ?? '').not.toMatch(/outstanding portfolio/i);
+  });
+
+  it('shows expected repayment as principal plus interest', () => {
+    render(<ExecutiveCards summary={portfolioSummary} />);
+
+    // 180,000,000 + 45,000,000. The figure is the view's own column; what is
+    // asserted here is that the card shown is that column and says what it is.
+    expect(screen.getByText('Total expected repayment')).toBeInTheDocument();
+    expect(screen.getByText('UGX 225,000,000')).toBeInTheDocument();
+    expect(screen.getByText('Principal plus interest')).toBeInTheDocument();
+  });
+
+  it('breaks the outstanding balance into principal, interest and penalties', () => {
+    render(<ExecutiveCards summary={portfolioSummary} />);
+
+    const heading = screen.getByText(/Total outstanding balance, broken down/);
+    expect(heading).toBeInTheDocument();
+
+    expect(screen.getByText('Outstanding principal')).toBeInTheDocument();
+    expect(screen.getByText('UGX 60,000,000')).toBeInTheDocument();
+    expect(screen.getByText('Outstanding interest')).toBeInTheDocument();
+    expect(screen.getByText('UGX 15,000,000')).toBeInTheDocument();
+    expect(screen.getByText('Outstanding penalties')).toBeInTheDocument();
+    expect(screen.getByText('UGX 2,500,000')).toBeInTheDocument();
+
+    // And states the total the three come to, so a reader is not left adding
+    // three cards up to find out whether they do.
+    expect(
+      getByCompositeText(/Principal, interest and penalties come to UGX 77,500,000/),
+    ).toBeInTheDocument();
+  });
+
+  it('shows how much of what is owed has been repaid, as a proportion', () => {
+    render(<ExecutiveCards summary={portfolioSummary} />);
+
+    // 151,500,000 collected of 229,000,000 collected-and-owed is 66%.
+    expect(screen.getByText('66% collected')).toBeInTheDocument();
+    expect(getByCompositeText(/34% remaining/)).toBeInTheDocument();
+
+    const bar = screen.getByRole('img', { name: /66% collected/ });
+    expect(bar).toHaveAccessibleName(/UGX 151,500,000/);
+    expect(bar).toHaveAccessibleName(/34% remaining/);
+    expect(bar).toHaveAccessibleName(/UGX 77,500,000 still owed/);
+  });
+
+  it('shows no repayment bar for a book with nothing lent and nothing owed', () => {
+    // A full bar and an empty bar are both answers to a question that does
+    // not apply.
+    render(
+      <ExecutiveCards
+        summary={{
+          ...portfolioSummary,
+          totalCollected: toUgx(0),
+          totalOutstanding: toUgx(0),
+        }}
+      />,
+    );
+
+    expect(screen.queryByText(/Repayment progress/)).not.toBeInTheDocument();
+  });
+
+  it('keeps the ledger balance, the unconfirmed receipts and available funds apart', () => {
+    render(<ExecutiveCards summary={portfolioSummary} funds={lendingFunds} />);
+
+    expect(screen.getByText('Ledger balance')).toBeInTheDocument();
+    expect(screen.getByText('UGX 8,000,000')).toBeInTheDocument();
+    expect(screen.getByText('Awaiting confirmation')).toBeInTheDocument();
+    expect(screen.getByText('UGX 1,200,000')).toBeInTheDocument();
+    // Twice on purpose: once as a headline card, and once restated in the
+    // sentence that says how the three relate.
+    expect(screen.getByText('Available lending funds')).toBeInTheDocument();
+    expect(screen.getAllByText('UGX 6,800,000')).toHaveLength(2);
+
+    expect(screen.getByText(/2 receipts not yet counted/)).toBeInTheDocument();
+  });
+
+  it('says that available funds are a position and not a funding source', () => {
+    // A loan is paid out of one account, and that account has to hold the
+    // money on its own — the database refuses anything else.
+    render(<ExecutiveCards summary={portfolioSummary} funds={lendingFunds} />);
+
+    expect(
+      getByCompositeText(/not a funding source: a loan is still paid out of one account/),
+    ).toBeInTheDocument();
+  });
+
+  it('leaves the money figures out entirely when they could not be read', () => {
+    // Not shown as nought: an Owner with nothing to lend and an Owner whose
+    // ledger would not answer need very different reactions.
+    render(
+      <ExecutiveCards summary={portfolioSummary} funds={null} totalExpenses={null} />,
+    );
+
+    expect(screen.queryByText('Available lending funds')).not.toBeInTheDocument();
+    expect(screen.queryByText('Total expenses')).not.toBeInTheDocument();
+    expect(screen.queryByText('Ledger balance')).not.toBeInTheDocument();
+
+    // And the loan-book figures are still all there.
+    expect(screen.getByText('Principal disbursed')).toBeInTheDocument();
+    expect(screen.getByText('Total outstanding balance')).toBeInTheDocument();
+  });
+
+  it('says that expenses are a business cost and not a borrower debt', () => {
+    render(
+      <ExecutiveCards summary={portfolioSummary} totalExpenses={toUgx(12_000_000)} />,
+    );
+
+    expect(screen.getByText('Total expenses')).toBeInTheDocument();
+    expect(screen.getByText('UGX 12,000,000')).toBeInTheDocument();
+    expect(screen.getByText(/not a borrower's debt/)).toBeInTheDocument();
+  });
+
+  it('carries a definition on every card it draws', () => {
+    // §162, for the cards this change added as much as for the ones it did
+    // not. A money figure with a three-word label is the thing that makes two
+    // staff members confident about different numbers.
+    render(
+      <ExecutiveCards
+        summary={portfolioSummary}
+        funds={lendingFunds}
+        totalExpenses={toUgx(12_000_000)}
+      />,
+    );
+
+    const hints = screen.getAllByRole('button', { name: /^What .* means$/ });
+    expect(hints.length).toBeGreaterThanOrEqual(14);
   });
 });
 

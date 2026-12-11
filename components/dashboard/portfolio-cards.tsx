@@ -58,7 +58,7 @@ export function PortfolioCards({
           href={canSeeReports ? `${ROUTES.reports}/loans?status=cleared` : undefined}
         />
         <StatCard
-          label="Outstanding portfolio"
+          label="Total outstanding balance"
           value={<Money amount={summary.totalOutstanding} />}
           secondary={`${formatUgx(summary.contractualOutstanding)} contract · ${formatUgx(summary.penaltyOutstanding)} charges`}
           metric="total_outstanding"

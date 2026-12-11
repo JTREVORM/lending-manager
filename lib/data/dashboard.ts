@@ -3,8 +3,10 @@ import 'server-only';
 import { logger } from '@/lib/logger';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { toBusinessDate, type BusinessDate } from '@/lib/domain/datetime';
-import { toUgx, type UgxAmount } from '@/lib/domain/money';
+import { sumUgx, toUgx, type UgxAmount } from '@/lib/domain/money';
 import { isPaymentMethod, type PaymentMethod } from '@/lib/domain/payment';
+import type { CashAccountAvailability } from '@/lib/domain/finance';
+import { summariseLendingFunds, type LendingFundsPosition } from '@/lib/domain/funds';
 import { isDelinquencyState, type DelinquencyState } from '@/lib/domain/delinquency';
 import {
   isCollectionStatus,
@@ -218,6 +220,112 @@ export async function getPortfolioSummary(): Promise<PortfolioSummary | null> {
     dueTodayTotal: money(row.due_today_total),
     currentDueTotal: money(row.current_due_total),
   };
+}
+
+// ---------------------------------------------------------------------------
+// The business's own money — what it may lend, and what it has spent
+// ---------------------------------------------------------------------------
+
+/**
+ * What the business holds, awaits confirmation of, and may lend out.
+ *
+ * Two reads, in sequence rather than together: the availability view, and the
+ * cash-kind register that says which kinds are spendable at the counter. The
+ * register is a six-row table on an index, so the second read costs almost
+ * nothing, and running them one after the other keeps this function inside
+ * the dashboard's single concurrency slot instead of quietly doubling it.
+ *
+ * `null` when either read fails, and not an empty position. An Owner with no
+ * lending funds and an Owner whose figures could not be read need very
+ * different reactions, and the dashboard says which it is — a zero here would
+ * read as "there is no money", which is the one answer this card must never
+ * give by accident.
+ *
+ * Needs `ledger:view` **and** `receipts:view`. Without the first the
+ * availability view returns no rows; without the second it returns rows whose
+ * `pending_confirmation` is nought, so `available` would equal the ledger
+ * balance and the figure would overstate what may be paid out. The dashboard
+ * asks for this section only from a caller holding both.
+ */
+export async function getLendingFunds(): Promise<LendingFundsPosition | null> {
+  const supabase = await createSupabaseServerClient();
+
+  const availability = await supabase
+    .from('cash_account_availability')
+    .select('cash_kind, booked, pending_confirmation, available, pending_receipts')
+    .eq('status', 'active');
+
+  if (availability.error !== null) {
+    logger.warn('Could not read cash availability for the dashboard.', {
+      code: availability.error.code,
+    });
+    return null;
+  }
+
+  const kinds = await supabase
+    .from('cash_account_kinds')
+    .select('code')
+    .eq('is_active', true)
+    .eq('spendable_at_counter', true);
+
+  if (kinds.error !== null) {
+    logger.warn('Could not read the spendable cash kinds for the dashboard.', {
+      code: kinds.error.code,
+    });
+    return null;
+  }
+
+  const accounts: CashAccountAvailability[] = (availability.data ?? []).map((row) => {
+    const raw = row as Raw;
+    return {
+      // The summary adds up amounts and reads `cashKind`; the identity columns
+      // are not selected, so they are not invented here either.
+      accountId: '',
+      code: '',
+      name: '',
+      cashKind: text(raw.cash_kind),
+      branchId: '',
+      booked: money(raw.booked),
+      pendingConfirmation: money(raw.pending_confirmation),
+      available: money(raw.available),
+      pendingReceipts: count(raw.pending_receipts),
+    };
+  });
+
+  return summariseLendingFunds(
+    accounts,
+    (kinds.data ?? []).map((row) => text((row as Raw).code)),
+  );
+}
+
+/**
+ * What the business has spent, from the general ledger.
+ *
+ * The net of every expense account: everything debited to it less everything
+ * credited back. `ledger_account_balances` has already signed it the way an
+ * expense account is read, so a reversal — which credits the same account —
+ * lowers this figure without anything here knowing that a reversal happened.
+ *
+ * Not the expense register. `expense_register` is a page of recent rows under
+ * a limit, and summing a page would understate the total the moment there
+ * were more expenses than the page holds. This is the ledger's own answer.
+ *
+ * `null` on failure, for the same reason as every other figure on this page.
+ */
+export async function getTotalExpenses(): Promise<UgxAmount | null> {
+  const supabase = await createSupabaseServerClient();
+
+  const { data, error } = await supabase
+    .from('ledger_account_balances')
+    .select('balance')
+    .eq('account_type', 'expense');
+
+  if (error !== null) {
+    logger.warn('Could not read the expense total.', { code: error.code });
+    return null;
+  }
+
+  return sumUgx((data ?? []).map((row) => money((row as Raw).balance)));
 }
 
 // ---------------------------------------------------------------------------

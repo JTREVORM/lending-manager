@@ -88,6 +88,7 @@ export default defineConfig({
           // file ordering alone. It did pass locally and failed in CI, which is
           // the definition of the problem rather than bad luck.
           exclude: [
+            'tests/db/dashboard-financial-summary.test.ts',
             'tests/db/demo-seed.test.ts',
             'tests/db/demo-borrower-reuse.test.ts',
             'tests/db/member-loan-demo-seed.test.ts',
@@ -375,6 +376,25 @@ export default defineConfig({
           // on file ordering if it shared a database with this one. It also
           // mints ledger accounts under new prefixes, which the trial-balance
           // and cash-position assertions elsewhere measure.
+          globalSetup: ['./tests/helpers/db-global-setup.ts'],
+          fileParallelism: false,
+          testTimeout: 120_000,
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'dashboard-summary',
+          environment: 'node',
+          include: ['tests/db/dashboard-financial-summary.test.ts'],
+          // Its own database, for the same reason as the suite below it: this
+          // one disburses loans, takes repayments, pays expenses, introduces
+          // capital and reverses several of those, then asserts identities
+          // over the *whole* book — principal outstanding against GL 1200,
+          // collected plus outstanding against what was ever expected. Both
+          // directions of that sharing are a problem: another suite's loans
+          // would be inside these identities, and these postings would be
+          // inside another suite's cash position or trial balance.
           globalSetup: ['./tests/helpers/db-global-setup.ts'],
           fileParallelism: false,
           testTimeout: 120_000,

@@ -577,6 +577,13 @@ export const METRIC_DEFINITIONS = {
     source: 'loans.total_interest where disbursed_at is not null',
   },
 
+  contractual_expected: {
+    label: 'Total expected repayment',
+    definition:
+      'Principal plus the contractual interest agreed on every disbursed loan — the whole of what borrowers undertook to repay. Excludes late-payment charges, which are raised afterwards and are not part of any agreement.',
+    source: 'loans.total_expected_repayment where disbursed_at is not null',
+  },
+
   // --- Collected -----------------------------------------------------------
   total_collected: {
     label: 'Total collected',
@@ -605,10 +612,22 @@ export const METRIC_DEFINITIONS = {
 
   // --- Owed ----------------------------------------------------------------
   total_outstanding: {
-    label: 'Outstanding portfolio',
+    label: 'Total outstanding balance',
     definition:
       'What borrowers owe in total: the uncovered contractual schedule plus unpaid penalties.',
     source: 'loan_balances.total_outstanding',
+  },
+  principal_outstanding: {
+    label: 'Outstanding principal',
+    definition:
+      'The part of the scheduled principal that posted payments have not covered. The money lent that has not come back.',
+    source: 'loan_balances.principal_remaining',
+  },
+  interest_outstanding: {
+    label: 'Outstanding interest',
+    definition:
+      'The part of the scheduled interest that posted payments have not covered. Charged and not yet received, never counted as money held.',
+    source: 'loan_balances.interest_remaining',
   },
   contractual_outstanding: {
     label: 'Contract outstanding',
@@ -657,6 +676,37 @@ export const METRIC_DEFINITIONS = {
     definition:
       'Loans past the penalty date whose charge has not been written to the ledger yet. It is raised by the next transaction that touches the loan; reading a report never raises it.',
     source: 'loan_delinquency.penalty_eligible',
+  },
+
+  // --- The business's own money -------------------------------------------
+  // Not a reading of the loan book. These three come from the general ledger
+  // and the confirmation register, and they are on the Owner's dashboard
+  // because "what was collected" and "what there is to lend" are different
+  // questions that one figure called funds was being read as answering both
+  // of.
+  funds_ledger_balance: {
+    label: 'Ledger balance',
+    definition:
+      'What the ledger says the accounts a loan may be paid out of currently hold. Counts receipts nobody has confirmed yet, so it is not the figure a payout is measured against.',
+    source: 'cash_account_availability.booked',
+  },
+  funds_awaiting_confirmation: {
+    label: 'Awaiting confirmation',
+    definition:
+      'Money recorded as received that a second officer has not yet counted. It counts for the borrower who paid it and not for the company, so it is held back from available funds.',
+    source: 'cash_account_availability.pending_confirmation',
+  },
+  available_lending_funds: {
+    label: 'Available lending funds',
+    definition:
+      'Confirmed money in the accounts a loan may be paid out of: the ledger balance less the unconfirmed receipts. A business-wide position, not a funding source — a disbursement is still measured against the one account the money leaves.',
+    source: 'cash_account_availability.available where spendable_at_counter',
+  },
+  total_expenses: {
+    label: 'Total expenses',
+    definition:
+      'Every expense recorded in the general ledger, net of anything reversed. Business costs; never deducted from what borrowers owe.',
+    source: 'ledger_account_balances.balance where account_type = expense',
   },
 
   // --- Today ---------------------------------------------------------------
