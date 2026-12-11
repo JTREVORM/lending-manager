@@ -14,6 +14,7 @@ import { RepaymentScheduleTable } from '@/components/loans/repayment-schedule-ta
 import { SectionTabs } from '@/components/ui/section-tabs';
 import { MemberLoanPanel } from '@/components/member-loans/member-loan-panel';
 import { getMemberLoan } from '@/lib/data/member-loans';
+import { getLedgerAccounts } from '@/lib/data/finance';
 import { ScheduleSummary } from '@/components/loans/schedule-summary';
 import { Alert } from '@/components/ui/alert';
 import { Card } from '@/components/ui/card';
@@ -203,6 +204,35 @@ export default async function LoanDetailPage({
   // null for a caller the policies refuse, so the panel's absence is a
   // database decision rather than a conditional written here.
   const memberLoan = await getMemberLoan(loanId);
+
+  /*
+    The accounts the money could be handed out of.
+
+    Only for a loan that is actually awaiting disbursement, and only for
+    somebody who may release it: every other reader of this page would be
+    paying for a chart-of-accounts read that renders nothing. Narrowed to the
+    accounts a counter may spend from — cash at hand, the bank, each mobile
+    money wallet — and to this loan's own branch, because a loan is paid out of
+    its own branch's money and the journal refuses an account from another one.
+
+    Why it exists at all: `disburse_loan` took no account and defaulted to
+    cash at hand, which is where the money frequently is not. A loan the
+    business could plainly fund was refused for insufficient funds while the
+    money sat in mobile money.
+  */
+  const fundingAccounts =
+    loan.status === 'approved' && contextCan(context, 'loans:disburse')
+      ? (await getLedgerAccounts({ cashOnly: true, activeOnly: true }))
+          .filter(
+            (account) => loan.branchId === null || account.branchId === loan.branchId,
+          )
+          .map((account) => ({
+            accountId: account.accountId,
+            code: account.code,
+            name: account.name,
+            balance: account.balance,
+          }))
+      : [];
 
   // The stored schedule, verified before it is shown, on the same reasoning as
   // the breakdown below: a corrupt collection plan should announce itself
@@ -905,6 +935,7 @@ export default async function LoanDetailPage({
           totalExpected={loan.totalExpectedRepayment}
           proposedDate={formatCalendarDate(loan.proposedDisbursementDate)}
           approvalFailures={failures}
+          fundingAccounts={fundingAccounts}
           capabilities={{
             canSubmit: contextCan(context, 'loans:submit'),
             canApprove: contextCan(context, 'loans:approve'),

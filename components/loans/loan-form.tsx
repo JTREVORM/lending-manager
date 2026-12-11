@@ -15,6 +15,7 @@ import { createLoanAndRedirect, updateLoanDraftAction } from '@/lib/loans/action
 import { calculateLoan } from '@/lib/domain/loan';
 import { formatUgx, toUgx } from '@/lib/domain/money';
 import { formatBps, toBps } from '@/lib/domain/rate';
+import { bpsToPercent, percentToBps } from '@/lib/loans/application-policy';
 import type { LoanDetail } from '@/lib/data/loans';
 import type { ActionResult } from '@/lib/auth/actions';
 import type { LoanActionResult } from '@/lib/loans/actions';
@@ -155,9 +156,23 @@ export function LoanForm({
   const [termMonths, setTermMonths] = useState(
     editing ? String(loan.loanTermMonths) : '1',
   );
+  /*
+    Held as a **percentage**, which is the unit the business speaks in.
+
+    It used to be held — and asked for — in basis points, and that is the
+    defect this field is being changed for. An Owner editing a draft read
+    "Proposed monthly rate" and typed `15`, meaning fifteen per cent. The
+    field took it as 15 basis points, the draft saved without complaint
+    because nothing checked the proposal at save time, and `approve_loan` then
+    refused the application with "A rate of 15 bp is outside what Individual
+    Loans permits (1200 to 1800 bp)" — jargon, at the one moment it was too
+    late to act on. The application form next door has always asked in per
+    cent; this one now agrees with it, and the basis points the column holds
+    are posted in a hidden field.
+  */
   const [rateText, setRateText] = useState(
     editing && loan.proposedInterestRateBps !== null
-      ? String(loan.proposedInterestRateBps)
+      ? bpsToPercent(loan.proposedInterestRateBps)
       : '',
   );
 
@@ -254,8 +269,8 @@ export function LoanForm({
   const proposedRateBps = useMemo(() => {
     const cleaned = rateText.trim();
     if (cleaned === '') return product?.defaultInterestRateBps ?? null;
-    if (!/^\d+$/.test(cleaned)) return null;
-    return Number(cleaned);
+    const bps = percentToBps(cleaned);
+    return Number.isNaN(bps) ? null : bps;
   }, [rateText, product]);
 
   /**
@@ -475,18 +490,41 @@ export function LoanForm({
             rate", which is the truth.
           */}
           {product?.interestOverrideAllowed === true ? (
-            <Field
-              label="Proposed monthly rate"
-              name="proposedInterestRateBps"
-              inputMode="numeric"
-              value={rateText}
-              onChange={(event) => {
-                setRateText(event.target.value);
-              }}
-              hint={`In basis points. Leave blank for the standard ${formatBps(toBps(product.defaultInterestRateBps))}. Permitted: ${formatBps(toBps(product.minInterestRateBps))} to ${formatBps(toBps(product.maxInterestRateBps))}.`}
-              error={fieldError('proposedInterestRateBps')}
-            />
-          ) : null}
+            <>
+              <Field
+                label="Proposed monthly rate (%)"
+                name="proposedInterestRatePercent"
+                inputMode="decimal"
+                value={rateText}
+                onChange={(event) => {
+                  setRateText(event.target.value);
+                }}
+                hint={`Per month. Leave blank for the standard ${bpsToPercent(product.defaultInterestRateBps)}%. Permitted: ${bpsToPercent(product.minInterestRateBps)}% to ${bpsToPercent(product.maxInterestRateBps)}%.`}
+                error={
+                  rateOutOfRange
+                    ? 'Outside the rate this product permits.'
+                    : fieldError('proposedInterestRateBps')
+                }
+              />
+              {/*
+                What is actually posted: the basis points the column holds.
+                The percentage box above is the staff member's unit, this is
+                the database's, and both the action and `approve_loan`
+                re-check whatever arrives here against the product.
+              */}
+              <input
+                type="hidden"
+                name="proposedInterestRateBps"
+                value={
+                  rateText.trim() === '' || proposedRateBps === null
+                    ? ''
+                    : String(proposedRateBps)
+                }
+              />
+            </>
+          ) : (
+            <input type="hidden" name="proposedInterestRateBps" value="" />
+          )}
         </FormSection>
 
         {belowMinimum && product !== undefined ? (

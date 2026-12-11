@@ -24,6 +24,22 @@ import {
 import { toUgx } from '@/lib/domain/money';
 import type { ActionResult } from '@/lib/auth/actions';
 
+/**
+ * An account the money could be handed out of, as the disbursement form needs
+ * it.
+ *
+ * Read server-side from `ledger_account_balances`, narrowed to the accounts a
+ * counter may spend from — cash at hand, the bank, each mobile money wallet —
+ * and to this loan's own branch. `balance` is what that account holds now, so
+ * the person releasing the money can see where it actually is before choosing.
+ */
+export interface FundingAccountOption {
+  readonly accountId: string;
+  readonly code: string;
+  readonly name: string;
+  readonly balance: number;
+}
+
 export interface LoanCapabilities {
   readonly canSubmit: boolean;
   readonly canApprove: boolean;
@@ -65,6 +81,7 @@ export function LoanLifecyclePanel({
   proposedDate,
   approvalFailures,
   capabilities,
+  fundingAccounts,
 }: {
   readonly loanId: string;
   readonly loanNumber: string;
@@ -78,6 +95,7 @@ export function LoanLifecyclePanel({
     readonly detail: string | null;
   }[];
   readonly capabilities: LoanCapabilities;
+  readonly fundingAccounts: readonly FundingAccountOption[];
 }) {
   const blocked = approvalFailures.length > 0;
 
@@ -135,6 +153,7 @@ export function LoanLifecyclePanel({
           principal={principal}
           totalExpected={totalExpected}
           proposedDate={proposedDate}
+          fundingAccounts={fundingAccounts}
         />
       ) : null}
 
@@ -367,6 +386,7 @@ function DisburseForm({
   principal,
   totalExpected,
   proposedDate,
+  fundingAccounts,
 }: {
   readonly loanId: string;
   readonly loanNumber: string;
@@ -374,6 +394,7 @@ function DisburseForm({
   readonly principal: number;
   readonly totalExpected: number;
   readonly proposedDate: string;
+  readonly fundingAccounts: readonly FundingAccountOption[];
 }) {
   const [state, formAction, pending] = useActionState<ActionResult | undefined, FormData>(
     disburseLoanAction,
@@ -382,6 +403,32 @@ function DisburseForm({
 
   const [confirming, setConfirming] = useState(false);
   const confirmRef = useFocusWhen<HTMLFormElement>(confirming);
+
+  /*
+    Which account the money leaves.
+
+    The first one that can cover the loan is selected, rather than the first in
+    the list, because the list is in account-code order and that puts cash at
+    hand first whether or not it holds enough. The business keeps money in four
+    or five places; the default used to be cash at hand with no way to say
+    otherwise, which refused loans the business could plainly fund.
+
+    Nothing here decides anything: `post_disbursement_journal` checks the
+    account is spendable, belongs to this branch and holds the principal, and
+    the whole disbursement rolls back if it does not.
+  */
+  const [fundingAccountId, setFundingAccountId] = useState(
+    () =>
+      (
+        fundingAccounts.find((account) => account.balance >= principal) ??
+        fundingAccounts[0]
+      )?.accountId ?? '',
+  );
+
+  const chosen = fundingAccounts.find(
+    (account) => account.accountId === fundingAccountId,
+  );
+  const short = chosen !== undefined && chosen.balance < principal;
 
   return (
     <Card className="space-y-3">
@@ -412,6 +459,40 @@ function DisburseForm({
         // hands cash over.
         <form action={formAction} className="space-y-3" ref={confirmRef} tabIndex={-1}>
           <input type="hidden" name="loanId" value={loanId} />
+
+          {fundingAccounts.length > 0 ? (
+            <div className="min-w-0 space-y-1">
+              <Label htmlFor={`disburse-${loanId}-funding`}>Paid out of</Label>
+              <select
+                id={`disburse-${loanId}-funding`}
+                name="fundingAccountId"
+                required
+                value={fundingAccountId}
+                onChange={(event) => {
+                  setFundingAccountId(event.target.value);
+                }}
+                className="border-border bg-surface text-text focus-visible:outline-accent min-h-11 w-full rounded-lg border px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2"
+              >
+                {fundingAccounts.map((account) => (
+                  <option key={account.accountId} value={account.accountId}>
+                    {account.name} — holds UGX {account.balance.toLocaleString('en-UG')}
+                  </option>
+                ))}
+              </select>
+              <p className="text-text-muted text-xs">
+                Cash at hand, the bank account or a mobile money wallet. The money has to
+                be in the account it is paid out of.
+              </p>
+            </div>
+          ) : null}
+
+          {short && chosen !== undefined ? (
+            <Alert tone="warning">
+              {chosen.name} holds UGX {chosen.balance.toLocaleString('en-UG')}, which is
+              less than the UGX {principal.toLocaleString('en-UG')} being handed over.
+              Choose an account with the money in it, or move money into this one first.
+            </Alert>
+          ) : null}
 
           <dl className="border-border bg-surface-raised min-w-0 space-y-2 rounded-lg border p-3 text-sm">
             <div className="flex justify-between gap-3">

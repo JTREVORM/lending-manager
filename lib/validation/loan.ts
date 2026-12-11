@@ -205,8 +205,33 @@ export const returnLoanSchema = z.object({
     .max(500, 'A review note cannot be longer than 500 characters.'),
 });
 
-/** Disbursing. Deliberately bare: the loan is confirmed, nothing is entered. */
-export const disburseLoanSchema = z.object({ loanId: uuidSchema });
+/**
+ * Disbursing.
+ *
+ * One entered field: which account the money is actually leaving.
+ *
+ * It used to carry none, and `disburse_loan`'s `p_funding_account_id`
+ * defaulted to null, which the journal reads as "the branch's cash at hand".
+ * That is where the money often is not. In production the business held
+ * 148,000 at hand and another 276,500 between MTN, Airtel and the bank, so a
+ * 273,913 loan the business could plainly fund was refused for want of funds
+ * in an account nobody had chosen. The account is now chosen, by whoever is
+ * handing the money over.
+ *
+ * Still optional, and null still means cash at hand: a caller that names no
+ * account (the import rehearsals, and any older form still posting) behaves
+ * exactly as before. The database decides whether the chosen account is
+ * spendable, belongs to this branch and holds enough.
+ */
+export const disburseLoanSchema = z.object({
+  loanId: uuidSchema,
+  fundingAccountId: z
+    .union([z.literal(''), uuidSchema])
+    .transform((value) => (value === '' ? null : value))
+    .nullable()
+    .optional()
+    .transform((value) => value ?? null),
+});
 
 /**
  * Cancelling.

@@ -1,4 +1,5 @@
 import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
 import { LoanBreakdownTable } from '@/components/loans/loan-breakdown-table';
@@ -405,6 +406,23 @@ describe('the lifecycle panel', () => {
     totalExpected: 780_000,
     proposedDate: '5 Sep 2026',
     approvalFailures: [],
+    // The accounts the disbursement form offers. Two, deliberately: one that
+    // cannot cover this loan and one that can, which is the situation the
+    // picker exists for.
+    fundingAccounts: [
+      {
+        accountId: 'f1f1f1f1-0000-4000-8000-000000000001',
+        code: '1010-BR2601',
+        name: 'Cash at Hand — Head Office',
+        balance: 148_000,
+      },
+      {
+        accountId: 'f1f1f1f1-0000-4000-8000-000000000002',
+        code: '1020-BR2601',
+        name: 'MTN Mobile Money — Head Office',
+        balance: 900_000,
+      },
+    ],
   };
 
   const ALL = {
@@ -518,6 +536,40 @@ describe('the lifecycle panel', () => {
 
     expect(screen.getByRole('button', { name: 'Disburse…' })).toBeTruthy();
     expect(screen.getByText(/cannot be undone/)).toBeTruthy();
+  });
+
+  /*
+    The account the money leaves.
+
+    `disburse_loan` has always taken one and defaulted to the branch's cash at
+    hand when none was given, and the form gave none — so every loan drew on
+    cash at hand whether the money was there or not. In production that
+    account held 148,000 of the 424,500 the business had, and a 273,913 loan
+    was refused for insufficient funds while the rest sat in mobile money.
+  */
+  it('asks which account the money leaves, and starts on one that can cover it', async () => {
+    render(<LoanLifecyclePanel {...BASE} status="approved" capabilities={ALL} />);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Disburse…' }));
+
+    const select = screen.getByLabelText('Paid out of');
+    // Not cash at hand, which holds 148,000 against a 600,000 loan: the first
+    // account that can actually cover it.
+    expect((select as HTMLSelectElement).value).toBe(BASE.fundingAccounts[1]?.accountId);
+    // Each option says what it holds, so the choice is informed.
+    expect(screen.getByRole('option', { name: /Cash at Hand.*148,000/ })).toBeTruthy();
+  });
+
+  it('says so when the chosen account is short, before the money moves', async () => {
+    render(<LoanLifecyclePanel {...BASE} status="approved" capabilities={ALL} />);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Disburse…' }));
+    await userEvent.selectOptions(
+      screen.getByLabelText('Paid out of'),
+      BASE.fundingAccounts[0]?.accountId ?? '',
+    );
+
+    expect(screen.getByText(/holds UGX 148,000, which is less than/)).toBeTruthy();
   });
 
   it('tells a Manager who cannot disburse what happens next', () => {

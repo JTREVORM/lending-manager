@@ -59,6 +59,116 @@ export interface LoanActionResult extends ActionResult {
 }
 
 /**
+ * The product's rate band, checked before a draft is saved.
+ *
+ * ## Why this exists
+ *
+ * `approve_loan` has always refused a proposal outside the product's band,
+ * and that refusal is still the one that counts. But it arrives at approval,
+ * phrased in basis points — an Owner in production typed `15` into a field
+ * that wanted basis points, saved a draft nothing objected to, and met
+ * "A rate of 15 bp is outside what Individual Loans permits (1200 to 1800
+ * bp)" at the moment the application was supposed to be decided. The draft
+ * was cancelled rather than corrected.
+ *
+ * So the band is now checked where the rate is typed, in the unit it is typed
+ * in, and the refusal says what to do. Same shape as the amount and term
+ * checks above it: told immediately, and told again by the database.
+ *
+ * Returns the refusal to send back, or `null` when the proposal is acceptable
+ * (including when there is no proposal — a blank field means the product's own
+ * rate, which is always permitted).
+ */
+async function refuseUnpermittedRate(
+  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  loanProductId: string,
+  proposedInterestRateBps: number | null,
+): Promise<ActionResult | null> {
+  if (proposedInterestRateBps === null) return null;
+
+  const { data: product, error } = await supabase
+    .from('loan_product_catalogue')
+    .select(
+      'name, default_interest_rate_bps, min_interest_rate_bps, max_interest_rate_bps, interest_override_allowed',
+    )
+    .eq('product_id', loanProductId)
+    .maybeSingle();
+
+  // Unreadable or unknown: say nothing here and let the insert's own foreign
+  // key and `approve_loan` speak. A rate check must not become a second way
+  // for a draft to fail to save.
+  if (error !== null || product === null) return null;
+
+  const standard = Number(product.default_interest_rate_bps);
+  const lowest = Number(product.min_interest_rate_bps);
+  const highest = Number(product.max_interest_rate_bps);
+  const name = String(product.name);
+
+  if (proposedInterestRateBps === standard) return null;
+
+  if (product.interest_override_allowed !== true) {
+    return {
+      ok: false,
+      message: `${name} is written at one rate, ${percent(standard)}% a month. Leave the proposed rate blank.`,
+      fieldErrors: { proposedInterestRateBps: ['This product has a single rate.'] },
+    };
+  }
+
+  if (proposedInterestRateBps < lowest || proposedInterestRateBps > highest) {
+    return {
+      ok: false,
+      message: `${name} is written between ${percent(lowest)}% and ${percent(highest)}% a month. ${percent(proposedInterestRateBps)}% is outside that, so this rate would be refused at approval.`,
+      fieldErrors: {
+        proposedInterestRateBps: [
+          `Enter a monthly rate from ${percent(lowest)}% to ${percent(highest)}%.`,
+        ],
+      },
+    };
+  }
+
+  return null;
+}
+
+/**
+ * The one database refusal that speaks in basis points, said in per cent.
+ *
+ * `approve_loan` raises "A rate of 15 bp is outside what Individual Loans
+ * permits (1200 to 1800 bp)." Every other sentence the lifecycle functions
+ * raise is already in the words a lender uses, and this one is the sentence an
+ * Owner actually met in production — on a draft whose rate had been typed into
+ * a field that asked for basis points.
+ *
+ * Both halves of that are fixed where they belong: the field asks in per cent,
+ * and the action refuses an out-of-band rate before the draft is saved. This
+ * covers the remaining case — a draft written before either change, or by some
+ * other route — so that the refusal is readable wherever it comes from.
+ *
+ * Anything that does not match is returned untouched.
+ */
+function inPerCent(message: string): string {
+  const match =
+    /^A rate of (\d+) bp is outside what (.+) permits \((\d+) to (\d+) bp\)\.$/.exec(
+      message,
+    );
+
+  if (match === null) return message;
+
+  const [, proposed, product, lowest, highest] = match;
+
+  return (
+    `${String(product)} is written between ${percent(Number(lowest))}% and ` +
+    `${percent(Number(highest))}% a month. This application proposes ` +
+    `${percent(Number(proposed))}%, which is outside that. Edit the ` +
+    `application and enter a monthly rate inside the band.`
+  );
+}
+
+/** Basis points as a percentage, for a message a person reads. */
+function percent(bps: number): string {
+  return String(Math.round(bps) / 100);
+}
+
+/**
  * Start a loan draft.
  *
  * The draft carries the *shape* of the proposed loan — client, amount, term,
@@ -164,6 +274,13 @@ export async function createLoanAction(
       fieldErrors: { loanTermMonths: ['Not a permitted period.'] },
     };
   }
+
+  const rateRefusal = await refuseUnpermittedRate(
+    supabase,
+    input.loanProductId,
+    input.proposedInterestRateBps,
+  );
+  if (rateRefusal !== null) return rateRefusal;
 
   // `loan_number` is absent: the trigger mints it and refuses a supplied
   // value. So is `status`, which defaults to draft — and the insert policy
@@ -273,6 +390,13 @@ export async function updateLoanDraftAction(
 
   const input = parsed.data;
   const supabase = await createSupabaseServerClient();
+
+  const rateRefusal = await refuseUnpermittedRate(
+    supabase,
+    input.loanProductId,
+    input.proposedInterestRateBps,
+  );
+  if (rateRefusal !== null) return rateRefusal;
 
   // An explicit column list. No status, no attribution, no totals — each has
   // its own operation, and the guard trigger would refuse them here anyway.
@@ -488,14 +612,27 @@ export async function disburseLoanAction(
   const limit = await checkActorRateLimit('loans.disburse', actor.profileId);
   if (!limit.allowed) return { ok: false, message: limit.message };
 
-  const parsed = parseSafely(disburseLoanSchema, { loanId: formData.get('loanId') });
+  const parsed = parseSafely(disburseLoanSchema, {
+    loanId: formData.get('loanId'),
+    fundingAccountId: formData.get('fundingAccountId'),
+  });
 
   if (!parsed.success) return { ok: false, message: 'That loan was not recognised.' };
 
   const supabase = await createSupabaseServerClient();
 
+  /*
+    `p_funding_account_id` is the account the money actually leaves.
+
+    Omitting it is not neutral: the journal then takes the branch's cash at
+    hand, which is one of four or five places the business keeps money and
+    frequently the emptiest. That is why a loan the business could fund was
+    refused for insufficient funds. Passing null still means cash at hand, for
+    a caller that names no account.
+  */
   const { error } = await supabase.rpc('disburse_loan', {
     p_loan_id: parsed.data.loanId,
+    p_funding_account_id: parsed.data.fundingAccountId,
   });
 
   if (error !== null) {
@@ -645,7 +782,7 @@ export async function cancelLoanAction(
  */
 function friendlyLoanError(error: { code?: string; message?: string }): string {
   if (error.code === 'P0001' && typeof error.message === 'string') {
-    return error.message;
+    return inPerCent(error.message);
   }
 
   if (error.code === '42501') {

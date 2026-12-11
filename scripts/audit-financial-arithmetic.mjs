@@ -165,6 +165,15 @@ const ACKNOWLEDGED = [
       'Every amount in this file goes through divideEvenly, which is BigInt.',
   },
   {
+    path: 'lib/loans/actions.ts',
+    snippet: 'return String(Math.round(bps) / 100);',
+    reason:
+      'renders a basis-point rate as a percentage for a refusal message. A ' +
+      'rate is not an amount, the result is a string, and no money is ' +
+      'derived from it — the same rendering `bpsToPercent` does for the ' +
+      'application form.',
+  },
+  {
     path: 'components/payments/loan-balance-summary.tsx',
     snippet: 'Math.round((totalPaid / totalExpectedRepayment) * 100)',
     reason:
