@@ -466,8 +466,20 @@ test.describe('non-member lending is untouched', () => {
     await page.goto('/loans');
     await expectNoErrorBoundary(page);
 
-    // The member loan is in here too, because it is a loan. A register that
-    // hid it would be a register that did not add up against the ledger.
+    /*
+      The member loan is in here too, because it is a loan. A register that
+      hid it would be a register that did not add up against the ledger.
+
+      Asked of the register by loan number rather than of its first page.
+      `LOANS_PAGE_SIZE` is 20 and every write suite that opens a loan adds to
+      the top of the book, so which loans are on page one is a function of how
+      many suites ran before this one — it says nothing about whether the
+      register hides member loans, which is the regression this guards. If the
+      register excluded them, this search would find nothing.
+    */
+    await page.goto(`/loans?q=${fixtures.memberLoans.activeNumber}`);
+    await expectNoErrorBoundary(page);
+
     await expect(
       page.getByText(fixtures.memberLoans.activeNumber).filter({ visible: true }).first(),
     ).toBeVisible();
