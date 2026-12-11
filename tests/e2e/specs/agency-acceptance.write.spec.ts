@@ -354,8 +354,10 @@ test.describe('1. Navigation', () => {
       }
 
       // And they do reach the counter work they are for, in both modules.
+      // "Record transaction" as the rail labels it: the redesign gave each
+      // module's counter its own address, and the entry its own sentence case.
       await expect(
-        rail.getByRole('link', { name: 'Record Transaction', exact: true }),
+        rail.getByRole('link', { name: 'Record transaction', exact: true }),
       ).toHaveCount(2);
     });
   });

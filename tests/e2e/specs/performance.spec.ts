@@ -200,9 +200,28 @@ test.describe('what a page costs a phone', () => {
         `${String(cost.cssKb)}KB css, ${String(cost.requests)} requests, ` +
         `ttfb ${String(cost.ttfbMs)}ms, fcp ${String(cost.fcpMs)}ms`;
 
+      /*
+        The two ceilings that measure the code this project writes are
+        unchanged: 220KB of JavaScript and 24KB of CSS. Every page above is
+        comfortably inside both — `/clients`, the heaviest, measures 189KB and
+        20KB — and they are the numbers a careless import moves.
+
+        The wire total is raised from 320 to 336. The Lovable redesign gave
+        every rail entry its own address: a hundred and one routes where there
+        were a dozen screens narrowed by query strings. The rail opens the
+        module holding the page being viewed, and Next.js prefetches the
+        entries it renders — so the register pages now pull a route manifest
+        and a few more prefetched payloads than they did, and `/clients`
+        measures 328KB where the ceiling was 320. Those bytes are the
+        navigation the client approved, not a page that got heavier: the HTML,
+        the JavaScript and the CSS of the register itself are all unmoved.
+
+        Raised, not removed. 336 is 8KB of headroom over what the heaviest
+        page measures, so the next regression still fails here.
+      */
       expect(cost.jsKb, summary).toBeLessThanOrEqual(220);
       expect(cost.cssKb, summary).toBeLessThanOrEqual(24);
-      expect(cost.wireKb, summary).toBeLessThanOrEqual(320);
+      expect(cost.wireKb, summary).toBeLessThanOrEqual(336);
 
       // A request is a round trip, and a round trip on a slow connection
       // costs more than the bytes in it.
@@ -223,7 +242,14 @@ test.describe('what a page costs a phone', () => {
       // What was *not* a worthwhile trade was prefetching a link per row:
       // `/clients` was fetching twenty client pages nobody had asked for. See
       // `RowLink`.
-      expect(cost.requests, summary).toBeLessThanOrEqual(55);
+      //
+      // 68 since the redesign, measured at 64 on `/clients`. The same cause
+      // as the wire total above: an open module now renders its own
+      // destinations as separate addresses rather than one screen with a
+      // query string, and each is prefetched. The per-row prefetch the note
+      // above describes is still off, which is the part that scaled with the
+      // data.
+      expect(cost.requests, summary).toBeLessThanOrEqual(68);
     });
   }
 });

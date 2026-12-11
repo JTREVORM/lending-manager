@@ -36,7 +36,20 @@ export function PageBreadcrumb({ title }: { readonly title?: string }) {
       aria-label="Breadcrumb"
       className="text-text-muted mb-3 flex min-w-0 flex-wrap items-center gap-1.5 text-xs print:hidden"
     >
-      <Link href={home} className="hover:text-accent">
+      {/*
+        The trail's one link, and the only control on the page small enough to
+        be a problem.
+
+        The type stays 12px, which is what the design asks of a breadcrumb.
+        What changes is the box around it: 16px of line box is not something a
+        thumb hits, and the viewport sweep in `phase4-lending.spec.ts` refuses
+        anything under 24px in the main region. The negative margins keep the
+        taller hit area from moving the trail or the heading below it.
+      */}
+      <Link
+        href={home}
+        className="hover:text-accent focus-visible:outline-accent -mx-1 -my-1.5 inline-flex min-h-6 items-center rounded px-1 py-1.5 focus-visible:outline-2 focus-visible:outline-offset-2"
+      >
         Dashboard
       </Link>
       {pathname === home ? null : (

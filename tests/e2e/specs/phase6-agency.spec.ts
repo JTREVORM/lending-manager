@@ -10,6 +10,8 @@ import {
 } from './fixtures';
 import { evidence } from './evidence';
 
+import { agencyModuleSections } from '@/lib/agency/modules';
+
 /**
  * Phase 6 — the Agency restructuring, in a browser.
  *
@@ -167,17 +169,30 @@ test.describe('§6.1 — the navigation structure', () => {
     const rail = await openRail(page);
     await rail.getByRole('button', { name: 'Agency', exact: true }).click();
 
-    for (const { group, register } of MODULES) {
+    for (const { id, group, register } of MODULES) {
       const header = rail.getByRole('button', { name: group, exact: true });
       await header.click();
       const panel = page.locator(
         `#${String(await header.getAttribute('aria-controls'))}`,
       );
 
-      // The count is the assertion. A fourth entry creeping back is how this
-      // requirement stops being met.
-      await expect(panel.getByRole('link'), group).toHaveCount(3);
-      for (const entry of ['Record Transaction', register, 'Reports']) {
+      /*
+        The approved redesign opens each module's folded-in sections in the
+        rail itself, each at its own address under `/agency/workspaces/`,
+        instead of three entries with the rest behind a section list on the
+        counter. So the number to expect is the declared section list, not
+        three.
+
+        The count is still the assertion, and still the same one: the list is
+        declared in `agencyModuleSections`, which
+        `tests/integration/agency-navigation.test.tsx` holds against §6.1's
+        written-down pre-Phase-6 inventory. An entry appearing from nowhere,
+        or going missing, fails here.
+      */
+      await expect(panel.getByRole('link'), group).toHaveCount(
+        agencyModuleSections(id).length,
+      );
+      for (const entry of ['Record transaction', register, 'Reports']) {
         await expect(
           panel.getByRole('link', { name: entry, exact: true }),
           `${group} / ${entry}`,
@@ -205,12 +220,25 @@ test.describe('§6.1 — the navigation structure', () => {
       await rail.getByRole('button', { name: group, exact: true }).click();
     }
 
-    const link = rail.getByRole('link', { name: 'Record Transaction', exact: true });
+    const link = rail.getByRole('link', { name: 'Record transaction', exact: true });
     const hrefs = await link.evaluateAll((nodes) =>
       nodes.map((node) => (node as HTMLAnchorElement).getAttribute('href') ?? ''),
     );
-    expect(hrefs.some((href) => href.includes('module=mobile_money'))).toBe(true);
-    expect(hrefs.some((href) => href.includes('module=banking'))).toBe(true);
+
+    /*
+      Each module's counter now has its own address rather than one shared
+      screen narrowed by `?module=`. The requirement is unchanged — Mobile
+      Money must reach its counter from the rail, which F12 found it could
+      not — so it is asserted against the addresses the rail now offers.
+    */
+    expect(
+      hrefs.some((href) => href.includes('/mobile-money/') && href.endsWith('/record')),
+      `Mobile Money offers no counter: ${hrefs.join(', ')}`,
+    ).toBe(true);
+    expect(
+      hrefs.some((href) => href.includes('/banking/') && href.endsWith('/record')),
+      `Agent Banking offers no counter: ${hrefs.join(', ')}`,
+    ).toBe(true);
   });
 
   test('[P6-04] both counters open and offer only their own module', async ({ page }) => {
@@ -297,23 +325,57 @@ test.describe('§6.1 — the fold-in', () => {
   test('[P6-07] every pre-Phase-6 destination is still offered inside a module', async ({
     page,
   }) => {
-    await page.goto('/agency/record?module=banking');
-    const banking = await sectionsOf(page, 'Agent Banking')
-      .getByRole('link')
-      .evaluateAll((nodes) =>
-        nodes.map((node) => (node as HTMLAnchorElement).getAttribute('href') ?? ''),
-      );
+    /*
+      Where the fold-in now lives.
 
-    await page.goto('/agency/record?module=mobile_money');
-    const money = await sectionsOf(page, 'Mobile Money')
-      .getByRole('link')
-      .evaluateAll((nodes) =>
-        nodes.map((node) => (node as HTMLAnchorElement).getAttribute('href') ?? ''),
-      );
+      Before the redesign the folded-in screens were a section list on each
+      module's counter, so this read that list and compared its hrefs with the
+      pre-Phase-6 paths. The redesign moved them into the rail, each at its own
+      address — which is why comparing paths here reported eighteen
+      destinations "dropped" that are all still offered, and all still open.
 
-    const offered = [...banking, ...money].map((href) => href.split('?')[0]);
-    const missing = BEFORE_PHASE_6.filter((path) => !offered.includes(path));
+      So this reads the rail, and compares by **label**: every section each
+      module declares has to be offered in that module's branch. The labels are
+      the stable key across the two addressing schemes, and the chain of
+      custody to §6.1's written-down inventory is intact —
+      `tests/integration/agency-navigation.test.tsx` holds `BEFORE_PHASE_6`
+      against the declarations this reads, and `[P6-08]` below opens every
+      entry the rail offers.
+    */
+    await page.goto('/');
+    const rail = await openRail(page);
+    await rail.getByRole('button', { name: 'Agency', exact: true }).click();
+
+    const missing: string[] = [];
+
+    for (const { id, group } of MODULES) {
+      const header = rail.getByRole('button', { name: group, exact: true });
+      await header.click();
+      const panel = page.locator(
+        `#${String(await header.getAttribute('aria-controls'))}`,
+      );
+      await expect(panel).toBeVisible();
+
+      const labels = (
+        await panel
+          .getByRole('link')
+          .evaluateAll((nodes) => nodes.map((node) => (node.textContent ?? '').trim()))
+      ).map((label) => label.replace(/\s+/g, ' '));
+
+      for (const section of agencyModuleSections(id)) {
+        if (!labels.includes(section.label)) missing.push(`${group} / ${section.label}`);
+      }
+    }
+
     expect(missing, `Phase 6 dropped: ${missing.join(', ')}`).toEqual([]);
+
+    // And the addresses those screens had before the fold-in still open, so a
+    // bookmark or a link in a WhatsApp message from last month still works.
+    for (const path of BEFORE_PHASE_6) {
+      const response = await page.goto(path);
+      expect(response?.status(), path).toBe(200);
+      await expectNoErrorBoundary(page);
+    }
   });
 
   test('[P6-08] every section the rail offers actually opens', async ({ page }) => {
@@ -745,7 +807,7 @@ test.describe('§6.2 — the capability boundary, read-only', () => {
       }
 
       await expect(
-        rail.getByRole('link', { name: 'Record Transaction', exact: true }),
+        rail.getByRole('link', { name: 'Record transaction', exact: true }),
       ).toHaveCount(2);
       for (const entry of ['Register Bank', 'Register Line']) {
         await expect(
