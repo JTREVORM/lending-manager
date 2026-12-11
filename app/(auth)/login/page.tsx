@@ -4,7 +4,7 @@ import { CompanyLogo } from '@/components/brand/company-logo';
 import { SignInForm } from '@/components/auth/sign-in-form';
 import { Alert } from '@/components/ui/alert';
 import { APP_SHORT_NAME } from '@/config/app';
-import { getCompanyBranding } from '@/lib/data/company';
+import { COMPANY_DEFAULTS } from '@/config/defaults';
 import { safeNextPath } from '@/lib/auth/routing';
 
 export const metadata = { title: 'Sign in' };
@@ -73,7 +73,22 @@ export default async function LoginPage({
 }: {
   readonly searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const { branding } = await getCompanyBranding();
+  /*
+    The configured defaults, not a database read.
+
+    This screen is reached with no session, and an anonymous caller may read
+    neither `company_settings` nor the published `company_identity` view — so
+    `getCompanyBranding()` was issuing a PostgREST select that could only fail
+    and then falling back to exactly these values. It did that on every visit
+    to the busiest page in the system: 274 "permission denied for table
+    company_settings" entries in one day of the production log, each one a real
+    error hiding the errors worth reading.
+
+    The name and the mark below are therefore the configured ones, which is
+    what the note beside them has always said they were. `config/defaults.ts`
+    and the seeded `company_settings` row are kept identical for this reason.
+  */
+  const branding = COMPANY_DEFAULTS;
   const params = await searchParams;
 
   const rawReason = typeof params.reason === 'string' ? params.reason : undefined;
