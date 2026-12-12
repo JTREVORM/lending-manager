@@ -55,6 +55,7 @@ export function EnrolmentForm({
   clientNumber,
   clientPhone,
   registrationFee,
+  policyId,
   monthlySavingsMinimum,
   savingsBlockedReason = null,
   witnesses,
@@ -69,6 +70,7 @@ export function EnrolmentForm({
   readonly clientNumber: string;
   readonly clientPhone: string | null;
   readonly registrationFee: number;
+  readonly policyId: string;
   readonly monthlySavingsMinimum: number;
   readonly savingsBlockedReason?: string | null;
   readonly witnesses: readonly WitnessCandidate[];
@@ -119,6 +121,8 @@ export function EnrolmentForm({
     if (next.ok) setAccount((current) => ({ ...current, temporaryPassword: '' }));
     if (next.ok && next.membershipId !== undefined && next.loginWarning === undefined) {
       router.replace(`${ROUTES.membership}/${next.membershipId}?enrolled=1`);
+    } else if (next.reviewRequired === true) {
+      setConfirming(false);
     } else if (!next.ok && next.fieldErrors !== undefined) {
       setValidation(next.fieldErrors);
       setConfirming(false);
@@ -128,6 +132,8 @@ export function EnrolmentForm({
 
   const enrolment = {
     clientId,
+    reviewedPolicyId: policyId,
+    reviewedRegistrationFee: registrationFee,
     idempotencyKey: feeKey,
     consentMethod: CONSENT_METHOD,
     signatureName,
@@ -142,6 +148,7 @@ export function EnrolmentForm({
   function review(event: SubmitEvent<HTMLFormElement>) {
     if (confirming) return;
     event.preventDefault();
+    if (result?.reviewRequired === true) return;
 
     const validated = parseSafely(
       enrolMemberSchemaFor(
@@ -579,9 +586,15 @@ export function EnrolmentForm({
                 />
               ) : null}
               <div className="flex flex-wrap gap-2">
-                <Button type="submit" disabled={channel === undefined}>
-                  <ArrowRight aria-hidden="true" /> Continue
-                </Button>
+                {result?.reviewRequired === true ? (
+                  <Button onClick={() => window.location.reload()}>
+                    Reload current policy
+                  </Button>
+                ) : (
+                  <Button type="submit" disabled={channel === undefined}>
+                    <ArrowRight aria-hidden="true" /> Continue
+                  </Button>
+                )}
                 <CancelLink href={selectionHref} />
               </div>
             </Card>

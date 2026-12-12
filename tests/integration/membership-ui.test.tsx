@@ -19,6 +19,7 @@ import {
 } from '@/lib/domain/membership';
 import { toUgx } from '@/lib/domain/money';
 import { toBps } from '@/lib/domain/rate';
+import { enrolMemberAction } from '@/lib/membership/actions';
 import type {
   MembershipPage,
   MembershipPolicy,
@@ -496,19 +497,51 @@ describe('client photographs in the enrolment picker', () => {
   });
 });
 
-describe('the online account at enrolment', () => {
+describe('membership enrolment', () => {
   const PROPS = {
     clientId: '11111111-2222-4333-8444-555555555555',
     clientName: 'Nakato Beatrice',
     clientNumber: 'CL-0001',
     clientPhone: '+256771234567',
     registrationFee: toUgx(20_000),
+    policyId: '2d4cba08-4409-4893-9da3-591ee6b56b51',
     monthlySavingsMinimum: toUgx(10_000),
     witnesses: [{ profileId: 'w1', fullName: 'Opio James' }],
     idempotencyKey: '33333333-2222-4333-8444-555555555555',
     /* The channel register, as the page reads it. Phase 7, F17. */
     channels: TEST_CHANNELS,
   };
+
+  it('carries the reviewed policy and fee and requires a reload when they change', async () => {
+    const witness = {
+      profileId: 'a481f095-eb8e-4d03-93ba-99343d9e4c94',
+      fullName: 'Opio James',
+    };
+    vi.mocked(enrolMemberAction).mockResolvedValueOnce({
+      ok: false,
+      reviewRequired: true,
+      message:
+        'Reload the enrolment form and review the updated amounts before confirming.',
+    });
+    render(<EnrolmentForm {...PROPS} witnesses={[witness]} />);
+    fireEvent.change(screen.getByLabelText(/Who witnessed it/), {
+      target: { value: witness.profileId },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    fireEvent.click(screen.getByRole('button', { name: /Enrol and collect/ }));
+
+    expect(
+      await screen.findByRole('button', { name: 'Reload current policy' }),
+    ).toBeVisible();
+    expect(screen.getByRole('alert')).toHaveTextContent(/review the updated amounts/i);
+    expect(
+      screen.queryByRole('button', { name: /Enrol and collect|Continue/ }),
+    ).toBeNull();
+
+    const submitted = vi.mocked(enrolMemberAction).mock.lastCall?.[1];
+    expect(submitted?.get('reviewedPolicyId')).toBe(PROPS.policyId);
+    expect(submitted?.get('reviewedRegistrationFee')).toBe('20000');
+  });
 
   it('offers an account to a client who has none', () => {
     render(<EnrolmentForm {...PROPS} canCreateLogin />);

@@ -1,7 +1,10 @@
+import { randomUUID } from 'node:crypto';
+
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import {
   asUser,
+  asUserCommitted,
   asUserScript,
   createTestUser,
   deleteTestUsers,
@@ -11,6 +14,7 @@ import {
   closePool,
   expectError,
   hasDatabase,
+  inRollbackTransaction,
   query,
   queryOne,
   skipReason,
@@ -753,8 +757,8 @@ describeDb('enrol_member does the whole thing, or none of it', () => {
       {
         sql: `select public.enrol_member(
                   $1, 'cash', null, 'witnessed_in_branch', 'Counter Enrolled',
-                  gen_random_uuid(), null, $2, null, null, null, null, null) as id`,
-        params: [clientId, fx.manager.profileId],
+                  gen_random_uuid(), null, $2, null, null, null, null, null, $3, 5000) as id`,
+        params: [clientId, fx.manager.profileId, fx.policyId],
       },
       {
         // Active, numbered, and with the fee on the ledger — the three things
@@ -820,8 +824,8 @@ describeDb('enrol_member does the whole thing, or none of it', () => {
         fx.secretary,
         `select public.enrol_member(
              $1, 'cash', null, 'witnessed_in_branch', 'Counter Closed',
-             gen_random_uuid(), null, $2, null, null, null, null, null)`,
-        [clientId, fx.manager.profileId],
+             gen_random_uuid(), null, $2, null, null, null, null, null, $3, 5000)`,
+        [clientId, fx.manager.profileId, policy.id],
       );
 
       expect(refused.ok).toBe(false);
@@ -873,8 +877,8 @@ describeDb('enrol_member does the whole thing, or none of it', () => {
       {
         sql: `select public.enrol_member(
                   $1, 'cash', null, 'witnessed_in_branch', 'Counter Enrolled Two',
-                  gen_random_uuid(), null, $2, null, null, null, null, null) as id`,
-        params: [clientId, fx.manager.profileId],
+                  gen_random_uuid(), null, $2, null, null, null, null, null, $3, 5000) as id`,
+        params: [clientId, fx.manager.profileId, fx.policyId],
       },
       {
         sql: `update public.memberships
@@ -979,5 +983,245 @@ describeDb('membership cards', () => {
     expect(card.code).not.toContain(card.client_id.slice(0, 8).toUpperCase());
     // And the letters that are read aloud as each other are absent.
     expect(card.code).not.toMatch(/[IO01]/);
+  });
+});
+
+const ENROL_REVIEWED_SQL = `select public.enrol_member(
+  p_client_id => $1,
+  p_payment_method => 'cash',
+  p_fee_reference => null,
+  p_consent_method => 'witnessed_in_branch',
+  p_signature_name => 'Reviewed Client',
+  p_fee_idempotency_key => $2,
+  p_witness_profile_id => $3,
+  p_initial_deposit => $4,
+  p_deposit_idempotency_key => $5,
+  p_reviewed_policy_id => $6,
+  p_reviewed_registration_fee => $7
+) as id`;
+
+function enrolmentAttempt(clientId: string, deposit: number | null = 50000) {
+  return [
+    clientId,
+    randomUUID(),
+    fx.manager.profileId,
+    deposit,
+    randomUUID(),
+    fx.policyId,
+    5000,
+  ] as const;
+}
+
+async function commitEnrolment(params: readonly unknown[]) {
+  return asUserCommitted(fx.secretary, [
+    { sql: 'set local role authenticated' },
+    { sql: ENROL_REVIEWED_SQL, params },
+  ]);
+}
+
+async function enrolmentPostings(clientId: string) {
+  return queryOne(
+    `select
+       (select count(*)::int from public.memberships where client_id = $1) as memberships,
+       (select count(*)::int from public.membership_fee_receipts where client_id = $1) as fees,
+       (select count(*)::int from public.savings_transactions where client_id = $1) as deposits,
+       (select count(*)::int from public.journal_entries where client_id = $1) as journals`,
+    [clientId],
+  );
+}
+
+describeDb('reviewed enrolment authorization and posting', () => {
+  it('returns a committed enrolment only to its eligible original officer and client', async () => {
+    const clientId = await fx.nextClient();
+    const attempt = enrolmentAttempt(clientId);
+    const posted = await commitEnrolment(attempt);
+    expect(posted.ok, posted.message).toBe(true);
+
+    const original = await asUser(fx.secretary, ENROL_REVIEWED_SQL, attempt);
+    expect(original.rows).toEqual(posted.rows);
+    expect(original.ok).toBe(true);
+
+    const borrower = await asUser(fx.borrower, ENROL_REVIEWED_SQL, attempt);
+    expect(borrower).toMatchObject({ ok: false, code: '42501', rows: [] });
+
+    const otherOfficer = await asUser(fx.owner, ENROL_REVIEWED_SQL, attempt);
+    expect(otherOfficer).toMatchObject({ ok: false, code: '42501', rows: [] });
+
+    const otherClient = await fx.nextClient();
+    const wrongClient = await asUser(fx.secretary, ENROL_REVIEWED_SQL, [
+      otherClient,
+      ...attempt.slice(1),
+    ]);
+    expect(wrongClient).toMatchObject({ ok: false, code: '42501', rows: [] });
+
+    const changed = [...attempt];
+    changed[3] = null;
+    const changedPayment = await asUser(fx.secretary, ENROL_REVIEWED_SQL, changed);
+    expect(changedPayment).toMatchObject({ ok: false, code: 'P0001' });
+
+    await query(
+      "update public.clients set status = 'inactive', status_reason = 'Test eligibility' where id = $1",
+      [clientId],
+    );
+    const inactive = await asUser(fx.secretary, ENROL_REVIEWED_SQL, attempt);
+    expect(inactive).toMatchObject({ ok: false, code: 'P0001' });
+    expect(inactive.message).toMatch(/only active clients/i);
+    expect(await enrolmentPostings(clientId)).toEqual({
+      memberships: 1,
+      fees: 1,
+      deposits: 1,
+      journals: 2,
+    });
+  });
+
+  it('enforces the caller’s branch for both new submissions and replays', async () => {
+    const clientId = await fx.nextClient();
+    const attempt = enrolmentAttempt(clientId, null);
+    const original = await commitEnrolment(attempt);
+    expect(original.ok, original.message).toBe(true);
+
+    const otherClient = await fx.nextClient();
+    const fresh = enrolmentAttempt(otherClient, null);
+    const branch = await queryOne<{ id: string }>(
+      `insert into public.branches (branch_code, name, location, opened_on)
+       values ('ENROL-SCOPE', 'Enrolment Scope Test', 'Kampala', public.business_date())
+       returning id`,
+    );
+    try {
+      await query('update public.profiles set branch_id = $1 where id = $2', [
+        branch.id,
+        fx.secretary.profileId,
+      ]);
+      const replay = await asUser(fx.secretary, ENROL_REVIEWED_SQL, attempt);
+      const newSubmission = await asUser(fx.secretary, ENROL_REVIEWED_SQL, fresh);
+      expect(replay).toMatchObject({ ok: false, code: '42501', rows: [] });
+      expect(newSubmission).toMatchObject({ ok: false, code: '42501', rows: [] });
+      expect(replay.message).toBe(newSubmission.message);
+      expect(await enrolmentPostings(otherClient)).toEqual({
+        memberships: 0,
+        fees: 0,
+        deposits: 0,
+        journals: 0,
+      });
+    } finally {
+      await query('update public.profiles set branch_id = null where id = $1', [
+        fx.secretary.profileId,
+      ]);
+      await query('delete from public.branches where id = $1', [branch.id]);
+    }
+  });
+
+  it('requires a reviewed policy and a matching fee before creating records', async () => {
+    const clientId = await fx.nextClient();
+    const attempt = enrolmentAttempt(clientId, null);
+    const missingReview = await asUser(fx.secretary, ENROL_REVIEWED_SQL, [
+      ...attempt.slice(0, 5),
+      null,
+      null,
+    ]);
+    expect(missingReview).toMatchObject({ ok: false, code: 'MP001' });
+
+    const wrongFee = await asUser(fx.secretary, ENROL_REVIEWED_SQL, [
+      ...attempt.slice(0, 6),
+      4999,
+    ]);
+    expect(wrongFee).toMatchObject({ ok: false, code: 'MP001' });
+    expect(wrongFee.message).toMatch(/review the updated amounts/i);
+    expect(await enrolmentPostings(clientId)).toEqual({
+      memberships: 0,
+      fees: 0,
+      deposits: 0,
+      journals: 0,
+    });
+  });
+
+  it('rejects a review after new terms are published, even when the fee is unchanged', async () => {
+    const clientId = await fx.nextClient();
+    const attempt = enrolmentAttempt(clientId, null);
+    const stale = await asUserScript(fx.owner, [
+      {
+        sql: `select public.save_membership_general_settings(
+          'Reviewed Policy Test', 5000::bigint, 6::smallint, null
+        )`,
+      },
+      { sql: ENROL_REVIEWED_SQL, params: attempt },
+    ]);
+    expect(stale).toMatchObject({ ok: false, code: 'MP001' });
+    expect(stale.message).toMatch(/review the updated amounts/i);
+    expect(await enrolmentPostings(clientId)).toEqual({
+      memberships: 0,
+      fees: 0,
+      deposits: 0,
+      journals: 0,
+    });
+  });
+
+  it('serializes concurrent retries and a competing enrolment without duplicating money', async () => {
+    const clientId = await fx.nextClient();
+    const attempt = enrolmentAttempt(clientId);
+    const competing = enrolmentAttempt(clientId);
+    // Hold the client row while all three sessions are dispatched. Two
+    // deliveries use the same key. A competing form has independent keys.
+    const submissions = await inRollbackTransaction(async (transaction) => {
+      await transaction.query('select id from public.clients where id = $1 for update', [
+        clientId,
+      ]);
+      const first = commitEnrolment(attempt);
+      const retry = commitEnrolment(attempt);
+      const competitor = commitEnrolment(competing);
+      // Wrap the promises so the helper releases the client row before awaiting them.
+      return { first, retry, competitor };
+    });
+    const [first, retry, competitor] = await Promise.all([
+      submissions.first,
+      submissions.retry,
+      submissions.competitor,
+    ]);
+    if (first.ok) {
+      expect(retry).toMatchObject({ ok: true, rows: first.rows });
+      expect(competitor).toMatchObject({ ok: false, code: 'P0001' });
+    } else {
+      expect(retry).toMatchObject({ ok: false, code: 'P0001' });
+      expect(competitor.ok, competitor.message).toBe(true);
+    }
+    expect(await enrolmentPostings(clientId)).toEqual({
+      memberships: 1,
+      fees: 1,
+      deposits: 1,
+      journals: 2,
+    });
+  });
+
+  it('rejects a used deposit key and rolls back when consent fails after the fee', async () => {
+    const existing = enrolmentAttempt(await fx.nextClient());
+    const posted = await commitEnrolment(existing);
+    expect(posted.ok, posted.message).toBe(true);
+
+    const clientId = await fx.nextClient();
+    const attempt = enrolmentAttempt(clientId);
+    const reused = [...attempt];
+    reused[4] = existing[4];
+    const duplicate = await asUser(fx.secretary, ENROL_REVIEWED_SQL, reused);
+    expect(duplicate.message).toMatch(/deposit submission key has already been used/i);
+
+    const invalidWitness = [...attempt];
+    invalidWitness[2] = fx.secretary.profileId;
+    const invalid = await asUser(fx.secretary, ENROL_REVIEWED_SQL, invalidWitness);
+    expect(invalid.message).toMatch(/witness cannot be the person recording/i);
+    expect(await enrolmentPostings(clientId)).toEqual({
+      memberships: 0,
+      fees: 0,
+      deposits: 0,
+      journals: 0,
+    });
+
+    const retried = await commitEnrolment(attempt);
+    expect(retried.ok, retried.message).toBe(true);
+    expect(await enrolmentPostings(clientId)).toEqual({
+      memberships: 1,
+      fees: 1,
+      deposits: 1,
+      journals: 2,
+    });
   });
 });

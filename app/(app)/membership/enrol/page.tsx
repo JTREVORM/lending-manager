@@ -170,6 +170,7 @@ export default async function EnrolMemberPage({
               clientNumber={client.clientNumber}
               clientPhone={client.phone}
               registrationFee={policy.registrationFee}
+              policyId={policy.id}
               monthlySavingsMinimum={policy.monthlySavingsMinimum}
               savingsBlockedReason={activityBlockedReason(
                 policy,
