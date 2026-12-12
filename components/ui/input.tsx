@@ -1,10 +1,11 @@
-import type { ComponentProps } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 
 import { cn } from '@/lib/utils/cn';
 
 export interface InputProps extends ComponentProps<'input'> {
   /** Renders the error styling and sets `aria-invalid`. */
   readonly invalid?: boolean;
+  readonly leadingIcon?: ReactNode;
 }
 
 /**
@@ -27,10 +28,11 @@ export interface InputProps extends ComponentProps<'input'> {
 export function Input({
   className,
   invalid = false,
+  leadingIcon,
   type = 'text',
   ...props
 }: InputProps) {
-  return (
+  const input = (
     <input
       type={type}
       aria-invalid={invalid || undefined}
@@ -47,9 +49,24 @@ export function Input({
         'disabled:bg-surface-sunken disabled:text-text-muted disabled:cursor-not-allowed',
         'read-only:bg-surface-sunken',
         invalid ? 'border-danger' : 'border-border-strong',
+        leadingIcon && 'pl-12 md:pl-12',
         className,
       )}
       {...props}
     />
+  );
+
+  if (!leadingIcon) return input;
+
+  return (
+    <div className="relative">
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-y-0 left-4 flex items-center"
+      >
+        {leadingIcon}
+      </span>
+      {input}
+    </div>
   );
 }
