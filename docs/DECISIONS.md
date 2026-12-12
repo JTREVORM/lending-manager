@@ -3497,13 +3497,15 @@ reader finds an instruction rather than drift.
 | --- | --- |
 | Keep twelve characters and add the ticked list for it alone | What was shipped before this, and it is the thing the owner asked to be changed. A list with one line on it is also not the design: the three lines are how the requirements become legible while typing rather than after a refusal. |
 | Six characters in the application, leave Auth's policy at twelve | Auth is the final authority on a password. The form would tick every requirement and the submission would then be refused, which teaches users that the error messages are unreliable — the exact failure the twelve-character comment warned about, inverted. |
-| Six characters in the application, leave Auth with no character rules | Defensible, and nearly free: every path that sets a password already goes through `passwordSchema`. Rejected because "enforce the same policy in both" was the instruction, and because a policy enforced in one layer is a policy that survives exactly as long as that layer's next refactor. |
+| Set the number and special-character rules on Auth too | **Not available.** `password_required_characters` is a closed enum in the Management API: letters-and-digits; lower, upper and digits; lower, upper, digits and symbols; or none. There is no "digits and symbols" value, and the only one that requires a symbol also makes a lowercase *and* an uppercase letter mandatory — which this policy rules out, and which would have Auth refuse `abcd1!` after the form had ticked all three requirements. A hand-built `0123456789:<symbols>` string is answered with 400 and applies nothing, the length included. So Auth gets the length floor and the two character rules are the application's, on the one path every password-setting surface goes through. |
 | Define "special character" as anything that is not a letter, number or space | What the reference package does, and the one place this implementation deliberately differs. Supabase Auth recognises a fixed symbol list; a typographic dash, a currency sign, an emoji or a backslash would satisfy the form's rule and then be refused by Auth. `PASSWORD_SYMBOLS` is Auth's list, character for character, and every punctuation mark on a phone keyboard is in it. |
 
 **Consequences.** `passwordSchema` in `lib/validation/common.ts` is the single
 definition, so staff registration, client login creation, temporary passwords,
 password changes and assisted resets all moved together — none of them states
-a rule of its own. `lib/auth/password-feedback.ts` reads the same constants
+a rule of its own. That it is the *only* enforcement of the number and
+special-character rules — Auth cannot express them, per the table above —
+makes "nothing else grows a rule of its own" load-bearing rather than tidy. `lib/auth/password-feedback.ts` reads the same constants
 rather than restating them, so the list a user sees cannot drift from the
 check the server makes; `tests/unit/password-feedback.test.ts` asserts the two
 agree on a table of candidates, and asserts the production workflow's two

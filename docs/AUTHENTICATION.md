@@ -106,7 +106,7 @@ provides completely.
 
 | | |
 | --- | --- |
-| Policy | Minimum 6 characters, at least one number, at least one special character, maximum 72. No uppercase or lowercase letter is required. `passwordSchema` in `lib/validation/common.ts` is the single definition; the production project's Supabase Auth policy is set to the same thing and is the final authority. See ADR-075. |
+| Policy | Minimum 6 characters, at least one number, at least one special character, maximum 72. No uppercase or lowercase letter is required. `passwordSchema` in `lib/validation/common.ts` is the single definition. The production project's Supabase Auth policy holds the same six-character minimum; the number and special-character rules are the application's alone, because Auth cannot express them without also mandating a letter case. See ADR-075. |
 | Why these three | They are the policy designed in the Lovable source package, restored on the system owner's instruction — the reduction of the minimum from twelve to six included. ADR-075 records the instruction, the argument it overrides, and what the shorter minimum costs. |
 | Live validation | The three requirements are listed beneath every password field and tick as the password is typed; the confirmation box says whether the two match; submission is disabled until all three are satisfied. `components/auth/password-requirements.tsx`, reading `lib/auth/password-feedback.ts`, which reads the schema's own constants. |
 | Special characters | Supabase Auth's documented symbol list, character for character: `` !@#$%^&*()_+-=[]{};':"|<>?,./`~ ``. Not whitespace, and not a symbol outside that list, which Auth would refuse after the form had accepted it. |

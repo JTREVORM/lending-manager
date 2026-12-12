@@ -157,10 +157,20 @@ export const ugandanPhoneSchema = z
  * rather than restating them.
  *
  * Supabase Auth enforces its own project-level policy as well, and is the
- * final authority: it is set to the same six characters with digits and
- * symbols required, so the two cannot disagree. A server minimum stricter
- * than this one would reject passwords the form had already accepted, which
- * teaches users that the error messages are unreliable. See
+ * final authority on a password. Its minimum length is set to the same six,
+ * so the two cannot disagree: a server minimum stricter than this one would
+ * reject passwords the form had already accepted, which teaches users that
+ * the error messages are unreliable.
+ *
+ * Auth's character requirements are deliberately left off, and the number and
+ * special-character rules here are the only enforcement of them. That is a
+ * platform limit, not a preference: `password_required_characters` is a closed
+ * enum, and every value in it that requires a symbol also makes a lowercase
+ * AND an uppercase letter mandatory — which this policy rules out, and which
+ * would have Auth refuse `abcd1!` after the form had ticked all three
+ * requirements. So these two rules hold on the one path every password-setting
+ * surface goes through, and nothing else may grow a rule of its own. See
+ * `.github/workflows/polytos-auth-policy.yml` and
  * docs/POLYTOS-PRODUCTION-CONFIGURATION.md.
  *
  * Existing accounts are untouched: this is validation on a password being
@@ -190,9 +200,10 @@ export const PASSWORD_NUMBER = /[0-9]/;
  * Auth's own configuration value writes the colon as `\:`, because `:`
  * separates one required-character group from the next in that setting. This
  * is the list itself, unescaped, so the colon appears once and the backslash
- * — which is not a permitted symbol — does not appear at all. See
- * `.github/workflows/polytos-auth-policy.yml`, and the test that holds the
- * two together.
+ * — which is not a permitted symbol — does not appear at all. Auth is not
+ * configured to require a symbol (it cannot be, without also requiring a
+ * letter case), but it is the authority on which symbols a password may
+ * contain at all, so this is still its list and not one of our choosing.
  *
  * Whitespace is deliberately absent, as it is in Auth's list: a trailing
  * space is almost always a typing accident rather than a deliberate choice.

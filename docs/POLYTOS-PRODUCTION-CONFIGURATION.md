@@ -101,27 +101,41 @@ later starts from the right default.
 What is worth setting, under **Authentication → Providers → Email**:
 
 - **Minimum password length**: **6**.
-- **Required characters**: one digit and one symbol, and **no letter case** —
-  the value is `0123456789:!@#$%^&*()_+-=[]{};'\:"|<>?,./`~`. Auth requires at
-  least one character from each colon-separated group, and `\:` is its escape
-  for the colon that is itself a permitted symbol.
+- **Required characters**: **none** — left at null, deliberately. This is a
+  platform limit, not a preference. The setting is a closed enum of four
+  values: letters-and-digits; lower, upper and digits; lower, upper, digits
+  and symbols; or none. There is no "digits and symbols" option, and the only
+  value that requires a symbol also makes a lowercase **and** an uppercase
+  letter mandatory — which the approved policy rules out, and which would have
+  Auth refuse `abcd1!` after the form had ticked all three of its
+  requirements. It would also make every existing password without a symbol
+  report a `WeakPasswordError` on sign-in.
+
+  So the number and special-character rules are enforced by the application
+  instead, on the one path every password-setting surface goes through
+  (`passwordSchema`). Auth holds the length floor. Sending a hand-built
+  `0123456789:<symbols>` string is not a workaround: the API answers 400 and
+  applies nothing, the length included.
 - **Leaked password protection**: **not available on the Free plan.** Supabase
   documents it as Pro and above. See the plan note below. It is the control
   that would add most to a six-character minimum.
 
-These two settings are not typed into the dashboard by hand: run the
-**Polytos production auth policy** workflow
-(`.github/workflows/polytos-auth-policy.yml`, manual dispatch). It applies
-them through the Management API, reads them back, fails if either did not
-take, and writes what it set into the run summary.
+The minimum is not typed into the dashboard by hand: run the **Polytos
+production auth policy** workflow
+(`.github/workflows/polytos-auth-policy.yml`, manual dispatch). It applies it
+through the Management API, reads it back, fails if it did not take, asserts
+that no letter-case requirement has appeared, and writes what it found into
+the run summary.
 
-They mirror `passwordSchema` in `lib/validation/common.ts`, which is what the
-forms and the Server Actions enforce — six characters, one number, one special
-character, no mandated letter case. The two must agree exactly, because Auth
-is the final authority on a password: a form that accepted one Auth then
-refused would teach users that the error messages are unreliable.
-`tests/unit/password-feedback.test.ts` asserts the workflow's two values
-against the application's own, so they cannot drift.
+The minimum mirrors `MIN_PASSWORD_LENGTH` in `lib/validation/common.ts`, which
+is where the whole policy lives — six characters, one number, one special
+character, no mandated letter case — and which the forms and the Server
+Actions enforce. The two must agree, because Auth is the final authority on a
+password: a form that accepted one Auth then refused would teach users that
+the error messages are unreliable.
+`tests/unit/password-feedback.test.ts` asserts the workflow's minimum against
+the application's own and asserts that the workflow sends no character
+requirement, so neither can drift.
 
 **Existing passwords are untouched.** Auth applies the policy when a password
 is *set*; it never re-checks a stored hash, and no account is flagged to

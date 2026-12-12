@@ -146,17 +146,20 @@ describe("the special-character set is Supabase Auth's own", () => {
   });
 });
 
-describe('the production Auth policy mirrors the application', () => {
+describe('the production Auth policy', () => {
   /**
    * `.github/workflows/polytos-auth-policy.yml` is how the production
-   * project's own password settings are applied, and it reads the two values
-   * from its own `env` block rather than importing them — a workflow cannot
+   * project's own password settings are applied, and it reads the minimum
+   * from its own `env` block rather than importing it — a workflow cannot
    * import TypeScript. So this is the assertion that keeps the copy honest.
    *
-   * `password_required_characters` is two colon-separated groups and Auth
-   * requires one character from each: the digits, then Supabase's symbol
-   * list, with `\:` escaping the colon that is itself a permitted symbol. No
-   * group for letters, which is "no mandatory letter case" in Auth's terms.
+   * It sets the LENGTH only. `password_required_characters` is a closed enum
+   * in the Management API, and every value in it that requires a symbol also
+   * makes a lowercase and an uppercase letter mandatory — which this policy
+   * rules out, and which would make Auth refuse `abcd1!` after the form had
+   * ticked all three of its requirements. So the number and
+   * special-character rules are the application's to enforce, on every path
+   * that sets a password, and Auth holds the floor.
    */
   const workflow = readFileSync('.github/workflows/polytos-auth-policy.yml', 'utf8');
 
@@ -164,13 +167,10 @@ describe('the production Auth policy mirrors the application', () => {
     expect(workflow).toContain(`MIN_PASSWORD_LENGTH: '${String(MIN_PASSWORD_LENGTH)}'`);
   });
 
-  it('requires a digit and the same symbol list, and no letter case', () => {
-    // Single quotes are doubled, because the workflow holds the value in a
-    // single-quoted YAML scalar.
-    const configured = PASSWORD_SYMBOLS.replace(':', '\\:').replace(/'/g, "''");
-    expect(workflow).toContain(`REQUIRED_CHARACTERS: '0123456789:${configured}'`);
+  it('sends no character requirement, and mandates no letter case', () => {
+    expect(workflow).not.toContain('password_required_characters: $chars');
     // A group of letters would mandate a letter case, which the policy does not.
-    expect(workflow).not.toContain('abcdefghijklmnopqrstuvwxyz');
-    expect(workflow).not.toContain('ABCDEFGHIJKLMNOPQRSTUVWXYZ');
+    expect(workflow).not.toContain('abcdefghijklmnopqrstuvwxyz:');
+    expect(workflow).not.toContain('ABCDEFGHIJKLMNOPQRSTUVWXYZ:');
   });
 });

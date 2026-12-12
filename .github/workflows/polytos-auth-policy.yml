@@ -15,24 +15,34 @@ name: Polytos production auth policy
 # sets a password, and the three requirements the forms tick off live as a
 # password is typed.
 #
-# The two must agree exactly, because Supabase Auth is the final authority: a
-# form that accepted a password Auth then refused would teach users that the
-# error messages are unreliable. So:
+# ---------------------------------------------------------------------------
+# Why only the LENGTH is set here, and the character rules are not
+# ---------------------------------------------------------------------------
+# `password_min_length` is set to the application's `MIN_PASSWORD_LENGTH`.
 #
-#   - `password_min_length` is the application's `MIN_PASSWORD_LENGTH`;
-#   - `password_required_characters` is two colon-separated groups — the
-#     digits, and Supabase's own documented symbol list — and Auth requires at
-#     least one character from each group. There is deliberately NO group for
-#     lowercase or uppercase letters, which is what "no mandatory letter case"
-#     means in Auth's terms.
+# `password_required_characters` is deliberately left alone, at null, because
+# the platform cannot express this policy. The Management API accepts that
+# field as a closed enum of four values, and they are:
 #
-# The `\:` inside the symbol group is Auth's escape for a literal colon: the
-# group separator is `:`, so the colon that is itself a permitted symbol has
-# to be escaped or it would split the group in two and silently demand two
-# symbols instead of one.
+#   1. letters of either case, and digits
+#   2. lowercase, uppercase, and digits
+#   3. lowercase, uppercase, digits, and symbols
+#   4. "" / null — no character requirement
 #
-# `tests/unit/password-feedback.test.ts` asserts the symbol list character for
-# character against the application's own copy of it, so the two cannot drift.
+# There is no "digits and symbols" option. The only value that requires a
+# symbol — 3 — also makes a lowercase AND an uppercase letter mandatory, which
+# is the one thing the approved policy rules out, and which would make Auth
+# refuse `abcd1!` after the form had ticked all three of its requirements. It
+# would also mean every existing password without a symbol produced a
+# `WeakPasswordError` on sign-in. So 4 is the only value compatible with the
+# policy, and it is already the value in place.
+#
+# The number and special-character rules are therefore enforced by the
+# application, on every path that sets a password, and there is exactly one
+# definition of them. Auth holds the length floor. An earlier revision of this
+# workflow sent a hand-built "0123456789:<symbols>" string; the API answered
+# 400 and nothing was applied, including the length. This records why that
+# approach is not available rather than leaving it to be rediscovered.
 #
 # ---------------------------------------------------------------------------
 # Existing accounts
@@ -63,9 +73,9 @@ concurrency:
 
 env:
   POLYTOS_PROJECT_REF: 'lbmgfummtfqivjrjdcbx'
-  # Both values mirror lib/validation/common.ts. Change them there first.
+  # Mirrors MIN_PASSWORD_LENGTH in lib/validation/common.ts. Change it there
+  # first; tests/unit/password-feedback.test.ts holds the two together.
   MIN_PASSWORD_LENGTH: '6'
-  REQUIRED_CHARACTERS: '0123456789:!@#$%^&*()_+-=[]{};''\:"|<>?,./`~'
 
 jobs:
   policy:
@@ -86,14 +96,24 @@ jobs:
           before="$(curl -fsS --retry 4 --retry-delay 3 --retry-all-errors "${auth[@]}" "$api")"
           printf '%s' "$before" | jq '{password_min_length, password_required_characters, password_hibp_enabled}'
 
-          echo "--- setting the minimum to $MIN_PASSWORD_LENGTH, with a number and a special character required ---"
-          # jq builds the body so the symbol list — which contains quotes and a
-          # backslash — is encoded correctly rather than by hand.
-          body="$(jq -n --argjson len "$MIN_PASSWORD_LENGTH" --arg chars "$REQUIRED_CHARACTERS" \
-                   '{password_min_length: $len, password_required_characters: $chars}')"
-          curl -fsS --retry 4 --retry-delay 3 --retry-all-errors -X PATCH "${auth[@]}" \
-            -H 'Content-Type: application/json' --data "$body" -o /dev/null "$api"
-          echo "applied"
+          echo "--- setting the minimum length to $MIN_PASSWORD_LENGTH ---"
+          # `password_required_characters` is NOT sent: see the header. It
+          # already reads null, which is the only one of the platform's four
+          # values compatible with the approved policy, and sending anything
+          # would only risk changing it.
+          body="$(jq -n --argjson len "$MIN_PASSWORD_LENGTH" '{password_min_length: $len}')"
+          # The response body is kept, so a refusal says why instead of only
+          # saying 400. An earlier revision used -f and discarded it.
+          code="$(curl -sS -o /tmp/patch.json -w '%{http_code}' --retry 4 --retry-delay 3 \
+                   --retry-all-errors -X PATCH "${auth[@]}" \
+                   -H 'Content-Type: application/json' --data "$body" "$api" || true)"
+          echo "HTTP $code"
+          case "$code" in
+            2??) echo "applied" ;;
+            *) echo "::error::the Management API refused the password policy (HTTP $code):"
+               head -c 800 /tmp/patch.json || true; echo
+               exit 1 ;;
+          esac
 
           echo "--- leaked-password protection: attempting, to record the platform's answer ---"
           code="$(curl -sS -o /tmp/hibp.json -w '%{http_code}' -X PATCH "${auth[@]}" \
@@ -111,8 +131,14 @@ jobs:
           got_hibp="$(printf '%s' "$after" | jq -r '.password_hibp_enabled')"
           [ "$got_len" = "$MIN_PASSWORD_LENGTH" ] || {
             echo "::error::minimum length is $got_len, expected $MIN_PASSWORD_LENGTH"; exit 1; }
-          [ "$got_chars" = "$REQUIRED_CHARACTERS" ] || {
-            echo "::error::required characters are [$got_chars], expected [$REQUIRED_CHARACTERS]"; exit 1; }
+          # No letter case may have become mandatory: every enum value that
+          # requires a symbol also requires one, and that would refuse
+          # passwords the forms accept.
+          case "$got_chars" in
+            null|'') : ;;
+            *) echo "::error::required characters are [$got_chars]; the policy mandates no letter case, and every value the platform offers that requires a symbol also requires one. Expected null."
+               exit 1 ;;
+          esac
 
           {
             echo "# Polytos production auth policy"
@@ -121,10 +147,10 @@ jobs:
             echo "|---|---|"
             echo "| Project | \`$POLYTOS_PROJECT_REF\` |"
             echo "| Minimum password length | **$got_len** |"
-            echo "| Required characters | \`$got_chars\` — one digit and one symbol; no letter case |"
+            echo "| Required characters in Auth | \`$got_chars\` — none, deliberately; see below |"
             echo "| Leaked-password protection | \`$got_hibp\` — attempt returned HTTP $code |"
             echo
-            echo "This matches \`passwordSchema\` in \`lib/validation/common.ts\`, which is what the forms and the Server Actions enforce."
+            echo "The number and special-character rules are enforced by the application — \`passwordSchema\` in \`lib/validation/common.ts\`, on every path that sets a password — because the platform cannot express them without also mandating a lowercase and an uppercase letter, which this policy rules out. Auth holds the length floor. See the workflow header."
             echo
             echo "Existing passwords are untouched: Auth applies this when a password is set, and no account was flagged to change one."
             echo
