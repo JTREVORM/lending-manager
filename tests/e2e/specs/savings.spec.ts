@@ -93,7 +93,7 @@ const SAVINGS_SCREENS: readonly Screen[] = [
   {
     name: 'the enrolment screen',
     path: '/membership/enrol',
-    proves: /Enrol a member/,
+    proves: /^Enrol a Member$/,
   },
 ];
 
