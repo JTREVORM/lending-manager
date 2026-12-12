@@ -272,7 +272,7 @@ test.describe('an authorized officer files a client document', () => {
     await page.getByLabel('Full name').fill(name);
     await page.getByLabel('Sex').selectOption('female');
     await page.getByLabel('Date of birth').fill('1990-04-12');
-    await page.getByLabel(/^Phone number/).fill(`+25677210${stamp}`);
+    await page.getByLabel(/^Phone number/).fill(`+2567721${stamp}`);
     await page.getByLabel('Village or area').fill('Kisaasi');
     await page.getByLabel('District').fill('Kampala');
     await page.getByLabel('Occupation').fill('Grocer');
