@@ -41,14 +41,14 @@ const BOXES: Readonly<
   Record<CompanyLogoSize, { readonly w: number; readonly h: number }>
 > = {
   nav: { w: 36, h: 36 },
-  mark: { w: 56, h: 56 },
+  mark: { w: 80, h: 80 },
   document: { w: 64, h: 64 },
   hero: { w: 112, h: 112 },
 };
 
 const TILE: Readonly<Record<CompanyLogoSize, string>> = {
   nav: 'size-9 rounded p-0.5',
-  mark: 'size-14 rounded-xl p-1.5',
+  mark: 'size-[4.5rem] rounded-2xl lg:size-20',
   document: 'size-16 rounded-lg p-1',
   hero: 'size-28 rounded-2xl p-2',
 };

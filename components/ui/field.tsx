@@ -13,13 +13,9 @@ export interface FieldProps extends Omit<InputProps, 'id' | 'invalid'> {
   /** Validation message. Its presence puts the field into the error state. */
   readonly error?: string;
   readonly required?: boolean;
-  /**
-   * Overrides the label's colour. Needed by exactly one screen: the sign-in
-   * form, whose card sits on the brand gradient, where the default
-   * dark-on-light label is unreadable.
-   */
+  /** Keep the native required constraint when the label needs no marker. */
+  readonly hideRequiredIndicator?: boolean;
   readonly labelClassName?: string;
-  /** The same, for the hint line beneath the control. */
   readonly hintClassName?: string;
 }
 
@@ -45,6 +41,7 @@ export function Field({
   hint,
   error,
   required = false,
+  hideRequiredIndicator = false,
   labelClassName,
   hintClassName,
   ...inputProps
@@ -61,7 +58,11 @@ export function Field({
 
   return (
     <div className="space-y-1.5">
-      <Label htmlFor={inputId} required={required} className={labelClassName}>
+      <Label
+        htmlFor={inputId}
+        required={required && !hideRequiredIndicator}
+        className={labelClassName}
+      >
         {label}
       </Label>
 
