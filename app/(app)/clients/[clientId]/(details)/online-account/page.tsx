@@ -49,9 +49,8 @@ export default async function OnlineAccountPage({
       </h2>
       {query.notice === CLIENT_NOTICE_LOGIN_FAILED ? (
         <Alert tone="warning" title="The online account was not created">
-          {client.fullName} is registered as {client.clientNumber}. The sign-in number may
-          already be in use. Check the profile and sign-in number before trying again
-          here.
+          {client.fullName} is registered as {client.clientNumber}. Check whether the
+          sign-in number is already in use and review the profile before trying again.
         </Alert>
       ) : null}
       <OnlineAccountPanel
