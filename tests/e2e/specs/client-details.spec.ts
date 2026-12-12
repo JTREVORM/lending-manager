@@ -132,6 +132,67 @@ test.describe('staff client details', () => {
       page.getByRole('heading', { name: 'Receipt', exact: true }),
     ).toBeVisible();
   });
+
+  test('masks identification until requested and restores the mask', async ({ page }) => {
+    await page.goto(`/clients/${fixtures.clients.arrears}/profile`);
+    const show = page.getByRole('button', {
+      name: 'Show National Identification Number',
+    });
+    const field = page
+      .getByText('National Identification Number', { exact: true })
+      .filter({ visible: true })
+      .locator('+ dd');
+    await expect(field).toContainText(/\*{3}/);
+    await show.click();
+    await expect(field).not.toContainText(/\*{3}/);
+    await page
+      .getByRole('button', { name: 'Hide National Identification Number' })
+      .click();
+    await expect(field).toContainText(/\*{3}/);
+  });
+
+  test('lists completed loans and applies payment filters to the register and export', async ({
+    page,
+  }) => {
+    const completed = await queryHarnessOne<{ client_id: string; loan_number: string }>(
+      "select client_id, loan_number from public.loan_portfolio_report where loan_status = 'cleared' limit 1",
+    );
+    await page.goto(`/clients/${completed.client_id}/loans`);
+    await page.getByLabel('Loan status', { exact: true }).selectOption('cleared');
+    await page.getByRole('button', { name: 'Apply', exact: true }).click();
+    const loanRow = page.getByRole('row').filter({ hasText: completed.loan_number });
+    await expect(loanRow).toContainText('Cleared');
+
+    const id = fixtures.clients.arrears;
+    const payment = await queryHarnessOne<{
+      payment_number: string;
+      loan_id: string;
+      payment_method: string;
+      business_date: string;
+    }>(
+      "select payment_number, loan_id, payment_method, business_date::text from public.payment_register where client_id = $1 and status = 'posted' order by received_at desc limit 1",
+      [id],
+    );
+    await page.goto(`/clients/${id}/payments`);
+    await page.getByLabel('Period').selectOption('custom');
+    await page.getByLabel('From', { exact: true }).fill(payment.business_date);
+    await page.getByLabel('To', { exact: true }).fill(payment.business_date);
+    await page.getByLabel('Loan', { exact: true }).selectOption(payment.loan_id);
+    await page.getByLabel('Payment method').selectOption(payment.payment_method);
+    await page.getByLabel('Payment status').selectOption('posted');
+    await page.getByLabel('Search payments').fill(payment.payment_number);
+    await page.getByRole('button', { name: 'Apply', exact: true }).click();
+    const register = page.getByRole('table', { name: 'Client payment register' });
+    await expect(register.getByRole('row')).toHaveCount(2);
+    await expect(register.getByRole('row').last()).toContainText(payment.payment_number);
+    const csv = await page
+      .getByRole('link', { name: 'Download CSV' })
+      .getAttribute('href');
+    expect(csv).toBeTruthy();
+    const exported = await page.request.get(csv ?? '');
+    expect(exported.ok()).toBe(true);
+    expect(await exported.text()).toContain(payment.payment_number);
+  });
 });
 
 test.describe('customer isolation', () => {
