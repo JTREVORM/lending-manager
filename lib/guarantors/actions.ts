@@ -163,7 +163,7 @@ export async function createGuarantorAction(
       if (error !== null) {
         warnings.push('The guarantor was registered but could not be attached.');
       } else {
-        revalidatePath(`${ROUTES.clients}/${clientId}`);
+        revalidatePath(`${ROUTES.clients}/${clientId}`, 'layout');
       }
     }
   }
@@ -318,7 +318,7 @@ export async function linkGuarantorAction(
     return { ok: false, message: friendlyError(error) };
   }
 
-  revalidatePath(`${ROUTES.clients}/${parsed.data.clientId}`);
+  revalidatePath(`${ROUTES.clients}/${parsed.data.clientId}`, 'layout');
   revalidatePath(`${ROUTES.guarantors}/${parsed.data.guarantorId}`);
 
   return { ok: true, message: 'The guarantor has been attached.' };
@@ -367,7 +367,7 @@ export async function detachGuarantorAction(
     return { ok: false, message: friendlyError(error) };
   }
 
-  revalidatePath(`${ROUTES.clients}/${parsed.data.clientId}`);
+  revalidatePath(`${ROUTES.clients}/${parsed.data.clientId}`, 'layout');
 
   return { ok: true, message: 'The guarantor has been detached.' };
 }

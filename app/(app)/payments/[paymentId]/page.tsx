@@ -252,7 +252,11 @@ export default async function PaymentDetailPage({
       </section>
 
       {/* --- The receipt ------------------------------------------------ */}
-      <section aria-labelledby="receipt-heading" className="min-w-0 space-y-3">
+      <section
+        id="receipt"
+        aria-labelledby="receipt-heading"
+        className="min-w-0 space-y-3"
+      >
         <h2 id="receipt-heading" className="text-text text-lg font-semibold">
           Receipt
         </h2>

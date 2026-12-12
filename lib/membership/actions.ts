@@ -286,7 +286,7 @@ export async function enrolMemberAction(
   revalidatePath(`${ROUTES.membership}/${membershipId}`);
   revalidatePath(ROUTES.savings);
   revalidatePath(ROUTES.clients);
-  revalidatePath(`${ROUTES.clients}/${input.clientId}`);
+  revalidatePath(`${ROUTES.clients}/${input.clientId}`, 'layout');
 
   return {
     ok: true,

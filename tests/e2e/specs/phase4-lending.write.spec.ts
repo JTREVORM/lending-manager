@@ -1356,12 +1356,8 @@ test.describe('the borrower signs in', () => {
     await page.getByLabel(/confirm new password/i).fill(chosenPassword);
     await page.getByRole('button', { name: /^change password$/i }).click();
 
-    // The screen says so and stays put — it is a settings page, not a step in
-    // a flow — so what is waited on is the fact itself, read from the
-    // database: the account no longer owes a password change.
-    await expect(page.getByText(/Your password has been changed\./)).toBeVisible({
-      timeout: 30_000,
-    });
+    // A forced password change takes the borrower to their dashboard.
+    await expect(page).toHaveURL(/\/portal$/, { timeout: 30_000 });
 
     await expect
       .poll(

@@ -235,6 +235,29 @@ async function clientIdsMatchingNin(term: string): Promise<readonly string[]> {
   return (data ?? []).map((row) => row.client_id);
 }
 
+/** Only the fields used across every detail submodule. */
+export async function getClientBanner(clientId: string) {
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase
+    .from('clients')
+    .select(`${SUMMARY_COLUMNS}, photo_path, status_reason, status_changed_at`)
+    .eq('id', clientId)
+    .maybeSingle();
+
+  if (error) {
+    logger.warn('Could not read the client banner.', { code: error.code });
+    throw mapDatabaseError(error, 'client');
+  }
+  if (!data) return null;
+
+  return {
+    ...toSummary(data),
+    photoPath: data.photo_path,
+    statusReason: data.status_reason,
+    statusChangedAt: data.status_changed_at,
+  };
+}
+
 /** One client, or null when it does not exist or the caller may not see it. */
 export async function getClient(clientId: string): Promise<ClientDetail | null> {
   const supabase = await createSupabaseServerClient();
@@ -368,6 +391,7 @@ export interface ClientRemark {
  */
 export async function listClientRemarks(
   clientId: string,
+  options?: { readonly strict?: boolean },
 ): Promise<readonly ClientRemark[]> {
   const supabase = await createSupabaseServerClient();
 
@@ -380,6 +404,7 @@ export async function listClientRemarks(
 
   if (error !== null) {
     logger.debug('Remarks not readable by this caller.', { code: error.code });
+    if (options?.strict) throw new Error('Client remarks could not be loaded.');
     return [];
   }
 

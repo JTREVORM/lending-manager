@@ -265,7 +265,13 @@ async function verifyAtPending(page: Page, ref: string): Promise<void> {
   await expectNoErrorBoundary(page);
   await openTransaction(page, ref);
   await page.getByRole('button', { name: /^verify and post$/i }).click();
-  await expect(page.getByText(/posted/i).first()).toBeVisible({ timeout: 20_000 });
+  // The pending page already says "Not posted" in the Journal entry field.
+  // Keep the browser context open until the action confirms or the status updates.
+  const confirmation = page
+    .getByRole('status')
+    .getByText('Verified and posted.', { exact: true });
+  const postedStatus = page.getByText('Posted', { exact: true });
+  await expect(confirmation.or(postedStatus).first()).toBeVisible({ timeout: 20_000 });
 }
 
 /** The journal lines a posted transaction wrote, account code order. */

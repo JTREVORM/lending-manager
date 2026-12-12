@@ -592,3 +592,23 @@ export async function clientHasActiveLoan(clientId: string): Promise<boolean> {
 
   return (data ?? []).length > 0;
 }
+
+/** The earliest installment with a remaining balance, in collection order. */
+export async function getNextUnpaidInstallment(loanId: string) {
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase
+    .from('loan_installment_coverage')
+    .select('due_date, remaining_amount')
+    .eq('loan_id', loanId)
+    .gt('remaining_amount', 0)
+    .order('due_date')
+    .order('installment_number')
+    .limit(1)
+    .maybeSingle();
+
+  if (error) {
+    logger.warn('Could not read the next unpaid installment.', { code: error.code });
+    return null;
+  }
+  return data;
+}

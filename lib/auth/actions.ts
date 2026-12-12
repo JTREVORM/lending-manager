@@ -302,6 +302,10 @@ export async function changePasswordAction(
     });
   }
 
+  if (outcome.ok && context.mustChangePassword && context.roles.includes('client')) {
+    redirect(ROUTES.portal);
+  }
+
   return {
     ok: outcome.ok,
     message: outcome.message,

@@ -177,6 +177,11 @@ test.describe('the counter provisions accounts', () => {
     expect(state.clients, 'one customer, registered once').toBe('1');
     expect(state.logins, 'no login was created').toBe('0');
 
+    await page
+      .getByRole('navigation', { name: 'Client details' })
+      .getByRole('link', { name: 'Online Account', exact: true })
+      .click();
+
     // And the record says so, in words an officer can act on.
     await expect(page.locator('main').getByText(/has no online account/i)).toBeVisible();
     await expect(
@@ -209,6 +214,11 @@ test.describe('the counter provisions accounts', () => {
     // customer role and nothing else — not asserted from the form, which
     // never offered a role, but from the grant the database actually made.
     expect(state.roles, 'provisioning grants the customer role alone').toBe('client');
+
+    await page
+      .getByRole('navigation', { name: 'Client details' })
+      .getByRole('link', { name: 'Online Account', exact: true })
+      .click();
 
     // The panel states the account's condition without stating a credential.
     const main = page.locator('main');
@@ -281,7 +291,7 @@ test.describe('the counter provisions accounts', () => {
       `select id from public.clients where full_name = $1`,
       [withLoginCustomer.name],
     );
-    await page.goto(`/clients/${client.id}`);
+    await page.goto(`/clients/${client.id}/online-account`);
     await expectNoErrorBoundary(page);
     await expect(
       page.locator('main').getByRole('button', { name: /create online account/i }),
@@ -389,7 +399,7 @@ test.describe('the counter provisions accounts', () => {
     );
     const clientId = found.id;
 
-    await page.goto(`/clients/${clientId}`);
+    await page.goto(`/clients/${clientId}/online-account`);
     await expectNoErrorBoundary(page);
 
     const before = await queryHarnessOne<{ logins: string }>(
@@ -456,13 +466,14 @@ test.describe('the counter provisions accounts', () => {
       `select id from public.clients where full_name = $1`,
       [noLoginCustomer.name],
     );
-    await page.goto(`/clients/${found.id}`);
+    await page.goto(`/clients/${found.id}/online-account`);
 
     const main = page.locator('main');
     const reset = main.locator('form').filter({
       has: page.getByRole('button', { name: /issue a temporary password/i }),
     });
     await reset.locator('input[name="temporaryPassword"]').fill(temporaryPassword('f'));
+    page.once('dialog', (dialog) => dialog.accept());
     await reset.getByRole('button', { name: /issue a temporary password/i }).click();
 
     // `Alert` renders a success as `role="status"` and a refusal as
@@ -534,7 +545,7 @@ test.describe('P3-04 — an Owner may provision too', () => {
       `select id from public.clients where full_name = $1`,
       [withLoginCustomer.name],
     );
-    await page.goto(`/clients/${client.id}`);
+    await page.goto(`/clients/${client.id}/online-account`);
     await expectNoErrorBoundary(page);
 
     const main = page.locator('main');
@@ -648,8 +659,8 @@ test.describe('P3-05 and P3-06 — the customer signs in on what they were given
 
     currentPassword = chosenPassword;
 
-    // And now the portal opens.
-    await page.goto('/portal');
+    // Completing the forced change takes the customer to their dashboard.
+    await expect(page).toHaveURL(/\/portal$/, { timeout: 20_000 });
     expect(new URL(page.url()).pathname).toBe('/portal');
     await expectNoErrorBoundary(page);
     await expect(
@@ -895,7 +906,8 @@ test.describe('P3-09 and P3-21 — what staff do, the customer sees', () => {
     );
 
     const counter = await staffPage(browser, 'owner');
-    await counter.goto(`/clients/${client.id}`);
+    await counter.goto(`/clients/${client.id}/online-account`);
+    counter.once('dialog', (dialog) => dialog.accept());
     await counter
       .locator('main')
       .getByRole('button', { name: /turn online access off/i })
@@ -947,5 +959,18 @@ test.describe('P3-09 and P3-21 — what staff do, the customer sees', () => {
     await expect(page.getByText(/account is not active/i).first()).toBeVisible();
 
     await evidencePhase3(page, 'p3-21-session-revoked');
+
+    const restore = await staffPage(browser, 'owner');
+    await restore.goto(`/clients/${client.id}/online-account`);
+    restore.once('dialog', (dialog) => dialog.accept());
+    await restore.getByRole('button', { name: /turn online access on/i }).click();
+    await expect(
+      restore.getByRole('button', { name: /turn online access off/i }),
+    ).toBeVisible();
+    await restore.close();
+    await resetRateLimits();
+    expect(await signInAs(page, managerCustomer.phone, temporaryPassword('g'))).toBe(
+      '/account/password',
+    );
   });
 });

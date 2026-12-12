@@ -51,6 +51,7 @@ import {
   parseLoanStatuses,
   parseOverdueSort,
   parsePaymentMethod,
+  parsePaymentStatus,
   parsePromiseStatus,
   parseRecoveryKind,
   parseSubjectKind,
@@ -153,6 +154,7 @@ const LOADERS: {
       method,
       clientId: parseUuid(params, 'clientId'),
       loanId: parseUuid(params, 'loanId'),
+      status: parsePaymentStatus(params),
       query: search,
       pageSize: 1,
     });

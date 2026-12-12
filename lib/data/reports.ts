@@ -13,6 +13,7 @@ import {
   isPaymentMethod,
   paymentMethodLabel,
   type PaymentMethod,
+  type PaymentStatus,
 } from '@/lib/domain/payment';
 import { getPaymentChannels } from '@/lib/data/finance';
 import { isDelinquencyState, type DelinquencyState } from '@/lib/domain/delinquency';
@@ -120,6 +121,8 @@ export interface CollectionFilters {
   readonly recordedBy?: string;
   /** Reversed payments are listed by default; a total never counts them. */
   readonly includeReversed?: boolean;
+  readonly status?: PaymentStatus;
+  readonly strict?: boolean;
   readonly query?: unknown;
   readonly page?: unknown;
   readonly pageSize?: unknown;
@@ -382,7 +385,7 @@ export async function getCollectionReport(
   // third conversion written here.
   let query = supabase
     .from('payment_register')
-    .select(REGISTER_COLUMNS)
+    .select(REGISTER_COLUMNS, { count: 'exact' })
     .gte(
       'received_at',
       startOfBusinessDay(filters.range.from, filters.timeZone).toISOString(),
@@ -392,7 +395,7 @@ export async function getCollectionReport(
       endOfBusinessDayExclusive(filters.range.to, filters.timeZone).toISOString(),
     )
     .order('received_at', { ascending: false })
-    .limit(MAX_EXPORT_ROWS + 1);
+    .order('payment_id', { ascending: false });
 
   if (filters.method !== undefined) query = query.eq('payment_method', filters.method);
   if (filters.clientId !== undefined) query = query.eq('client_id', filters.clientId);
@@ -401,12 +404,14 @@ export async function getCollectionReport(
     query = query.eq('recorded_by', filters.recordedBy);
   }
   if (filters.includeReversed === false) query = query.eq('status', 'posted');
+  else if (filters.status !== undefined) query = query.eq('status', filters.status);
 
   const term = safeSearchTerm(filters.query);
   if (term !== null) {
     query = query.or(
       [
         `payment_number.ilike.%${term}%`,
+        `external_reference.ilike.%${term}%`,
         `loan_number.ilike.%${term}%`,
         `client_number.ilike.%${term}%`,
         `client_name.ilike.%${term}%`,
@@ -414,10 +419,11 @@ export async function getCollectionReport(
     );
   }
 
-  const { data, error } = await query;
+  const { data, error, count } = await query.limit(MAX_EXPORT_ROWS + 1);
 
   if (error !== null) {
     logger.warn('Could not read the collection report.', { code: error.code });
+    if (filters.strict) throw new Error('The payment register could not be loaded.');
     return {
       page: { rows: [], page: request.page, pageSize: request.pageSize, hasMore: false },
       totals: emptyTotals(),
@@ -432,7 +438,8 @@ export async function getCollectionReport(
   }
 
   const all = (data ?? []).map((row) => toCollectionRow(row as Raw));
-  const truncated = all.length > MAX_EXPORT_ROWS;
+  const truncated =
+    all.length > MAX_EXPORT_ROWS || (count !== null && count > all.length);
   const rows = truncated ? all.slice(0, MAX_EXPORT_ROWS) : all;
 
   // Phase 7, F17 and §10. The columns: every channel in use, in register
@@ -458,7 +465,7 @@ export async function getCollectionReport(
   const codes = methods.map((method) => method.code);
 
   const window = pageWindow(request);
-  const slice = rows.slice(window.from, window.to);
+  const slice = rows.slice(window.from, window.to + 1);
 
   return {
     page: takePage(slice, request),
@@ -642,6 +649,7 @@ async function queryPortfolio(
   options: {
     readonly order: { column: string; ascending: boolean };
     readonly limit?: number;
+    readonly strict?: boolean;
   },
 ): Promise<readonly PortfolioRow[]> {
   const supabase = await createSupabaseServerClient();
@@ -683,6 +691,7 @@ async function queryPortfolio(
 
   if (error !== null) {
     logger.warn('Could not read the loan portfolio report.', { code: error.code });
+    if (options.strict) throw new Error('The loan portfolio could not be loaded.');
     return [];
   }
 
@@ -1394,9 +1403,10 @@ export async function getLoanStatement(loanId: string): Promise<LoanStatement | 
 /** Every loan a borrower has had, newest first. For the portal and statements. */
 export async function listClientLoans(
   clientId: string,
+  options?: { readonly strict?: boolean },
 ): Promise<readonly PortfolioRow[]> {
   return queryPortfolio(
     { clientId },
-    { order: { column: 'created_at', ascending: false } },
+    { order: { column: 'created_at', ascending: false }, strict: options?.strict },
   );
 }

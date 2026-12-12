@@ -176,6 +176,7 @@ export async function uploadDocument(
 export async function signedDocumentUrl(
   scope: 'clients' | 'guarantors',
   path: string | null,
+  download?: string,
 ): Promise<string | null> {
   if (path === null || path === '') return null;
 
@@ -184,7 +185,7 @@ export async function signedDocumentUrl(
 
   const { data, error } = await supabase.storage
     .from(bucket)
-    .createSignedUrl(path, SIGNED_URL_TTL_SECONDS);
+    .createSignedUrl(path, SIGNED_URL_TTL_SECONDS, download ? { download } : undefined);
 
   if (error !== null || data === null) {
     logger.debug('Could not sign a document URL.', { bucket });
@@ -192,4 +193,18 @@ export async function signedDocumentUrl(
   }
 
   return data.signedUrl;
+}
+
+export async function getClientDocumentInfo(path: string) {
+  const supabase = await createSupabaseServerClient();
+  const { data } = await supabase.storage.from(CLIENT_BUCKET).info(path);
+  return {
+    name: clientDocumentName(path),
+    size: data?.size ?? null,
+  };
+}
+
+export function clientDocumentName(path: string): string {
+  const extension = /\.([a-z0-9]+)$/i.exec(path)?.[1];
+  return extension ? `Identification document.${extension}` : 'Identification document';
 }

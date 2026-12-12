@@ -8,6 +8,7 @@ import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { SelectField } from './select-field';
 import { createRemarkAction, retractRemarkAction } from '@/lib/clients/actions';
@@ -52,6 +53,8 @@ export function ClientRemarks({
     undefined,
   );
 
+  const [search, setSearch] = useState('');
+  const [category, setCategory] = useState('');
   const [retractingId, setRetractingId] = useState<string | null>(null);
 
   // Polytos Phase 2 found this on 23 forms and Phase 3 owns this one. React
@@ -73,7 +76,18 @@ export function ClientRemarks({
       .map((remark) => [remark.retractsRemarkId!, remark]),
   );
 
-  const primary = remarks.filter((remark) => remark.retractsRemarkId === null);
+  const term = search.trim().toLocaleLowerCase();
+  const primary = remarks.filter((remark) => {
+    if (remark.retractsRemarkId !== null || (category && remark.category !== category))
+      return false;
+    const correction = retractionFor.get(remark.id);
+    return [
+      remark.body,
+      remark.authorLabel,
+      correction?.body,
+      correction?.authorLabel,
+    ].some((value) => value?.toLocaleLowerCase().includes(term));
+  });
 
   return (
     <div className="space-y-4">
@@ -141,9 +155,46 @@ export function ClientRemarks({
         </Card>
       ) : null}
 
+      <Card className="grid min-w-0 gap-3 sm:grid-cols-2">
+        <div className="space-y-1">
+          <Label htmlFor="remark-search">Search remarks</Label>
+          <Input
+            id="remark-search"
+            type="search"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor="remark-filter-category">Filter by category</Label>
+          <select
+            id="remark-filter-category"
+            className="form-field"
+            value={category}
+            onChange={(event) => setCategory(event.target.value)}
+          >
+            <option value="">All categories</option>
+            {COMPOSABLE_REMARK_CATEGORIES.map((value) => (
+              <option key={value} value={value}>
+                {REMARK_CATEGORY_LABELS[value]}
+              </option>
+            ))}
+          </select>
+        </div>
+        {remarks.length >= 200 ? (
+          <p className="text-text-muted text-sm sm:col-span-2">
+            Results cover the latest 200 entries.
+          </p>
+        ) : null}
+      </Card>
+
       {primary.length === 0 ? (
         <Card>
-          <p className="text-text-muted">No remarks have been recorded.</p>
+          <p className="text-text-muted">
+            {search || category
+              ? 'No remarks match these filters.'
+              : 'No remarks have been recorded.'}
+          </p>
         </Card>
       ) : (
         <ul className="space-y-3">

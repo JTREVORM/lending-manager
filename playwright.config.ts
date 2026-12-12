@@ -150,7 +150,7 @@ const config = defineConfig({
       // Integration: this list is the union of both tracks'. Neither track's
       // viewport requirement is dropped to resolve the overlap.
       testMatch:
-        /(?:policy-update|certification-responsive|phase2-authorization|phase3-portal|phase4-lending|phase5-capital|phase6-agency|phase7-registries)\.spec\.ts$/,
+        /(?:client-details|policy-update|certification-responsive|phase2-authorization|phase3-portal|phase4-lending|phase5-capital|phase6-agency|phase7-registries)\.spec\.ts$/,
       use: {
         ...devices['Desktop Chrome'],
         ...browser,

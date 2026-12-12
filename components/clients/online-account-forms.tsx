@@ -145,7 +145,20 @@ export function ResetOnlineAccountPasswordForm({
   const { values, merge, formRef } = useFormValues({ temporaryPassword: '' }, state);
 
   return (
-    <form ref={formRef} action={formAction} className="space-y-3" noValidate>
+    <form
+      ref={formRef}
+      action={formAction}
+      className="space-y-3"
+      noValidate
+      onSubmit={(event) => {
+        if (
+          !window.confirm(
+            `Issue a new temporary password for ${clientName}? It will replace their current password and they will be required to change it when they sign in.`,
+          )
+        )
+          event.preventDefault();
+      }}
+    >
       <input type="hidden" name="clientId" value={clientId} />
 
       <h3 className="text-text text-sm font-semibold">Forgotten password</h3>
@@ -208,7 +221,21 @@ export function OnlineAccessForm({
   );
 
   return (
-    <form action={formAction} className="space-y-3" noValidate>
+    <form
+      action={formAction}
+      className="space-y-3"
+      noValidate
+      onSubmit={(event) => {
+        if (
+          !window.confirm(
+            active
+              ? 'Disable online access? The customer will lose access, including from open sessions.'
+              : 'Restore online access? The customer will be able to sign in again.',
+          )
+        )
+          event.preventDefault();
+      }}
+    >
       <input type="hidden" name="clientId" value={clientId} />
       <input type="hidden" name="access" value={active ? 'disable' : 'enable'} />
 

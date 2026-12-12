@@ -386,7 +386,7 @@ export async function updateClientAction(
     return { ok: false, message: friendlyClientError(error) };
   }
 
-  revalidatePath(`${ROUTES.clients}/${input.clientId}`);
+  revalidatePath(`${ROUTES.clients}/${input.clientId}`, 'layout');
   revalidatePath(ROUTES.clients);
 
   return { ok: true, message: 'The client record has been updated.' };
@@ -439,7 +439,7 @@ export async function updateClientIdentityAction(
     };
   }
 
-  revalidatePath(`${ROUTES.clients}/${parsed.data.clientId}`);
+  revalidatePath(`${ROUTES.clients}/${parsed.data.clientId}`, 'layout');
 
   return { ok: true, message: 'The identity details have been updated.' };
 }
@@ -500,7 +500,7 @@ export async function changeClientStatusAction(
     return { ok: false, message: friendlyClientError(error) };
   }
 
-  revalidatePath(`${ROUTES.clients}/${input.clientId}`);
+  revalidatePath(`${ROUTES.clients}/${input.clientId}`, 'layout');
   revalidatePath(ROUTES.clients);
 
   return { ok: true, message: 'The client status has been changed.' };
@@ -562,21 +562,25 @@ export async function replaceClientDocumentAction(
 
   const supabase = await createSupabaseServerClient();
 
-  const { error } =
+  const { error, data } =
     kindRaw === 'photo'
       ? await supabase
           .from('clients')
           .update({ photo_path: outcome.path })
           .eq('id', clientId)
+          .select('id')
+          .maybeSingle()
       : await supabase
           .from('client_identities')
           .upsert(
             { client_id: clientId, id_document_path: outcome.path },
             { onConflict: 'client_id' },
-          );
+          )
+          .select('client_id')
+          .maybeSingle();
 
-  if (error !== null) {
-    logger.warn('Could not attach an uploaded document.', { code: error.code });
+  if (error !== null || data === null) {
+    logger.warn('Could not attach an uploaded document.', { code: error?.code });
     // The upload succeeded, so the previous file is still in place and still
     // referenced. Saying so plainly beats a generic failure.
     return {
@@ -586,7 +590,7 @@ export async function replaceClientDocumentAction(
     };
   }
 
-  revalidatePath(`${ROUTES.clients}/${clientId}`);
+  revalidatePath(`${ROUTES.clients}/${clientId}`, 'layout');
 
   return {
     ok: true,
@@ -594,6 +598,64 @@ export async function replaceClientDocumentAction(
       kindRaw === 'photo'
         ? 'The photograph has been replaced.'
         : 'The identity document has been replaced.',
+  };
+}
+
+/** Detach the current file through the same audited row update used for replacement. */
+export async function detachClientDocumentAction(
+  _previous: ActionResult | undefined,
+  formData: FormData,
+): Promise<ActionResult> {
+  const clientId = formData.get('clientId');
+  const kind = formData.get('kind');
+  const path = formData.get('path');
+
+  if (
+    typeof clientId !== 'string' ||
+    typeof path !== 'string' ||
+    (kind !== 'photo' && kind !== 'id') ||
+    !path.startsWith(`clients/${clientId}/${kind}/`)
+  ) {
+    return { ok: false, message: 'No attachment was selected.' };
+  }
+
+  try {
+    await requirePermission('clients:documents');
+    if (kind === 'id') await requirePermission('clients:view_nin');
+  } catch (error) {
+    return { ok: false, message: toPublicError(error).message };
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const result =
+    kind === 'photo'
+      ? await supabase
+          .from('clients')
+          .update({ photo_path: null })
+          .eq('id', clientId)
+          .eq('photo_path', path)
+          .select('id')
+          .maybeSingle()
+      : await supabase
+          .from('client_identities')
+          .update({ id_document_path: null })
+          .eq('client_id', clientId)
+          .eq('id_document_path', path)
+          .select('client_id')
+          .maybeSingle();
+
+  if (result.error || !result.data) {
+    return {
+      ok: false,
+      message: 'The attachment could not be removed. Refresh the record and try again.',
+    };
+  }
+
+  revalidatePath(`${ROUTES.clients}/${clientId}`, 'layout');
+  return {
+    ok: true,
+    message:
+      kind === 'photo' ? 'Photograph removed.' : 'Identification document removed.',
   };
 }
 
@@ -649,7 +711,7 @@ export async function linkClientProfileAction(
     };
   }
 
-  revalidatePath(`${ROUTES.clients}/${parsed.data.clientId}`);
+  revalidatePath(`${ROUTES.clients}/${parsed.data.clientId}`, 'layout');
 
   return { ok: true, message: 'The portal login has been linked.' };
 }
@@ -698,7 +760,7 @@ export async function createRemarkAction(
     return { ok: false, message: friendlyClientError(error) };
   }
 
-  revalidatePath(`${ROUTES.clients}/${parsed.data.clientId}`);
+  revalidatePath(`${ROUTES.clients}/${parsed.data.clientId}`, 'layout');
 
   return { ok: true, message: 'The remark has been added.' };
 }
@@ -749,7 +811,7 @@ export async function retractRemarkAction(
     return { ok: false, message: friendlyClientError(error) };
   }
 
-  revalidatePath(`${ROUTES.clients}/${parsed.data.clientId}`);
+  revalidatePath(`${ROUTES.clients}/${parsed.data.clientId}`, 'layout');
 
   return { ok: true, message: 'The remark has been withdrawn.' };
 }

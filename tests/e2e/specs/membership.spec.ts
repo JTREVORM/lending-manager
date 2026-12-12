@@ -471,10 +471,14 @@ test.describe('membership is reachable from the client record', () => {
     const { fixtures } = await import('./fixtures');
 
     await page.goto(`/clients/${fixtures.clients.current}`);
+    await page
+      .getByRole('navigation', { name: 'Client details' })
+      .getByRole('link', { name: 'Membership', exact: true })
+      .click();
     await expectNoErrorBoundary(page);
-
+    await expect(page.getByText('Not a Member', { exact: true })).toBeVisible();
     await expect(
-      page.getByText(/not a member of the savings and benefits programme/i),
+      page.getByText('This client has never joined the membership programme.'),
     ).toBeVisible();
   });
 

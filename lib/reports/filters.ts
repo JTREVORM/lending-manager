@@ -18,7 +18,12 @@ import {
   type ReportPeriod,
 } from '@/lib/domain/reporting';
 import { isDelinquencyState, type DelinquencyState } from '@/lib/domain/delinquency';
-import { isPaymentMethod, type PaymentMethod } from '@/lib/domain/payment';
+import {
+  isPaymentMethod,
+  isPaymentStatus,
+  type PaymentMethod,
+  type PaymentStatus,
+} from '@/lib/domain/payment';
 import { isLoanStatus, type LoanStatus } from '@/lib/domain/loan';
 import { CLIENT_STATUSES, isClientStatus } from '@/lib/domain/client';
 import { isCollectionStatus, type CollectionStatus } from '@/lib/domain/reporting';
@@ -237,4 +242,9 @@ export function parseCollateralStatusFilter(
 export function parseSubjectKind(params: ParamRecord): 'client' | 'external' | undefined {
   const value = singleParam(params, 'subjectKind');
   return value === 'client' || value === 'external' ? value : undefined;
+}
+
+export function parsePaymentStatus(params: ParamRecord): PaymentStatus | undefined {
+  const value = singleParam(params, 'paymentStatus');
+  return isPaymentStatus(value) ? value : undefined;
 }

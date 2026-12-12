@@ -1210,7 +1210,7 @@ test.describe('Scenario C — the first customer', () => {
       // L-1. Asserting a 503 here would prove nothing and would make this
       // suite depend on a container runtime.
       await expect(
-        page.getByRole('heading', { name: /documents/i }).first(),
+        page.getByRole('heading', { name: 'Identification Document' }),
       ).toBeVisible();
 
       const storage = process.env.E2E_STORAGE_URL ?? '';

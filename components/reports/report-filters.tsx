@@ -9,7 +9,11 @@ import { canonicalDestination, originalPath } from '@/lib/architecture/navigatio
 
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { REPORT_PERIODS, REPORT_PERIOD_LABELS } from '@/lib/domain/reporting';
+import {
+  REPORT_PERIODS,
+  REPORT_PERIOD_LABELS,
+  type ReportPeriod,
+} from '@/lib/domain/reporting';
 
 export type ReportFilter =
   /** Period chooser plus the two date inputs a custom range needs. */
@@ -55,10 +59,12 @@ export type ReportFilter =
 export function ReportFilters({
   filters,
   resultSummary,
+  defaultPeriod = 'today',
 }: {
   readonly filters: readonly ReportFilter[];
   /** A sentence describing what is currently shown. Announced on change. */
   readonly resultSummary?: string;
+  readonly defaultPeriod?: ReportPeriod;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -67,7 +73,7 @@ export function ReportFilters({
 
   const [draft, setDraft] = useState<Readonly<Record<string, string>>>(() => {
     const initial: Record<string, string> = {
-      period: params.get('period') ?? 'today',
+      period: params.get('period') ?? defaultPeriod,
       from: params.get('from') ?? '',
       to: params.get('to') ?? '',
     };
@@ -133,7 +139,7 @@ export function ReportFilters({
               <select
                 id={`${formId}-period`}
                 name="period"
-                value={draft.period ?? 'today'}
+                value={draft.period ?? defaultPeriod}
                 onChange={(event) => {
                   set('period', event.target.value);
                 }}

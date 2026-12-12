@@ -154,8 +154,22 @@ test.describe.serial('a customer carried over from the paper register', () => {
       /\b(Female|Male)\b/,
     );
 
-    // And the register's own figures did come across.
-    await expect(page.getByText(LEGACY.principal.toLocaleString('en-US'))).toBeVisible();
+    await expect(details).toContainText('Not provided');
+
+    await page.getByRole('link', { name: 'Online Account', exact: true }).click();
+    await expect(page.getByText('Complete the client profile first')).toBeVisible();
+    await expect(page.getByText(/Required details are missing/)).toContainText(
+      'date of birth',
+    );
+    await expect(
+      page.getByRole('button', { name: /create online account/i }),
+    ).toHaveCount(0);
+
+    // The register's own figures are available in the client's loan history.
+    await page.getByRole('link', { name: 'Loans', exact: true }).click();
+    await expect(page.getByRole('table', { name: 'Client loan history' })).toContainText(
+      LEGACY.principal.toLocaleString('en-US'),
+    );
   });
 
   test('the edit form offers no answer the register never gave', async ({ page }) => {
@@ -248,7 +262,7 @@ test.describe.serial('a customer carried over from the paper register', () => {
 
     expect(before.profile_id, 'the import created no online account').toBeNull();
 
-    await page.goto(`/clients/${row.client_id}`);
+    await page.goto(`/clients/${row.client_id}/online-account`);
     await expectNoErrorBoundary(page);
     await expect(page.getByText(/has no online account/i)).toBeVisible();
 
@@ -304,7 +318,7 @@ test.describe.serial('a customer carried over from the paper register', () => {
   test('a second account cannot be created for the same customer', async ({ page }) => {
     const row = await importedRow();
 
-    await page.goto(`/clients/${row.client_id}`);
+    await page.goto(`/clients/${row.client_id}/online-account`);
     await expectNoErrorBoundary(page);
 
     // There is no creation form left to submit: the panel has moved on to
