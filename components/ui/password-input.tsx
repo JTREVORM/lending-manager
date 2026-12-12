@@ -1,24 +1,20 @@
 'use client';
 
 import { Eye, EyeOff } from 'lucide-react';
-import { useId, useState, type ComponentProps, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 
-import { Input } from './input';
+import { Input, type InputProps } from './input';
 import { Label } from './label';
 import { cn } from '@/lib/utils/cn';
 
-export interface PasswordInputProps extends Omit<ComponentProps<'input'>, 'type' | 'id'> {
+export interface PasswordInputProps extends Omit<InputProps, 'type' | 'id' | 'invalid'> {
   readonly label: string;
   readonly hint?: ReactNode;
   readonly error?: string;
   readonly required?: boolean;
-  /**
-   * Overrides the label's colour, for the sign-in form — whose card sits on
-   * the brand gradient, where the default dark-on-light label cannot be read.
-   * See `Field` for the same prop and the same reason.
-   */
+  /** Keep the native required constraint when the label needs no marker. */
+  readonly hideRequiredIndicator?: boolean;
   readonly labelClassName?: string;
-  /** The same, for the hint line beneath the control. */
   readonly hintClassName?: string;
 }
 
@@ -39,6 +35,7 @@ export function PasswordInput({
   hint,
   error,
   required = false,
+  hideRequiredIndicator = false,
   className,
   labelClassName,
   hintClassName,
@@ -58,7 +55,11 @@ export function PasswordInput({
 
   return (
     <div className="space-y-1.5">
-      <Label htmlFor={inputId} required={required} className={labelClassName}>
+      <Label
+        htmlFor={inputId}
+        required={required && !hideRequiredIndicator}
+        className={labelClassName}
+      >
         {label}
       </Label>
 
@@ -77,6 +78,7 @@ export function PasswordInput({
 
         <button
           type="button"
+          disabled={inputProps.disabled}
           onClick={() => setRevealed((current) => !current)}
           aria-pressed={revealed}
           aria-controls={inputId}
