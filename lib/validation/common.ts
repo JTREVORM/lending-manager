@@ -141,36 +141,86 @@ export const ugandanPhoneSchema = z
   });
 
 /**
- * Minimum password length.
+ * The password policy, as designed in the Lovable source package.
  *
- * Supabase Auth enforces its own project-level policy and is the authority;
- * this is a client-side courtesy so a user learns the password is too short
- * before a round trip, and a floor in case the project policy is ever relaxed.
+ * Six characters, at least one number and at least one special character; no
+ * mandated uppercase or lowercase letter. That is the policy the reference
+ * design shipped (`reference/lovable-redesign/cloud/password-policy.ts`) and
+ * it is now the policy here, in place of the twelve-characters-and-nothing-
+ * else rule production had been hardened to. The reduction from twelve to six
+ * was approved by the system owner explicitly; it is recorded in
+ * docs/DECISIONS.md so that a later reader does not take it for drift.
  *
- * Deliberately a length requirement and nothing else. Mandated mixes of
- * character classes push people towards `Password1!` and towards writing
- * passwords down — which, for staff sharing a counter, is the realistic
- * failure mode. Length is the requirement that actually resists guessing.
- * NIST SP 800-63B says the same thing, and deprecates composition rules.
+ * The three rules are the three lines the form shows while somebody types, so
+ * the list a user reads and the check the server makes are the same thing —
+ * see `lib/auth/password-feedback.ts`, which reads these same expressions
+ * rather than restating them.
  *
- * Raised from 10 to 12 during production hardening, and the project's own
- * Auth policy is set to the same 12 so the two cannot disagree. A server
- * minimum stricter than this one would reject passwords the form had already
- * accepted, which teaches users that the error messages are unreliable.
+ * Supabase Auth enforces its own project-level policy as well, and is the
+ * final authority: it is set to the same six characters with digits and
+ * symbols required, so the two cannot disagree. A server minimum stricter
+ * than this one would reject passwords the form had already accepted, which
+ * teaches users that the error messages are unreliable. See
+ * docs/POLYTOS-PRODUCTION-CONFIGURATION.md.
+ *
+ * Existing accounts are untouched: this is validation on a password being
+ * *set*, nothing re-checks a stored hash, and nobody is forced to change a
+ * password that still works.
  *
  * The control that would genuinely add to this is refusing passwords found in
- * breach corpora. Supabase offers it, on the Pro plan only; see
- * docs/POLYTOS-PRODUCTION-CONFIGURATION.md.
+ * breach corpora. Supabase offers it, on the Pro plan only.
  */
-export const MIN_PASSWORD_LENGTH = 12;
+export const MIN_PASSWORD_LENGTH = 6;
+
+/** One digit, anywhere. */
+export const PASSWORD_NUMBER = /[0-9]/;
+
+/**
+ * The symbols that count as a special character.
+ *
+ * This is Supabase Auth's own documented symbol list, character for
+ * character, and that is the whole reason it is written out rather than
+ * expressed as "anything that is not a letter or a number". Auth is the final
+ * authority on a password: a rule here that accepted a symbol Auth does not
+ * recognise — a typographic dash, a currency sign, an emoji, a backslash —
+ * would tick every requirement on the form and then be refused on
+ * submission, which is what teaches users that the error messages are
+ * unreliable. Every punctuation mark on a phone keyboard is in this list.
+ *
+ * Auth's own configuration value writes the colon as `\:`, because `:`
+ * separates one required-character group from the next in that setting. This
+ * is the list itself, unescaped, so the colon appears once and the backslash
+ * — which is not a permitted symbol — does not appear at all. See
+ * `.github/workflows/polytos-auth-policy.yml`, and the test that holds the
+ * two together.
+ *
+ * Whitespace is deliberately absent, as it is in Auth's list: a trailing
+ * space is almost always a typing accident rather than a deliberate choice.
+ */
+export const PASSWORD_SYMBOLS = '!@#$%^&*()_+-=[]{};\':"|<>?,./`~';
+
+export const PASSWORD_SPECIAL_CHARACTER = new RegExp(
+  `[${PASSWORD_SYMBOLS.replace(/[\\\]^-]/g, '\\$&')}]`,
+);
+
+/** The one-line summary, for a field with no room for the ticked list. */
+export const PASSWORD_HINT =
+  'At least 6 characters, including one number and one special character.';
 
 export const passwordSchema = z
   .string({ error: 'Enter a password.' })
-  .min(
-    MIN_PASSWORD_LENGTH,
-    `Use at least ${String(MIN_PASSWORD_LENGTH)} characters. A short phrase you can remember works well.`,
-  )
-  .max(72, 'Passwords cannot be longer than 72 characters.');
+  // Characters, not UTF-16 code units: Supabase Auth counts runes, and a
+  // minimum that disagreed with it in either direction would be a minimum the
+  // form and the server did not share.
+  .refine((value) => passwordLength(value) >= MIN_PASSWORD_LENGTH, PASSWORD_HINT)
+  .max(72, 'Passwords cannot be longer than 72 characters.')
+  .regex(PASSWORD_NUMBER, 'Include at least one number.')
+  .regex(PASSWORD_SPECIAL_CHARACTER, 'Include at least one special character.');
+
+/** The password's length in characters, as Supabase Auth counts it. */
+export function passwordLength(password: string): number {
+  return [...password].length;
+}
 
 /** An email address, lowercased. Optional throughout: many clients have none. */
 export const emailSchema = z

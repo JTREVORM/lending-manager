@@ -2,6 +2,7 @@
 
 import { useActionState } from 'react';
 
+import { PasswordRequirements } from '@/components/auth/password-requirements';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
@@ -12,7 +13,7 @@ import {
   resetClientLoginPasswordAction,
   setClientPortalAccessAction,
 } from '@/lib/clients/portal-account-actions';
-import { MIN_PASSWORD_LENGTH } from '@/lib/validation/common';
+import { passwordFeedback, passwordRequirementsMet } from '@/lib/auth/password-feedback';
 import type { ActionResult } from '@/lib/auth/actions';
 
 /**
@@ -96,13 +97,28 @@ export function CreateOnlineAccountForm({
           onChange={(event) => {
             merge({ temporaryPassword: event.target.value });
           }}
-          hint={`At least ${String(MIN_PASSWORD_LENGTH)} characters. Give it to the customer in person — it is not shown again.`}
+          hint={
+            <>
+              <span className="block">
+                Give it to the customer in person — it is not shown again.
+              </span>
+              <PasswordRequirements
+                feedback={passwordFeedback(values.temporaryPassword, '')}
+              />
+            </>
+          }
           error={state?.fieldErrors?.temporaryPassword?.[0]}
           disabled={pending}
         />
       </div>
 
-      <Button type="submit" disabled={pending}>
+      <Button
+        type="submit"
+        disabled={
+          pending ||
+          !passwordRequirementsMet(passwordFeedback(values.temporaryPassword, ''))
+        }
+      >
         {pending
           ? 'Creating…'
           : finishing
@@ -152,12 +168,23 @@ export function ResetOnlineAccountPasswordForm({
         onChange={(event) => {
           merge({ temporaryPassword: event.target.value });
         }}
-        hint={`At least ${String(MIN_PASSWORD_LENGTH)} characters.`}
+        hint={
+          <PasswordRequirements
+            feedback={passwordFeedback(values.temporaryPassword, '')}
+          />
+        }
         error={state?.fieldErrors?.temporaryPassword?.[0]}
         disabled={pending}
       />
 
-      <Button type="submit" variant="secondary" disabled={pending}>
+      <Button
+        type="submit"
+        variant="secondary"
+        disabled={
+          pending ||
+          !passwordRequirementsMet(passwordFeedback(values.temporaryPassword, ''))
+        }
+      >
         {pending ? 'Resetting…' : 'Issue a temporary password'}
       </Button>
     </form>

@@ -2,6 +2,7 @@
 
 import { useActionState } from 'react';
 
+import { PasswordRequirements } from '@/components/auth/password-requirements';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
@@ -9,7 +10,7 @@ import { useFormValues } from '@/components/ui/form-values';
 import { Label } from '@/components/ui/label';
 import { PasswordInput } from '@/components/ui/password-input';
 import { createStaffUserAction } from '@/lib/auth/admin-actions';
-import { MIN_PASSWORD_LENGTH } from '@/lib/validation/auth';
+import { passwordFeedback, passwordRequirementsMet } from '@/lib/auth/password-feedback';
 import { ROLES, type RoleKey } from '@/lib/permissions';
 import type { ActionResult } from '@/lib/auth/actions';
 
@@ -136,12 +137,30 @@ export function CreateStaffForm({
         required
         value={values.temporaryPassword}
         onChange={(event) => set('temporaryPassword', event.target.value)}
-        hint={`At least ${String(MIN_PASSWORD_LENGTH)} characters. Give it to them in person — it is not shown again, and they must change it when they first sign in.`}
+        hint={
+          <>
+            <span className="block">
+              Give it to them in person — it is not shown again, and they must change it
+              when they first sign in.
+            </span>
+            <PasswordRequirements
+              feedback={passwordFeedback(values.temporaryPassword, '')}
+            />
+          </>
+        }
         error={state?.fieldErrors?.temporaryPassword?.[0]}
         disabled={pending}
       />
 
-      <Button type="submit" size="lg" loading={pending} className="w-full sm:w-auto">
+      <Button
+        type="submit"
+        size="lg"
+        loading={pending}
+        disabled={
+          !passwordRequirementsMet(passwordFeedback(values.temporaryPassword, ''))
+        }
+        className="w-full sm:w-auto"
+      >
         {pending ? 'Creating account' : 'Create staff account'}
       </Button>
     </form>

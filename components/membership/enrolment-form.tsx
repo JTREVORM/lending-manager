@@ -28,6 +28,7 @@ import {
 } from '@/lib/domain/savings';
 import { enrolMemberAction, type MembershipActionResult } from '@/lib/membership/actions';
 import { OnlineAccountFields } from '@/components/clients/online-account-fields';
+import { passwordFeedback, passwordRequirementsMet } from '@/lib/auth/password-feedback';
 import { RowLink } from '@/components/ui/row-link';
 import type { WitnessCandidate } from '@/lib/data/savings';
 
@@ -207,11 +208,13 @@ export function EnrolmentForm({
     requiresExternalReference(channel) &&
     depositReference.trim() === '';
 
-  // A ticked box with an empty password would be refused by the action after
-  // the confirmation step, which is a long way to walk for a blank field.
+  // A ticked box with an empty or non-conforming password would be refused by
+  // the action after the confirmation step, which is a long way to walk for a
+  // field the form can already judge.
   const accountIncomplete =
     account.createLogin &&
-    (account.loginPhone.trim() === '' || account.temporaryPassword === '');
+    (account.loginPhone.trim() === '' ||
+      !passwordRequirementsMet(passwordFeedback(account.temporaryPassword, '')));
 
   const canContinue =
     signatureName.trim().length >= 2 &&

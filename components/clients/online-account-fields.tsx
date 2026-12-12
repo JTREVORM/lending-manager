@@ -1,9 +1,10 @@
 'use client';
 
+import { PasswordRequirements } from '@/components/auth/password-requirements';
 import { Field } from '@/components/ui/field';
 import { PasswordInput } from '@/components/ui/password-input';
 import { FormSection, FullWidth } from './form-section';
-import { MIN_PASSWORD_LENGTH } from '@/lib/validation/common';
+import { passwordFeedback } from '@/lib/auth/password-feedback';
 
 /** The three answers the online-account block collects. */
 export interface OnlineAccountValues {
@@ -142,7 +143,16 @@ export function OnlineAccountFields({
             onChange={(event) => {
               onChange({ temporaryPassword: event.target.value });
             }}
-            hint={`At least ${String(MIN_PASSWORD_LENGTH)} characters. Give it to the customer in person — it is not shown again.`}
+            hint={
+              <>
+                <span className="block">
+                  Give it to the customer in person — it is not shown again.
+                </span>
+                <PasswordRequirements
+                  feedback={passwordFeedback(values.temporaryPassword, '')}
+                />
+              </>
+            }
             error={fieldError('temporaryPassword')}
             disabled={disabled}
           />

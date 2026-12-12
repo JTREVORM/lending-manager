@@ -48,7 +48,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
 import { authEmailForPhone } from '../lib/auth/identity';
 import { normalizeUgandanPhone } from '../lib/domain/phone';
-import { MIN_PASSWORD_LENGTH } from '../lib/validation/auth';
+import { passwordSchema } from '../lib/validation/auth';
 import type { Database } from '../types/database.types';
 
 /**
@@ -105,20 +105,32 @@ function parseArgs(): Options {
 
   // Supplied by the operator, or generated. A generated one is 32 hex
   // characters from a cryptographic source — long enough that it does not
-  // matter if it is briefly on a terminal.
+  // matter if it is briefly on a terminal — with a `!` appended, because the
+  // policy requires a special character and hex has none. Hex already
+  // guarantees the digit with overwhelming probability, but the appended
+  // `-1!` makes both certain rather than likely.
   const supplied = process.env.BOOTSTRAP_OWNER_PASSWORD?.trim();
 
-  if (supplied !== undefined && supplied.length < MIN_PASSWORD_LENGTH) {
-    fail(
-      `BOOTSTRAP_OWNER_PASSWORD must be at least ${String(MIN_PASSWORD_LENGTH)} characters.`,
-    );
+  if (supplied !== undefined) {
+    // The same schema the forms and the Server Actions use, so this entry
+    // point cannot create an account with a password the application itself
+    // would refuse — or that Supabase Auth would.
+    const checked = passwordSchema.safeParse(supplied);
+
+    if (!checked.success) {
+      fail(
+        `BOOTSTRAP_OWNER_PASSWORD is not acceptable: ${checked.error.issues
+          .map((issue) => issue.message)
+          .join(' ')}`,
+      );
+    }
   }
 
   return {
     name: name.trim(),
     phone: canonicalPhone,
     email: email === null || email.trim() === '' ? null : email.trim().toLowerCase(),
-    password: supplied ?? randomBytes(16).toString('hex'),
+    password: supplied ?? `${randomBytes(16).toString('hex')}-1!`,
   };
 }
 

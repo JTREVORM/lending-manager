@@ -514,7 +514,7 @@ describe('the optional online account', () => {
   it('accepts a login phone number and a long enough temporary password', () => {
     const parsed = clientLoginBlockSchema.safeParse({
       loginPhone: '0771 234 567',
-      temporaryPassword: 'market day eleven',
+      temporaryPassword: 'market day 11!',
     });
 
     expect(parsed.success).toBe(true);
@@ -538,7 +538,7 @@ describe('the optional online account', () => {
   it('refuses a login phone number that is not a Ugandan one', () => {
     const parsed = clientLoginBlockSchema.safeParse({
       loginPhone: '12345',
-      temporaryPassword: 'market day eleven',
+      temporaryPassword: 'market day 11!',
     });
 
     expect(parsed.success).toBe(false);
@@ -558,7 +558,7 @@ describe('the optional online account', () => {
     expect(
       resetClientLoginPasswordSchema.safeParse({
         clientId: CLIENT_ID,
-        temporaryPassword: 'market day eleven',
+        temporaryPassword: 'market day 11!',
       }).success,
     ).toBe(true);
 
@@ -592,7 +592,7 @@ describe('the optional online account', () => {
       createClientLoginSchema.safeParse({
         clientId: 'not-a-uuid',
         loginPhone: '+256771234567',
-        temporaryPassword: 'market day eleven',
+        temporaryPassword: 'market day 11!',
       }).success,
     ).toBe(false);
 
@@ -600,7 +600,7 @@ describe('the optional online account', () => {
       createClientLoginSchema.safeParse({
         clientId: CLIENT_ID,
         loginPhone: '+256771234567',
-        temporaryPassword: 'market day eleven',
+        temporaryPassword: 'market day 11!',
       }).success,
     ).toBe(true);
   });

@@ -13,19 +13,28 @@ import {
 } from '@/lib/validation/auth';
 
 describe('passwordSchema', () => {
-  it('requires length rather than a mix of character classes', () => {
-    // A long passphrase is stronger than a short one with a symbol in it, and
-    // mandated character classes push people towards writing passwords down —
-    // which, for staff sharing a counter, is the realistic failure mode.
-    expect(passwordSchema.safeParse('correct horse battery').success).toBe(true);
-    expect(passwordSchema.safeParse('Ab1!').success).toBe(false);
+  // The Lovable design's policy: six characters, one number, one special
+  // character, and no mandated letter case. The reduction from twelve was
+  // approved explicitly by the system owner; see docs/DECISIONS.md.
+  it('enforces the documented minimum', () => {
+    expect(MIN_PASSWORD_LENGTH).toBe(6);
+    expect(passwordSchema.safeParse('Abcd1!').success).toBe(true);
+    expect(passwordSchema.safeParse('Abc1!').success).toBe(false);
   });
 
-  it('enforces the documented minimum', () => {
-    expect(passwordSchema.safeParse('a'.repeat(MIN_PASSWORD_LENGTH)).success).toBe(true);
-    expect(passwordSchema.safeParse('a'.repeat(MIN_PASSWORD_LENGTH - 1)).success).toBe(
-      false,
-    );
+  it('requires a number', () => {
+    expect(passwordSchema.safeParse('Abcde!').success).toBe(false);
+  });
+
+  it('requires a special character, and whitespace is not one', () => {
+    expect(passwordSchema.safeParse('Abcde1').success).toBe(false);
+    expect(passwordSchema.safeParse('Abcd1 ').success).toBe(false);
+  });
+
+  it('mandates neither an uppercase nor a lowercase letter', () => {
+    expect(passwordSchema.safeParse('abcd1!').success).toBe(true);
+    expect(passwordSchema.safeParse('ABCD1!').success).toBe(true);
+    expect(passwordSchema.safeParse('1234!!').success).toBe(true);
   });
 
   it('refuses a password longer than bcrypt can hash', () => {
@@ -63,9 +72,9 @@ describe('signInSchema', () => {
 
 describe('changePasswordSchema', () => {
   const valid = {
-    currentPassword: 'old-password-here',
-    newPassword: 'new-password-here',
-    confirmPassword: 'new-password-here',
+    currentPassword: 'old-password-1!',
+    newPassword: 'new-password-2!',
+    confirmPassword: 'new-password-2!',
   };
 
   it('accepts a well-formed change', () => {
@@ -75,7 +84,7 @@ describe('changePasswordSchema', () => {
   it('requires the two new passwords to match', () => {
     const result = changePasswordSchema.safeParse({
       ...valid,
-      confirmPassword: 'something-else',
+      confirmPassword: 'something-else-3!',
     });
 
     expect(result.success).toBe(false);
@@ -86,9 +95,9 @@ describe('changePasswordSchema', () => {
     // The flow exists because an administrator knows the temporary password.
     // Setting it again would leave that true.
     const result = changePasswordSchema.safeParse({
-      currentPassword: 'same-password-here',
-      newPassword: 'same-password-here',
-      confirmPassword: 'same-password-here',
+      currentPassword: 'same-password-1!',
+      newPassword: 'same-password-1!',
+      confirmPassword: 'same-password-1!',
     });
 
     expect(result.success).toBe(false);
@@ -108,7 +117,7 @@ describe('createStaffUserSchema', () => {
     phone: '0772123456',
     email: '',
     roleKey: 'manager',
-    temporaryPassword: 'temporary-password',
+    temporaryPassword: 'Temp-1234',
   };
 
   it('normalises the phone number to the canonical form', () => {
@@ -183,7 +192,7 @@ describe('resetUserPasswordSchema', () => {
     expect(
       resetUserPasswordSchema.safeParse({
         profileId,
-        temporaryPassword: 'a-long-enough-one',
+        temporaryPassword: 'Reset-99!',
       }).success,
     ).toBe(true);
   });

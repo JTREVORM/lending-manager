@@ -1,28 +1,54 @@
 name: Polytos production auth policy
 
 # ===========================================================================
-# Sets the password policy on the production project to the strongest setting
-# the free plan offers, and proves what it set by reading it back.
+# Sets the password policy on the production project to the policy the
+# application itself enforces, and proves what it set by reading it back.
 #
 # ---------------------------------------------------------------------------
-# Why this does NOT turn on character-class requirements
+# The policy
 # ---------------------------------------------------------------------------
-# It would be easy to read "strongest available" as "every switch on". That
-# would be weaker, not stronger, and it would contradict a decision this
-# project already made and documented in lib/validation/auth.ts: mandated
-# mixes of character classes push people towards `Password1!` and towards
-# writing passwords down, which for staff sharing a counter is the realistic
-# failure mode. NIST SP 800-63B deprecates composition rules for the same
-# reason. tests/unit/auth-validation.test.ts asserts the decision.
+# Six characters, at least one number, at least one special character, and no
+# mandated letter case. That is the policy designed in the Lovable source
+# package, restored here on the system owner's explicit instruction — the
+# reduction of the minimum from twelve to six included. It is the same policy
+# `passwordSchema` in `lib/validation/common.ts` enforces on every path that
+# sets a password, and the three requirements the forms tick off live as a
+# password is typed.
 #
-# So the lever that is actually pulled here is LENGTH, which is what resists
-# guessing, set to the same 12 the application's own validator enforces so the
-# two cannot disagree.
+# The two must agree exactly, because Supabase Auth is the final authority: a
+# form that accepted a password Auth then refused would teach users that the
+# error messages are unreliable. So:
 #
-# Leaked-password protection (HaveIBeenPwned) is the control that would
-# genuinely add to this. It is Pro-plan only. This workflow tries it anyway,
-# once, and records the platform's refusal as evidence rather than asserting
-# the limitation from documentation.
+#   - `password_min_length` is the application's `MIN_PASSWORD_LENGTH`;
+#   - `password_required_characters` is two colon-separated groups — the
+#     digits, and Supabase's own documented symbol list — and Auth requires at
+#     least one character from each group. There is deliberately NO group for
+#     lowercase or uppercase letters, which is what "no mandatory letter case"
+#     means in Auth's terms.
+#
+# The `\:` inside the symbol group is Auth's escape for a literal colon: the
+# group separator is `:`, so the colon that is itself a permitted symbol has
+# to be escaped or it would split the group in two and silently demand two
+# symbols instead of one.
+#
+# `tests/unit/password-feedback.test.ts` asserts the symbol list character for
+# character against the application's own copy of it, so the two cannot drift.
+#
+# ---------------------------------------------------------------------------
+# Existing accounts
+# ---------------------------------------------------------------------------
+# Nothing here touches a stored password. Auth applies this policy when a
+# password is SET; it never re-checks a hash, and no account is flagged to
+# change its password. Every existing user keeps signing in with what they
+# already have.
+#
+# ---------------------------------------------------------------------------
+# Leaked-password protection
+# ---------------------------------------------------------------------------
+# The control that would genuinely add to this, and the one the shortened
+# minimum makes more valuable. It is Pro-plan only. This workflow tries it
+# anyway, once, and records the platform's refusal as evidence rather than
+# asserting the limitation from documentation.
 # ===========================================================================
 
 on:
@@ -37,11 +63,13 @@ concurrency:
 
 env:
   POLYTOS_PROJECT_REF: 'lbmgfummtfqivjrjdcbx'
-  MIN_PASSWORD_LENGTH: '12'
+  # Both values mirror lib/validation/common.ts. Change them there first.
+  MIN_PASSWORD_LENGTH: '6'
+  REQUIRED_CHARACTERS: '0123456789:!@#$%^&*()_+-=[]{};''\:"|<>?,./`~'
 
 jobs:
   policy:
-    name: harden the password policy on lbmgfummtfqivjrjdcbx
+    name: set the password policy on lbmgfummtfqivjrjdcbx
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -58,14 +86,13 @@ jobs:
           before="$(curl -fsS --retry 4 --retry-delay 3 --retry-all-errors "${auth[@]}" "$api")"
           printf '%s' "$before" | jq '{password_min_length, password_required_characters, password_hibp_enabled}'
 
-          echo "--- setting minimum length to $MIN_PASSWORD_LENGTH, and NOT setting character classes ---"
-          # `password_required_characters` is deliberately NOT sent: it already
-          # reads null, meaning no class requirement, and that is the setting
-          # this project wants. Sending a value would only risk changing it.
+          echo "--- setting the minimum to $MIN_PASSWORD_LENGTH, with a number and a special character required ---"
+          # jq builds the body so the symbol list — which contains quotes and a
+          # backslash — is encoded correctly rather than by hand.
+          body="$(jq -n --argjson len "$MIN_PASSWORD_LENGTH" --arg chars "$REQUIRED_CHARACTERS" \
+                   '{password_min_length: $len, password_required_characters: $chars}')"
           curl -fsS --retry 4 --retry-delay 3 --retry-all-errors -X PATCH "${auth[@]}" \
-            -H 'Content-Type: application/json' \
-            --data "{\"password_min_length\": $MIN_PASSWORD_LENGTH}" \
-            -o /dev/null "$api"
+            -H 'Content-Type: application/json' --data "$body" -o /dev/null "$api"
           echo "applied"
 
           echo "--- leaked-password protection: attempting, to record the platform's answer ---"
@@ -80,9 +107,12 @@ jobs:
           printf '%s' "$after" | jq '{password_min_length, password_required_characters, password_hibp_enabled}'
 
           got_len="$(printf '%s' "$after" | jq -r '.password_min_length')"
+          got_chars="$(printf '%s' "$after" | jq -r '.password_required_characters')"
           got_hibp="$(printf '%s' "$after" | jq -r '.password_hibp_enabled')"
           [ "$got_len" = "$MIN_PASSWORD_LENGTH" ] || {
             echo "::error::minimum length is $got_len, expected $MIN_PASSWORD_LENGTH"; exit 1; }
+          [ "$got_chars" = "$REQUIRED_CHARACTERS" ] || {
+            echo "::error::required characters are [$got_chars], expected [$REQUIRED_CHARACTERS]"; exit 1; }
 
           {
             echo "# Polytos production auth policy"
@@ -91,8 +121,12 @@ jobs:
             echo "|---|---|"
             echo "| Project | \`$POLYTOS_PROJECT_REF\` |"
             echo "| Minimum password length | **$got_len** |"
-            echo "| Character-class rules | none, deliberately (see the workflow header) |"
+            echo "| Required characters | \`$got_chars\` — one digit and one symbol; no letter case |"
             echo "| Leaked-password protection | \`$got_hibp\` — attempt returned HTTP $code |"
+            echo
+            echo "This matches \`passwordSchema\` in \`lib/validation/common.ts\`, which is what the forms and the Server Actions enforce."
+            echo
+            echo "Existing passwords are untouched: Auth applies this when a password is set, and no account was flagged to change one."
             echo
             if [ "$got_hibp" = "true" ]; then
               echo "Leaked-password protection is ON."

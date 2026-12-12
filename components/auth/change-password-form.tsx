@@ -3,22 +3,26 @@
 /**
  * Change your own password.
  *
- * The redesign's interface: the requirement fills in as the password is
- * typed, and the confirmation says whether the two match before the form is
- * submitted rather than after it is refused. The policy behind it is
- * production's and is untouched — twelve characters, no composition rules,
- * leaked-password rejection left to Supabase — and the figure in the list is
- * imported from the schema the server enforces, so the two cannot disagree.
- * See `lib/auth/password-feedback.ts`.
+ * The Lovable design's interface: the three requirements fill in as the
+ * password is typed, the confirmation says whether the two match before the
+ * form is submitted rather than after it is refused, and the button stays
+ * disabled until there is nothing left to refuse.
+ *
+ * The rules in the list are read from the schema the server enforces, through
+ * `lib/auth/password-feedback.ts`, so the list and the check cannot disagree.
  */
-import { Check, Circle, X } from 'lucide-react';
 import { useActionState, useState } from 'react';
 
+import {
+  PasswordMatch,
+  PasswordRequirements,
+  Requirement,
+} from '@/components/auth/password-requirements';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { PasswordInput } from '@/components/ui/password-input';
 import { changePasswordAction } from '@/lib/auth/actions';
-import { MIN_PASSWORD_LENGTH, passwordFeedback } from '@/lib/auth/password-feedback';
+import { passwordFeedback, passwordRequirementsMet } from '@/lib/auth/password-feedback';
 import type { ActionResult } from '@/lib/auth/actions';
 
 export function ChangePasswordForm() {
@@ -32,6 +36,15 @@ export function ChangePasswordForm() {
   const [confirmation, setConfirmation] = useState('');
 
   const feedback = passwordFeedback(next, confirmation, current);
+
+  // Everything the form itself can judge: the three rules, a confirmation
+  // that matches, a current password to prove, and a new password that is not
+  // the old one. Anything still wrong after this is the server's to say.
+  const ready =
+    passwordRequirementsMet(feedback) &&
+    feedback.confirmation === true &&
+    current.length > 0 &&
+    feedback.different !== false;
 
   return (
     <form action={formAction} className="space-y-4" noValidate>
@@ -59,21 +72,16 @@ export function ChangePasswordForm() {
         autoComplete="new-password"
         required
         hint={
-          <span
-            role="list"
-            aria-label="Password requirements"
-            className="block space-y-1 pt-1"
-          >
-            <Requirement met={feedback.length}>
-              At least {String(MIN_PASSWORD_LENGTH)} characters — a short phrase you can
-              remember works well
-            </Requirement>
-            {feedback.different === null ? null : (
-              <Requirement met={feedback.different}>
-                Different from your current password
-              </Requirement>
-            )}
-          </span>
+          <>
+            <PasswordRequirements feedback={feedback} />
+            {feedback.different === false ? (
+              <span className="block space-y-1 pt-1" role="list">
+                <Requirement met={false}>
+                  Different from your current password
+                </Requirement>
+              </span>
+            ) : null}
+          </>
         }
         error={state?.fieldErrors?.newPassword?.[0]}
         disabled={pending}
@@ -96,55 +104,18 @@ export function ChangePasswordForm() {
         }}
         {...(feedback.confirmation === null
           ? {}
-          : {
-              hint: (
-                <span
-                  role="status"
-                  aria-live="polite"
-                  className={`flex items-center gap-2 ${
-                    feedback.confirmation ? 'text-success' : 'text-danger'
-                  }`}
-                >
-                  {feedback.confirmation ? (
-                    <Check aria-hidden="true" className="size-4 shrink-0" />
-                  ) : (
-                    <X aria-hidden="true" className="size-4 shrink-0" />
-                  )}
-                  {feedback.confirmation
-                    ? 'The two passwords match'
-                    : 'The two passwords do not match'}
-                </span>
-              ),
-            })}
+          : { hint: <PasswordMatch matches={feedback.confirmation} /> })}
       />
 
-      <Button type="submit" size="lg" loading={pending} className="w-full sm:w-auto">
+      <Button
+        type="submit"
+        size="lg"
+        loading={pending}
+        disabled={!ready}
+        className="w-full sm:w-auto"
+      >
         {pending ? 'Changing password' : 'Change password'}
       </Button>
     </form>
-  );
-}
-
-/** One requirement, ticked or not, announced rather than only coloured. */
-function Requirement({
-  met,
-  children,
-}: {
-  readonly met: boolean;
-  readonly children: React.ReactNode;
-}) {
-  const Icon = met ? Check : Circle;
-
-  return (
-    <span
-      role="listitem"
-      className={`flex items-center gap-2 ${met ? 'text-success' : 'text-text-muted'}`}
-    >
-      <Icon aria-hidden="true" className="size-4 shrink-0" />
-      <span>
-        <span className="sr-only">{met ? 'Met: ' : 'Not yet met: '}</span>
-        {children}
-      </span>
-    </span>
   );
 }

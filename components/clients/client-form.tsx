@@ -9,6 +9,7 @@ import { useFormValues } from '@/components/ui/form-values';
 import { Label } from '@/components/ui/label';
 import { FormSection, FullWidth } from './form-section';
 import { OnlineAccountFields } from './online-account-fields';
+import { passwordFeedback, passwordRequirementsMet } from '@/lib/auth/password-feedback';
 import { SelectField } from './select-field';
 import { createClientAndRedirect } from '@/lib/clients/actions';
 import { updateClientAction } from '@/lib/clients/actions';
@@ -347,7 +348,15 @@ export function ClientForm({
       ) : null}
 
       <div className="flex flex-col gap-3 sm:flex-row-reverse">
-        <Button type="submit" disabled={pending} className="sm:w-auto">
+        <Button
+          type="submit"
+          disabled={
+            pending ||
+            (values.createLogin &&
+              !passwordRequirementsMet(passwordFeedback(values.temporaryPassword, '')))
+          }
+          className="sm:w-auto"
+        >
           {pending
             ? editing
               ? 'Saving…'

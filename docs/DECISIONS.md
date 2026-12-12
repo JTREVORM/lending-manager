@@ -3468,3 +3468,66 @@ month by month and a loan disbursed after it at the loan level — neither is re
 by the other's rules. `tests/db/schedule-parity.test.ts` drives 300 generated
 contracts through both engines and asserts they agree installment by
 installment.
+
+---
+
+## ADR-075 — The Lovable password policy, on the owner's instruction, enforced in three places at once
+
+**Decision.** A password must be at least six characters and contain at least
+one number and at least one special character. No uppercase or lowercase
+letter is required. The three rules are shown beneath every password field as
+a list that ticks as the password is typed, and submission is disabled until
+all three are satisfied. The same policy is set on the production project's
+Supabase Auth settings.
+
+This replaces ADR-era reasoning recorded in `lib/validation/common.ts` itself:
+twelve characters, no composition rules, on the NIST SP 800-63B argument that
+mandated character classes push people towards `Password1!` and towards
+writing passwords down. That argument is sound and the decision is being
+overridden anyway, because it was not this project's to make: the policy is
+the one designed in the Lovable source package
+(`reference/lovable-redesign/cloud/password-policy.ts`), the system owner
+instructed that it be restored, and the reduction of the minimum from twelve
+to six was approved by them explicitly. This entry exists so that a later
+reader finds an instruction rather than drift.
+
+**Alternatives.**
+
+| Option | Why not |
+| --- | --- |
+| Keep twelve characters and add the ticked list for it alone | What was shipped before this, and it is the thing the owner asked to be changed. A list with one line on it is also not the design: the three lines are how the requirements become legible while typing rather than after a refusal. |
+| Six characters in the application, leave Auth's policy at twelve | Auth is the final authority on a password. The form would tick every requirement and the submission would then be refused, which teaches users that the error messages are unreliable — the exact failure the twelve-character comment warned about, inverted. |
+| Six characters in the application, leave Auth with no character rules | Defensible, and nearly free: every path that sets a password already goes through `passwordSchema`. Rejected because "enforce the same policy in both" was the instruction, and because a policy enforced in one layer is a policy that survives exactly as long as that layer's next refactor. |
+| Define "special character" as anything that is not a letter, number or space | What the reference package does, and the one place this implementation deliberately differs. Supabase Auth recognises a fixed symbol list; a typographic dash, a currency sign, an emoji or a backslash would satisfy the form's rule and then be refused by Auth. `PASSWORD_SYMBOLS` is Auth's list, character for character, and every punctuation mark on a phone keyboard is in it. |
+
+**Consequences.** `passwordSchema` in `lib/validation/common.ts` is the single
+definition, so staff registration, client login creation, temporary passwords,
+password changes and assisted resets all moved together — none of them states
+a rule of its own. `lib/auth/password-feedback.ts` reads the same constants
+rather than restating them, so the list a user sees cannot drift from the
+check the server makes; `tests/unit/password-feedback.test.ts` asserts the two
+agree on a table of candidates, and asserts the production workflow's two
+values against the application's own.
+
+Length is counted in characters, not UTF-16 code units, because Auth counts
+runes.
+
+`scripts/bootstrap-owner.ts` generated 32 hex characters, which has no symbol
+and would now be refused by Auth. It appends `-1!`, and a supplied
+`BOOTSTRAP_OWNER_PASSWORD` is checked against `passwordSchema` rather than
+against the length alone.
+
+**No existing account is affected.** This is validation on a password being
+set. Nothing re-checks a stored hash, Auth applies its policy only when a
+password is set, and no account was flagged to change one. Everybody keeps
+signing in with what they already have.
+
+**What the shorter minimum costs, stated plainly.** Six characters with a
+digit and a symbol is a weaker password than twelve of anything, and
+`Pass@123` satisfies it. The control that answers that is leaked-password
+rejection, which Supabase offers on the Pro plan and this project is on the
+free one; `.github/workflows/polytos-auth-policy.yml` attempts to enable it on
+every run and records the platform's refusal, so the day the plan changes the
+evidence is already there. Rate limiting, the forced change of an
+administrator-issued temporary password, and every other control around
+authentication are unchanged.

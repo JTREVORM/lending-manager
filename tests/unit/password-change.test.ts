@@ -19,9 +19,9 @@ import {
  */
 
 const VALID = {
-  currentPassword: 'temporary-one-time-password',
-  newPassword: 'a-properly-long-new-password',
-  confirmPassword: 'a-properly-long-new-password',
+  currentPassword: 'temporary-one-time-password-1!',
+  newPassword: 'a-properly-long-new-password-2!',
+  confirmPassword: 'a-properly-long-new-password-2!',
 };
 
 interface Recorder {

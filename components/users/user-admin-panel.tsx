@@ -1,7 +1,8 @@
 'use client';
 
-import { useActionState } from 'react';
+import { useActionState, useState } from 'react';
 
+import { PasswordRequirements } from '@/components/auth/password-requirements';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader } from '@/components/ui/card';
@@ -14,7 +15,7 @@ import {
   revokeRoleAction,
   setUserStatusAction,
 } from '@/lib/auth/admin-actions';
-import { MIN_PASSWORD_LENGTH } from '@/lib/validation/auth';
+import { passwordFeedback, passwordRequirementsMet } from '@/lib/auth/password-feedback';
 import { ROLES, type RoleKey } from '@/lib/permissions';
 import type { ActionResult } from '@/lib/auth/actions';
 import type { DirectoryUser } from '@/lib/data/users';
@@ -253,6 +254,12 @@ function ResetPasswordForm({ profileId }: { readonly profileId: string }) {
     undefined,
   );
 
+  // Held in state only so the requirements can tick as it is typed; the field
+  // was already uncontrolled on this panel and nothing here needs it back
+  // after a refusal.
+  const [temporaryPassword, setTemporaryPassword] = useState('');
+  const feedback = passwordFeedback(temporaryPassword, '');
+
   return (
     <form action={formAction} className="space-y-3" noValidate>
       {state?.message !== undefined ? (
@@ -266,12 +273,26 @@ function ResetPasswordForm({ profileId }: { readonly profileId: string }) {
         name="temporaryPassword"
         autoComplete="new-password"
         required
-        hint={`At least ${String(MIN_PASSWORD_LENGTH)} characters. Hand it over in person; it is not shown again.`}
+        value={temporaryPassword}
+        onChange={(event) => {
+          setTemporaryPassword(event.target.value);
+        }}
+        hint={
+          <>
+            <span className="block">Hand it over in person; it is not shown again.</span>
+            <PasswordRequirements feedback={feedback} />
+          </>
+        }
         error={state?.fieldErrors?.temporaryPassword?.[0]}
         disabled={pending}
       />
 
-      <Button type="submit" variant="secondary" loading={pending}>
+      <Button
+        type="submit"
+        variant="secondary"
+        loading={pending}
+        disabled={!passwordRequirementsMet(feedback)}
+      >
         Set temporary password
       </Button>
     </form>

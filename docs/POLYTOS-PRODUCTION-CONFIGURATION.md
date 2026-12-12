@@ -100,10 +100,32 @@ later starts from the right default.
 
 What is worth setting, under **Authentication → Providers → Email**:
 
-- **Minimum password length**: 12 or more.
-- **Required characters**: the strongest option.
+- **Minimum password length**: **6**.
+- **Required characters**: one digit and one symbol, and **no letter case** —
+  the value is `0123456789:!@#$%^&*()_+-=[]{};'\:"|<>?,./`~`. Auth requires at
+  least one character from each colon-separated group, and `\:` is its escape
+  for the colon that is itself a permitted symbol.
 - **Leaked password protection**: **not available on the Free plan.** Supabase
-  documents it as Pro and above. See the plan note below.
+  documents it as Pro and above. See the plan note below. It is the control
+  that would add most to a six-character minimum.
+
+These two settings are not typed into the dashboard by hand: run the
+**Polytos production auth policy** workflow
+(`.github/workflows/polytos-auth-policy.yml`, manual dispatch). It applies
+them through the Management API, reads them back, fails if either did not
+take, and writes what it set into the run summary.
+
+They mirror `passwordSchema` in `lib/validation/common.ts`, which is what the
+forms and the Server Actions enforce — six characters, one number, one special
+character, no mandated letter case. The two must agree exactly, because Auth
+is the final authority on a password: a form that accepted one Auth then
+refused would teach users that the error messages are unreliable.
+`tests/unit/password-feedback.test.ts` asserts the workflow's two values
+against the application's own, so they cannot drift.
+
+**Existing passwords are untouched.** Auth applies the policy when a password
+is *set*; it never re-checks a stored hash, and no account is flagged to
+change one.
 
 ---
 
@@ -140,7 +162,7 @@ Reported, not acted on, because acting on any of them costs money.
 | --- | --- |
 | **No automated backups / no PITR** | Pro and above only. A free project has no scheduled backup to restore from. For a system of record holding members' loans and repayments this is the most consequential gap on this list. |
 | **Projects pause after inactivity** | A paused project stops serving requests. Live use prevents it, but a quiet first week could pause the database. |
-| **Leaked password protection unavailable** | Staff can choose a password that appears in a known breach corpus. Length and character requirements are still enforceable for free. |
+| **Leaked password protection unavailable** | Staff can choose a password that appears in a known breach corpus — `Pass@123` satisfies the policy and is in every leak list. Length and character requirements are still enforceable for free, and are set; this is the one that is not. |
 | **Two free projects per owner** | The superseded testing project occupies one of the two slots. |
 | **No IPv4 on the direct database host** | Already worked around: everything uses the session pooler. No cost. |
 
