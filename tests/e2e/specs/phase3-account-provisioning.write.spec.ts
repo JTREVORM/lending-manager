@@ -659,8 +659,8 @@ test.describe('P3-05 and P3-06 — the customer signs in on what they were given
 
     currentPassword = chosenPassword;
 
-    // And now the portal opens.
-    await page.goto('/portal');
+    // Completing the forced change takes the customer to their dashboard.
+    await expect(page).toHaveURL(/\/portal$/, { timeout: 20_000 });
     expect(new URL(page.url()).pathname).toBe('/portal');
     await expectNoErrorBoundary(page);
     await expect(
