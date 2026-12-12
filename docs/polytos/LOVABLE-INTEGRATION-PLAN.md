@@ -87,15 +87,32 @@ instalment — a genuine change to contractual terms and to every existing loan'
 arithmetic. **I will not do (c) without your written approval.** Default if you
 say nothing: (b).
 
-**B2 — password minimum 12 → 6 (security).** Production is 12 characters, no
-composition rules, deliberately, matching the Supabase project's own Auth policy
-(documented in `lib/validation/common.ts` and
-`docs/POLYTOS-PRODUCTION-CONFIGURATION.md`). Lovable proposes 6 characters plus
-mandatory digit + special character, which is weaker and contradicts the
-documented NIST rationale. Also the client form minimum cannot go below the
-Supabase project minimum without producing errors the form said were fine.
-**Not implementing.** I will port the live requirement-feedback UI at the
-existing 12-character rule. Say if you want the number changed.
+**B2 — password minimum 12 → 6 (security). RESOLVED: implemented.** The
+original answer here was "not implementing", on the grounds that 6 plus a
+mandatory digit and special character is weaker than 12 with no composition
+rules and contradicts the NIST rationale recorded in
+`lib/validation/common.ts`. The system owner has since instructed that the
+Lovable policy be restored and has explicitly approved the reduction from 12
+to 6. It is implemented: see ADR-075 in `docs/DECISIONS.md`, which records the
+instruction, the argument it overrides and what the shorter minimum costs.
+
+The objection that the form's minimum cannot go below the Supabase project
+minimum was correct and was the thing to get right. The production Auth policy
+now holds the same 6, applied and read back by
+`.github/workflows/polytos-auth-policy.yml`.
+
+One part of B2 could not be done as stated. Auth's
+`password_required_characters` is a closed enum, and every value in it that
+requires a symbol also makes a lowercase **and** an uppercase letter
+mandatory — which this policy rules out, and which would make Auth refuse
+`abcd1!` after the form had ticked all three requirements. So the digit and
+special-character rules are enforced by the application alone, on the one path
+every password-setting surface goes through, and Auth holds the length floor.
+`docs/POLYTOS-PRODUCTION-CONFIGURATION.md` §2 has the detail.
+
+No existing account was affected: the policy applies when a password is set,
+and the change is permissive in the only direction that touches stored
+passwords.
 
 **B3 — "disabled password leak blocking" (security).** This is a Supabase
 dashboard setting on the production project, not code. **Not touching it.**
