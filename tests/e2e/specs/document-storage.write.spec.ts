@@ -458,7 +458,7 @@ test.describe('an authorized officer files a client document', () => {
     const href = await link.getAttribute('href');
     const redirect = await page.request.get(href ?? '', { maxRedirects: 0 });
     expect(redirect.status()).toBe(307);
-    expect(redirect.headers()['location']).toContain(
+    expect(redirect.headers().location).toContain(
       '/storage/v1/object/sign/client-documents/',
     );
 

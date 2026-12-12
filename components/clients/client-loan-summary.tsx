@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+
 import { ClientMetrics } from '@/components/clients/client-metrics';
 import { DelinquencyBadge } from '@/components/delinquency/delinquency-badge';
 import { ReportEmpty } from '@/components/reports/report-empty';
@@ -219,6 +221,31 @@ async function ActiveLoan({
     loan.totalPaid,
     loan.contractualOutstanding,
   ).collectedPercent;
+  const fields: [label: string, value: ReactNode][] = [
+    ['Original principal', <Money key="principal" amount={loan.principalAmount} />],
+    ['Contracted interest rate', formatBps(toBps(loan.interestRateBps))],
+    ['Agreed interest', <Money key="interest" amount={loan.contractualInterest} />],
+    [
+      'Contractual repayment',
+      <Money key="repayment" amount={loan.totalExpectedRepayment} />,
+    ],
+    ['Total repayments', <Money key="repaid" amount={loan.totalCollected} />],
+    ['Remaining balance', <Money key="balance" amount={loan.totalOutstanding} />],
+    ['Disbursed', <DateValue key="disbursed" value={loan.disbursedAt} />],
+    ['Maturity date', <DateValue key="maturity" value={loan.scheduledCompletionDate} />],
+  ];
+  if (canSeeSchedule) {
+    fields.push(
+      [
+        'First unpaid instalment date',
+        <DateValue key="next-date" value={next?.due_date} />,
+      ],
+      [
+        'Amount still due on that instalment',
+        next ? <Money key="next-amount" amount={toUgx(next.remaining_amount)} /> : '—',
+      ],
+    );
+  }
 
   return (
     <Card className="min-w-0 space-y-3">
@@ -235,39 +262,8 @@ async function ActiveLoan({
         </div>
       </div>
       <dl className="grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
-        {[
-          ['Original principal', <Money key="principal" amount={loan.principalAmount} />],
-          ['Contracted interest rate', formatBps(toBps(loan.interestRateBps))],
-          ['Agreed interest', <Money key="interest" amount={loan.contractualInterest} />],
-          [
-            'Contractual repayment',
-            <Money key="repayment" amount={loan.totalExpectedRepayment} />,
-          ],
-          ['Total repayments', <Money key="repaid" amount={loan.totalCollected} />],
-          ['Remaining balance', <Money key="balance" amount={loan.totalOutstanding} />],
-          ['Disbursed', <DateValue key="disbursed" value={loan.disbursedAt} />],
-          [
-            'Maturity date',
-            <DateValue key="maturity" value={loan.scheduledCompletionDate} />,
-          ],
-          ...(canSeeSchedule
-            ? [
-                [
-                  'First unpaid instalment date',
-                  <DateValue key="next-date" value={next?.due_date} />,
-                ],
-                [
-                  'Amount still due on that instalment',
-                  next ? (
-                    <Money key="next-amount" amount={toUgx(next.remaining_amount)} />
-                  ) : (
-                    '—'
-                  ),
-                ],
-              ]
-            : []),
-        ].map(([label, value]) => (
-          <div key={String(label)} className="min-w-0 text-sm">
+        {fields.map(([label, value]) => (
+          <div key={label} className="min-w-0 text-sm">
             <dt className="text-text-muted">{label}</dt>
             <dd className="font-medium [&_span]:whitespace-normal">{value}</dd>
           </div>

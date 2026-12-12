@@ -24,6 +24,10 @@ import { getClientDocumentInfo } from '@/lib/storage/documents';
 export const metadata = { title: 'Client Profile' };
 const missing = 'Not provided';
 
+function optionalDetail(value: string | null) {
+  return value === null || value === '' ? missing : value;
+}
+
 export default async function ProfilePage({
   params,
 }: {
@@ -74,10 +78,10 @@ export default async function ProfilePage({
             <Detail label="Date of birth">
               <DateValue value={client.dateOfBirth} placeholder={missing} />
             </Detail>
-            <Detail label="Occupation">{client.occupation || missing}</Detail>
-            <Detail label="Business type">{client.businessType || missing}</Detail>
-            <Detail label="Village or area">{client.villageArea || missing}</Detail>
-            <Detail label="District">{client.district || missing}</Detail>
+            <Detail label="Occupation">{optionalDetail(client.occupation)}</Detail>
+            <Detail label="Business type">{optionalDetail(client.businessType)}</Detail>
+            <Detail label="Village or area">{optionalDetail(client.villageArea)}</Detail>
+            <Detail label="District">{optionalDetail(client.district)}</Detail>
             <Detail label="National Identification Number">
               {!canSeeNin ? (
                 'Restricted'
@@ -90,7 +94,7 @@ export default async function ProfilePage({
             <Detail label="Registration date">
               <DateValue value={client.registeredAt} placeholder={missing} />
             </Detail>
-            <Detail label="Notes">{client.notes || missing}</Detail>
+            <Detail label="Notes">{optionalDetail(client.notes)}</Detail>
           </dl>
           <DocumentPanel
             clientId={client.id}

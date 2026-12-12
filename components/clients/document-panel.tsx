@@ -5,7 +5,10 @@ import { ClientPortrait } from '@/components/clients/client-portrait';
 import { Card } from '@/components/ui/card';
 import { clientDetailHref } from '@/lib/clients/detail-routes';
 
-type DocumentInfo = { readonly name: string; readonly size: number | null };
+interface DocumentInfo {
+  readonly name: string;
+  readonly size: number | null;
+}
 
 const linkClass =
   'text-accent hover:bg-surface-hover inline-flex min-h-11 min-w-11 items-center justify-center rounded-md';
