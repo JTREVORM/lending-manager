@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 
 import { definitionForPage } from '@/lib/architecture/page-definition';
 import { originalPath } from '@/lib/architecture/navigation';
+import { isClientDetailPath } from '@/lib/clients/detail-routes';
 
 /**
  * Where you are: Dashboard / module / page.
@@ -22,6 +23,7 @@ import { originalPath } from '@/lib/architecture/navigation';
  */
 export function PageBreadcrumb({ title }: { readonly title?: string }) {
   const pathname = usePathname();
+  if (isClientDetailPath(pathname)) return null;
   const portal = pathname.startsWith('/portal');
   const home = portal ? '/portal' : '/';
 

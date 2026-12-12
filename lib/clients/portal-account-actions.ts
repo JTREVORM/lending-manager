@@ -86,7 +86,7 @@ export async function createClientLoginAction(
     temporaryPassword: parsed.data.temporaryPassword,
   });
 
-  revalidatePath(`${ROUTES.clients}/${parsed.data.clientId}`);
+  revalidatePath(`${ROUTES.clients}/${parsed.data.clientId}`, 'layout');
 
   return { ok: outcome.ok, message: outcome.message };
 }
@@ -126,7 +126,7 @@ export async function resetClientLoginPasswordAction(
     parsed.data.temporaryPassword,
   );
 
-  revalidatePath(`${ROUTES.clients}/${parsed.data.clientId}`);
+  revalidatePath(`${ROUTES.clients}/${parsed.data.clientId}`, 'layout');
 
   return { ok: outcome.ok, message: outcome.message };
 }
@@ -168,7 +168,7 @@ export async function setClientPortalAccessAction(
     parsed.data.access === 'enable',
   );
 
-  revalidatePath(`${ROUTES.clients}/${parsed.data.clientId}`);
+  revalidatePath(`${ROUTES.clients}/${parsed.data.clientId}`, 'layout');
 
   return { ok: outcome.ok, message: outcome.message };
 }

@@ -389,6 +389,7 @@ export async function getMembership(
  */
 export async function listClientMemberships(
   clientId: string,
+  options?: { readonly strict?: boolean },
 ): Promise<readonly MembershipSummary[]> {
   const supabase = await createSupabaseServerClient();
 
@@ -402,6 +403,7 @@ export async function listClientMemberships(
   if (error !== null) {
     unstable_rethrow(error);
     logger.warn('Could not list a client memberships.', { code: error.code });
+    if (options?.strict) throw mapDatabaseError(error, 'membership');
     return [];
   }
 

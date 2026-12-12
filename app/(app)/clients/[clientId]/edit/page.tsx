@@ -3,12 +3,14 @@ import { Users } from 'lucide-react';
 import { notFound } from 'next/navigation';
 
 import { ClientForm } from '@/components/clients/client-form';
+import { PhotographCard } from '@/components/clients/document-panel';
 import { ClientIdentityForm } from '@/components/clients/client-identity-form';
 import { Card } from '@/components/ui/card';
 import { PageHeader } from '@/components/ui/page-header';
 import { ROUTES } from '@/config/app';
 import { contextCan } from '@/lib/auth/context';
 import { guardPermission } from '@/lib/auth/guard';
+import { readClientPhoto } from '@/lib/clients/detail-context';
 import { getClient, getClientIdentity } from '@/lib/data/clients';
 
 export const metadata = { title: 'Edit client' };
@@ -21,8 +23,7 @@ export const metadata = { title: 'Edit client' };
  * `clients:update`. A Secretary/Treasurer may use the form above and not the
  * one below, which is the practical shape of the rule.
  *
- * Status, client number, portal linkage and documents are absent entirely:
- * each is changed from the client's page under its own capability.
+ * The optional photograph uses its own document permission and form.
  */
 export default async function EditClientPage({
   params,
@@ -40,7 +41,11 @@ export default async function EditClientPage({
   if (client === null) notFound();
 
   const canSeeNin = contextCan(context, 'clients:view_nin');
-  const identity = canSeeNin ? await getClientIdentity(clientId) : null;
+  const canEditPhoto = contextCan(context, 'clients:documents');
+  const [identity, photoUrl] = await Promise.all([
+    canSeeNin ? getClientIdentity(clientId) : null,
+    canEditPhoto ? readClientPhoto(client.photoPath) : null,
+  ]);
 
   return (
     <div className="min-w-0 space-y-6">
@@ -59,6 +64,16 @@ export default async function EditClientPage({
         canRecordNin={false}
         canUploadDocuments={false}
       />
+
+      {canEditPhoto ? (
+        <PhotographCard
+          clientId={clientId}
+          clientName={client.fullName}
+          photoPath={client.photoPath}
+          photoUrl={photoUrl}
+          canReplace
+        />
+      ) : null}
 
       {canSeeNin ? (
         <section aria-labelledby="identity-heading" className="min-w-0 space-y-3">
