@@ -1,8 +1,9 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { ClientMembershipPanel } from '@/components/membership/client-membership-panel';
 import { EnrolmentForm } from '@/components/membership/enrolment-form';
+import { EnrolmentAvatar } from '@/components/membership/enrolment-inputs';
 import { MembershipHistory } from '@/components/membership/membership-history';
 import { MembershipPolicyPanel } from '@/components/membership/membership-policy-panel';
 import { MembershipRegister } from '@/components/membership/membership-register';
@@ -480,6 +481,21 @@ describe('membership on the client record', () => {
 });
 
 // ===========================================================================
+describe('client photographs in the enrolment picker', () => {
+  it('renders a signed photo and falls back to initials if it cannot be loaded', () => {
+    const photoUrl = 'https://storage.example.test/client-photo?token=fixture';
+    const { container } = render(
+      <EnrolmentAvatar name="Nakato Beatrice" photoUrl={photoUrl} />,
+    );
+    const photo = container.querySelector('img');
+    expect(photo).toHaveAttribute('src', photoUrl);
+    if (photo === null) throw new Error('Expected a signed photograph');
+    fireEvent.error(photo);
+    expect(container.querySelector('img')).toBeNull();
+    expect(screen.getByText('NB')).toBeVisible();
+  });
+});
+
 describe('the online account at enrolment', () => {
   const PROPS = {
     clientId: '11111111-2222-4333-8444-555555555555',
@@ -519,7 +535,9 @@ describe('the online account at enrolment', () => {
     ).toBeTruthy();
     // The membership arrives in the login they already hold, and their
     // password is not touched.
-    expect(screen.getByText(/no second account is created/i)).toBeTruthy();
+    expect(
+      screen.getByText(/membership and savings will appear in that same account/i),
+    ).toBeTruthy();
   });
 
   it('sends a half-finished account to be completed rather than started again', () => {

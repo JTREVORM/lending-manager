@@ -442,11 +442,11 @@ test.describe('P2-04, P2-05 and P2-06 — enrolling a member', () => {
     // separate fee screen. `record_membership_fee()` reads the same capability.
     await expect(visibleInMain(page, /Registration fee/i).first()).toBeVisible();
 
-    await page.getByLabel(/the name the member signed as/i).fill(client.full_name);
+    await page.getByLabel(/name signed as member/i).fill(client.full_name);
 
     // Another member of staff has to witness it; the database refuses a witness
     // who is also the recorder, so the select never offers the signed-in person.
-    const witness = page.locator('#witness');
+    const witness = page.getByLabel('Who witnessed it?');
     await witness.selectOption({ index: 1 });
 
     const method = page.locator('select[name="paymentMethod"]').first();

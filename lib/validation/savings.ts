@@ -374,6 +374,13 @@ export function enrolMemberSchemaFor(
             message: 'Enter the reference for the deposit as well as for the fee.',
           });
         }
+        if (depositReference !== null && depositReference === value.externalReference) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['depositReference'],
+            message: 'Use a different transaction reference for the savings deposit.',
+          });
+        }
         if (isCash && depositReference !== null) {
           ctx.addIssue({
             code: 'custom',

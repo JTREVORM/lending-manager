@@ -70,6 +70,8 @@ import {
 } from '@/lib/validation/client';
 import { parseSafely } from '@/lib/validation/validate';
 import type { ActionResult } from '@/lib/auth/actions';
+import { getClient } from '@/lib/data/clients';
+import { getEnrolmentBranchScope } from '@/lib/data/enrolment';
 import { getPaymentChannels } from '@/lib/data/finance';
 import { paymentMethodLabels, referenceRule } from '@/lib/domain/payment';
 
@@ -163,6 +165,21 @@ export async function enrolMemberAction(
   }
 
   const input = parsed.data;
+
+  // Apply the same caller and branch scope as the selection page even if
+  // the client's details changed while the review was open.
+  try {
+    const client = await getClient(input.clientId, await getEnrolmentBranchScope());
+    if (client?.status !== 'active') {
+      return {
+        ok: false,
+        message: 'Choose an active client from your enrolment register.',
+      };
+    }
+  } catch (error) {
+    return { ok: false, message: toPublicError(error).message };
+  }
+
   const supabase = await createSupabaseServerClient();
 
   // --- The optional online account, §4 ------------------------------------

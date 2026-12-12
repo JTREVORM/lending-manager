@@ -703,8 +703,8 @@ test.describe('P3-11 — an existing customer becomes a member', () => {
 
     // The online-account block is on this form too, and it is left alone:
     // this customer already has an account, which is the whole point.
-    await page.getByLabel(/the name the member signed as/i).fill(client.full_name);
-    await page.locator('#witness').selectOption({ index: 1 });
+    await page.getByLabel(/name signed as member/i).fill(client.full_name);
+    await page.getByLabel('Who witnessed it?').selectOption({ index: 1 });
     const method = page.locator('select[name="paymentMethod"]').first();
     if ((await method.count()) > 0) await method.selectOption('cash');
 

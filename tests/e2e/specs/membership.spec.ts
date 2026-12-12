@@ -2,6 +2,7 @@ import {
   expect,
   expectNoErrorBoundary,
   fixtures,
+  queryHarnessOne,
   stateFile,
   test,
   watchForBrowserErrors,
@@ -212,6 +213,184 @@ test.describe('the register is honest about what exists', () => {
  * `membership:manage_policies` (setting the fees and the rules). Those are
  * asserted below, and in `tests/db/memberships.test.ts`.
  */
+test.describe('the enrolment workflow', () => {
+  test.use({ storageState: stateFile('owner') });
+
+  test('counts visible records and supports client selection, filters and pagination', async ({
+    page,
+    isMobile,
+  }) => {
+    const counts = await queryHarnessOne<{
+      eligible: number;
+      pending: number;
+      recent: number;
+    }>(
+      `select
+        (select count(*)::int from public.clients c
+          where c.status = 'active' and not exists (
+            select 1 from public.memberships m where m.client_id = c.id
+              and m.status in ('pending', 'active', 'suspended')
+          )) as eligible,
+        (select count(*)::int from public.memberships where status = 'pending') as pending,
+        (select count(*)::int from public.memberships
+          where activated_on between public.business_date() - 6 and public.business_date()) as recent`,
+    );
+    const candidate = await queryHarnessOne<{
+      id: string;
+      full_name: string;
+      phone: string;
+    }>(
+      `select c.id, c.full_name, c.phone from public.clients c
+        where c.status = 'active' and c.phone is not null and not exists (
+          select 1 from public.memberships m where m.client_id = c.id
+            and m.status in ('pending', 'active', 'suspended')
+        ) order by c.client_number limit 1`,
+    );
+
+    const main = page.getByRole('main');
+    const start = main.getByRole('link', { name: /^Start Enrolment for /i });
+    const search = main.getByRole('searchbox');
+    const apply = main.getByRole('button', { name: 'Search', exact: true });
+    await page.goto('/membership/enrol');
+    await expectNoErrorBoundary(page);
+    await expect(
+      main
+        .locator('dt')
+        .filter({ hasText: /^Eligible Clients$/ })
+        .locator('+ dd'),
+    ).toHaveText(String(counts.eligible));
+    await expect(
+      main
+        .locator('dt')
+        .filter({ hasText: /^Pending Applications$/ })
+        .locator('+ dd'),
+    ).toHaveText(String(counts.pending));
+    await expect(
+      main
+        .locator('dt')
+        .filter({ hasText: /^Recently Enrolled/ })
+        .locator('+ dd'),
+    ).toHaveText(String(counts.recent));
+    await expect(main.getByRole('table')).toHaveCount(isMobile ? 0 : 1);
+    await expect(start.first()).toBeVisible();
+
+    await main.getByLabel('Status', { exact: true }).selectOption('pending');
+    await apply.click();
+    await expect(
+      main.getByRole('heading', { name: /^Pending Applications/ }),
+    ).toBeVisible();
+    await expect(start).toHaveCount(0);
+
+    const branch = await queryHarnessOne<{ id: string }>(
+      'select id from public.branches order by name limit 1',
+    );
+    await main.getByLabel('Branch', { exact: true }).selectOption(branch.id);
+    await main.getByLabel('Status', { exact: true }).selectOption('all');
+    await main.getByLabel('Sort', { exact: true }).selectOption('name-desc');
+    await apply.click();
+    await expect(page).toHaveURL(new RegExp(`branch=${branch.id}`));
+    await main.getByRole('link', { name: 'Next page' }).click();
+    await expect(
+      main
+        .getByRole('navigation', { name: 'Client pages' })
+        .locator('[aria-current="page"]'),
+    ).toHaveText('2');
+    await expect(main.getByText(/Showing 11–/)).toBeVisible();
+    await main.getByLabel('Rows per page').selectOption('20');
+    await expect(page).toHaveURL(/size=20/);
+    await expect(main.getByText(/Showing 1–/)).toBeVisible();
+
+    await search.fill(candidate.phone);
+    await apply.click();
+    await expect(start).toHaveCount(1);
+    await main.getByRole('link', { name: `View ${candidate.full_name}` }).click();
+    await expect(page).toHaveURL(new RegExp(`/clients/${candidate.id}$`));
+    await page.goBack();
+    await start.click();
+    await expect(
+      main.getByRole('heading', { name: 'Membership Enrolment Details' }),
+    ).toBeVisible();
+    await main.getByRole('link', { name: 'Cancel', exact: true }).click();
+    await expect(search).toHaveValue(candidate.phone);
+    await expect(main.getByLabel('Branch', { exact: true })).toHaveValue(branch.id);
+
+    await search.fill('nothing,)(%_"');
+    await apply.click();
+    await expect(main.getByText('No clients match these filters.')).toBeVisible();
+    await main.getByRole('link', { name: 'Reset filters' }).click();
+    await expect(search).toHaveValue('');
+    await expect(start.first()).toBeVisible();
+  });
+
+  test('review checks witness, payment references and whole shillings without posting', async ({
+    page,
+  }) => {
+    const main = page.getByRole('main');
+    await page.goto('/membership/enrol');
+    const start = main.getByRole('link', { name: /^Start Enrolment for /i }).first();
+    const href = await start.getAttribute('href');
+    const clientId = new URL(href ?? '', 'http://harness.local').searchParams.get(
+      'clientId',
+    );
+    const before = await queryHarnessOne<{ posted: number }>(
+      'select count(*)::int as posted from public.memberships where client_id = $1',
+      [clientId],
+    );
+    await start.click();
+
+    const next = main.getByRole('button', { name: 'Continue', exact: true });
+    const witness = main.getByLabel('Who witnessed it?');
+    const deposit = main.getByLabel(/First savings deposit/);
+    await next.click();
+    await expect(witness).toHaveAttribute('aria-invalid', 'true');
+    await witness.selectOption({ index: 1 });
+
+    await main.getByText('MTN Mobile Money', { exact: true }).click();
+    await expect(main.getByRole('radio', { name: /mtn mobile money/i })).toBeChecked();
+    await deposit.fill('100000,50');
+    await next.click();
+    await expect(deposit).toHaveAttribute('aria-invalid', 'true');
+
+    await deposit.fill('50,000');
+    await next.click();
+    await expect(main.getByLabel(/reference for the fee/i)).toHaveAttribute(
+      'aria-invalid',
+      'true',
+    );
+    await expect(main.getByLabel(/reference for the deposit/i)).toHaveAttribute(
+      'aria-invalid',
+      'true',
+    );
+    await main.getByLabel(/reference for the fee/i).fill('REHEARSAL-1');
+    await main.getByLabel(/reference for the deposit/i).fill('rehearsal-1');
+    await next.click();
+    await expect(
+      main.getByText('Use a different transaction reference for the savings deposit.'),
+    ).toBeVisible();
+    await main.getByLabel(/reference for the deposit/i).fill('REHEARSAL-2');
+    await next.click();
+    await expect(
+      main.getByRole('heading', { name: 'Confirm this enrolment' }),
+    ).toBeVisible();
+    await expect(main.getByLabel('Total to collect')).toHaveText('UGX 55,000');
+    await expect(main.locator('[aria-current="step"]')).toHaveText(/Review & Confirm/);
+
+    await main.getByRole('button', { name: 'Edit details' }).click();
+    await expect(deposit).toHaveValue('50,000');
+    await main.getByText('Cash', { exact: true }).click();
+    await expect(main.getByRole('radio', { name: 'Cash', exact: true })).toBeChecked();
+    await expect(main.getByLabel(/reference for the fee/i)).toHaveCount(0);
+    await next.click();
+    await main.getByRole('link', { name: 'Cancel', exact: true }).click();
+    await expect(page).toHaveURL(/\/membership\/enrol$/);
+    const after = await queryHarnessOne<{ posted: number }>(
+      'select count(*)::int as posted from public.memberships where client_id = $1',
+      [clientId],
+    );
+    expect(after).toEqual(before);
+  });
+});
+
 test.describe('a Secretary enrols, and decides nothing', () => {
   test.use({ storageState: stateFile('secretary') });
 

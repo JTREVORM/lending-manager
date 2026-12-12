@@ -834,12 +834,12 @@ test.describe('the Secretary enrols that customer as a member', () => {
     await expectNoErrorBoundary(page);
     await waitForHydration(page, 'form');
 
-    await page.getByLabel(/the name the member signed as/i).fill(client.full_name);
+    await page.getByLabel(/name signed as member/i).fill(client.full_name);
 
     // A second member of staff has to witness it, and the database refuses a
     // witness who is also the recorder — which is why the Manager had to be
     // created before this step could exist at all.
-    await page.locator('#witness').selectOption({ index: 1 });
+    await page.getByLabel('Who witnessed it?').selectOption({ index: 1 });
 
     const method = page.locator('select[name="paymentMethod"]').first();
     if ((await method.count()) > 0) await method.selectOption('cash');
