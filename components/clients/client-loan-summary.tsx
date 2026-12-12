@@ -1,131 +1,298 @@
-import { RowLink } from '@/components/ui/row-link';
-
-import { Badge } from '@/components/ui/badge';
-import { Card } from '@/components/ui/card';
+import { ClientMetrics } from '@/components/clients/client-metrics';
 import { DelinquencyBadge } from '@/components/delinquency/delinquency-badge';
 import { ReportEmpty } from '@/components/reports/report-empty';
+import { ReportFilters } from '@/components/reports/report-filters';
+import { ReportPagination } from '@/components/reports/report-pagination';
+import { Badge } from '@/components/ui/badge';
+import { Card } from '@/components/ui/card';
+import { DataTable, TableCell, TableHead, TableRow } from '@/components/ui/data-table';
+import { DateValue } from '@/components/ui/data-value';
 import { Money } from '@/components/ui/money';
+import { ActionLink } from '@/components/ui/page-header';
+import { RowLink } from '@/components/ui/row-link';
 import { ROUTES } from '@/config/app';
-import { formatBusinessDate } from '@/lib/domain/datetime';
+import { getLoan, getNextUnpaidInstallment } from '@/lib/data/loans';
 import type { PortfolioRow } from '@/lib/data/reports';
+import { repaymentProgress } from '@/lib/domain/funds';
+import { isLoanStatus, LOAN_STATUSES, LOAN_STATUS_LABELS } from '@/lib/domain/loan';
+import { sumUgx, toUgx } from '@/lib/domain/money';
+import { formatBps, toBps } from '@/lib/domain/rate';
+import { pageWindow, resolvePageRequest, takePage } from '@/lib/domain/reporting';
+import { singleParam, type ParamRecord } from '@/lib/reports/filters';
 
-/**
- * A client's loans, with where each one stands.
- *
- * ## Why this exists now when Phase 3 declined it
- *
- * Phase 3 left the client page without a loan list on the reasoning that the
- * register at `/loans` filters by client, so a second route to the same rows
- * was duplication — and that an empty heading would read as "this client has
- * no loans" when the page had not asked.
- *
- * Both objections are answered rather than ignored. The page now *does* ask,
- * so an empty list is a fact rather than an absence, and it says so in a
- * sentence. And what is shown is not the register's rows: it is each loan's
- * derived position — outstanding, arrears, status — which is the question
- * somebody has when they open a client record, and which the register does not
- * answer at a glance.
- *
- * ## Current loans first, finished ones after
- *
- * A settled loan among live ones invites somebody to chase a borrower who has
- * finished paying. Removed entirely, the record would look as though it never
- * happened — which matters when the question is whether to lend again. §132:
- * status never erases history.
- */
 export function ClientLoanSummary({
   loans,
+  filters,
+  canSeeSchedule,
 }: {
   readonly loans: readonly PortfolioRow[];
+  readonly filters: ParamRecord;
+  readonly canSeeSchedule: boolean;
 }) {
-  if (loans.length === 0) {
-    return (
-      <ReportEmpty
-        title="No loans yet"
-        description="This client has no loan on record — not a draft, not a settled one."
-      />
-    );
-  }
-
-  const live = loans.filter(
-    (loan) => loan.loanStatus !== 'cleared' && loan.loanStatus !== 'cancelled',
+  const active = loans.filter((loan) => loan.loanStatus === 'active');
+  const completed = loans.filter((loan) => loan.loanStatus === 'cleared');
+  const request = resolvePageRequest({ page: singleParam(filters, 'page') });
+  const term = singleParam(filters, 'query')?.trim().toLowerCase() ?? '';
+  const status = singleParam(filters, 'status');
+  const matches = loans.filter(
+    (loan) =>
+      loan.loanNumber.toLowerCase().includes(term) &&
+      (!isLoanStatus(status) || loan.loanStatus === status),
   );
-  const done = loans.filter(
-    (loan) => loan.loanStatus === 'cleared' || loan.loanStatus === 'cancelled',
-  );
+  const window = pageWindow(request);
+  const page = takePage(matches.slice(window.from, window.to + 1), request);
 
   return (
-    <div className="min-w-0 space-y-3">
-      {[...live, ...done].map((loan) => (
-        <Card key={loan.loanId} className="min-w-0">
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <div className="min-w-0">
-              <RowLink
-                href={`${ROUTES.loans}/${loan.loanId}`}
-                className="text-brand-700 font-mono hover:underline"
-              >
-                {loan.loanNumber}
-              </RowLink>
-              <p className="text-text-muted text-sm">
-                <Money amount={loan.principalAmount} /> borrowed ·{' '}
-                {loan.scheduledCompletionDate === null
-                  ? 'not yet paid out'
-                  : `ends ${formatBusinessDate(loan.scheduledCompletionDate)}`}
-              </p>
-            </div>
-            <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-              <Badge
-                tone={
-                  loan.loanStatus === 'active'
-                    ? 'info'
-                    : loan.loanStatus === 'cleared'
-                      ? 'success'
-                      : 'neutral'
-                }
-              >
-                {loan.loanStatus.replace(/_/g, ' ')}
-              </Badge>
-              {loan.state === null ? null : <DelinquencyBadge state={loan.state} />}
-            </div>
-          </div>
+    <section aria-labelledby="client-loans-heading" className="min-w-0 space-y-4">
+      <h2 id="client-loans-heading" className="text-xl font-bold">
+        Loan Portfolio
+      </h2>
+      <ClientMetrics
+        items={[
+          { label: 'Total loans', value: loans.length },
+          { label: 'Active loans', value: active.length },
+          { label: 'Completed loans', value: completed.length },
+          {
+            label: 'Principal borrowed',
+            value: (
+              <Money
+                amount={sumUgx(
+                  loans
+                    .filter((loan) => loan.disbursedAt !== null)
+                    .map((loan) => loan.principalAmount),
+                )}
+              />
+            ),
+          },
+          {
+            label: 'Outstanding principal',
+            value: (
+              <Money amount={sumUgx(loans.map((loan) => loan.principalRemaining))} />
+            ),
+          },
+          {
+            label: 'Outstanding interest',
+            value: <Money amount={sumUgx(loans.map((loan) => loan.interestRemaining))} />,
+          },
+          {
+            label: 'Total outstanding balance',
+            value: <Money amount={sumUgx(loans.map((loan) => loan.totalOutstanding))} />,
+          },
+          {
+            label: 'Amount due today',
+            value: <Money amount={sumUgx(active.map((loan) => loan.dueTodayAmount))} />,
+          },
+          {
+            label: 'Overdue instalments',
+            value: <Money amount={sumUgx(active.map((loan) => loan.arrearsAmount))} />,
+          },
+        ]}
+      />
 
-          <dl className="mt-3 grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-4">
-            <div className="min-w-0">
-              <dt className="text-text-muted text-sm">Paid</dt>
-              <dd className="text-text tabular-nums">
-                <Money amount={loan.totalCollected} />
-              </dd>
-            </div>
-            <div className="min-w-0">
-              <dt className="text-text-muted text-sm">Outstanding</dt>
-              <dd className="text-text tabular-nums">
-                <Money amount={loan.totalOutstanding} />
-              </dd>
-            </div>
-            <div className="min-w-0">
-              <dt className="text-text-muted text-sm">Past unpaid</dt>
-              <dd className="text-text tabular-nums">
-                <Money amount={loan.arrearsAmount} />
-              </dd>
-            </div>
-            <div className="min-w-0">
-              <dt className="text-text-muted text-sm">Charges unpaid</dt>
-              <dd className="text-text tabular-nums">
-                <Money amount={loan.penaltyRemaining} />
-              </dd>
-            </div>
-          </dl>
+      <section aria-labelledby="client-active-loans" className="min-w-0 space-y-3">
+        <h3 id="client-active-loans" className="text-lg font-semibold">
+          Active Loans
+        </h3>
+        {active.length > 0 ? (
+          active.map((loan) => (
+            <ActiveLoan key={loan.loanId} loan={loan} canSeeSchedule={canSeeSchedule} />
+          ))
+        ) : (
+          <ReportEmpty
+            title="No active loans"
+            description="There are no active loans for this client."
+          />
+        )}
+      </section>
+      <section aria-labelledby="client-loan-history" className="min-w-0 space-y-3">
+        <h3 id="client-loan-history" className="text-lg font-semibold">
+          Loan History
+        </h3>
+        <ReportFilters
+          key={JSON.stringify(filters)}
+          filters={[
+            { kind: 'search', name: 'query', label: 'Loan number' },
+            {
+              kind: 'select',
+              name: 'status',
+              label: 'Loan status',
+              options: LOAN_STATUSES.map((value) => ({
+                value,
+                label: LOAN_STATUS_LABELS[value],
+              })),
+            },
+          ]}
+          resultSummary={`${matches.length} matching loans`}
+        />
+        {page.rows.length ? (
+          <DataTable caption="Client loan history">
+            <thead>
+              <TableRow>
+                <TableHead width="ref">Loan number</TableHead>
+                <TableHead width="date">Disbursed</TableHead>
+                <TableHead align="numeric" width="money">
+                  Original principal
+                </TableHead>
+                <TableHead align="numeric" width="money">
+                  Total repaid
+                </TableHead>
+                <TableHead align="numeric" width="money">
+                  Outstanding
+                </TableHead>
+                <TableHead width="status">Status</TableHead>
+                <TableHead width="actions">Action</TableHead>
+              </TableRow>
+            </thead>
+            <tbody>
+              {page.rows.map((loan) => (
+                <TableRow key={loan.loanId}>
+                  <TableCell className="font-mono">{loan.loanNumber}</TableCell>
+                  <TableCell>
+                    <DateValue value={loan.disbursedAt} />
+                  </TableCell>
+                  <TableCell align="numeric">
+                    <Money amount={loan.principalAmount} />
+                  </TableCell>
+                  <TableCell align="numeric">
+                    <Money amount={loan.totalCollected} />
+                  </TableCell>
+                  <TableCell align="numeric">
+                    <Money amount={loan.totalOutstanding} />
+                  </TableCell>
+                  <TableCell>
+                    <LoanStatus loan={loan} />
+                  </TableCell>
+                  <TableCell>
+                    <RowLink href={`${ROUTES.loans}/${loan.loanId}`}>View</RowLink>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </tbody>
+          </DataTable>
+        ) : (
+          <ReportEmpty
+            title="No loans found"
+            description="There are no loans matching these filters."
+          />
+        )}
+        <ReportPagination
+          page={page.page}
+          hasMore={page.hasMore}
+          rowsShown={page.rows.length}
+        />
+      </section>
+    </section>
+  );
+}
 
-          {loan.loanStatus === 'active' || loan.loanStatus === 'cleared' ? (
-            <RowLink
-              href={`${ROUTES.loans}/${loan.loanId}/statement`}
-              className="text-brand-700 mt-3 inline-block text-sm hover:underline"
-            >
-              Statement
-            </RowLink>
+function LoanStatus({ loan }: { readonly loan: PortfolioRow }) {
+  return (
+    <Badge
+      tone={
+        loan.loanStatus === 'active'
+          ? 'info'
+          : loan.loanStatus === 'cleared'
+            ? 'success'
+            : 'neutral'
+      }
+    >
+      {isLoanStatus(loan.loanStatus)
+        ? LOAN_STATUS_LABELS[loan.loanStatus]
+        : loan.loanStatus}
+    </Badge>
+  );
+}
+
+async function ActiveLoan({
+  loan,
+  canSeeSchedule,
+}: {
+  readonly loan: PortfolioRow;
+  readonly canSeeSchedule: boolean;
+}) {
+  const [details, next] = await Promise.all([
+    getLoan(loan.loanId),
+    canSeeSchedule ? getNextUnpaidInstallment(loan.loanId) : null,
+  ]);
+  const href = `${ROUTES.loans}/${loan.loanId}`;
+  const progress = repaymentProgress(
+    loan.totalPaid,
+    loan.contractualOutstanding,
+  ).collectedPercent;
+
+  return (
+    <Card className="min-w-0 space-y-3">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h4 className="font-mono font-semibold">{loan.loanNumber}</h4>
+          {details?.productName ? (
+            <p className="text-text-muted text-sm">{details.productName}</p>
           ) : null}
-        </Card>
-      ))}
-    </div>
+        </div>
+        <div className="flex flex-wrap gap-2 [&_a]:min-h-11 sm:[&_a]:min-h-10">
+          <LoanStatus loan={loan} />
+          {loan.state ? <DelinquencyBadge state={loan.state} /> : null}
+        </div>
+      </div>
+      <dl className="grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+        {[
+          ['Original principal', <Money key="principal" amount={loan.principalAmount} />],
+          ['Contracted interest rate', formatBps(toBps(loan.interestRateBps))],
+          ['Agreed interest', <Money key="interest" amount={loan.contractualInterest} />],
+          [
+            'Contractual repayment',
+            <Money key="repayment" amount={loan.totalExpectedRepayment} />,
+          ],
+          ['Total repayments', <Money key="repaid" amount={loan.totalCollected} />],
+          ['Remaining balance', <Money key="balance" amount={loan.totalOutstanding} />],
+          ['Disbursed', <DateValue key="disbursed" value={loan.disbursedAt} />],
+          [
+            'Maturity date',
+            <DateValue key="maturity" value={loan.scheduledCompletionDate} />,
+          ],
+          ...(canSeeSchedule
+            ? [
+                [
+                  'First unpaid instalment date',
+                  <DateValue key="next-date" value={next?.due_date} />,
+                ],
+                [
+                  'Amount still due on that instalment',
+                  next ? (
+                    <Money key="next-amount" amount={toUgx(next.remaining_amount)} />
+                  ) : (
+                    '—'
+                  ),
+                ],
+              ]
+            : []),
+        ].map(([label, value]) => (
+          <div key={String(label)} className="min-w-0 text-sm">
+            <dt className="text-text-muted">{label}</dt>
+            <dd className="font-medium [&_span]:whitespace-normal">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <div className="space-y-1">
+        <div className="flex justify-between gap-2 text-sm">
+          <span>Contractual repayment progress</span>
+          <strong>{progress}%</strong>
+        </div>
+        <progress
+          aria-label="Contractual repayment progress"
+          max={100}
+          value={progress}
+          className="accent-accent h-2 w-full"
+        />
+      </div>
+      <div className="flex flex-wrap gap-2 [&_a]:min-h-11 sm:[&_a]:min-h-10">
+        <ActionLink href={href}>View Loan Details</ActionLink>
+        {canSeeSchedule ? (
+          <ActionLink href={`${href}#schedule-heading`} variant="secondary">
+            View Repayment Schedule
+          </ActionLink>
+        ) : null}
+      </div>
+    </Card>
   );
 }

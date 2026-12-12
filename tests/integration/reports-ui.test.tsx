@@ -606,7 +606,7 @@ describe('the arrears report', () => {
     );
 
     const link = screen.getAllByRole('link', { name: 'Add a note' })[0];
-    expect(link).toHaveAttribute('href', '/clients/client-1#remarks');
+    expect(link).toHaveAttribute('href', '/clients/client-1/remarks');
     // No form, no textarea, no submit control anywhere on the report.
     expect(screen.queryByRole('textbox')).toBeNull();
     expect(screen.queryByRole('button', { name: /add|save|post/i })).toBeNull();

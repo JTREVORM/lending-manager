@@ -157,7 +157,7 @@ export function ArrearsReportView({
               row.latestRemark === null ? (
                 canAddRemark ? (
                   <Link
-                    href={`${ROUTES.clients}/${row.clientId}#remarks`}
+                    href={`${ROUTES.clients}/${row.clientId}/remarks`}
                     className="text-accent hover:underline"
                   >
                     Add a note
@@ -195,7 +195,7 @@ export function ArrearsReportView({
                       />
                     </span>
                     <Link
-                      href={`${ROUTES.clients}/${row.clientId}#remarks`}
+                      href={`${ROUTES.clients}/${row.clientId}/remarks`}
                       className="text-accent hover:underline"
                     >
                       All notes

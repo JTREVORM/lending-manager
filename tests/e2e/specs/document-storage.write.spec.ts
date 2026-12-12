@@ -96,15 +96,12 @@ test.beforeAll(() => {
 // Synthetic documents
 // ---------------------------------------------------------------------------
 
-/** A valid baseline JPEG. Real magic bytes, invented content. */
+/** A decodable JPEG of a flat colour, with no personal information. */
 function syntheticJpeg(): Buffer {
-  return Buffer.concat([
-    Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]),
-    Buffer.from('JFIF\0'),
-    Buffer.from([0x01, 0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00]),
-    Buffer.from('POLYTOS SYNTHETIC TEST DOCUMENT - NOT REAL CUSTOMER DATA'),
-    Buffer.from([0xff, 0xd9]),
-  ]);
+  return Buffer.from(
+    '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAMAAwDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAb/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFAEBAAAAAAAAAAAAAAAAAAAABf/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AJEA+Bf/2Q==',
+    'base64',
+  );
 }
 
 /** A valid minimal PDF. */
@@ -211,28 +208,18 @@ async function anonymousStorageApi() {
   });
 }
 
-/**
- * The file input for one of the two panels on a client's record, and the
- * Upload button that belongs to the same form.
- *
- * Scoped with a plain `form` locator rather than `getByRole('form')`: a
- * `<form>` with no accessible name has no `form` role in the accessibility
- * tree, so the role query matched nothing and the click timed out on a button
- * that was plainly on the screen. There are two of these forms on the record
- * and both carry a button reading "Upload", so the scope is not optional.
- */
-function documentForm(
+/** Open the appropriate attachment form within its named modal. */
+async function documentForm(
   page: import('@playwright/test').Page,
   which: 'photograph' | 'document',
 ) {
   const label =
-    which === 'photograph'
-      ? /^(Add a|Replace the) photograph$/
-      : /^(Add a|Replace the) document$/;
-  const form = page.locator('form').filter({ has: page.getByLabel(label) });
+    which === 'photograph' ? /^(Upload|Change) Photo$/ : /^(Add|Replace) Document$/;
+  await page.getByRole('button', { name: label }).click();
+  const dialog = page.getByRole('dialog', { name: label });
   return {
-    file: form.getByLabel(label),
-    submit: form.getByRole('button', { name: 'Upload' }),
+    file: dialog.getByLabel('Choose file'),
+    submit: dialog.getByRole('button', { name: 'Upload', exact: true }),
   };
 }
 
@@ -276,6 +263,36 @@ test.describe('an authorized officer files a client document', () => {
 
   const clientId = fixtures.clients.current;
 
+  test('automatically displays an optional photograph filed at registration', async ({
+    page,
+  }) => {
+    await page.goto('/clients/new');
+    const stamp = String(Date.now()).slice(-5);
+    const name = `Storage Demo ${stamp.replace(/\d/g, (digit) => 'abcdefghij'[Number(digit)] ?? 'x')}`;
+    await page.getByLabel('Full name').fill(name);
+    await page.getByLabel('Sex').selectOption('female');
+    await page.getByLabel('Date of birth').fill('1990-04-12');
+    await page.getByLabel(/^Phone number/).fill(`+2567721${stamp}`);
+    await page.getByLabel('Village or area').fill('Kisaasi');
+    await page.getByLabel('District').fill('Kampala');
+    await page.getByLabel('Occupation').fill('Grocer');
+    await page
+      .getByLabel('Photograph', { exact: true })
+      .setInputFiles(upload('registration.jpg', 'image/jpeg', syntheticJpeg()));
+    await page.getByRole('button', { name: /register client/i }).click();
+    await expect(page).toHaveURL(/\/clients\/[0-9a-f-]{36}\/profile$/);
+    const photo = page
+      .getByRole('region', { name: 'Client summary' })
+      .getByRole('img', { name: `Photograph of ${name}` });
+    await expect
+      .poll(() => photo.evaluate((image) => (image as HTMLImageElement).naturalWidth))
+      .toBe(12);
+    await page.reload();
+    await expect
+      .poll(() => photo.evaluate((image) => (image as HTMLImageElement).naturalWidth))
+      .toBe(12);
+  });
+
   test('uploads a photograph, and the bytes are in the object store', async ({
     page,
   }) => {
@@ -284,7 +301,7 @@ test.describe('an authorized officer files a client document', () => {
 
     const before = await storedUnder(`clients/${clientId}/photo/`);
 
-    const photo = documentForm(page, 'photograph');
+    const photo = await documentForm(page, 'photograph');
     await photo.file.setInputFiles(upload('passport.jpg', 'image/jpeg', syntheticJpeg()));
     await photo.submit.click();
 
@@ -316,7 +333,9 @@ test.describe('an authorized officer files a client document', () => {
     await page.goto(`/clients/${clientId}`);
     await expectNoErrorBoundary(page);
 
-    const image = page.getByRole('img', { name: 'Client photograph' });
+    const image = page
+      .getByRole('region', { name: 'Client summary' })
+      .getByRole('img', { name: /Photograph of/ });
     await expect(image).toBeVisible();
 
     const source = await image.getAttribute('src');
@@ -341,7 +360,7 @@ test.describe('an authorized officer files a client document', () => {
 
     const before = await storedUnder(`clients/${clientId}/photo/`);
 
-    const photo = documentForm(page, 'photograph');
+    const photo = await documentForm(page, 'photograph');
     await photo.file.setInputFiles(
       upload('harmless.jpg', 'image/jpeg', executableDisguisedAsJpeg()),
     );
@@ -362,7 +381,7 @@ test.describe('an authorized officer files a client document', () => {
   test('says what to do again when an upload is refused', async ({ page }) => {
     await page.goto(`/clients/${clientId}`);
 
-    const photo = documentForm(page, 'photograph');
+    const photo = await documentForm(page, 'photograph');
     await photo.file.setInputFiles(upload('note.pdf', 'application/pdf', syntheticPdf()));
     await photo.submit.click();
 
@@ -386,7 +405,7 @@ test.describe('an authorized officer files a client document', () => {
     expect(before.length).toBeGreaterThan(0);
 
     await page.goto(`/clients/${clientId}`);
-    const photo = documentForm(page, 'photograph');
+    const photo = await documentForm(page, 'photograph');
     await photo.file.setInputFiles(upload('newer.jpg', 'image/jpeg', syntheticJpeg()));
     await photo.submit.click();
     await expect(page.getByText(/photograph has been (replaced|saved)/i)).toBeVisible();
@@ -405,7 +424,7 @@ test.describe('an authorized officer files a client document', () => {
   test('stores an identity document as a PDF, privately', async ({ page }) => {
     await page.goto(`/clients/${clientId}`);
 
-    const identity = documentForm(page, 'document');
+    const identity = await documentForm(page, 'document');
     await identity.file.setInputFiles(
       upload('national-id.pdf', 'application/pdf', syntheticPdf()),
     );
@@ -433,15 +452,49 @@ test.describe('an authorized officer files a client document', () => {
     page,
   }) => {
     await page.goto(`/clients/${clientId}`);
-    const link = page.getByRole('link', { name: /Open the document/ });
+    const link = page.getByRole('link', { name: /View identification document/ });
     await expect(link).toBeVisible();
 
     const href = await link.getAttribute('href');
-    expect(href).toContain('/storage/v1/object/sign/client-documents/');
+    const redirect = await page.request.get(href ?? '', { maxRedirects: 0 });
+    expect(redirect.status()).toBe(307);
+    expect(redirect.headers()['location']).toContain(
+      '/storage/v1/object/sign/client-documents/',
+    );
 
     const fetched = await page.request.get(href ?? '');
     expect(fetched.status()).toBe(200);
     expect((await fetched.body()).byteLength).toBe(syntheticPdf().byteLength);
+  });
+
+  test('downloads an ID and removes both attachments while retaining evidence', async ({
+    page,
+  }) => {
+    await page.goto(`/clients/${clientId}/profile`);
+    const download = page.getByRole('link', { name: 'Download identification document' });
+    const href = await download.getAttribute('href');
+    const fetched = await page.request.get(href ?? '');
+    expect(fetched.status()).toBe(200);
+    expect(fetched.headers()['content-disposition']).toContain('attachment');
+    expect((await fetched.body()).byteLength).toBe(syntheticPdf().byteLength);
+
+    const photoObjects = await storedUnder(`clients/${clientId}/photo/`);
+    const idObjects = await storedUnder(`clients/${clientId}/id/`);
+    for (const label of ['Remove Photo', 'Remove Document']) {
+      await page.getByRole('button', { name: label, exact: true }).click();
+      const dialog = page.getByRole('dialog', { name: label, exact: true });
+      await dialog.getByRole('button', { name: label, exact: true }).click();
+      await expect(dialog).toHaveCount(0);
+    }
+    await expect(
+      page.getByRole('region', { name: 'Client summary' }).getByRole('img'),
+    ).toHaveCount(0);
+    await expect(download).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByText('No photograph on record.')).toBeVisible();
+    await expect(page.getByText('No document on record.')).toBeVisible();
+    expect(await storedUnder(`clients/${clientId}/photo/`)).toEqual(photoObjects);
+    expect(await storedUnder(`clients/${clientId}/id/`)).toEqual(idObjects);
   });
 });
 
@@ -551,14 +604,20 @@ test.describe('the Secretary/Treasurer may not file client documents', () => {
     await expectNoErrorBoundary(page);
 
     // `clients:documents` is withheld from this role, so no upload form.
-    await expect(page.getByRole('button', { name: 'Upload' })).toHaveCount(0);
+    await expect(
+      page.getByRole('button', {
+        name: /Upload Photo|Change Photo|Add Document|Replace Document/,
+      }),
+    ).toHaveCount(0);
 
     // `clients:view_nin` is withheld too, so the identity document is named
     // as restricted rather than shown — and no signed URL is minted for it.
     await expect(
-      page.getByText(/You do not have permission to view identity documents/i),
+      page.getByText(/Identification document access is restricted/i),
     ).toBeVisible();
-    await expect(page.getByRole('link', { name: /Open the document/ })).toHaveCount(0);
+    await expect(
+      page.getByRole('link', { name: /View identification document/ }),
+    ).toHaveCount(0);
 
     await evidenceStorage(page, 'secretary-documents-restricted');
   });

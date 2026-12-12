@@ -1,3 +1,5 @@
+import { ActionLink } from '@/components/ui/page-header';
+import { clientDetailHref } from '@/lib/clients/detail-routes';
 import { Alert } from '@/components/ui/alert';
 import { Card } from '@/components/ui/card';
 import { PhoneValue } from '@/components/ui/data-value';
@@ -64,6 +66,8 @@ export function OnlineAccountPanel({
   account,
   canCreate,
   canManage,
+  missingDetails = [],
+  canEdit = false,
 }: {
   readonly clientId: string;
   readonly clientName: string;
@@ -76,6 +80,8 @@ export function OnlineAccountPanel({
   readonly account: PortalAccountState | null;
   readonly canCreate: boolean;
   readonly canManage: boolean;
+  readonly missingDetails?: readonly string[];
+  readonly canEdit?: boolean;
 }) {
   if (account === null) {
     return (
@@ -98,7 +104,20 @@ export function OnlineAccountPanel({
 
         {canCreate ? (
           <div className="mt-4">
-            <CreateOnlineAccountForm clientId={clientId} clientPhone={clientPhone} />
+            {missingDetails.length > 0 ? (
+              <div className="space-y-3">
+                <Alert tone="warning" title="Complete the client profile first">
+                  Required details are missing ({missingDetails.join(', ')}).
+                </Alert>
+                {canEdit ? (
+                  <ActionLink href={`${clientDetailHref(clientId)}/edit`}>
+                    Edit Client
+                  </ActionLink>
+                ) : null}
+              </div>
+            ) : (
+              <CreateOnlineAccountForm clientId={clientId} clientPhone={clientPhone} />
+            )}
           </div>
         ) : (
           <p className="text-text-muted mt-2 text-sm">
@@ -143,8 +162,14 @@ export function OnlineAccountPanel({
   return (
     <Card>
       <dl className="grid min-w-0 gap-4 sm:grid-cols-2">
+        <Detail label="Activation status">
+          {active ? 'Active' : (account.status ?? 'Unavailable')}
+        </Detail>
+        <Detail label="Password change required">
+          {account.mustChangePassword ? 'Yes' : 'No'}
+        </Detail>
         <Detail label="Signs in with">
-          {account.phone === null ? '—' : <PhoneValue value={account.phone} />}
+          {account.phone === null ? 'Not provided' : <PhoneValue value={account.phone} />}
         </Detail>
         <Detail label="Online access">
           {active ? (
@@ -155,7 +180,7 @@ export function OnlineAccountPanel({
             </span>
           )}
         </Detail>
-        <Detail label="Password">
+        <Detail label="Password status">
           {account.mustChangePassword
             ? 'A temporary password is in force. They must choose their own at their next sign-in.'
             : account.passwordSetAt === null
