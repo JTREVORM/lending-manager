@@ -103,7 +103,7 @@ export default async function PaymentsPage({
           </p>
         </div>
         {canExport && !report.truncated ? (
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2 [&_a]:min-h-11 sm:[&_a]:min-h-10">
             <ExportActions report="collections" filterQuery={filterQuery} />
           </div>
         ) : null}

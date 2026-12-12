@@ -103,7 +103,7 @@ export default async function MembershipPage({
                 : []),
             ]}
           />
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2 [&_a]:min-h-11 sm:[&_a]:min-h-10">
             <ActionLink href={currentHref}>View Membership</ActionLink>
             {savings ? (
               <ActionLink href={`${ROUTES.savings}/${savings.id}`} variant="secondary">
@@ -129,7 +129,10 @@ export default async function MembershipPage({
               : 'This client has no current membership. Previous memberships appear below.'}
           </p>
           {contextCan(context, 'membership:create') ? (
-            <ActionLink href={`${ROUTES.enrolMember}?clientId=${clientId}`}>
+            <ActionLink
+              href={`${ROUTES.enrolMember}?clientId=${clientId}`}
+              className="min-h-11 sm:min-h-10"
+            >
               Register as Member
             </ActionLink>
           ) : null}

@@ -86,7 +86,7 @@ export default async function ClientDetailsLayout({
             <Users aria-hidden="true" className="text-accent size-7 shrink-0" /> Client
             Details
           </h1>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 [&_a]:min-h-11 [&_a]:px-3 [&_a]:text-sm sm:[&_a]:min-h-10 sm:[&_a]:px-4">
             <ActionLink href={ROUTES.clients} variant="secondary">
               <ArrowLeft aria-hidden="true" /> Back to Clients
             </ActionLink>

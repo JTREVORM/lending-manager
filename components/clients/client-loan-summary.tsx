@@ -229,7 +229,7 @@ async function ActiveLoan({
             <p className="text-text-muted text-sm">{details.productName}</p>
           ) : null}
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2 [&_a]:min-h-11 sm:[&_a]:min-h-10">
           <LoanStatus loan={loan} />
           {loan.state ? <DelinquencyBadge state={loan.state} /> : null}
         </div>
@@ -285,7 +285,7 @@ async function ActiveLoan({
           className="accent-accent h-2 w-full"
         />
       </div>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2 [&_a]:min-h-11 sm:[&_a]:min-h-10">
         <ActionLink href={href}>View Loan Details</ActionLink>
         {canSeeSchedule ? (
           <ActionLink href={`${href}#schedule-heading`} variant="secondary">
