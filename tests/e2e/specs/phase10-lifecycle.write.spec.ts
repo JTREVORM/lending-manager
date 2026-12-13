@@ -9,6 +9,7 @@ import {
   signInAs,
   test,
   waitForHydration,
+  submitClientRegistration,
 } from './fixtures';
 
 /**
@@ -1133,7 +1134,7 @@ test.describe('Scenario C — the first customer', () => {
       await page.locator('input[name="loginPhone"]').fill(CLIENT.phone);
       await page.locator('input[name="temporaryPassword"]').fill(CUSTOMER_TEMP_PASSWORD);
 
-      await page.getByRole('button', { name: /register client/i }).click();
+      await submitClientRegistration(page);
 
       await expect
         .poll(
@@ -1769,7 +1770,7 @@ test.describe('Scenario E — the first member', () => {
       await page.locator('input[name="loginPhone"]').fill(MEMBER.phone);
       await page.locator('input[name="temporaryPassword"]').fill(MEMBER_TEMP_PASSWORD);
 
-      await page.getByRole('button', { name: /register client/i }).click();
+      await submitClientRegistration(page);
 
       await expect
         .poll(

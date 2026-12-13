@@ -9,6 +9,7 @@ import {
   queryHarnessOne,
   stateFile,
   test,
+  submitClientRegistration,
 } from './fixtures';
 
 /**
@@ -82,7 +83,7 @@ async function registerBorrower(
   await page.getByLabel('Village or area').fill('Nsumbi');
   await page.getByLabel('District').fill('Wakiso');
   await page.getByLabel('Occupation').fill('Grocer');
-  await page.getByRole('button', { name: /register client/i }).click();
+  await submitClientRegistration(page);
 
   await page.waitForURL(/\/clients\/[0-9a-f-]{36}/, { timeout: 20_000 });
 

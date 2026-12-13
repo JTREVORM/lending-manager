@@ -8,6 +8,7 @@ import {
   fundTillForLoan,
   stateFile,
   test,
+  submitClientRegistration,
 } from './fixtures';
 
 /**
@@ -58,7 +59,7 @@ async function registerBorrower(page: Page): Promise<string> {
   await page.getByLabel('Village or area').fill('Kyanja');
   await page.getByLabel('District').fill('Kampala');
   await page.getByLabel('Occupation').fill('Grocer');
-  await page.getByRole('button', { name: /register client/i }).click();
+  await submitClientRegistration(page);
 
   await page.waitForURL(/\/clients\/[0-9a-f-]{36}/, { timeout: 20_000 });
 

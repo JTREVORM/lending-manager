@@ -295,7 +295,8 @@ export async function getClientBanner(clientId: string) {
   const { data, error } = await supabase
     .from('clients')
     .select(
-      `${SUMMARY_COLUMNS}, sex, date_of_birth, occupation, photo_path, status_reason, status_changed_at`,
+      `${SUMMARY_COLUMNS}, sex, date_of_birth, occupation, photo_path, status_reason, status_changed_at,
+       merged_into_client_id, merged_at, merge_reason`,
     )
     .eq('id', clientId)
     .maybeSingle();
@@ -317,6 +318,46 @@ export async function getClientBanner(clientId: string) {
     // the full detail, and selects the three columns the summary omits to
     // earn them.
     missingDetails: missingProfileDetails(data),
+    // F6. Where this file was found to duplicate another, the record that
+    // survived it. The banner is above every tab, so an officer who opens the
+    // dead file from a loan, a payment or a search is told so wherever they
+    // came in — and told where the person actually is.
+    mergedInto: await readMergePointer(data),
+  };
+}
+
+/**
+ * F6. The survivor a merged file points at, or null on an ordinary one.
+ *
+ * A second read rather than an embedded join. `merged_into_client_id` points
+ * at `clients` itself, and PostgREST would not resolve a self-referencing
+ * embed from its schema cache — the browser run came back 500 on exactly the
+ * page this banner exists for. One extra query, only on a merged record,
+ * which is a handful of rows in the whole register.
+ */
+async function readMergePointer(row: Record<string, unknown>): Promise<{
+  readonly clientId: string;
+  readonly clientNumber: string;
+  readonly mergedAt: string | null;
+  readonly reason: string | null;
+} | null> {
+  const clientId = row.merged_into_client_id;
+  if (typeof clientId !== 'string') return null;
+
+  const supabase = await createSupabaseServerClient();
+  const { data } = await supabase
+    .from('clients')
+    .select('client_number')
+    .eq('id', clientId)
+    .maybeSingle();
+
+  return {
+    clientId,
+    // Empty where the survivor is not readable by this caller. The banner
+    // still says the file was merged, which is the part that matters.
+    clientNumber: typeof data?.client_number === 'string' ? data.client_number : '',
+    mergedAt: typeof row.merged_at === 'string' ? row.merged_at : null,
+    reason: typeof row.merge_reason === 'string' ? row.merge_reason : null,
   };
 }
 

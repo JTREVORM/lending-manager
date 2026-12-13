@@ -174,6 +174,42 @@ export default async function ClientDetailsLayout({
 
       <ClientDetailNav clientId={client.id} visible={visible} />
 
+      {/*
+        F6. A file that is not a person.
+
+        It is kept, rather than deleted, because twenty-six tables that name a
+        client refuse UPDATE — payments, savings transactions, memberships,
+        fines, journal entries, every snapshot — so the history written against
+        this record cannot be moved onto the survivor and is read through this
+        pointer instead. An officer who arrives here from an old receipt or a
+        search needs to be told that, and told where the person is now.
+      */}
+      {client.mergedInto !== null && client.mergedInto !== undefined ? (
+        <Alert tone="warning" title="This file is a duplicate that has been merged">
+          <p>
+            It was found to be the same person as{' '}
+            <Link
+              href={`/clients/${client.mergedInto.clientId}/profile`}
+              className="font-semibold underline"
+            >
+              {client.mergedInto.clientNumber}
+            </Link>
+            {client.mergedInto.mergedAt
+              ? ` on ${formatRecordedDate(client.mergedInto.mergedAt)}`
+              : ''}
+            . Make any change on that record, not this one.
+          </p>
+          {client.mergedInto.reason !== null ? (
+            <p className="mt-2">{client.mergedInto.reason}</p>
+          ) : null}
+          <p className="mt-2">
+            The repayments, savings, membership and journal entries recorded against this
+            file are still here and still count. They name the file they were written
+            against, which is why it is kept.
+          </p>
+        </Alert>
+      ) : null}
+
       {client.status === 'blacklisted' || client.status === 'suspended' ? (
         <Alert tone={client.status === 'blacklisted' ? 'danger' : 'warning'}>
           <strong>This client is {client.status}.</strong>{' '}

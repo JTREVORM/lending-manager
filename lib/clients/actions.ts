@@ -80,6 +80,28 @@ export interface ClientActionResult extends ActionResult {
    * can choose. The page maps this to a fixed sentence of its own.
    */
   readonly loginRequestedButNotCreated?: boolean;
+  /**
+   * F6. Records the register already holds that may be this same person.
+   *
+   * Present only when the officer has not yet said they are different people.
+   * The registration is refused *once*, with these listed, and goes through on
+   * the next submission — so the check is a question rather than a wall. Two
+   * borrowers are in the production register twice because nothing ever asked.
+   *
+   * No National Identification Number is carried here, whatever matched. The
+   * officer is told that a record already holds the number they typed; they
+   * are not shown a number they did not already have.
+   */
+  readonly possibleDuplicates?: readonly PossibleDuplicate[];
+}
+
+/** F6. One record the register already holds that may be the same person. */
+export interface PossibleDuplicate {
+  readonly clientNumber: string;
+  readonly fullName: string;
+  readonly status: string;
+  /** Why it matched: the identification number, the telephone, or the name. */
+  readonly matchReason: 'nin' | 'phone' | 'name';
 }
 
 /**
@@ -200,6 +222,50 @@ export async function createClientAction(
   }
 
   const supabase = await createSupabaseServerClient();
+
+  // --- 0b. Is this person already in the register? ------------------------
+  //
+  // F6. Asked before a client number is spent, and asked once. Two borrowers
+  // are in the production register twice, each because a registration could
+  // not be completed on the existing file and a second one was made instead —
+  // and nothing at the counter ever said the first one was there.
+  //
+  // A question, not a wall: the officer is shown what matched, ticks to say
+  // these are different people, and submits again. An officer who knows the
+  // register holds twins, or a mother and daughter of the same name, is not
+  // stopped from registering either of them.
+  if (asText(formData.get('confirmNotDuplicate')) !== 'yes') {
+    const { data: matches, error: duplicateError } = await supabase.rpc(
+      'find_possible_duplicate_clients',
+      {
+        p_full_name: input.fullName,
+        p_phone: input.phone,
+        p_nin: input.nin ?? null,
+      },
+    );
+
+    // A failed check never blocks a registration. The duplicate it would have
+    // caught is a problem; a counter that cannot register anybody is a worse
+    // one, and `client_duplicate_candidates()` finds the same pair afterwards.
+    if (duplicateError === null && matches !== null && matches.length > 0) {
+      return {
+        ok: false,
+        message:
+          matches.length === 1
+            ? 'One record in the register may already be this person. Check it before registering a second one.'
+            : `${String(matches.length)} records in the register may already be this person. Check them before registering another.`,
+        possibleDuplicates: matches.map((row) => ({
+          clientNumber: row.client_number,
+          fullName: row.full_name,
+          status: row.status,
+          matchReason:
+            row.match_reason === 'nin' || row.match_reason === 'phone'
+              ? row.match_reason
+              : 'name',
+        })),
+      };
+    }
+  }
 
   // --- 1. The client row -------------------------------------------------
   // `client_number` is absent: the trigger mints it and refuses a supplied

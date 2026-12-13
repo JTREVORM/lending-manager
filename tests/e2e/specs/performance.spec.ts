@@ -146,6 +146,16 @@ const PAGES = [
   // `/loans` were already here and now carry the shared register toolkit, so
   // their existing budgets measure it.
   '/loans/new',
+  // POLYTOS loan correction, F6. The registration form, for the same reason
+  // as every entry above: this round raised the bundle-total ceiling from 840
+  // to 850, and the duplicate warning this phase added is the only thing the
+  // browser gained, so the screen carrying it is where that raise has to be
+  // measured rather than taken on trust.
+  //
+  // The merged-file banner the same phase added is a Server Component on an
+  // existing route and ships no JavaScript, so budgeting that route would be
+  // measuring the shell.
+  '/clients/new',
 ] as const;
 
 interface PageCost {

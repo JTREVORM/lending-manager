@@ -761,3 +761,89 @@ export const test = base.extend({
 });
 
 export { expect };
+
+/**
+ * Press "Register client", and answer the duplicate question if it is asked.
+ *
+ * F6 (`20261213000600`). Registration now looks for a record that may already
+ * be the same person — the same identification number, the same telephone, or
+ * a name close enough to be worth a second look — and refuses *once*, naming
+ * what it found. The officer ticks to say these are different people and
+ * submits again.
+ *
+ * Which is a problem for a test that registers several borrowers in a row,
+ * because a fixture name is a fixed word and a random stamp: `Wamala
+ * Guarantee QX` and `Wamala Guarantee TB` are similar enough to each other to
+ * be questioned, so the second registration in a file would sit on the form
+ * waiting for an answer nobody gave. Two specs failed exactly that way.
+ *
+ * So the specs answer it, the way the counter does. They are different
+ * people, and the fixtures know they are: the stamp is what makes them
+ * different and the test chose it. What this helper must not do is hide the
+ * question — `clients.write.spec.ts` asserts on it directly, with the record
+ * it named and the reason it gave, and does not use this.
+ */
+export async function submitClientRegistration(page: Page): Promise<void> {
+  await page.getByRole('button', { name: /register client/i }).click();
+
+  const confirm = page.getByLabel(/different person/i);
+
+  // `waitFor`, not `isVisible`. `isVisible()` answers about the page as it
+  // stands and does not wait, whatever timeout it is given — so immediately
+  // after the click it said "no checkbox" every time, the question went
+  // unanswered, and the test sat on the form until it timed out. Which is how
+  // this helper failed the first time it was written.
+  //
+  // Short, because the ordinary registration shows no question and this wait
+  // is spent on every one of them.
+  const asked = await confirm
+    .waitFor({ state: 'visible', timeout: 5_000 })
+    .then(() => true)
+    .catch(() => false);
+
+  if (asked) {
+    await confirm.check();
+    await page.getByRole('button', { name: /register client/i }).click();
+  }
+}
+
+/**
+ * Put the borrower's registered guarantors on a draft loan.
+ *
+ * F5 (`20261213000200`). A submission is refused unless the application
+ * already carries the guarantors the product asks for — because an
+ * application submitted without them could never be approved and could never
+ * be corrected, which is the defect that rule closes.
+ *
+ * A spec that makes its own draft therefore has to do what the counter does
+ * before pressing submit. The consent fields are the same ones the harness
+ * seed writes, for the same reason: `loan_guarantors` will not take a row
+ * without them, and the screens that collect them are tested elsewhere.
+ *
+ * Returns how many were attached, so a caller can assert it got one rather
+ * than discover later that the borrower had none registered.
+ */
+export async function attachClientGuarantors(
+  loanId: string,
+  clientId: string,
+): Promise<number> {
+  const rows = await queryHarness<{ loan_id: string }>(
+    `insert into public.loan_guarantors
+       (loan_id, guarantor_id, relationship_to_client,
+        consent_terms_id, consent_version, consented_at,
+        signature_name, witness_name, witness_phone, consent_place)
+     select
+       $1, cg.guarantor_id, cg.relationship_to_client,
+       t.id, t.version, pg_catalog.now(),
+       g.full_name, 'Nabirye Sarah', '+256700000900', 'Nsumbi, Kyebando'
+     from public.client_guarantors cg
+     join public.guarantors g on g.id = cg.guarantor_id
+     left join public.guarantor_consent_terms t on t.is_current
+     where cg.client_id = $2 and cg.active
+     on conflict do nothing
+     returning loan_id`,
+    [loanId, clientId],
+  );
+
+  return rows.length;
+}
