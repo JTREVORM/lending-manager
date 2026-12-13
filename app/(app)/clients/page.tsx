@@ -32,12 +32,15 @@ async function ClientsPage({
   const parsed = clientSearchSchema.safeParse({
     query: typeof params.q === 'string' ? params.q : '',
     status: typeof params.status === 'string' ? params.status : '',
+    profile: typeof params.profile === 'string' ? params.profile : '',
     page: typeof params.page === 'string' ? params.page : '1',
   });
 
   // A malformed filter in the URL falls back to the default view rather than
   // erroring: the filter is a convenience, not a control.
-  const filter = parsed.success ? parsed.data : { query: null, status: null, page: 1 };
+  const filter = parsed.success
+    ? parsed.data
+    : { query: null, status: null, profile: null, page: 1 };
 
   const page = await listClients(filter);
 
@@ -60,6 +63,7 @@ async function ClientsPage({
         filter={{
           query: filter.query ?? '',
           status: filter.status ?? '',
+          profile: filter.profile ?? '',
         }}
         permissions={context.permissions}
         {...(contextCan(context, 'clients:create')

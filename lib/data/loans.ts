@@ -87,6 +87,27 @@ export interface LoanDetail extends LoanSummary {
   readonly gracePeriodDaysApplied: number;
   readonly penaltyRateBpsApplied: number;
   readonly submittedAt: string | null;
+  /**
+   * Who submitted this application, where it is still awaiting a decision.
+   *
+   * Read so the screen can offer the submitter the one control they are
+   * entitled to: taking their own submission back while nobody has decided on
+   * it. `loans_guard_transition` stamps the column from the session and
+   * refuses a supplied value, and it re-checks the same condition, so this is
+   * presentation rather than the control.
+   */
+  readonly submittedById: string | null;
+  /**
+   * Whether the borrower's profile is short of what a new loan requires.
+   *
+   * On the loan rather than on a second read of the client, because the moment
+   * it matters is the moment a loan is cleared: that is when an officer asks
+   * whether the borrower can take another, and
+   * `loans_require_complete_client_profile` answers no while any of the six
+   * details is missing. Read from the embedded client row the loan already
+   * joins, so it costs nothing extra.
+   */
+  readonly clientProfileIncomplete: boolean;
   readonly approvedAt: string | null;
   readonly cancelledAt: string | null;
   readonly cancellationReason: string | null;
@@ -159,9 +180,9 @@ const REGISTER_COLUMNS =
   'loan_id, loan_number, client_id, client_name, client_number, principal_amount, interest_rate_bps, loan_term_months, repayment_frequency, total_expected_repayment, status, closure_kind, created_at, proposed_disbursement_date, disbursed_at, loan_product_id, product_code, product_name, workflow_stage, arrears_amount, days_past_due, total_outstanding, guarantor_count';
 
 const SUMMARY_COLUMNS =
-  'id, loan_number, client_id, principal_amount, interest_rate_bps, loan_term_months, repayment_frequency, total_expected_repayment, status, closure_kind, created_at, proposed_disbursement_date, disbursed_at, loan_product_id, loan_products!inner(product_code, name), clients!inner(full_name, client_number)';
+  'id, loan_number, client_id, principal_amount, interest_rate_bps, loan_term_months, repayment_frequency, total_expected_repayment, status, closure_kind, created_at, proposed_disbursement_date, disbursed_at, loan_product_id, loan_products!inner(product_code, name), clients!inner(full_name, client_number, profile_incomplete)';
 
-const DETAIL_COLUMNS = `${SUMMARY_COLUMNS}, branch_id, proposed_interest_rate_bps, interest_method, total_interest, currency_code, min_loan_amount_applied, max_loan_amount_applied, grace_period_days_applied, penalty_rate_bps_applied, submitted_at, approved_at, cancelled_at, cancellation_reason, review_note, notes, updated_at`;
+const DETAIL_COLUMNS = `${SUMMARY_COLUMNS}, branch_id, proposed_interest_rate_bps, interest_method, total_interest, currency_code, min_loan_amount_applied, max_loan_amount_applied, grace_period_days_applied, penalty_rate_bps_applied, submitted_at, submitted_by, approved_at, cancelled_at, cancellation_reason, review_note, notes, updated_at`;
 
 /** Pull a string out of a loosely-typed embedded relation. See lib/data/guarantors.ts. */
 function textField(fields: Record<string, unknown>, key: string): string {
@@ -372,6 +393,11 @@ export async function getLoan(loanId: string): Promise<LoanDetail | null> {
     gracePeriodDaysApplied: Number(row.grace_period_days_applied),
     penaltyRateBpsApplied: Number(row.penalty_rate_bps_applied),
     submittedAt: nullableText(row, 'submitted_at'),
+    submittedById: nullableText(row, 'submitted_by'),
+    clientProfileIncomplete:
+      typeof row.clients === 'object' &&
+      row.clients !== null &&
+      (row.clients as Record<string, unknown>).profile_incomplete === true,
     approvedAt: nullableText(row, 'approved_at'),
     cancelledAt: nullableText(row, 'cancelled_at'),
     cancellationReason: nullableText(row, 'cancellation_reason'),

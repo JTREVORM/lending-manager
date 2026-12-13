@@ -47,6 +47,20 @@ export interface LoanCapabilities {
   readonly canCancel: boolean;
   /** Decision D1: abandoning a draft, which is not the same act as cancelling. */
   readonly canCancelDraft: boolean;
+  /**
+   * May this viewer take **their own** submission back?
+   *
+   * True for the person who submitted the application, while it is still
+   * awaiting a decision. Not a review decision and not a second approval
+   * capability: somebody undoing their own act, the same reasoning D1 applied
+   * to abandoning a draft. `loans_guard_transition` checks the same condition
+   * against `submitted_by`, which it stamps from the session itself.
+   *
+   * Before this, a Secretary/Treasurer who submitted an application with the
+   * wrong borrower on it had to find an Owner. On LN260001 nobody found one
+   * and a duplicate client record was registered instead.
+   */
+  readonly canWithdrawSubmission: boolean;
 }
 
 /**
@@ -130,8 +144,20 @@ export function LoanLifecyclePanel({
         <ApproveForm loanId={loanId} blocked={blocked} />
       ) : null}
 
+      {/*
+        Returning a submitted application to draft, by whichever of the two
+        people in front of it has a reason to. An approver asks for a
+        correction; the author takes their own submission back. One form, two
+        sentences, because the act is the same and the reason is not.
+      */}
       {status === 'pending_approval' && capabilities.canApprove ? (
-        <ReturnForm loanId={loanId} />
+        <ReturnForm loanId={loanId} kind="review" />
+      ) : null}
+
+      {status === 'pending_approval' &&
+      !capabilities.canApprove &&
+      capabilities.canWithdrawSubmission ? (
+        <ReturnForm loanId={loanId} kind="withdraw" />
       ) : null}
 
       {/*
@@ -302,13 +328,46 @@ function ApproveForm({
   );
 }
 
-function ReturnForm({ loanId }: { readonly loanId: string }) {
+/**
+ * Returning a submitted application to draft.
+ *
+ * `kind` changes only the words. An approver is asking the author to change
+ * something, so the question is "What needs changing?" and the note is read by
+ * somebody else. The author is withdrawing their own submission, so the
+ * question is why, and the note is the record of it — a submission taken back
+ * without a reason is a gap in the history of an application somebody was
+ * waiting on.
+ */
+function ReturnForm({
+  loanId,
+  kind,
+}: {
+  readonly loanId: string;
+  readonly kind: 'review' | 'withdraw';
+}) {
   const [state, formAction, pending] = useActionState<ActionResult | undefined, FormData>(
     returnLoanToDraftAction,
     undefined,
   );
 
   const [open, setOpen] = useState(false);
+
+  const words =
+    kind === 'review'
+      ? {
+          open: 'Return for correction instead',
+          prompt: 'What needs changing?',
+          hint: 'Shown to whoever corrects the draft.',
+          submit: 'Return to draft',
+          pending: 'Returning…',
+        }
+      : {
+          open: 'Take this submission back',
+          prompt: 'Why are you taking it back?',
+          hint: 'Kept on the application, so the history says why it went back to draft.',
+          submit: 'Return it to draft',
+          pending: 'Returning…',
+        };
 
   if (!open) {
     return (
@@ -319,7 +378,7 @@ function ReturnForm({ loanId }: { readonly loanId: string }) {
         }}
         className="text-accent focus-visible:outline-accent min-h-11 text-sm font-medium underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
       >
-        Return for correction instead
+        {words.open}
       </button>
     );
   }
@@ -334,7 +393,7 @@ function ReturnForm({ loanId }: { readonly loanId: string }) {
         ) : null}
 
         <div className="min-w-0 space-y-1.5">
-          <Label htmlFor="review-note">What needs changing?</Label>
+          <Label htmlFor="review-note">{words.prompt}</Label>
           <textarea
             id="review-note"
             name="reviewNote"
@@ -344,7 +403,7 @@ function ReturnForm({ loanId }: { readonly loanId: string }) {
             aria-invalid={state?.fieldErrors?.reviewNote !== undefined}
             className="border-border bg-surface text-text focus-visible:outline-accent aria-invalid:border-danger w-full rounded-lg border p-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2"
           />
-          <p className="text-text-muted text-sm">Shown to whoever corrects the draft.</p>
+          <p className="text-text-muted text-sm">{words.hint}</p>
           {state?.fieldErrors?.reviewNote?.[0] !== undefined ? (
             <p role="alert" className="text-danger text-sm">
               {state.fieldErrors.reviewNote[0]}
@@ -354,7 +413,7 @@ function ReturnForm({ loanId }: { readonly loanId: string }) {
 
         <div className="flex flex-wrap gap-2">
           <Button type="submit" disabled={pending}>
-            {pending ? 'Returning…' : 'Return to draft'}
+            {pending ? words.pending : words.submit}
           </Button>
           <button
             type="button"

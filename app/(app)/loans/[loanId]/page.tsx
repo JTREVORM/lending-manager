@@ -353,6 +353,41 @@ export default async function LoanDetailPage({
         </Alert>
       ) : null}
 
+      {/*
+        The moment a borrower asks for another loan.
+
+        A cleared loan is the business's best customer: they borrowed and they
+        paid. It is also the moment `loans_require_complete_client_profile`
+        turns them away, because forty-one of the forty-eight borrowers carried
+        in from the paper register are missing one of the six details a new
+        application needs — and nothing said so until the refusal arrived with
+        the borrower standing at the counter. Said here, while the officer has
+        the cleared loan open, there is time to collect the detail before it is
+        needed.
+
+        Only on a cleared loan: on an active one the borrower is not asking for
+        another, and the client page already carries the same notice for
+        anybody who goes looking.
+      */}
+      {loan.status === 'cleared' && loan.clientProfileIncomplete ? (
+        <Alert tone="warning" title="Before this borrower takes another loan">
+          This loan is cleared, but {loan.clientName}&rsquo;s profile is missing details a
+          new application needs, so a new loan would be refused.{' '}
+          {contextCan(context, 'clients:update') ? (
+            <Link
+              href={`${ROUTES.clients}/${loan.clientId}/edit`}
+              className="text-accent font-medium underline-offset-2 hover:underline"
+            >
+              Complete the profile
+            </Link>
+          ) : (
+            'Ask a Manager or the Owner to complete the profile'
+          )}{' '}
+          before the next application is started. Nothing about this cleared loan changes
+          either way.
+        </Alert>
+      ) : null}
+
       {loan.status === 'draft' && loan.reviewNote !== null ? (
         <Alert tone="warning">
           <span className="font-medium">Returned for correction:</span> {loan.reviewNote}
@@ -942,6 +977,15 @@ export default async function LoanDetailPage({
             canDisburse: contextCan(context, 'loans:disburse'),
             canCancel: contextCan(context, 'loans:cancel'),
             canCancelDraft: contextCan(context, 'loans:cancel_draft'),
+            /* The author's own route back. Not a capability on its own: it is
+               `loans:submit` plus being the person `loans_guard_transition`
+               recorded as having submitted this application. The guard
+               re-checks exactly this, so what is decided here is only whether
+               the control is offered. */
+            canWithdrawSubmission:
+              contextCan(context, 'loans:submit') &&
+              loan.submittedById !== null &&
+              loan.submittedById === context.profileId,
           }}
         />
       </section>

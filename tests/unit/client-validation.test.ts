@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import {
   CLIENT_STATUSES,
+  PROFILE_DETAILS,
+  PROFILE_DETAIL_COUNT,
   MINIMUM_CLIENT_AGE,
   ageOn,
   canBorrow,
@@ -9,8 +11,10 @@ import {
   formatClientLocation,
   isClientStatus,
   isNin,
+  describeMissingDetails,
   isSex,
   maskNin,
+  profileDetailLabel,
   ninAgreesWithSex,
   normalizeNin,
   statusRequiresReason,
@@ -32,6 +36,7 @@ import {
   resetClientLoginPasswordSchema,
   setClientPortalAccessSchema,
   updateClientSchema,
+  updateIncompleteClientSchema,
 } from '@/lib/validation/client';
 import { contentMatchesDeclaredType } from '@/lib/storage/file-types';
 
@@ -835,5 +840,161 @@ describe('upload content, checked by its first bytes', () => {
       0x52, 0x49, 0x46, 0x46, 0x00, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50,
     ]);
     expect(contentMatchesDeclaredType('image/webp', webp)).toBe(true);
+  });
+});
+
+describe('completing a profile the paper register left short', () => {
+  const COMPLETE = {
+    fullName: 'Nakato Beatrice',
+    sex: 'female',
+    dateOfBirth: '1990-05-12',
+    phone: '0771234567',
+    alternativePhone: '',
+    occupation: 'Trader',
+    businessType: 'Produce',
+    villageArea: 'Kalerwe',
+    district: 'Kampala',
+    nin: '',
+    notes: '',
+    clientId: '11111111-2222-4333-8444-555555555555',
+  };
+
+  it('accepts a save that fills in only part of what is missing', () => {
+    // Forty-one of the register's borrowers are short of at least one of the
+    // six. An officer who has the occupation today and the date of birth
+    // tomorrow must be able to save the occupation, or the record stays as it
+    // is and the borrower is turned away twice.
+    const parsed = updateIncompleteClientSchema.safeParse({
+      ...COMPLETE,
+      sex: '',
+      dateOfBirth: '',
+      occupation: 'Trader',
+    });
+
+    expect(parsed.success).toBe(true);
+  });
+
+  it('accepts a save that fills in none of it', () => {
+    const parsed = updateIncompleteClientSchema.safeParse({
+      ...COMPLETE,
+      sex: '',
+      dateOfBirth: '',
+      phone: '',
+      occupation: '',
+      villageArea: '',
+      district: '',
+    });
+
+    expect(parsed.success).toBe(true);
+  });
+
+  it('still requires the name, which no record is without', () => {
+    // The relaxation is for details the paper register did not carry. A client
+    // with no name is not an incomplete record, it is a different defect.
+    expect(
+      updateIncompleteClientSchema.safeParse({ ...COMPLETE, fullName: '' }).success,
+    ).toBe(false);
+  });
+
+  it('still validates what is supplied', () => {
+    // Optional is not unchecked. A date of birth that makes the borrower nine
+    // years old is refused on this path exactly as it is on the strict one.
+    expect(
+      updateIncompleteClientSchema.safeParse({ ...COMPLETE, dateOfBirth: '2017-01-01' })
+        .success,
+    ).toBe(false);
+    expect(
+      updateIncompleteClientSchema.safeParse({ ...COMPLETE, phone: '12345' }).success,
+    ).toBe(false);
+    expect(
+      updateIncompleteClientSchema.safeParse({ ...COMPLETE, sex: 'other' }).success,
+    ).toBe(false);
+  });
+
+  it('refuses an alternative phone equal to the main one, as the strict path does', () => {
+    // The refine has to survive the fields becoming nullable, which is where a
+    // relaxed copy of a schema usually loses a rule.
+    expect(
+      updateIncompleteClientSchema.safeParse({
+        ...COMPLETE,
+        alternativePhone: COMPLETE.phone,
+      }).success,
+    ).toBe(false);
+  });
+
+  it('carries no privileged field, any more than the strict path does', () => {
+    const parsed = updateIncompleteClientSchema.safeParse({
+      ...COMPLETE,
+      status: 'blacklisted',
+      clientNumber: 'CL26999',
+      profileId: '11111111-2222-4333-8444-666666666666',
+      photoPath: 'clients/x/photo/y.jpg',
+    });
+
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      for (const field of ['status', 'clientNumber', 'profileId', 'photoPath']) {
+        expect(field in parsed.data).toBe(false);
+      }
+    }
+  });
+
+  it('is the only path that relaxes anything', () => {
+    // The strict schema must keep refusing the same payload, so the lenient
+    // one cannot be reached by accident: `updateClientAction` picks it only
+    // for a client whose `profile_incomplete` the database reports true.
+    expect(
+      updateClientSchema.safeParse({ ...COMPLETE, sex: '', dateOfBirth: '' }).success,
+    ).toBe(false);
+  });
+});
+
+describe('the six details a loan requires', () => {
+  it('names them in the order the database reports them', () => {
+    // `public.client_missing_details` returns exactly this list, in this
+    // order, and `tests/db/application-recovery.test.ts` asserts that against
+    // a live database. Both halves are needed: this one fails fast when the
+    // list here drifts, and that one fails when the database's does.
+    expect(PROFILE_DETAILS.map((detail) => detail.field)).toEqual([
+      'phone',
+      'sex',
+      'dateOfBirth',
+      'occupation',
+      'villageArea',
+      'district',
+    ]);
+  });
+
+  it('pairs each with the column it is generated from', () => {
+    expect(PROFILE_DETAILS.map((detail) => detail.column)).toEqual([
+      'phone',
+      'sex',
+      'date_of_birth',
+      'occupation',
+      'village_area',
+      'district',
+    ]);
+  });
+
+  it('counts six, which is what the screens tell staff', () => {
+    expect(PROFILE_DETAIL_COUNT).toBe(6);
+  });
+
+  it('reads as a sentence rather than a list of field names', () => {
+    expect(describeMissingDetails(['sex'])).toBe('sex');
+    expect(describeMissingDetails(['sex', 'dateOfBirth'])).toBe('sex and date of birth');
+    expect(describeMissingDetails(['phone', 'sex', 'villageArea'])).toBe(
+      'phone number, sex and village or area',
+    );
+  });
+
+  it('says nothing when nothing is missing', () => {
+    expect(describeMissingDetails([])).toBe('');
+  });
+
+  it('falls back to the raw name rather than rendering nothing', () => {
+    // A field added to the generated column before it is added here must still
+    // reach the screen as something a reader can act on.
+    expect(profileDetailLabel('nextOfKin')).toBe('nextOfKin');
   });
 });

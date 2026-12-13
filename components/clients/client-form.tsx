@@ -13,7 +13,7 @@ import { passwordFeedback, passwordRequirementsMet } from '@/lib/auth/password-f
 import { SelectField } from './select-field';
 import { createClientAndRedirect } from '@/lib/clients/actions';
 import { updateClientAction } from '@/lib/clients/actions';
-import { SEXES, SEX_LABELS } from '@/lib/domain/client';
+import { SEXES, SEX_LABELS, describeMissingDetails } from '@/lib/domain/client';
 import {
   ALLOWED_DOCUMENT_MIME_TYPES,
   ALLOWED_PHOTO_MIME_TYPES,
@@ -140,6 +140,24 @@ export function ClientForm({
 
   const { values, set, merge, formRef } = useFormValues(initial, state);
 
+  /*
+    A profile carried in from the paper register, still missing details.
+
+    `loans_require_complete_client_profile` refuses this borrower a new loan
+    until all six are present, and there are forty-one such records. The six
+    are not marked required here, and `updateClientAction` holds the submission
+    to a schema that permits blanks — because a staff member who has found the
+    phone number but not the date of birth has something worth saving, and a
+    form that demands all six in one submission means they save nothing.
+
+    Only for a profile that is already incomplete. On a complete one every
+    field stays required, and the action refuses emptying one on the lenient
+    path in any case: this adds what is known, it never removes what is
+    recorded.
+  */
+  const completingProfile = editing && client.profileIncomplete;
+  const stillMissing = completingProfile ? client.missingDetails : [];
+
   return (
     <form
       ref={formRef}
@@ -153,6 +171,23 @@ export function ClientForm({
       ) : null}
 
       {editing ? <input type="hidden" name="clientId" value={client.id} /> : null}
+
+      {completingProfile ? (
+        <Alert tone="warning" title="This profile is incomplete">
+          <p>
+            {stillMissing.length === 1
+              ? 'One detail is still missing:'
+              : `${String(stillMissing.length)} details are still missing:`}{' '}
+            <strong>{describeMissingDetails(stillMissing)}</strong>. Until all six are
+            recorded, this borrower cannot be given a new loan. Repayments on their
+            existing loans are unaffected.
+          </p>
+          <p className="mt-2">
+            Fill in what is known and save. The rest can be added later; nothing here has
+            to be answered in one go.
+          </p>
+        </Alert>
+      ) : null}
 
       <FormSection
         title="Personal information"
@@ -173,7 +208,7 @@ export function ClientForm({
         <SelectField
           label="Sex"
           name="sex"
-          required
+          required={!completingProfile}
           options={SEX_OPTIONS}
           // Uncontrolled, and recorded into state on every change: this is the
           // `<select>` case `useFormValues` exists for. React's post-action
@@ -189,7 +224,7 @@ export function ClientForm({
           label="Date of birth"
           name="dateOfBirth"
           type="date"
-          required
+          required={!completingProfile}
           value={values.dateOfBirth}
           onChange={(event) => set('dateOfBirth', event.target.value)}
           hint="A client must be at least 18."
@@ -202,7 +237,7 @@ export function ClientForm({
           type="tel"
           inputMode="tel"
           autoComplete="tel"
-          required
+          required={!completingProfile}
           value={values.phone}
           onChange={(event) => set('phone', event.target.value)}
           hint="07xx xxx xxx, or +256…"
@@ -245,7 +280,7 @@ export function ClientForm({
         <Field
           label="Village or area"
           name="villageArea"
-          required
+          required={!completingProfile}
           value={values.villageArea}
           onChange={(event) => set('villageArea', event.target.value)}
           error={fieldError('villageArea')}
@@ -254,7 +289,7 @@ export function ClientForm({
         <Field
           label="District"
           name="district"
-          required
+          required={!completingProfile}
           value={values.district}
           onChange={(event) => set('district', event.target.value)}
           error={fieldError('district')}
@@ -265,7 +300,7 @@ export function ClientForm({
         <Field
           label="Occupation"
           name="occupation"
-          required
+          required={!completingProfile}
           value={values.occupation}
           onChange={(event) => set('occupation', event.target.value)}
           hint="What they do, e.g. Trader, Boda rider, Teacher."

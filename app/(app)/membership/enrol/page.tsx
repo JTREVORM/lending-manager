@@ -249,6 +249,8 @@ export default async function EnrolMemberPage({
   const { clients } = await listClients({
     query: query === '' ? null : query,
     status: 'active',
+    // Enrolment is not loan issue, so an incomplete profile is no bar here.
+    profile: null,
     page: 1,
   });
 

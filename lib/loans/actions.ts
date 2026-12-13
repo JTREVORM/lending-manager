@@ -546,13 +546,29 @@ export async function approveLoanAction(
   };
 }
 
-/** Return a submitted loan to draft, with a note saying what to change. */
+/**
+ * Return a submitted application to draft, with a note saying why.
+ *
+ * Two people may do this and they are doing two different things. An approver
+ * returns it **for correction**, which is a review decision and needs
+ * `loans:approve`. The person who submitted it may also take their own
+ * submission back while nobody has decided on it — the same reasoning D1
+ * applied to abandoning a draft, and the gap that left LN260001 stuck: the
+ * officer who submitted an application with no guarantor could not ask the
+ * system to undo it, and registered a duplicate client instead.
+ *
+ * Either capability gets through this door; `loans_guard_transition` decides
+ * which of the two the caller actually is, against the `submitted_by` it
+ * stamped itself. That split is deliberate — an action cannot be the authority
+ * on whose submission this was, because it would be reading a column anybody
+ * can ask it to read.
+ */
 export async function returnLoanToDraftAction(
   _previous: ActionResult | undefined,
   formData: FormData,
 ): Promise<ActionResult> {
   try {
-    await requirePermission('loans:approve');
+    await requireAnyPermission(['loans:approve', 'loans:submit']);
   } catch (error) {
     return { ok: false, message: toPublicError(error).message };
   }
@@ -585,7 +601,11 @@ export async function returnLoanToDraftAction(
   revalidatePath(`${ROUTES.loans}/${parsed.data.loanId}`);
   revalidatePath(ROUTES.loans);
 
-  return { ok: true, message: 'The loan has been returned for correction.' };
+  // One sentence for both, because the action does not know which of the two
+  // callers it served and must not guess: the database decided that, and a
+  // message claiming "returned for correction" to somebody who withdrew their
+  // own submission would be the screen inventing a review that never happened.
+  return { ok: true, message: 'The application has been returned to draft.' };
 }
 
 /**

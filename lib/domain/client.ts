@@ -115,6 +115,61 @@ export const SEX_LABELS: Readonly<Record<Sex, string>> = {
 };
 
 // ---------------------------------------------------------------------------
+// The six details a loan requires
+// ---------------------------------------------------------------------------
+
+/**
+ * The six details `clients.profile_incomplete` is generated from.
+ *
+ * `column` is what the row carries, `field` is what
+ * `public.client_missing_details` reports and what the refusal from
+ * `loans_require_complete_client_profile` lists, and `label` is what a member
+ * of staff calls it. All three are needed, and they live together because
+ * four places have to agree about them: the data layer that derives the
+ * missing list, the action that decides which schema a submission is held to,
+ * the form that stops marking them required, and the banners that say what is
+ * outstanding. A reader who meets the database's refusal and the screen's list
+ * has to recognise them as the same six.
+ *
+ * Deliberately not derived from the generated column: PostgreSQL will not
+ * report which term of a boolean expression was true, so the list is stated
+ * once here and asserted against the database in
+ * `tests/db/application-recovery.test.ts`.
+ */
+export const PROFILE_DETAILS = [
+  { column: 'phone', field: 'phone', label: 'phone number' },
+  { column: 'sex', field: 'sex', label: 'sex' },
+  { column: 'date_of_birth', field: 'dateOfBirth', label: 'date of birth' },
+  { column: 'occupation', field: 'occupation', label: 'occupation' },
+  { column: 'village_area', field: 'villageArea', label: 'village or area' },
+  { column: 'district', field: 'district', label: 'district' },
+] as const;
+
+/** How many there are, for a sentence that says "all six". */
+export const PROFILE_DETAIL_COUNT = PROFILE_DETAILS.length;
+
+/**
+ * What to call a missing detail, by the name the database reports it under.
+ *
+ * Falls back to the name itself rather than rendering nothing, so a field
+ * added to the generated column before it is added here still reads as
+ * something.
+ */
+export function profileDetailLabel(field: string): string {
+  return PROFILE_DETAILS.find((detail) => detail.field === field)?.label ?? field;
+}
+
+/** The missing details as one phrase: "sex, date of birth and occupation". */
+export function describeMissingDetails(fields: readonly string[]): string {
+  const labels = fields.map(profileDetailLabel);
+
+  if (labels.length === 0) return '';
+  if (labels.length === 1) return labels[0]!;
+
+  return `${labels.slice(0, -1).join(', ')} and ${labels[labels.length - 1]!}`;
+}
+
+// ---------------------------------------------------------------------------
 // Where they live
 // ---------------------------------------------------------------------------
 

@@ -36,6 +36,7 @@ import { redirect } from 'next/navigation';
 import { ROUTES } from '@/config/app';
 import { requirePermission } from '@/lib/auth/context';
 import { mapDatabaseError } from '@/lib/db-errors';
+import { PROFILE_DETAILS, describeMissingDetails } from '@/lib/domain/client';
 import { toPublicError } from '@/lib/errors';
 import { logger } from '@/lib/logger';
 import { CLIENT_NOTICE_LOGIN_FAILED } from '@/lib/clients/portal-account-state';
@@ -54,6 +55,7 @@ import {
   retractRemarkSchema,
   updateClientIdentitySchema,
   updateClientSchema,
+  updateIncompleteClientSchema,
 } from '@/lib/validation/client';
 import { describeFieldErrors, parseSafely } from '@/lib/validation/validate';
 import type { ActionResult } from '@/lib/auth/actions';
@@ -337,8 +339,38 @@ export async function updateClientAction(
     return { ok: false, message: toPublicError(error).message };
   }
 
-  const parsed = parseSafely(updateClientSchema, {
-    clientId: formData.get('clientId'),
+  const clientId = formData.get('clientId');
+  const supabase = await createSupabaseServerClient();
+
+  /*
+    Which rules this submission is held to depends on the client's **current**
+    state, read here and not taken from the form.
+
+    A client whose profile is already incomplete may be completed a piece at a
+    time: forty-one of the borrowers carried in from the paper register are in
+    that state, `loans_require_complete_client_profile` refuses each of them a
+    new loan until all six fields are present, and a form that demanded all six
+    in one submission meant a staff member who had found the phone number but
+    not the date of birth could save nothing. Nothing is what got saved.
+
+    A client whose profile is complete is held to the full rules, because
+    relaxing them for everybody would let an officer blank a field and quietly
+    make a borrower unable to borrow. And even on the lenient path, a field
+    that currently holds a value may not be emptied — checked below. Partial
+    completion adds what is known; it never removes what is recorded.
+  */
+  const { data: current } = await supabase
+    .from('clients')
+    .select(
+      'profile_incomplete, phone, sex, date_of_birth, occupation, village_area, district',
+    )
+    .eq('id', typeof clientId === 'string' ? clientId : '')
+    .maybeSingle();
+
+  const completingProfile = current?.profile_incomplete === true;
+
+  const submitted = {
+    clientId,
     fullName: formData.get('fullName'),
     sex: formData.get('sex'),
     dateOfBirth: formData.get('dateOfBirth'),
@@ -349,7 +381,11 @@ export async function updateClientAction(
     villageArea: formData.get('villageArea'),
     district: formData.get('district'),
     notes: formData.get('notes'),
-  });
+  };
+
+  const parsed = completingProfile
+    ? parseSafely(updateIncompleteClientSchema, submitted)
+    : parseSafely(updateClientSchema, submitted);
 
   if (!parsed.success) {
     return {
@@ -360,7 +396,33 @@ export async function updateClientAction(
   }
 
   const input = parsed.data;
-  const supabase = await createSupabaseServerClient();
+
+  if (completingProfile && current !== null && current !== undefined) {
+    // Nothing recorded may be unrecorded by the lenient path.
+    const row = current as unknown as Record<string, unknown>;
+    const submittedByColumn: Record<string, unknown> = {
+      phone: input.phone,
+      sex: input.sex,
+      date_of_birth: input.dateOfBirth,
+      occupation: input.occupation,
+      village_area: input.villageArea,
+      district: input.district,
+    };
+
+    const emptied = PROFILE_DETAILS.filter(
+      (detail) =>
+        row[detail.column] !== null && submittedByColumn[detail.column] === null,
+    );
+
+    if (emptied.length > 0) {
+      return {
+        ok: false,
+        message: `This profile is being completed, so a detail already on it cannot be removed. Put back the ${describeMissingDetails(
+          emptied.map((detail) => detail.field),
+        )}.`,
+      };
+    }
+  }
 
   // An explicit column list. Note the absence of `client_number`, `status`,
   // `profile_id` and `photo_path` — each has its own operation and capability,
@@ -389,7 +451,42 @@ export async function updateClientAction(
   revalidatePath(`${ROUTES.clients}/${input.clientId}`, 'layout');
   revalidatePath(ROUTES.clients);
 
-  return { ok: true, message: 'The client record has been updated.' };
+  if (!completingProfile) {
+    return { ok: true, message: 'The client record has been updated.' };
+  }
+
+  /*
+    On the completion path the useful sentence is not "saved" — it is whether
+    this borrower can now be given a loan.
+
+    `loans_require_complete_client_profile` refuses a new loan while any of the
+    six is missing, and until now a staff member had no way to find out how
+    close they were except by trying to raise a loan and reading the refusal.
+    Computed from what was written rather than re-read, so the answer is about
+    this submission.
+  */
+  const written: Record<string, unknown> = {
+    phone: input.phone,
+    sex: input.sex,
+    date_of_birth: input.dateOfBirth,
+    occupation: input.occupation,
+    village_area: input.villageArea,
+    district: input.district,
+  };
+
+  const stillMissing = PROFILE_DETAILS.filter(
+    (detail) => written[detail.column] === null,
+  );
+
+  return {
+    ok: true,
+    message:
+      stillMissing.length === 0
+        ? 'The client record has been updated. The profile is now complete, so this borrower can be given a new loan.'
+        : `The client record has been updated. Still needed before a new loan can be issued: ${describeMissingDetails(
+            stillMissing.map((detail) => detail.field),
+          )}. Repayments on existing loans are unaffected.`,
+  };
 }
 
 /** Correct a client's National Identification Number. Requires reading it. */

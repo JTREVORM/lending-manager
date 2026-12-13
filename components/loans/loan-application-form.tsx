@@ -72,11 +72,14 @@ import {
 } from '@/lib/loans/application-policy';
 import { submitLoanApplicationAction } from '@/lib/loans/application-submission';
 import { can, type RoleKey } from '@/lib/permissions';
-import type {
-  ClientOption,
-  FrequencyOption,
-  LoanFormSettings,
-  ProductOption,
+import {
+  clientPickerLabel,
+  describeGuarantorRequirement,
+  effectiveMinGuarantors,
+  type ClientOption,
+  type FrequencyOption,
+  type LoanFormSettings,
+  type ProductOption,
 } from './loan-form';
 
 export function LoanApplicationForm({
@@ -186,6 +189,26 @@ export function LoanApplicationForm({
     const value = Number(cleaned);
     return Number.isSafeInteger(value) && value > 0 ? value : null;
   }, [principalText]);
+
+  /**
+   * How many guarantors this application needs before it can be submitted.
+   *
+   * The stricter of the business's floor and the product's own figure, which
+   * is the rule `validate_loan_for_approval` applies. Shown rather than the
+   * product's figure alone, because the two can differ and the one that binds
+   * is the larger — see `effectiveMinGuarantors`.
+   */
+  //
+  // `Number(...)` rather than the property itself: the React Compiler cannot
+  // see inside an imported function, so handing it a value read straight off
+  // `product` makes it assume `product` may be mutated — and it then declines
+  // to compile the two `useMemo`s below that depend on it. A fresh primitive
+  // carries no such claim. The arithmetic is unchanged; the column is an
+  // integer.
+  const requiredGuarantors = effectiveMinGuarantors(
+    product === undefined ? undefined : Number(product.minGuarantors),
+    settings.minGuarantorsRequired,
+  );
 
   /** The periods this product offers, narrowed by the multi-month threshold. */
   const permittedTerms = useMemo(() => {
@@ -332,9 +355,7 @@ export function LoanApplicationForm({
               { value: '', label: 'Select a client…' },
               ...clients.map((item) => ({
                 value: item.id,
-                label: item.hasActiveLoan
-                  ? `${item.label} — has an active loan`
-                  : item.label,
+                label: clientPickerLabel(item),
               })),
             ]}
           />
@@ -564,11 +585,17 @@ export function LoanApplicationForm({
         <FormSection
           title="Guarantors"
           description={
+            /* The effective requirement, which is the stricter of the
+               business's floor and the product's own figure — the rule
+               `validate_loan_for_approval` applies. This description used to
+               read the product alone and so told staff "This product requires
+               none" on an application the business required one for. They
+               submitted it, and guarantors cannot be added after that. */
             product === undefined
               ? 'Eligibility and the signed undertaking are checked under the existing rules.'
-              : product.minGuarantors === 0
-                ? 'This product requires none. Any you add are checked under the existing rules.'
-                : `This product requires at least ${String(product.minGuarantors)}. Approval refuses an application with fewer.`
+              : requiredGuarantors === 0
+                ? 'None required. Any you add are checked under the existing rules.'
+                : `${describeGuarantorRequirement(requiredGuarantors)} — and they must be on the application before it is submitted, because guarantors cannot be added afterwards.`
           }
         >
           <FullWidth>

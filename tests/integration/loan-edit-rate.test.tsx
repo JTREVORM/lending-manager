@@ -63,6 +63,7 @@ const SETTINGS = {
   maxLoanTermMonths: 6,
   multiMonthMinAmount: 200_000,
   defaultRepaymentFrequency: 'daily',
+  minGuarantorsRequired: 1,
 };
 
 /**

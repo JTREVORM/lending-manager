@@ -49,6 +49,44 @@ export interface LoanScenario {
   readonly owner: TestUser;
 }
 
+/**
+ * A borrower as the paper register held them: three of the six details blank.
+ *
+ * In its own transaction with `app.legacy_client_import` set, because that is
+ * the flag `import_legacy_loan` sets around its own insert and
+ * `clients_guard_legacy_provenance` refuses the provenance to anybody else.
+ * The fixture stands in for the import rather than reaching past the guard.
+ */
+async function insertLegacyIncompleteClient(status: string): Promise<{ id: string }> {
+  const client = await getClient();
+
+  try {
+    await client.query('begin');
+    await client.query(`select set_config('app.legacy_client_import', 'on', true)`);
+
+    const result = await client.query<{ id: string }>(
+      `insert into public.clients
+         (full_name, sex, date_of_birth, phone, occupation, village_area, district,
+          status, status_reason, imported_from_legacy, legacy_source_reference)
+       values ('Loan Borrower', null, null, $1, null, 'Kalerwe', 'Kampala',
+               $2,
+               case when $2 in ('suspended','blacklisted') then 'fixture' else null end,
+               true, 'fixture:register')
+       returning id`,
+      [nextPhone(), status],
+    );
+
+    await client.query('commit');
+
+    return result.rows[0] as { id: string };
+  } catch (error) {
+    await client.query('rollback');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 /** An active client with one complete guarantor attached. */
 export async function createLoanScenario(options?: {
   readonly clientStatus?: string;
@@ -56,20 +94,34 @@ export async function createLoanScenario(options?: {
   readonly incompleteGuarantor?: boolean;
   /** Attach no guarantor at all. */
   readonly withoutGuarantor?: boolean;
+  /**
+   * Carry the client in from the paper register, with three of the six
+   * details it never held.
+   *
+   * `clients_registration_complete_unless_legacy` permits an incomplete
+   * profile only on an imported record, and `imported_from_legacy` is
+   * immutable once written — so a borrower in the state forty-one of the
+   * register's are in has to be created that way rather than stripped back
+   * afterwards.
+   */
+  readonly incompleteLegacyClient?: boolean;
 }): Promise<LoanScenario> {
   const secretary = await createTestUser('secretary_treasurer');
   const manager = await createTestUser('manager');
   const owner = await createTestUser('owner_admin');
 
-  const client = await queryOne<{ id: string }>(
-    `insert into public.clients
-       (full_name, sex, date_of_birth, phone, occupation, village_area, district, status,
-        status_reason)
-     values ('Loan Borrower', 'female', '1990-01-01', $1, 'Trader', 'Kalerwe', 'Kampala',
-             $2, case when $2 in ('suspended','blacklisted') then 'fixture' else null end)
-     returning id`,
-    [nextPhone(), options?.clientStatus ?? 'active'],
-  );
+  const client =
+    options?.incompleteLegacyClient === true
+      ? await insertLegacyIncompleteClient(options?.clientStatus ?? 'active')
+      : await queryOne<{ id: string }>(
+          `insert into public.clients
+             (full_name, sex, date_of_birth, phone, occupation, village_area, district, status,
+              status_reason)
+           values ('Loan Borrower', 'female', '1990-01-01', $1, 'Trader', 'Kalerwe', 'Kampala',
+                   $2, case when $2 in ('suspended','blacklisted') then 'fixture' else null end)
+           returning id`,
+          [nextPhone(), options?.clientStatus ?? 'active'],
+        );
 
   await query(`insert into public.client_identities (client_id, nin) values ($1, $2)`, [
     client.id,

@@ -28,6 +28,56 @@ export interface LoanFormSettings {
   readonly maxLoanTermMonths: number;
   readonly multiMonthMinAmount: number;
   readonly defaultRepaymentFrequency: string;
+  /**
+   * The business's floor on guarantors, which every product sits above.
+   *
+   * `validate_loan_for_approval` requires
+   * `greatest(business_settings.min_guarantors_required, product.min_guarantors)`,
+   * and these forms used to show the product's figure alone. On LN260001 the
+   * product asked for none, the business asked for one, the form said "None
+   * required by this product", and the application reached
+   * `pending_approval` with no guarantor — where guarantors can no longer be
+   * added. Showing one number and enforcing another is how an application
+   * becomes un-completable.
+   */
+  readonly minGuarantorsRequired: number;
+}
+
+/**
+ * How many guarantors this application actually needs.
+ *
+ * The stricter of the two rules, which is the one `validate_loan_for_approval`
+ * applies. Exported because three screens must agree on it, and because the
+ * number staff are shown has to be the number the database will ask for.
+ */
+export function effectiveMinGuarantors(
+  productMinGuarantors: number | undefined,
+  businessMinGuarantors: number,
+): number {
+  return Math.max(productMinGuarantors ?? 0, businessMinGuarantors);
+}
+
+/**
+ * A borrower in the picker, with whatever stands in the way of lending to them.
+ *
+ * Both reasons at once where both apply: a borrower can perfectly well have an
+ * active loan *and* an incomplete profile, and an officer told only about the
+ * first will clear it and meet the second.
+ */
+export function clientPickerLabel(client: ClientOption): string {
+  const reasons = [
+    client.hasActiveLoan ? 'has an active loan' : '',
+    client.profileIncomplete ? 'profile incomplete' : '',
+  ].filter((reason) => reason !== '');
+
+  return reasons.length === 0 ? client.label : `${client.label} — ${reasons.join(', ')}`;
+}
+
+/** The requirement in a sentence, for a form that has to say it plainly. */
+export function describeGuarantorRequirement(required: number): string {
+  if (required === 0) return 'None required';
+  if (required === 1) return 'At least one';
+  return `At least ${String(required)}`;
 }
 
 /**
@@ -67,6 +117,21 @@ export interface ClientOption {
   readonly id: string;
   readonly label: string;
   readonly hasActiveLoan: boolean;
+  /**
+   * Is a detail a new loan requires still missing from this borrower's record?
+   *
+   * `loans_require_complete_client_profile` refuses the loan — at submission,
+   * at approval and at disbursement — while any of phone, sex, date of birth,
+   * occupation, village or area and district is absent. Forty-one of the
+   * forty-eight borrowers carried in from the paper register are in that
+   * state, and the picker said nothing: an officer chose the borrower, filled
+   * in the whole application and met the refusal at the end of it.
+   *
+   * Flagged rather than hidden, on the same principle as the active-loan
+   * marker beside it. Somebody looking for a borrower needs to be told why
+   * they cannot be chosen, not to find them mysteriously absent.
+   */
+  readonly profileIncomplete: boolean;
 }
 
 export interface FrequencyOption {
@@ -365,9 +430,16 @@ export function LoanForm({
                     {formatBps(toBps(product.defaultInterestRateBps))} per month
                   </ProductFact>
                   <ProductFact label="Guarantors">
-                    {product.minGuarantors === 0
-                      ? 'None required by this product'
-                      : `At least ${String(product.minGuarantors)}`}
+                    {/* The effective requirement, not the product's own
+                        figure: the business sets a floor that every product
+                        sits above, and approval applies the stricter of the
+                        two. See `effectiveMinGuarantors`. */}
+                    {describeGuarantorRequirement(
+                      effectiveMinGuarantors(
+                        product.minGuarantors,
+                        settings.minGuarantorsRequired,
+                      ),
+                    )}
                   </ProductFact>
                   <ProductFact label="Security">
                     {product.collateralRequired ? 'Collateral required' : 'Not required'}
@@ -395,9 +467,7 @@ export function LoanForm({
                   value: client.id,
                   // Flagged rather than hidden: a staff member looking for
                   // somebody needs to know why they cannot be chosen.
-                  label: client.hasActiveLoan
-                    ? `${client.label} — has an active loan`
-                    : client.label,
+                  label: clientPickerLabel(client),
                 })),
               ]}
               error={fieldError('clientId')}

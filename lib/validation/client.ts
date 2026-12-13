@@ -243,6 +243,72 @@ export const updateClientSchema = z
 
 export type UpdateClientInput = z.infer<typeof updateClientSchema>;
 
+/** Blank becomes null; anything present is held to the full rule. */
+const asOptional = <Schema extends z.ZodType<string>>(schema: Schema) =>
+  z
+    .union([schema, z.literal('')])
+    .transform((value) => (value === '' ? null : value))
+    .nullable()
+    .optional()
+    .transform((value) => value ?? null);
+
+/**
+ * Editing a client whose profile is **already** incomplete.
+ *
+ * The six fields `profile_incomplete` is generated from — phone, sex, date of
+ * birth, occupation, village or area, district — may be left blank here. Every
+ * other rule is unchanged, and a value that *is* given is held to exactly the
+ * same standard as on the full form: a malformed phone number or an impossible
+ * date is still refused.
+ *
+ * ## Why this exists
+ *
+ * Forty-one of the forty-eight borrowers carried in from the paper register
+ * have an incomplete profile, and `loans_require_complete_client_profile`
+ * refuses a new loan to each of them until all six are present. The only form
+ * for filling them in required all six in one submission, so a staff member
+ * who had found the borrower's phone number but not their date of birth could
+ * save nothing at all. The work could not be done a piece at a time, so it was
+ * not done; one officer registered a second client record instead, which is
+ * the duplicate still in the register.
+ *
+ * ## Why it is not simply the ordinary form relaxed
+ *
+ * Because that would let an officer blank a field on a borrower whose profile
+ * is complete, and quietly make them unable to borrow. Which schema applies is
+ * decided in the action from the client's **current** state, and the action
+ * separately refuses emptying a field that holds a value. Partial completion
+ * is a way to add what is known, never a way to remove what is recorded.
+ */
+export const updateIncompleteClientSchema = z
+  .object({
+    clientId: uuidSchema,
+
+    fullName: fullNameSchema,
+    sex: asOptional(sexSchema),
+    dateOfBirth: asOptional(dateOfBirthSchema),
+
+    phone: optionalUgandanPhoneSchema,
+    alternativePhone: optionalUgandanPhoneSchema,
+
+    occupation: optionalText('Occupation', 80),
+    businessType: optionalText('Business type', 80),
+
+    villageArea: optionalText('Village or area', 80),
+    district: optionalText('District', 60),
+
+    notes: optionalText('Notes', 2000),
+  })
+  .refine(
+    (value) => value.alternativePhone === null || value.alternativePhone !== value.phone,
+    {
+      message: 'The alternative number is the same as the main number.',
+      path: ['alternativePhone'],
+    },
+  );
+
+export type UpdateIncompleteClientInput = z.infer<typeof updateIncompleteClientSchema>;
+
 /** Correcting a client's identity data. Requires `clients:view_nin`. */
 export const updateClientIdentitySchema = z.object({
   clientId: uuidSchema,
@@ -285,6 +351,23 @@ export const clientSearchSchema = z.object({
     .transform((value) => value ?? null),
   status: z
     .union([clientStatusSchema, z.literal('')])
+    .transform((value) => (value === '' ? null : value))
+    .nullable()
+    .optional()
+    .transform((value) => value ?? null),
+  /**
+   * Narrow the register to profiles a new loan cannot yet be issued against.
+   *
+   * `loans_require_complete_client_profile` refuses a new loan while any of
+   * phone, sex, date of birth, occupation, village or area and district is
+   * missing. Forty-one of the forty-eight borrowers carried in from the paper
+   * register are in that state, `public.client_incomplete_profiles` has listed
+   * them since the cutover, and no screen read it — so the only way to find
+   * out was to raise a loan and be refused at the counter. This is the filter
+   * that answers the question before a borrower is standing there.
+   */
+  profile: z
+    .union([z.literal('incomplete'), z.literal('')])
     .transform((value) => (value === '' ? null : value))
     .nullable()
     .optional()
