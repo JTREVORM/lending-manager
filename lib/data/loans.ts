@@ -207,7 +207,7 @@ const REGISTER_COLUMNS =
 const SUMMARY_COLUMNS =
   'id, loan_number, client_id, principal_amount, interest_rate_bps, loan_term_months, repayment_frequency, total_expected_repayment, status, closure_kind, created_at, proposed_disbursement_date, disbursed_at, loan_product_id, loan_products!inner(product_code, name), clients!inner(full_name, client_number, profile_incomplete)';
 
-const DETAIL_COLUMNS = `${SUMMARY_COLUMNS}, branch_id, proposed_interest_rate_bps, interest_method, total_interest, currency_code, min_loan_amount_applied, max_loan_amount_applied, grace_period_days_applied, penalty_rate_bps_applied, agreed_total_repayment, agreed_total_variance_approved_by, agreed_total_variance_at, agreed_total_variance_justification, agreed_total_variance_agreed, agreed_total_variance_calculated, submitted_at, submitted_by, approved_at, cancelled_at, cancellation_reason, review_note, notes, updated_at`;
+const DETAIL_COLUMNS = `${SUMMARY_COLUMNS}, branch_id, proposed_interest_rate_bps, interest_method, total_interest, currency_code, min_loan_amount_applied, max_loan_amount_applied, grace_period_days_applied, penalty_rate_bps_applied, agreed_total_repayment, agreed_total_variance_approved_by, agreed_total_variance_approved_at, agreed_total_variance_justification, agreed_total_variance_agreed, agreed_total_variance_calculated, submitted_at, submitted_by, approved_at, cancelled_at, cancellation_reason, review_note, notes, updated_at`;
 
 /** Pull a string out of a loosely-typed embedded relation. See lib/data/guarantors.ts. */
 function textField(fields: Record<string, unknown>, key: string): string {
@@ -422,7 +422,7 @@ export async function getLoan(loanId: string): Promise<LoanDetail | null> {
       row,
       'agreed_total_variance_approved_by',
     ),
-    agreedTotalVarianceAt: nullableText(row, 'agreed_total_variance_at'),
+    agreedTotalVarianceAt: nullableText(row, 'agreed_total_variance_approved_at'),
     agreedTotalVarianceJustification: nullableText(
       row,
       'agreed_total_variance_justification',
