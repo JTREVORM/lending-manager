@@ -92,6 +92,25 @@ the ceilings are applied to. No significant performance regression.
 Fifteen of sixteen local gates pass. One fails, and it is a financial one, which
 is why §7 is a question rather than a decision.
 
+### The same gates on CI
+
+Run `49171397380`, on `a2bf8f4`:
+
+| Job | Result |
+|---|---|
+| `database (real PostgreSQL)` | **success** |
+| `browser E2E (production build, fresh seed)` | **success** — 1,616 passed, 196 skipped |
+| `security release rehearsal (PostgreSQL 17, real Auth)` | **success** |
+| `checks, unit/integration, build` | **failure** |
+
+In the failing job, typecheck, lint, format and the 3,338 unit and integration
+tests all passed; `Money arithmetic audit` failed. Five later steps in that job
+were then **skipped**, not run: the secret scan over full history, the dependency
+audit, the production build, the no-secret-in-client-bundle grep and the browser
+bundle assertions. All five pass locally, and are recorded as such in the table
+above, but they have no CI result on this commit and should not be read as
+though they do. Clearing the money audit is what lets CI reach them.
+
 ## 5. The migrations against the live schema (R5)
 
 **Inventory.** Production holds 267 applied migrations, earliest `20261001000100`,
