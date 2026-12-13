@@ -1104,7 +1104,9 @@ describeDb('each activity is gated on the decisions that activity needs', () => 
               interest_basis, interest_method, savings_to_loan_multiplier_bps,
               qualifying_months_consecutive, savings_withdrawal_with_active_loan,
               profit_distribution_basis, medical_benefit_annual_cap,
+              medical_benefit_cap_mode, medical_benefit_year_basis,
               medical_benefit_claims_per_year, benefit_waiting_period_days,
+              benefit_qualification_basis, death_confirmations_required,
               is_enrolment_enabled, is_savings_enabled, is_member_lending_enabled,
               is_benefits_enabled, is_profit_sharing_enabled
          from public.membership_policy_versions
@@ -1137,7 +1139,11 @@ describeDb('each activity is gated on the decisions that activity needs', () => 
             ? null
             : Number(row.medical_benefit_annual_cap),
         medicalBenefitClaimsPerYear: row.medical_benefit_claims_per_year,
+        medicalBenefitCapMode: row.medical_benefit_cap_mode,
+        medicalBenefitYearBasis: row.medical_benefit_year_basis,
         benefitWaitingPeriodDays: row.benefit_waiting_period_days,
+        benefitQualificationBasis: row.benefit_qualification_basis,
+        deathConfirmationsRequired: row.death_confirmations_required,
       } as PolicyDecisionState;
 
       for (const activity of MEMBERSHIP_ACTIVITIES) {
