@@ -1030,6 +1030,139 @@ async function enrolmentPostings(clientId: string) {
   );
 }
 
+const RECORD_FEE_SQL = `select public.record_membership_fee($1, $2, 'cash', null, $3) as id`;
+
+async function commitFee(params: readonly unknown[]) {
+  return asUserCommitted(fx.secretary, [
+    { sql: 'set local role authenticated' },
+    { sql: RECORD_FEE_SQL, params },
+  ]);
+}
+
+describeDb('standalone membership fee authorization and posting', () => {
+  it('replays the same receipt only to its original authorized officer for the same payment', async () => {
+    const membership = await pendingMembership();
+    const otherMembership = await pendingMembership();
+    const key = randomUUID();
+    const attempt = [membership.id, 5000, key];
+    const posted = await commitFee(attempt);
+    expect(posted.ok, posted.message).toBe(true);
+
+    const retry = await asUser(fx.secretary, RECORD_FEE_SQL, attempt);
+    expect(retry).toMatchObject({ ok: true, rows: posted.rows });
+
+    await inRollbackTransaction(async (transaction) => {
+      await transaction.query('set local role authenticated');
+      await expect(transaction.query(RECORD_FEE_SQL, attempt)).rejects.toMatchObject({
+        code: '42501',
+      });
+    });
+
+    for (const caller of [fx.borrower, fx.owner]) {
+      const refused = await asUser(caller, RECORD_FEE_SQL, attempt);
+      expect(refused).toMatchObject({ ok: false, code: '42501', rows: [] });
+    }
+    const differentTarget = await asUser(fx.secretary, RECORD_FEE_SQL, [
+      otherMembership.id,
+      5000,
+      key,
+    ]);
+    expect(differentTarget).toMatchObject({ ok: false, code: '42501', rows: [] });
+    const differentAmount = await asUser(fx.secretary, RECORD_FEE_SQL, [
+      membership.id,
+      4000,
+      key,
+    ]);
+    expect(differentAmount).toMatchObject({ ok: false, code: 'P0001', rows: [] });
+    expect(differentAmount.message).toMatch(/different payment details/i);
+    expect(await enrolmentPostings(otherMembership.clientId)).toMatchObject({
+      fees: 0,
+      journals: 0,
+    });
+  });
+
+  it('refuses both posting and receipt replay outside the caller’s current branch', async () => {
+    const membership = await pendingMembership();
+    const unpaid = await pendingMembership();
+    const attempt = [membership.id, 5000, randomUUID()];
+    const posted = await commitFee(attempt);
+    expect(posted.ok, posted.message).toBe(true);
+
+    const branch = await queryOne<{ id: string }>(
+      `insert into public.branches (branch_code, name, location, opened_on)
+       values ('FEE-SCOPE', 'Receipt Scope Test', 'Kampala', public.business_date())
+       returning id`,
+    );
+    try {
+      await query('update public.profiles set branch_id = $1 where id = $2', [
+        branch.id,
+        fx.secretary.profileId,
+      ]);
+      const replay = await asUser(fx.secretary, RECORD_FEE_SQL, attempt);
+      const fresh = await asUser(fx.secretary, RECORD_FEE_SQL, [
+        unpaid.id,
+        5000,
+        randomUUID(),
+      ]);
+      expect(replay).toMatchObject({ ok: false, code: '42501', rows: [] });
+      expect(fresh).toMatchObject({ ok: false, code: '42501', rows: [] });
+      expect(fresh.message).toBe(replay.message);
+      expect(await enrolmentPostings(unpaid.clientId)).toMatchObject({
+        fees: 0,
+        journals: 0,
+      });
+    } finally {
+      await query('update public.profiles set branch_id = null where id = $1', [
+        fx.secretary.profileId,
+      ]);
+      await query('delete from public.branches where id = $1', [branch.id]);
+    }
+  });
+
+  it('serializes competing keys and identical retries into one receipt, journal and audit event', async () => {
+    const membership = await pendingMembership();
+    const attempt = [membership.id, 5000, randomUUID()];
+    const competingAttempt = [membership.id, 5000, randomUUID()];
+    const submissions = await inRollbackTransaction(async (transaction) => {
+      await transaction.query(
+        'select id from public.memberships where id = $1 for update',
+        [membership.id],
+      );
+      return {
+        first: commitFee(attempt),
+        retry: commitFee(attempt),
+        competing: commitFee(competingAttempt),
+      };
+    });
+    const [first, retry, competing] = await Promise.all([
+      submissions.first,
+      submissions.retry,
+      submissions.competing,
+    ]);
+    if (first.ok) {
+      expect(retry).toMatchObject({ ok: true, rows: first.rows });
+      expect(competing).toMatchObject({ ok: false, code: '23505' });
+    } else {
+      expect(first).toMatchObject({ ok: false, code: '23505' });
+      expect(retry).toMatchObject({ ok: false, code: '23505' });
+      expect(competing.ok, competing.message).toBe(true);
+    }
+    expect(await enrolmentPostings(membership.clientId)).toMatchObject({
+      fees: 1,
+      journals: 1,
+    });
+    const audit = await queryOne(
+      `select count(*)::int as recorded
+        from public.audit_log a
+        join public.membership_fee_receipts r on r.id::text = a.entity_id
+        where r.membership_id = $1 and a.action = 'membership_fee.recorded'
+          and a.actor_profile_id = $2`,
+      [membership.id, fx.secretary.profileId],
+    );
+    expect(audit).toEqual({ recorded: 1 });
+  });
+});
+
 describeDb('reviewed enrolment authorization and posting', () => {
   it('returns a committed enrolment only to its eligible original officer and client', async () => {
     const clientId = await fx.nextClient();
