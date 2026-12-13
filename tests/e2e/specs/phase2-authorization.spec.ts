@@ -677,8 +677,8 @@ async function aDraftLoan(): Promise<string> {
  *
  * So one is found if the suite has left one, and otherwise one is made the way
  * the business makes one: the new-application form, then the submit button on
- * the loan page. Both are Manager acts — `loans:create` and `loans:submit` — no
- * money moves, and nothing seeded is consumed.
+ * the loan page. The officer needs `loans:create` and `loans:submit`, and
+ * neither operation moves money or consumes a seeded loan.
  *
  * The same filling as `phase2-secretary-registration.write.spec.ts` P2-07, and
  * for the same reason: a browser test that depends on shared state it did not
@@ -735,6 +735,12 @@ async function aPendingApplication(page: Page): Promise<string> {
     )
     .not.toBe('');
 
+  // The draft can commit before the browser follows the start action's
+  // redirect. Let that navigation finish before opening the loan itself.
+  await expect(page).toHaveURL((url) => url.pathname === `/loans/${draftId}/application`);
+  await expect(
+    page.getByRole('heading', { name: 'Application', exact: true }),
+  ).toBeVisible();
   await page.goto(`/loans/${draftId}`);
   await page.getByRole('button', { name: /^submit for approval$/i }).click();
 
