@@ -278,13 +278,25 @@ jobs:
           say ""
           staff_n="$(Q "select count(*) from public.profiles")"
           # Computed and consumed in the same pipeline. Never written to a file.
+          #
+          # A profile carried a `role` column until the roles release moved a
+          # person's roles into `public.user_roles`, which lets one person hold
+          # several. Reading `profiles.role` here failed the whole preflight
+          # with `column "role" does not exist`, so the digest now folds every
+          # role a person holds, in key order, into one field. That changes the
+          # digest's value, not what it proves: §4 compares a digest this
+          # workflow took before the apply against one it takes after, so both
+          # sides are computed the same way.
           staff_h="$(psql "$DB_URL" --set=default_transaction_read_only=on -Atc \
-            "select id || '|' || coalesce(full_name,'') || '|' || coalesce(role,'')
-               from public.profiles order by id" | sha256sum | cut -d' ' -f1)"
+            "select p.id || '|' || coalesce(p.full_name,'') || '|' ||
+                    coalesce((select string_agg(ur.role_key, '+' order by ur.role_key)
+                                from public.user_roles ur
+                               where ur.profile_id = p.id), '')
+               from public.profiles p order by p.id" | sha256sum | cut -d' ' -f1)"
           say "| | |"
           say "|---|---|"
           say "| Staff and login rows | **$staff_n** |"
-          say "| SHA256 of the sorted \`id|full_name|role\` list | \`$staff_h\` |"
+          say "| SHA256 of the sorted \`id|full_name|roles\` list | \`$staff_h\` |"
           say ""
           say "Release plan §4 compares this digest after the apply. It must be identical."
           if [ "$(Q "select to_regclass('auth.users') is not null")" = "t" ]; then
