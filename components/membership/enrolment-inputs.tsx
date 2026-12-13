@@ -51,7 +51,9 @@ export function EnrolmentPageSize({
   return (
     <form className="flex items-center gap-2 text-xs" method="get">
       {children}
-      <label htmlFor="enrolment-size">Rows per page</label>
+      <label htmlFor="enrolment-size" className="shrink-0 whitespace-nowrap">
+        Rows per page
+      </label>
       <select
         id="enrolment-size"
         name="size"
