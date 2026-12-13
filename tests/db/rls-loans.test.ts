@@ -641,10 +641,16 @@ describeDb('loan row level security', () => {
         'loan_recovery_actions:SELECT',
         'loan_recovery_register:SELECT',
         'loan_recovery_status:SELECT',
+        // F1 and F2. The two correction registers: SELECT only, written by
+        // `restate_loan_agreement` and `take_on_existing_agreement` as the table
+        // owner, with UPDATE and DELETE refused by trigger as well as left
+        // ungranted. A correction to a borrower's record is history, not a draft.
+        'loan_restatements:SELECT',
         'loan_salary_details:INSERT',
         'loan_salary_details:SELECT',
         'loan_salary_details:UPDATE',
         'loan_schedules:SELECT',
+        'loan_take_ons:SELECT',
         // Phase 13. The backing for every view in the loan module: the loan,
         // its product, its collection state and its guarantor count.
         // `security_invoker` and SELECT only, like every other register here.
@@ -756,10 +762,14 @@ describeDb('loan row level security', () => {
         // DELETE outright, so there is no write grant for a policy to gate.
         'loan_recovery_actions:INSERT',
         'loan_recovery_actions:SELECT',
+        // F1 and F2. A read policy on `loans:view` and nothing else: both
+        // registers are written by their own function, as the table owner.
+        'loan_restatements:SELECT',
         'loan_salary_details:INSERT',
         'loan_salary_details:SELECT',
         'loan_salary_details:UPDATE',
         'loan_schedules:SELECT',
+        'loan_take_ons:SELECT',
         'loans:INSERT',
         'loans:SELECT',
         'loans:UPDATE',

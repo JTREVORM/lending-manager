@@ -4,6 +4,7 @@ import { inject } from 'vitest';
 import {
   deleteLegacyLoanImports,
   deleteLoanAgreedTotalVariances,
+  deleteLoanCorrectionRegisters,
   query,
   queryOne,
 } from './db';
@@ -503,6 +504,7 @@ export async function deleteTestUsers(): Promise<void> {
     // The legacy cutover register holds its loan, client and opening payment
     // with `on delete restrict`. See `deleteLegacyLoanImports`.
     await deleteLegacyLoanImports();
+    await deleteLoanCorrectionRegisters();
     await deleteLoanAgreedTotalVariances();
     await query(`delete from public.loans`);
 

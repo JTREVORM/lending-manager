@@ -523,6 +523,33 @@ export const PERMISSIONS = [
    */
   'loans:approve_total_variance',
 
+  /**
+   * Withdraw a loan record whose agreement was misstated, in favour of a
+   * corrected one. The Owner's alone.
+   *
+   * A loan's terms freeze when it leaves draft, and everything derived from
+   * them is append-only, so a misstated agreement cannot be edited: the record
+   * is withdrawn and a corrected one stands in its place, with the receivable
+   * moved between them by balanced journals. That rewrites what a borrower is
+   * recorded as owing, which is why it sits with the Owner and not with the
+   * Manager who may approve and disburse. `restate_loan_agreement` also
+   * refuses a self-restatement where another holder of this capability exists.
+   * See migration `20261213000400`.
+   */
+  'loans:restate',
+
+  /**
+   * Register a loan the business is already collecting against, with its real
+   * agreement date and its historical collections. The Owner's alone.
+   *
+   * It writes a loan straight to active, with an opening position or a
+   * recorded cash payout behind it, which no other route can do. The 2026
+   * cutover import did the same thing once, as a migration; this is the same
+   * act performed deliberately afterwards, and it carries the interest-rate
+   * ceiling the import never applied. See migration `20261213000500`.
+   */
+  'loans:take_on',
+
   // Phase 5. One capability, not a `schedules:view` / `schedules:view_all`
   // pair: a schedule is visible exactly when its loan is, and every staff
   // role that reads schedules already reads the whole loan register, so the
@@ -1382,6 +1409,8 @@ export const ROLE_PERMISSIONS: Readonly<Record<RoleKey, readonly Permission[]>> 
     'loans:cancel_draft',
     'loans:view_sensitive',
     'loans:approve_total_variance',
+    'loans:restate',
+    'loans:take_on',
 
     'schedules:view',
 

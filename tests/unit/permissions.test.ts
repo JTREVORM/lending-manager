@@ -408,6 +408,8 @@ describe('authorization matrix', () => {
     // The Owner's alone. The Manager approves loans and does not set aside
     // the figure the calculation produced.
     'loans:approve_total_variance': ['owner_admin'],
+    'loans:restate': ['owner_admin'],
+    'loans:take_on': ['owner_admin'],
 
     // Phase 5. Every staff role that reads the loan register also reads the
     // collection schedules; the borrower reaches their own through the

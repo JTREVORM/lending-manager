@@ -111,6 +111,7 @@ const GUARDED = [
   'decide_savings_withdrawal',
   'reject_agency_cash_banking',
   'reject_capital_funding',
+  'restate_loan_agreement',
   'reverse_capital_funding',
   'set_agency_float_facility',
   'sole_officer_flags_guard',

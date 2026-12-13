@@ -801,6 +801,16 @@ export const NAV_MODULES: readonly NavModule[] = [
         phase: 13,
       },
       {
+        // F1. Records withdrawn in favour of a corrected agreement. Its own
+        // entry, and not folded into Cancelled: these are loans the business
+        // did collect against, and somebody checking a correction needs to
+        // find them without knowing which borrower to look under.
+        href: canonicalDestination(`${ROUTES.loans}?stage=restated`),
+        label: 'Withdrawn and Corrected',
+        permission: 'loans:view',
+        phase: 13,
+      },
+      {
         // The product breakdown is a monthly management read; the register's
         // own link to it is `prefetch={false}` for the same reason.
         href: canonicalDestination(`${ROUTES.loans}/by-product`),

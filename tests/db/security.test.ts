@@ -348,10 +348,16 @@ describeDb('row level security', () => {
       'loan_recovery_actions:SELECT',
       'loan_recovery_register:SELECT',
       'loan_recovery_status:SELECT',
+      // F1 and F2. The two correction registers: SELECT only, written by
+      // `restate_loan_agreement` and `take_on_existing_agreement` as the table
+      // owner, with UPDATE and DELETE refused by trigger as well as left
+      // ungranted. A correction to a borrower's record is history, not a draft.
+      'loan_restatements:SELECT',
       'loan_salary_details:INSERT',
       'loan_salary_details:SELECT',
       'loan_salary_details:UPDATE',
       'loan_schedules:SELECT',
+      'loan_take_ons:SELECT',
       // Phase 13. The loan module's register. `security_invoker` and SELECT
       // only, like every other register here.
       'loan_workflow_register:SELECT',
@@ -652,10 +658,14 @@ describeDb('row level security', () => {
       // DELETE outright, so there is no write grant for a policy to gate.
       'loan_recovery_actions:INSERT',
       'loan_recovery_actions:SELECT',
+      // F1 and F2. A read policy on `loans:view` and nothing else: both
+      // registers are written by their own function, as the table owner.
+      'loan_restatements:SELECT',
       'loan_salary_details:INSERT',
       'loan_salary_details:SELECT',
       'loan_salary_details:UPDATE',
       'loan_schedules:SELECT',
+      'loan_take_ons:SELECT',
       'loans:INSERT',
       'loans:SELECT',
       'loans:UPDATE',
@@ -1739,6 +1749,10 @@ describeDb('privileged functions', () => {
       // Reads the provenance table to answer one question, asked by the
       // disbursement guard and by the ledger backfill.
       'loan_is_legacy_import',
+      // F2. Holds the invariant the one-opening-per-loan unique index used to
+      // approximate: a loan's carried-over records cannot total more than the
+      // loan. DEFINER so it reads `loans` whatever the writer may see.
+      'loan_payments_assert_carried_over_total',
       'loan_payments_assign_number',
       'loan_payments_guard_legacy_opening',
       'loan_payments_guard_mutation',
@@ -2028,6 +2042,11 @@ describeDb('privileged functions', () => {
       // `authenticated`.
       'require_savings_account_access',
       'reschedule_membership_meeting',
+      // F1. Withdraws a misstated loan record in favour of a corrected one,
+      // moving the receivable between them by balanced journals. Owner only,
+      // and refused to the officer who wrote the record where another holder
+      // of `loans:restate` exists.
+      'restate_loan_agreement',
       'return_agency_transaction',
       'reverse_agency_cash_banking',
       'reverse_agency_float_trade',
@@ -2131,6 +2150,9 @@ describeDb('privileged functions', () => {
       'submit_agency_transaction',
       'submit_benefit_claim',
       'submit_reconciliation',
+      // F2. Registers a loan the business is already collecting against, with
+      // its real agreement date and its historical collections. Owner only.
+      'take_on_existing_agreement',
       'transition_membership_to_policy',
       'update_agency_agent_line',
       'update_agency_transaction',
@@ -2618,6 +2640,7 @@ describeDb('privileged functions', () => {
       'request_savings_withdrawal',
       'require_client_portal_password_change',
       'reschedule_membership_meeting',
+      'restate_loan_agreement',
       'return_agency_transaction',
       'reverse_agency_cash_banking',
       'reverse_agency_float_trade',
@@ -2698,6 +2721,7 @@ describeDb('privileged functions', () => {
       'submit_agency_transaction',
       'submit_benefit_claim',
       'submit_reconciliation',
+      'take_on_existing_agreement',
       'transition_membership_to_policy',
       'update_agency_agent_line',
       'update_agency_transaction',

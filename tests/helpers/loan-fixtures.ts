@@ -1,6 +1,7 @@
 import {
   deleteLegacyLoanImports,
   deleteLoanAgreedTotalVariances,
+  deleteLoanCorrectionRegisters,
   getClient,
   query,
   queryOne,
@@ -24,7 +25,7 @@ import { createTestUser, type TestUser } from './auth-fixtures';
 /** Distinct phone numbers inside the fixture-cleanup prefix. */
 let counter = 0;
 
-function nextPhone(): string {
+export function nextPhone(): string {
   counter += 1;
   return `+2567000${String(80_000 + (counter % 19_000)).padStart(5, '0')}`;
 }
@@ -40,7 +41,7 @@ function nextPhone(): string {
  * in to keep the numbers distinct per worker; the format is the one the
  * `^C[MF][0-9A-Z]{12}$` check requires, twelve characters after the prefix.
  */
-function nextNin(prefix: 'CM' | 'CF'): string {
+export function nextNin(prefix: 'CM' | 'CF'): string {
   counter += 1;
   const worker = (process.pid % 60_466_176).toString(36).toUpperCase().padStart(5, '0');
   const serial = (counter % 60_466_176).toString(36).toUpperCase().padStart(5, '0');
@@ -673,6 +674,7 @@ export async function deleteTestLoans(): Promise<void> {
     // carried-over agreement would otherwise break the *next* suite's
     // teardown rather than its own. See `deleteLegacyLoanImports`.
     await deleteLegacyLoanImports();
+    await deleteLoanCorrectionRegisters();
     await deleteLoanAgreedTotalVariances();
 
     // The reversal pointer is a self-reference with `on delete restrict`, so

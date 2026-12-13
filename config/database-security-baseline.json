@@ -1215,6 +1215,15 @@
         "public_default_acl": false
       }
     },
+    "restate_loan_agreement(p_loan_id uuid, p_reason text, p_replacement_loan_id uuid)": {
+      "classification": "A",
+      "reason": "Business RPC (F1). Withdraws a loan record whose agreement was misstated, in favour of a corrected one, and moves the receivable between them with two balanced journal entries. Checks loans:restate — owner_admin alone — and requires a named actor before it reads either argument, then locks the loan, refuses any status but active or cleared, refuses a self-restatement where another holder of the capability exists (SD001), refuses a replacement belonging to another borrower or already superseding a record, and asserts inside the transaction that the corrected loan already carries everything the borrower has paid. It deletes nothing: the withdrawn record, its collections and its entries stay exactly as they were. The account the position is withdrawn against is read from how the record came onto the books, never chosen by the caller. Its refusals are driven as real roles in tests/db/loan-restatement-and-take-on.test.ts.",
+      "surface": {
+        "anon": false,
+        "authenticated": true,
+        "public_default_acl": false
+      }
+    },
     "return_agency_transaction(p_transaction_id uuid, p_reason text)": {
       "classification": "A",
       "reason": "Phase 4B agency RPC. Returns a submitted transaction to draft with a reason. Refuses a caller without agency:verify with 42501, because judging a transaction wrong is the same authority as judging it right. Moves no money.",
@@ -1704,6 +1713,15 @@
     "submit_reconciliation(p_account_id uuid, p_business_date date, p_counted_balance bigint, p_explanation text)": {
       "classification": "A",
       "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "surface": {
+        "anon": false,
+        "authenticated": true,
+        "public_default_acl": false
+      }
+    },
+    "take_on_existing_agreement(p_source_reference text, p_client_id uuid, p_agreement_date date, p_principal bigint, p_agreed_interest bigint, p_total_repayment bigint, p_daily_repayment bigint, p_funding_treatment text, p_funding_account_id uuid, p_repayments jsonb, p_supersedes_loan_id uuid, p_restatement_reason text, p_rate_authorisation text)": {
+      "classification": "A",
+      "reason": "Business RPC (F2). Registers a loan the business is already collecting against, with its real agreement date, its historical collections and an explicit funding treatment. Checks loans:take_on — owner_admin alone — and requires a named actor before it reads any argument, then takes an advisory lock on the source reference, refuses figures that do not add up, a date in the future, a collection outside the agreement or beyond what was owed, and a second take-on of the same reference with different figures; identical figures return the loan already written. It applies the product's interest ceiling in shillings, with only business_settings.agreed_total_tolerance_ugx of rounding, and a price beyond that needs loans:approve_total_variance and a recorded authorisation, checked separately. A cash payout goes through the same funds check as a disbursement, and only cash_already_paid_out posts a cash leg or an income leg. Its refusals are driven as real roles in tests/db/loan-restatement-and-take-on.test.ts.",
       "surface": {
         "anon": false,
         "authenticated": true,

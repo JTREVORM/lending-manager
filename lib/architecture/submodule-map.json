@@ -362,6 +362,18 @@
     "href": "/loans?stage=withdrawn"
   },
   {
+    "path": "/loans/restated",
+    "base": "/loans",
+    "label": "Withdrawn and Corrected",
+    "module": "Loan Management",
+    "moduleId": "loans",
+    "fixed": {
+      "stage": "restated"
+    },
+    "permission": "loans:view",
+    "href": "/loans?stage=restated"
+  },
+  {
     "path": "/audit/loans-history",
     "base": "/audit",
     "label": "Loan History",

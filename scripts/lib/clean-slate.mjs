@@ -232,6 +232,16 @@ export const TRUNCATE_TABLES = [
   // ON DELETE RESTRICT, so leaving it behind would both block the emptying
   // and leave a claim that a loan which no longer exists was imported.
   'legacy_loan_imports',
+  // The three correction registers: which loans were approved on an agreed
+  // total above what the engine calculated (F3), which records were withdrawn
+  // in favour of a corrected agreement (F1) and which existing agreements were
+  // taken on (F2). Each references `loans` ON DELETE RESTRICT, so leaving one
+  // behind would block the emptying and leave a register describing loans that
+  // no longer exist. Append-only means UPDATE and DELETE are refused; TRUNCATE
+  // is not, so unlike `audit_log` these need no exemption dance.
+  'loan_agreed_total_variances',
+  'loan_restatements',
+  'loan_take_ons',
   // --- customers and guarantors -----------------------------------------
   'clients',
   'client_identities',

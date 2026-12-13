@@ -251,6 +251,40 @@ export async function deleteLoanAgreedTotalVariances(): Promise<void> {
 }
 
 /**
+ * Clear the take-on and restatement registers, so a loan teardown can proceed.
+ *
+ * Both hold their loans with `on delete restrict` and both are append-only,
+ * and `loan_take_ons` holds the restatement it produced the same way — so
+ * they come off in that order. In production the restriction is exactly right:
+ * these two registers are the evidence of how an agreement was registered and
+ * why a record was withdrawn, and nothing deletes them. It is suspended here
+ * through the same owner-level trigger exemption every other append-only
+ * table's teardown uses, and the rules it suspends are asserted directly in
+ * `tests/db/loan-restatement-and-take-on.test.ts`.
+ */
+export async function deleteLoanCorrectionRegisters(): Promise<void> {
+  if (!hasDatabase) return;
+
+  const guards: readonly (readonly [string, string])[] = [
+    ['loan_take_ons', 'loan_take_ons_no_delete'],
+    ['loan_restatements', 'loan_restatements_no_delete'],
+  ];
+
+  for (const [table, trigger] of guards) {
+    await query(`alter table public.${table} disable trigger ${trigger}`);
+  }
+
+  try {
+    await query(`delete from public.loan_take_ons`);
+    await query(`delete from public.loan_restatements`);
+  } finally {
+    for (const [table, trigger] of guards) {
+      await query(`alter table public.${table} enable trigger ${trigger}`);
+    }
+  }
+}
+
+/**
  * Clear the legacy cutover register, so a loan teardown can proceed.
  *
  * `legacy_loan_imports` holds its loan, its client and its opening payment

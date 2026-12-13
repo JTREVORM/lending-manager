@@ -407,6 +407,11 @@ export const LOAN_STATUSES = [
   'active',
   'cleared',
   'cancelled',
+  // F1. A record whose agreement was misstated and which has been withdrawn in
+  // favour of a corrected one. Terminal, and retained in full: the record, its
+  // collections and its journal entries stay exactly as they were, because
+  // what the business did is history and the register has to go on saying it.
+  'restated',
 ] as const;
 
 export type LoanStatus = (typeof LOAN_STATUSES)[number];
@@ -424,6 +429,7 @@ export const LOAN_STATUS_LABELS: Readonly<Record<LoanStatus, string>> = {
   active: 'Active',
   cleared: 'Cleared',
   cancelled: 'Cancelled',
+  restated: 'Withdrawn and corrected',
 };
 
 export const LOAN_STATUS_DESCRIPTIONS: Readonly<Record<LoanStatus, string>> = {
@@ -433,6 +439,8 @@ export const LOAN_STATUS_DESCRIPTIONS: Readonly<Record<LoanStatus, string>> = {
   active: 'Disbursed. The borrower owes the contractual total.',
   cleared: 'Fully repaid.',
   cancelled: 'Abandoned before any money was released.',
+  restated:
+    'The agreement on this record was misstated. It has been withdrawn, and a corrected loan carries the borrower’s position.',
 };
 
 /**
@@ -453,9 +461,14 @@ export const LOAN_TRANSITIONS: Readonly<Record<LoanStatus, readonly LoanStatus[]
   pending_approval: ['draft', 'approved', 'cancelled'],
   approved: ['active', 'cancelled'],
   // Reserved for a later phase; nothing in Phase 4 performs it.
-  active: ['cleared'],
-  cleared: [],
+  // F1. A loan being collected against, or one already repaid, can be
+  // withdrawn in favour of a corrected agreement — but only through
+  // `restate_loan_agreement`, never by writing a status. `restated` has no
+  // outgoing edges: a withdrawn record is never brought back into use.
+  active: ['cleared', 'restated'],
+  cleared: ['restated'],
   cancelled: [],
+  restated: [],
 };
 
 export function canTransition(from: LoanStatus, to: LoanStatus): boolean {
@@ -494,6 +507,7 @@ export function capabilitiesForTransition(
   // not the author's.
   if (to === 'draft') return ['loans:approve'];
   if (to === 'active') return ['loans:disburse'];
+  if (to === 'restated') return ['loans:restate'];
 
   if (to === 'cancelled') {
     // Order matters to `capabilityForTransition` below: the narrower
@@ -900,6 +914,10 @@ export const LOAN_WORKFLOW_STAGES = [
   'cleared',
   'rejected',
   'withdrawn',
+  // F1. Withdrawn in favour of a corrected agreement. Its own stage rather
+  // than folded into `withdrawn`, which means an application taken back before
+  // any money moved: this is a loan the business did collect against.
+  'restated',
 ] as const;
 
 export type LoanWorkflowStage = (typeof LOAN_WORKFLOW_STAGES)[number];
@@ -922,6 +940,7 @@ export const LOAN_WORKFLOW_LABELS: Readonly<Record<LoanWorkflowStage, string>> =
   cleared: 'Cleared loans',
   rejected: 'Rejected',
   withdrawn: 'Cancelled',
+  restated: 'Withdrawn and corrected',
 };
 
 /**
@@ -960,6 +979,8 @@ export const LOAN_WORKFLOW_DESCRIPTIONS: Readonly<Record<LoanWorkflowStage, stri
   cleared: 'Fully repaid, penalties included.',
   rejected: 'The business refused the application.',
   withdrawn: 'Taken back before any money was released.',
+  restated:
+    'The agreement was misstated. The record has been withdrawn and a corrected loan carries the borrower’s position.',
 };
 
 /**
