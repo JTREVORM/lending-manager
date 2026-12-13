@@ -155,26 +155,70 @@ against the live schema by hand before the run. What it reports:
 * Staff digest `888624f5db8fa87b52afdff7274045a1f8e34ff91e6952856e007a7d9ebd0437`,
   to be compared after any apply. No name and no id left the job.
 
-## 6. Recovery readiness (R6) — **FAILING**
+## 6. Recovery readiness (R6) — still failing, but for one reason now
 
-**There is no restorable backup of the production financial database, and no
-point-in-time recovery.**
+When this began there was no restorable backup of production and no
+point-in-time recovery. The daily schedule was commented out on 2026-11-30 for
+the duration of the manual deployment, with the workflow's own note that "the
+recovery point is whatever was last taken by hand — and today that is nothing,
+because the restore test has never passed." Its last three real runs, all
+2026-11-29, were cancelled, failed and cancelled.
 
-* The daily backup workflow's schedule was commented out on 2026-11-30 for the
-  duration of the manual deployment. Its own note says what that means: "While
-  it is off there is NO automated backup, so the recovery point is whatever was
-  last taken by hand — and today that is nothing, because the restore test has
-  never passed."
-* Its last three real runs, all 2026-11-29, were cancelled, failed and cancelled.
-* I dispatched it for a stored backup today. It refused in seconds:
-  `POLYTOS_BACKUP_PASSPHRASE`, `POLYTOS_BACKUP_REPO` and
-  `POLYTOS_BACKUP_REPO_TOKEN` are not configured, so a backup would have
-  nowhere durable to go. I cannot set repository secrets.
-* The Supabase free plan provides neither automated backup nor PITR.
+**The restore test has now passed, and finding out why it never had turned up
+two defects in the backup itself.**
 
-48 clients, 48 loans, 97 payments and 701 audit rows currently have no copy
-anywhere. That is the position before any migration, and it is the first thing
-to fix regardless of this release.
+*The first.* A stored backup refused immediately:
+`POLYTOS_BACKUP_PASSPHRASE`, `POLYTOS_BACKUP_REPO` and
+`POLYTOS_BACKUP_REPO_TOKEN` are not configured, so a backup has nowhere durable
+to go. A pipeline-only run — throwaway passphrase, nothing kept — got as far as
+the restore and failed on one line:
+
+```
+sha256sum: payload/MANIFEST.json: No such file or directory
+payload/MANIFEST.json: FAILED open or read
+```
+
+The member checksums are written from inside `backup/payload`, so each records
+`./database.dump` and the like. The manifest's own checksum was appended
+afterwards from one directory up, recording `payload/MANIFEST.json` — a path
+that does not exist when the restore test verifies from inside the unpacked
+payload. Five of six members verified clean; the dump was never the problem.
+Fixed in `c931677`.
+
+*The second, which the first was hiding.* With the path fixed the test passed
+and reported `RESTORE VERIFIED` — above a line reading
+`pg_restore: warning: errors ignored on restore: 246`. The 246 were
+`role "authenticated" does not exist` and two like it, **171 of them RLS
+policies**. `supabase db dump --role-only` emits `ALTER` and `GRANT` for the
+platform's roles but never `CREATE`, because on Supabase they always exist; on
+the bare PostgreSQL the test restores into they do not. So the restored database
+held every figure and almost none of the rules about who may read them, and the
+assertions could not tell, because they counted migrations, tables, auth tables
+and functions and never counted policies — though the backup has been recording
+`rls_policies=` in `row-counts.txt` all along.
+
+Fixed in `a5a5d2c`: the restore target creates the four platform roles before
+replaying `roles.sql`, and the gate now asserts the restored policy count
+against the dumped one. Run `49167410345`:
+
+```
+migrations:    restored=267  dumped=267
+public tables: restored=106  dumped=106
+RLS policies:  restored=152  dumped=152
+auth tables restored: 27
+public functions restored: 514
+RESTORE VERIFIED from the encrypted backup alone.
+```
+
+No errors ignored. The pipeline is proven end to end against live production
+data: dump, Storage files, manifest, checksums, GPG on the runner, decrypt,
+verify, restore.
+
+**What is still failing.** Nothing is stored. Until the three secrets exist,
+48 clients, 48 loans, 97 payments and 701 audit rows have no copy anywhere.
+Setting them and dispatching once gives a real, verified recovery point; the
+Supabase free plan provides neither automated backup nor PITR, so this workflow
+is the whole of it.
 
 ## 7. The money audit (R4) — **FAILING**
 
@@ -213,7 +257,7 @@ reason the `numeric` cast is there in the first place.
 | Run all mandatory CI checks | 15 of 16 pass; `audit:money` fails |
 | Rehearse the six against the production schema | done, exact fingerprint match |
 | Confirm migration compatibility | confirmed |
-| Confirm database recovery readiness | **fails: no backup, no PITR** |
+| Confirm database recovery readiness | **fails: the pipeline is now proven, but nothing is stored** |
 | Apply the migrations, merge into main | **not done — two mandatory gates are red** |
 | Verify production, reconcile the book | not reached |
 
@@ -225,10 +269,10 @@ workflows for them exist and sit unused until they are authorised separately.
 ## 9. What would clear the two
 
 1. **Recovery.** Set `POLYTOS_BACKUP_PASSPHRASE`, `POLYTOS_BACKUP_REPO` and
-   `POLYTOS_BACKUP_REPO_TOKEN` in the repository's Actions secrets, then run the
-   backup workflow once and let its restore test pass. That gives a recovery
-   point before anything is applied. Uncommenting the two schedule lines keeps
-   it under 24 hours from then on.
+   `POLYTOS_BACKUP_REPO_TOKEN` in the repository's Actions secrets, then dispatch
+   the backup workflow once. The restore test now passes, so that one run gives a
+   verified recovery point before anything is applied. Uncommenting the two
+   schedule lines keeps it under 24 hours from then on.
 2. **The money audit.** Approve the ten register entries in the file named in
    §7, or say which of the ten you would rather see rewritten in integer
    arithmetic instead.
