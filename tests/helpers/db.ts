@@ -219,3 +219,36 @@ export async function confirmRecordedReceipts(): Promise<void> {
       where state = 'pending'`,
   );
 }
+
+/**
+ * Clear the legacy cutover register, so a loan teardown can proceed.
+ *
+ * `legacy_loan_imports` holds its loan, its client and its opening payment
+ * with `on delete restrict`, and is append-only: both a DELETE and an UPDATE
+ * are refused by `reject_mutation()`. In production that is exactly right —
+ * the register is the evidence of what was carried in from paper, and nothing
+ * deletes it — so the restriction is suspended here through the same
+ * owner-level trigger exemption every other append-only table's teardown
+ * uses.
+ *
+ * Called from `deleteTestLoans` and `deleteTestUsers` rather than from the
+ * suites that import a legacy loan, because the row they leave behind does
+ * not break *their* teardown; it breaks the next suite's, with a foreign-key
+ * refusal a long way from its cause.
+ *
+ * A no-op on a database that holds no imports, which is almost every run.
+ */
+export async function deleteLegacyLoanImports(): Promise<void> {
+  if (!hasDatabase) return;
+
+  await query(
+    `alter table public.legacy_loan_imports disable trigger legacy_loan_imports_no_delete`,
+  );
+  try {
+    await query(`delete from public.legacy_loan_imports`);
+  } finally {
+    await query(
+      `alter table public.legacy_loan_imports enable trigger legacy_loan_imports_no_delete`,
+    );
+  }
+}

@@ -1,4 +1,4 @@
-import { getClient, query, queryOne } from './db';
+import { deleteLegacyLoanImports, getClient, query, queryOne } from './db';
 import { createTestUser, type TestUser } from './auth-fixtures';
 
 /**
@@ -610,6 +610,12 @@ export async function deleteTestLoans(): Promise<void> {
   }
 
   try {
+    // The legacy cutover register first. It holds the loan, the client and the
+    // opening payment with `on delete restrict`, so a suite that imported a
+    // carried-over agreement would otherwise break the *next* suite's
+    // teardown rather than its own. See `deleteLegacyLoanImports`.
+    await deleteLegacyLoanImports();
+
     // The reversal pointer is a self-reference with `on delete restrict`, so
     // an entry and the contra entry that cancels it cannot both go in one
     // statement. Unstamping first is why `journal_entries_guard_update` is
