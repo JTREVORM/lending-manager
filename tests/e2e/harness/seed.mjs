@@ -839,6 +839,16 @@ await payOnSchedule(loans.repeat, {
     [clients[8].id],
   );
   loans.pending = { loanId: pending[0].id };
+
+  // F5 (20261213000200) refuses a submission that would produce an application
+  // nobody can ever approve: `loans_guard_transition` now counts the loan's
+  // guarantors at submission, not only at approval. The seed submitted this
+  // one with none and the stack would not come up. Attaching them here is what
+  // the application screen does, and it is the rule working rather than a rule
+  // in the way — a pending loan with no guarantor could never have been
+  // approved either, and the screen it feeds would have been a dead end.
+  await attachGuarantors(loans.pending.loanId, clients[8].id);
+
   await asUser(
     secretary,
     `update public.loans set status = 'pending_approval' where id = $1`,
