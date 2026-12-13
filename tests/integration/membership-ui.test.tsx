@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { ClientMembershipPanel } from '@/components/membership/client-membership-panel';
@@ -528,11 +528,11 @@ describe('membership enrolment', () => {
       target: { value: witness.profileId },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
-    fireEvent.click(screen.getByRole('button', { name: /Enrol and collect/ }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Enrol and collect/ }));
+    });
 
-    expect(
-      await screen.findByRole('button', { name: 'Reload current policy' }),
-    ).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Reload current policy' })).toBeVisible();
     expect(screen.getByRole('alert')).toHaveTextContent(/review the updated amounts/i);
     expect(
       screen.queryByRole('button', { name: /Enrol and collect|Continue/ }),
