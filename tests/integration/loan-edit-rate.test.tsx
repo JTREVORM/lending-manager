@@ -64,6 +64,7 @@ const SETTINGS = {
   multiMonthMinAmount: 200_000,
   defaultRepaymentFrequency: 'daily',
   minGuarantorsRequired: 1,
+  agreedTotalToleranceUgx: 0,
 };
 
 /**

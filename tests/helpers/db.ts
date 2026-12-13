@@ -221,6 +221,36 @@ export async function confirmRecordedReceipts(): Promise<void> {
 }
 
 /**
+ * Clear the agreed-total register, so a loan can be torn down.
+ *
+ * `loan_agreed_total_variances` holds its loan with `on delete restrict` and
+ * is append-only, for the same reason the legacy register is: the figures a
+ * loan was approved against are evidence. The same owner-level trigger
+ * exemption applies, and for the same reason — a row left behind breaks the
+ * *next* suite's teardown with a foreign-key refusal a long way from its
+ * cause.
+ *
+ * A no-op on a database where no loan carried an agreed total, which is
+ * almost every run.
+ */
+export async function deleteLoanAgreedTotalVariances(): Promise<void> {
+  if (!hasDatabase) return;
+
+  await query(
+    `alter table public.loan_agreed_total_variances
+       disable trigger loan_agreed_total_variances_no_delete`,
+  );
+  try {
+    await query(`delete from public.loan_agreed_total_variances`);
+  } finally {
+    await query(
+      `alter table public.loan_agreed_total_variances
+         enable trigger loan_agreed_total_variances_no_delete`,
+    );
+  }
+}
+
+/**
  * Clear the legacy cutover register, so a loan teardown can proceed.
  *
  * `legacy_loan_imports` holds its loan, its client and its opening payment

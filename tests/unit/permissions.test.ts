@@ -405,6 +405,9 @@ describe('authorization matrix', () => {
     'loans:cancel': ['owner_admin'],
     'loans:cancel_draft': ['secretary_treasurer', 'manager', 'owner_admin'],
     'loans:view_sensitive': ['manager', 'owner_admin'],
+    // The Owner's alone. The Manager approves loans and does not set aside
+    // the figure the calculation produced.
+    'loans:approve_total_variance': ['owner_admin'],
 
     // Phase 5. Every staff role that reads the loan register also reads the
     // collection schedules; the borrower reaches their own through the

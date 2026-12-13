@@ -1,4 +1,10 @@
-import { deleteLegacyLoanImports, getClient, query, queryOne } from './db';
+import {
+  deleteLegacyLoanImports,
+  deleteLoanAgreedTotalVariances,
+  getClient,
+  query,
+  queryOne,
+} from './db';
 import { createTestUser, type TestUser } from './auth-fixtures';
 
 /**
@@ -667,6 +673,7 @@ export async function deleteTestLoans(): Promise<void> {
     // carried-over agreement would otherwise break the *next* suite's
     // teardown rather than its own. See `deleteLegacyLoanImports`.
     await deleteLegacyLoanImports();
+    await deleteLoanAgreedTotalVariances();
 
     // The reversal pointer is a self-reference with `on delete restrict`, so
     // an entry and the contra entry that cancels it cannot both go in one

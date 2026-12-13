@@ -1931,6 +1931,7 @@ export type Database = {
           allow_client_as_guarantor: boolean;
           guarantor_min_age_years: number;
           guarantor_max_active_loans: number;
+          agreed_total_tolerance_ugx: number;
         };
         Insert: {
           id?: number;
@@ -1952,6 +1953,7 @@ export type Database = {
           allow_client_as_guarantor?: boolean;
           guarantor_min_age_years?: number;
           guarantor_max_active_loans?: number;
+          agreed_total_tolerance_ugx?: number;
         };
         Update: {
           id?: number;
@@ -1973,6 +1975,7 @@ export type Database = {
           allow_client_as_guarantor?: boolean;
           guarantor_min_age_years?: number;
           guarantor_max_active_loans?: number;
+          agreed_total_tolerance_ugx?: number;
         };
         Relationships: [];
       };
@@ -2384,6 +2387,72 @@ export type Database = {
         Relationships: [];
       };
 
+      loan_agreed_total_variances: {
+        Row: {
+          id: string;
+          loan_id: string;
+          loan_number: string;
+          principal_amount: number;
+          loan_term_months: number;
+          interest_rate_bps: number;
+          interest_method: string;
+          interest_basis: string | null;
+          calculated_total: number;
+          agreed_total: number;
+          difference: number;
+          tolerance_applied: number;
+          within_tolerance: boolean;
+          approved_by: string | null;
+          approved_at: string | null;
+          justification: string | null;
+          recorded_at: string;
+          recorded_by: string | null;
+          recorded_by_label: string;
+        };
+        Insert: {
+          id?: string;
+          loan_id: string;
+          loan_number: string;
+          principal_amount: number;
+          loan_term_months: number;
+          interest_rate_bps: number;
+          interest_method: string;
+          interest_basis?: string | null;
+          calculated_total: number;
+          agreed_total: number;
+          difference: number;
+          tolerance_applied: number;
+          within_tolerance: boolean;
+          approved_by?: string | null;
+          approved_at?: string | null;
+          justification?: string | null;
+          recorded_at?: string;
+          recorded_by?: string | null;
+          recorded_by_label: string;
+        };
+        Update: {
+          id?: string;
+          loan_id?: string;
+          loan_number?: string;
+          principal_amount?: number;
+          loan_term_months?: number;
+          interest_rate_bps?: number;
+          interest_method?: string;
+          interest_basis?: string | null;
+          calculated_total?: number;
+          agreed_total?: number;
+          difference?: number;
+          tolerance_applied?: number;
+          within_tolerance?: boolean;
+          approved_by?: string | null;
+          approved_at?: string | null;
+          justification?: string | null;
+          recorded_at?: string;
+          recorded_by?: string | null;
+          recorded_by_label?: string;
+        };
+        Relationships: [];
+      };
       loan_client_snapshots: {
         Row: {
           loan_id: string;
@@ -3282,6 +3351,12 @@ export type Database = {
           grace_period_days_applied: number;
           penalty_rate_bps_applied: number;
           proposed_disbursement_date: string;
+          agreed_total_repayment: number | null;
+          agreed_total_variance_approved_by: string | null;
+          agreed_total_variance_approved_at: string | null;
+          agreed_total_variance_justification: string | null;
+          agreed_total_variance_agreed: number | null;
+          agreed_total_variance_calculated: number | null;
           status: string;
           submitted_at: string | null;
           submitted_by: string | null;
@@ -3328,6 +3403,12 @@ export type Database = {
           grace_period_days_applied: number;
           penalty_rate_bps_applied: number;
           proposed_disbursement_date: string;
+          agreed_total_repayment?: number | null;
+          agreed_total_variance_approved_by?: string | null;
+          agreed_total_variance_approved_at?: string | null;
+          agreed_total_variance_justification?: string | null;
+          agreed_total_variance_agreed?: number | null;
+          agreed_total_variance_calculated?: number | null;
           status?: string;
           submitted_at?: string | null;
           submitted_by?: string | null;
@@ -3364,6 +3445,12 @@ export type Database = {
           grace_period_days_applied?: number;
           penalty_rate_bps_applied?: number;
           proposed_disbursement_date?: string;
+          agreed_total_repayment?: number | null;
+          agreed_total_variance_approved_by?: string | null;
+          agreed_total_variance_approved_at?: string | null;
+          agreed_total_variance_justification?: string | null;
+          agreed_total_variance_agreed?: number | null;
+          agreed_total_variance_calculated?: number | null;
           status?: string;
           submitted_at?: string | null;
           submitted_by?: string | null;
@@ -11181,6 +11268,14 @@ export type Database = {
       approve_loan: {
         Args: { p_loan_id: string };
         Returns: string;
+      };
+      approve_loan_total_variance: {
+        Args: { p_loan_id: string; p_justification: string };
+        Returns: string;
+      };
+      loan_calculated_total_repayment: {
+        Args: { p_loan_id: string };
+        Returns: number;
       };
       payment_business_date: {
         Args: { p_received_at: string };

@@ -56,6 +56,11 @@ const FALLBACK_SETTINGS: LoanFormSettings = {
   // tell a staff member none is needed. Telling them none is needed is the
   // defect this field exists to close.
   minGuarantorsRequired: 1,
+  // Zero, which is the conservative reading here and the opposite of the line
+  // above: a tolerance the form cannot read must not be claimed to exist, or
+  // staff would be told a difference will be accepted that `approve_loan`
+  // then sends to the Owner.
+  agreedTotalToleranceUgx: 0,
 };
 
 export async function loadLoanFormData(): Promise<LoanFormData> {
@@ -71,7 +76,7 @@ export async function loadLoanFormData(): Promise<LoanFormData> {
     supabase
       .from('business_settings')
       .select(
-        'default_monthly_interest_rate_bps, min_loan_amount, max_loan_amount, min_loan_term_months, max_loan_term_months, multi_month_min_amount, default_repayment_frequency, min_guarantors_required',
+        'default_monthly_interest_rate_bps, min_loan_amount, max_loan_amount, min_loan_term_months, max_loan_term_months, multi_month_min_amount, default_repayment_frequency, min_guarantors_required, agreed_total_tolerance_ugx',
       )
       .eq('id', 1)
       .maybeSingle(),
@@ -119,6 +124,7 @@ export async function loadLoanFormData(): Promise<LoanFormData> {
           multiMonthMinAmount: row.multi_month_min_amount,
           defaultRepaymentFrequency: row.default_repayment_frequency,
           minGuarantorsRequired: row.min_guarantors_required,
+          agreedTotalToleranceUgx: row.agreed_total_tolerance_ugx,
         };
 
   const withActiveLoan = new Set(

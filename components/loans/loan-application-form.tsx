@@ -55,6 +55,7 @@ import type {
   RegisteredGuarantorCandidate,
 } from '@/lib/data/loan-application';
 import { describeGuarantorIneligibility } from '@/lib/domain/guarantor';
+import { agreedTotalDifference } from '@/lib/domain/loan';
 import { loadRegisteredGuarantorOptions } from '@/lib/loans/guarantor-options';
 import {
   COLLATERAL_ITEM_TYPES,
@@ -76,6 +77,7 @@ import {
   clientPickerLabel,
   describeGuarantorRequirement,
   effectiveMinGuarantors,
+  parseWholeAmount,
   type ClientOption,
   type FrequencyOption,
   type LoanFormSettings,
@@ -127,6 +129,9 @@ export function LoanApplicationForm({
   const [productId, setProductId] = useState(initial?.id ?? '');
   const [borrowerId, setBorrowerId] = useState('');
   const [principalText, setPrincipalText] = useState('');
+  // The round figure written on the agreement, where there is one. Blank on
+  // almost every application; blank means "use the calculation".
+  const [agreedTotalText, setAgreedTotalText] = useState('');
   const [termText, setTermText] = useState('1');
   const [rateText, setRateText] = useState('');
   const [date, setDate] = useState('');
@@ -183,12 +188,7 @@ export function LoanApplicationForm({
 
   const product = products.find((item) => item.id === productId);
 
-  const principal = useMemo(() => {
-    const cleaned = principalText.replace(/[\s,]/g, '');
-    if (!/^\d+$/.test(cleaned)) return null;
-    const value = Number(cleaned);
-    return Number.isSafeInteger(value) && value > 0 ? value : null;
-  }, [principalText]);
+  const principal = useMemo(() => parseWholeAmount(principalText), [principalText]);
 
   /**
    * How many guarantors this application needs before it can be submitted.
@@ -297,6 +297,20 @@ export function LoanApplicationForm({
     (!Number.isInteger(rateBps) ||
       rateBps < product.minInterestRateBps ||
       rateBps > product.maxInterestRateBps);
+
+  /*
+    The agreed total against the calculation.
+
+    `Number(...)` on the tolerance for the same reason the guarantor minimum
+    is wrapped below: a bare property read of `settings` inside an argument to
+    an imported function makes the React Compiler give up memoizing the
+    `useMemo` above it. A fresh primitive carries no aliasing claim.
+  */
+  const agreedDifference = agreedTotalDifference({
+    calculatedTotal: preview === null ? null : preview.totalExpectedRepayment,
+    agreedTotal: parseWholeAmount(agreedTotalText),
+    toleranceUgx: Number(settings.agreedTotalToleranceUgx),
+  });
 
   const approvesOnSubmission = shouldApproveOnSubmission(roles);
   const saved = state?.loanId !== undefined && state.ok !== false;
@@ -442,6 +456,31 @@ export function LoanApplicationForm({
               label: item.label,
             }))}
           />
+
+          <Field
+            label="Total agreed with the borrower"
+            name="agreedTotalRepayment"
+            inputMode="numeric"
+            value={agreedTotalText}
+            onChange={(event) => {
+              setAgreedTotalText(event.target.value);
+            }}
+            hint="Optional. Only where a round figure was written on the agreement. Leave blank to use the calculation."
+            error={fieldError('agreedTotalRepayment')}
+          />
+
+          {agreedDifference !== null && agreedDifference.difference !== 0 ? (
+            <FullWidth>
+              <Alert tone={agreedDifference.withinTolerance ? 'info' : 'warning'}>
+                The agreed total is{' '}
+                <Money amount={toUgx(Math.abs(agreedDifference.difference))} />{' '}
+                {agreedDifference.difference > 0 ? 'more' : 'less'} than the calculation.{' '}
+                {agreedDifference.withinTolerance
+                  ? `That is inside the ${formatUgx(toUgx(Number(settings.agreedTotalToleranceUgx)))} the business accepts, and approval will apply it to the final month.`
+                  : `That is beyond the ${formatUgx(toUgx(Number(settings.agreedTotalToleranceUgx)))} the business accepts, so the Owner must approve the difference and say why before this loan can be approved.`}
+              </Alert>
+            </FullWidth>
+          ) : null}
 
           <Field
             label="Intended disbursement date"

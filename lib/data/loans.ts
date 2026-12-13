@@ -108,6 +108,31 @@ export interface LoanDetail extends LoanSummary {
    * joins, so it costs nothing extra.
    */
   readonly clientProfileIncomplete: boolean;
+  /**
+   * The total the borrower was actually told they would repay, where it was
+   * agreed as a round figure rather than taken from the calculation.
+   *
+   * Null on every loan written the ordinary way, which is the point: the
+   * screen shows the agreed-total panel only where somebody entered one.
+   */
+  readonly agreedTotalRepayment: number | null;
+  /**
+   * The Owner's acceptance of a difference larger than the configured
+   * tolerance: who accepted it, when, why, and the two figures as they stood
+   * at that moment.
+   *
+   * All five are set together or not at all —
+   * `loans_agreed_total_variance_approval_whole` holds that — so the screen
+   * can read one of them to know whether an approval exists. The two stored
+   * figures are shown because `approve_loan` refuses an approval whose figures
+   * no longer match what it computes: if the application has been edited since,
+   * what is on the screen is what the Owner will be asked to accept again.
+   */
+  readonly agreedTotalVarianceApprovedById: string | null;
+  readonly agreedTotalVarianceAt: string | null;
+  readonly agreedTotalVarianceJustification: string | null;
+  readonly agreedTotalVarianceAgreed: number | null;
+  readonly agreedTotalVarianceCalculated: number | null;
   readonly approvedAt: string | null;
   readonly cancelledAt: string | null;
   readonly cancellationReason: string | null;
@@ -182,7 +207,7 @@ const REGISTER_COLUMNS =
 const SUMMARY_COLUMNS =
   'id, loan_number, client_id, principal_amount, interest_rate_bps, loan_term_months, repayment_frequency, total_expected_repayment, status, closure_kind, created_at, proposed_disbursement_date, disbursed_at, loan_product_id, loan_products!inner(product_code, name), clients!inner(full_name, client_number, profile_incomplete)';
 
-const DETAIL_COLUMNS = `${SUMMARY_COLUMNS}, branch_id, proposed_interest_rate_bps, interest_method, total_interest, currency_code, min_loan_amount_applied, max_loan_amount_applied, grace_period_days_applied, penalty_rate_bps_applied, submitted_at, submitted_by, approved_at, cancelled_at, cancellation_reason, review_note, notes, updated_at`;
+const DETAIL_COLUMNS = `${SUMMARY_COLUMNS}, branch_id, proposed_interest_rate_bps, interest_method, total_interest, currency_code, min_loan_amount_applied, max_loan_amount_applied, grace_period_days_applied, penalty_rate_bps_applied, agreed_total_repayment, agreed_total_variance_approved_by, agreed_total_variance_at, agreed_total_variance_justification, agreed_total_variance_agreed, agreed_total_variance_calculated, submitted_at, submitted_by, approved_at, cancelled_at, cancellation_reason, review_note, notes, updated_at`;
 
 /** Pull a string out of a loosely-typed embedded relation. See lib/data/guarantors.ts. */
 function textField(fields: Record<string, unknown>, key: string): string {
@@ -392,6 +417,21 @@ export async function getLoan(loanId: string): Promise<LoanDetail | null> {
       row.max_loan_amount_applied === null ? null : Number(row.max_loan_amount_applied),
     gracePeriodDaysApplied: Number(row.grace_period_days_applied),
     penaltyRateBpsApplied: Number(row.penalty_rate_bps_applied),
+    agreedTotalRepayment: nullableNumber(row, 'agreed_total_repayment'),
+    agreedTotalVarianceApprovedById: nullableText(
+      row,
+      'agreed_total_variance_approved_by',
+    ),
+    agreedTotalVarianceAt: nullableText(row, 'agreed_total_variance_at'),
+    agreedTotalVarianceJustification: nullableText(
+      row,
+      'agreed_total_variance_justification',
+    ),
+    agreedTotalVarianceAgreed: nullableNumber(row, 'agreed_total_variance_agreed'),
+    agreedTotalVarianceCalculated: nullableNumber(
+      row,
+      'agreed_total_variance_calculated',
+    ),
     submittedAt: nullableText(row, 'submitted_at'),
     submittedById: nullableText(row, 'submitted_by'),
     clientProfileIncomplete:
@@ -404,6 +444,91 @@ export async function getLoan(loanId: string): Promise<LoanDetail | null> {
     reviewNote: nullableText(row, 'review_note'),
     notes: nullableText(row, 'notes'),
     updatedAt: String(row.updated_at),
+  };
+}
+
+/**
+ * An agreed contractual total, with everything needed to judge it.
+ *
+ * Returned only where the loan carries one, so the screen shows the panel
+ * exactly where somebody entered a figure rather than on every loan.
+ *
+ * `calculatedTotal` comes from `loan_calculated_total_repayment`, which
+ * resolves the rate the way `approve_loan` does and is explicitly advisory:
+ * it is what the calculation says *now*, which on an application still being
+ * edited is the right thing to show. The figure that is stored is computed
+ * inside the approval transaction, and `approve_loan` refuses an Owner
+ * approval whose recorded figures no longer match what it computes — so a
+ * disagreement between this and the approval fails closed and the Owner is
+ * asked again.
+ *
+ * Null `calculatedTotal` means the engine could not price the loan as it
+ * stands (no rate resolved yet, for instance). The panel then shows the agreed
+ * figure and says the comparison is not available, rather than inventing one.
+ */
+export interface LoanAgreedTotal {
+  readonly agreedTotal: number;
+  readonly calculatedTotal: number | null;
+  readonly toleranceUgx: number;
+  readonly approval: {
+    readonly at: string;
+    readonly justification: string;
+    readonly agreedTotal: number;
+    readonly calculatedTotal: number;
+  } | null;
+}
+
+export async function getLoanAgreedTotal(
+  loan: LoanDetail,
+): Promise<LoanAgreedTotal | null> {
+  if (loan.agreedTotalRepayment === null) return null;
+
+  const supabase = await createSupabaseServerClient();
+
+  const [settingsResult, calculatedResult] = await Promise.all([
+    supabase
+      .from('business_settings')
+      .select('agreed_total_tolerance_ugx')
+      .eq('id', 1)
+      .maybeSingle(),
+    supabase.rpc('loan_calculated_total_repayment', { p_loan_id: loan.id }),
+  ]);
+
+  if (settingsResult.error !== null) {
+    logger.warn('The agreed-total tolerance could not be read.', {
+      code: settingsResult.error.code,
+    });
+  }
+
+  if (calculatedResult.error !== null) {
+    logger.warn('A loan’s calculated total could not be read.', {
+      code: calculatedResult.error.code,
+    });
+  }
+
+  const calculated = calculatedResult.data;
+
+  return {
+    agreedTotal: loan.agreedTotalRepayment,
+    calculatedTotal:
+      calculatedResult.error !== null || calculated === null ? null : Number(calculated),
+    // Zero where the setting cannot be read, which is the conservative
+    // reading: a tolerance the screen cannot confirm must not be claimed to
+    // exist, or staff would be told a difference will be accepted that
+    // `approve_loan` sends to the Owner.
+    toleranceUgx: settingsResult.data?.agreed_total_tolerance_ugx ?? 0,
+    approval:
+      loan.agreedTotalVarianceAt === null ||
+      loan.agreedTotalVarianceJustification === null ||
+      loan.agreedTotalVarianceAgreed === null ||
+      loan.agreedTotalVarianceCalculated === null
+        ? null
+        : {
+            at: loan.agreedTotalVarianceAt,
+            justification: loan.agreedTotalVarianceJustification,
+            agreedTotal: loan.agreedTotalVarianceAgreed,
+            calculatedTotal: loan.agreedTotalVarianceCalculated,
+          },
   };
 }
 

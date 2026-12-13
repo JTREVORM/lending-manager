@@ -7,6 +7,7 @@ import { notFound } from 'next/navigation';
 import { LoanBreakdownTable } from '@/components/loans/loan-breakdown-table';
 import { LoanCollateralPanel } from '@/components/loans/loan-collateral-panel';
 import { LoanGuaranteePanel } from '@/components/loans/loan-guarantee-panel';
+import { AgreedTotalPanel } from '@/components/loans/agreed-total-panel';
 import { LoanLifecyclePanel } from '@/components/loans/loan-lifecycle-panel';
 import { LoanRecoveryPanel } from '@/components/loans/loan-recovery-panel';
 import { LoanStatusBadge } from '@/components/loans/loan-status-badge';
@@ -23,6 +24,7 @@ import { contextCan } from '@/lib/auth/context';
 import { guardPermission } from '@/lib/auth/guard';
 import {
   getLoan,
+  getLoanAgreedTotal,
   getLoanClientSnapshot,
   getLoanIdentitySnapshots,
   getLoanPeriods,
@@ -204,6 +206,11 @@ export default async function LoanDetailPage({
   // null for a caller the policies refuse, so the panel's absence is a
   // database decision rather than a conditional written here.
   const memberLoan = await getMemberLoan(loanId);
+
+  // F3. Null on every loan written the ordinary way: the reader returns
+  // nothing unless somebody entered a figure agreed with the borrower, so the
+  // panel appears exactly where there is a figure to explain.
+  const agreedTotal = await getLoanAgreedTotal(loan);
 
   /*
     The accounts the money could be handed out of.
@@ -951,6 +958,22 @@ export default async function LoanDetailPage({
             actions={recoveryActions}
             canRecord={contextCan(context, 'recovery:record')}
             today={today}
+          />
+        </section>
+      ) : null}
+
+      {/* --- The agreed total, where one was entered ----------------------- */}
+      {agreedTotal !== null ? (
+        <section aria-labelledby="agreed-total-heading" className="min-w-0 space-y-3">
+          <h2 id="agreed-total-heading" className="text-text text-lg font-semibold">
+            Agreed total
+          </h2>
+
+          <AgreedTotalPanel
+            loanId={loan.id}
+            status={loan.status}
+            agreed={agreedTotal}
+            canApproveVariance={contextCan(context, 'loans:approve_total_variance')}
           />
         </section>
       ) : null}

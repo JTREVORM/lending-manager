@@ -108,6 +108,15 @@
         "public_default_acl": false
       }
     },
+    "approve_loan_total_variance(p_loan_id uuid, p_justification text)": {
+      "classification": "A",
+      "reason": "Business RPC (F3). Checks loans:approve_total_variance — owner_admin alone — and requires a named actor before it reads either argument, then refuses a loan past the application stage, an absent agreed total, a blank justification and a difference the tolerance already covers. It writes only the five approval columns and one audit row, and it buys no room on the rate: approve_loan still refuses an agreed total above what the product permits. Its refusals are driven as real roles in tests/db/agreed-total-tolerance.test.ts.",
+      "surface": {
+        "anon": false,
+        "authenticated": true,
+        "public_default_acl": false
+      }
+    },
     "approve_reconciliation(p_reconciliation_id uuid, p_notes text)": {
       "classification": "A",
       "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments — measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
@@ -579,6 +588,15 @@
     "ledger_account_balance(p_account_id uuid)": {
       "classification": "A",
       "reason": "Business RPC. The borrower probe was inconclusive because argument validation fired before any authorization check; its capability check is asserted by the domain security suite for its area.",
+      "surface": {
+        "anon": false,
+        "authenticated": true,
+        "public_default_acl": false
+      }
+    },
+    "loan_calculated_total_repayment(p_loan_id uuid)": {
+      "classification": "D",
+      "reason": "Read-only advisory arithmetic (F3): what the calculation says one named loan's total repayment would be as it stands. Writes nothing, returns a single amount and no personal data, and discloses only what the loan's own terms already say to a reader the loans policy admits — a caller who cannot see the loan learns one figure derived from the product's published rate. SECURITY DEFINER so that the figure a screen shows and the figure approve_loan computes come from one implementation rather than two that can drift.",
       "surface": {
         "anon": false,
         "authenticated": true,

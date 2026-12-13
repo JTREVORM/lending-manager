@@ -263,6 +263,10 @@ describeDb('row level security', () => {
       'legacy_loan_imports:SELECT',
       // Phase 14. Aging, SELECT only like every other derived view.
       'loan_aging:SELECT',
+      // F3. The register of agreed contractual totals. SELECT only: the rows
+      // are written by `approve_loan`, which runs as the table owner, and
+      // UPDATE and DELETE are refused by trigger as well as left ungranted.
+      'loan_agreed_total_variances:SELECT',
       'loan_application_profile:SELECT',
       // Phase 4. The snapshots and the contractual breakdown are read-only to
       // every session: they are written exclusively by `approve_loan`, which
@@ -590,6 +594,9 @@ describeDb('row level security', () => {
       // the rows are written by a definer function, and UPDATE and DELETE are
       // refused by trigger.
       'legacy_loan_imports:SELECT',
+      // F3, for the same reason. A read policy on `loans:view`, and nothing
+      // else: the rows are written by `approve_loan` as the table owner.
+      'loan_agreed_total_variances:SELECT',
       'loan_business_details:INSERT',
       'loan_business_details:SELECT',
       'loan_business_details:UPDATE',
@@ -1477,6 +1484,13 @@ describeDb('privileged functions', () => {
       'approve_benefit_claim',
       'approve_expense',
       'approve_loan',
+      // F3. The Owner's acceptance of an agreed total beyond the configured
+      // tolerance. DEFINER because it writes the five approval columns on the
+      // loan, which `loans_guard_transition` refuses to anybody writing them
+      // directly, and because it writes the audit row itself. It checks
+      // `loans:approve_total_variance` — owner_admin alone — before it reads
+      // its arguments.
+      'approve_loan_total_variance',
       'approve_reconciliation',
       'approve_transfer',
       'assert_agency_account_operator',
@@ -1708,6 +1722,12 @@ describeDb('privileged functions', () => {
       // Phase 14. Freezes a pledged item's identity once the loan is live,
       // stamps who released or realised it, and refuses a status that moves
       // backwards.
+      // F3. Advisory: what the calculation says this loan's total would be as
+      // it stands, resolved the way `approve_loan` resolves the rate. DEFINER
+      // so that the figure a screen shows and the figure approval computes
+      // come from one implementation. It writes nothing, and it answers only
+      // for a loan the caller may already read.
+      'loan_calculated_total_repayment',
       'loan_collateral_guard',
       // Phase 13. Confines a document write to a draft, stamps the uploader,
       // and keeps a stored document pointing where it was filed.
@@ -2310,6 +2330,13 @@ describeDb('privileged functions', () => {
       'approve_benefit_claim',
       'approve_expense',
       'approve_loan',
+      // F3. The Owner's acceptance of an agreed total beyond the configured
+      // tolerance. DEFINER because it writes the five approval columns on the
+      // loan, which `loans_guard_transition` refuses to anybody writing them
+      // directly, and because it writes the audit row itself. It checks
+      // `loans:approve_total_variance` — owner_admin alone — before it reads
+      // its arguments.
+      'approve_loan_total_variance',
       'approve_reconciliation',
       'approve_transfer',
       // Polytos Phase 3. Granted because a screen reads it, and safe to grant
@@ -2433,6 +2460,12 @@ describeDb('privileged functions', () => {
       'issue_membership_card',
       'issue_membership_consent_code',
       'ledger_account_balance',
+      // F3. Advisory: what the calculation says this loan's total would be as
+      // it stands, resolved the way `approve_loan` resolves the rate. DEFINER
+      // so that the figure a screen shows and the figure approval computes
+      // come from one implementation. It writes nothing, and it answers only
+      // for a loan the caller may already read.
+      'loan_calculated_total_repayment',
       'loan_collection_period_total',
       // Whether a loan was carried over, which the loan screen asks so it can
       // hide a disbursement action that would be refused anyway.

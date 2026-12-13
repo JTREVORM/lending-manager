@@ -506,6 +506,22 @@ export const PERMISSIONS = [
   'loans:documents',
   /** Read the identity snapshots captured against a loan. */
   'loans:view_sensitive',
+  /**
+   * Accept an agreed contractual total that differs from the calculated one by
+   * more than the configured tolerance, with a recorded justification.
+   *
+   * The Owner's alone, and separate from `loans:approve`, because the two are
+   * different acts. Approving a loan applies the business's rules to an
+   * application; accepting a difference beyond the tolerance *sets aside* a
+   * figure the rules produced, and the business decided that is the Owner's
+   * judgement. The Manager holds `loans:approve` and does not hold this.
+   *
+   * It buys no room on the rate. `approve_loan` still refuses an agreed total
+   * that would price the loan above what the product permits, and refuses it
+   * on this route with no tolerance slack at all. See migration
+   * `20261213000300`.
+   */
+  'loans:approve_total_variance',
 
   // Phase 5. One capability, not a `schedules:view` / `schedules:view_all`
   // pair: a schedule is visible exactly when its loan is, and every staff
@@ -1365,6 +1381,7 @@ export const ROLE_PERMISSIONS: Readonly<Record<RoleKey, readonly Permission[]>> 
     'loans:cancel',
     'loans:cancel_draft',
     'loans:view_sensitive',
+    'loans:approve_total_variance',
 
     'schedules:view',
 

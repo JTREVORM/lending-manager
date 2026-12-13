@@ -1,6 +1,12 @@
 import { randomUUID } from 'node:crypto';
 
-import { deleteLegacyLoanImports, getClient, query, queryOne } from './db';
+import {
+  deleteLegacyLoanImports,
+  deleteLoanAgreedTotalVariances,
+  getClient,
+  query,
+  queryOne,
+} from './db';
 import type { TestUser } from './auth-fixtures';
 
 /**
@@ -378,6 +384,7 @@ export async function deleteTestPayments(): Promise<void> {
     // The legacy cutover register names its opening payment with
     // `on delete restrict`, so it goes first. See `deleteLegacyLoanImports`.
     await deleteLegacyLoanImports();
+    await deleteLoanAgreedTotalVariances();
     await query(`delete from public.payment_allocations`);
     await query(`delete from public.loan_payments`);
     await query(`delete from public.loan_penalties`);

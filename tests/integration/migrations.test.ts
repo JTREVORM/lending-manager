@@ -371,6 +371,11 @@ describe('column type discipline', () => {
       // means. A `created_at` beside `imported_at` would be two columns holding
       // one value, which is how they eventually come to disagree.
       legacy_loan_imports: 'imported_at',
+      // F3. The row *is* the record that an agreed contractual total was
+      // applied to a loan, so its creation instant already has a name that
+      // says what it means. A `created_at` beside `recorded_at` would be two
+      // columns holding one value.
+      loan_agreed_total_variances: 'recorded_at',
       // Polytos Phase 1. The row *is* the record that a membership changed
       // status, so its creation instant already has a name that says what it
       // means. A `created_at` beside `occurred_at` would be two columns
@@ -568,6 +573,14 @@ describe('column type discipline', () => {
       // different figures is refused, so the row is never rewritten: UPDATE and
       // DELETE are refused by trigger and neither privilege is granted.
       'legacy_loan_imports',
+      // F3, for the same reason. The row is the evidence of which figures the
+      // business agreed, what the calculation said, which tolerance applied
+      // and who authorised a difference beyond it, at the moment the loan was
+      // approved. UPDATE and DELETE are refused by trigger and neither
+      // privilege is granted, so an `updated_at` would be a column that can
+      // never advance — and one implying the agreement could be restated
+      // here rather than through a restatement of its own.
+      'loan_agreed_total_variances',
     ]);
 
     for (const table of createdTables) {

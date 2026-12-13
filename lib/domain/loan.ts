@@ -989,3 +989,41 @@ export function permittedTermMonths(
   // would otherwise yield nothing. One month is always available.
   return terms.length > 0 ? terms : [1];
 }
+
+/**
+ * How an agreed contractual total compares with the calculated one.
+ *
+ * The business sometimes writes a round figure on the agreement — "pay back
+ * 780,000" — and the reducing-balance calculation lands a few hundred
+ * shillings either side of it. `approve_loan` accepts a difference up to
+ * `business_settings.agreed_total_tolerance_ugx` on its own, and beyond that
+ * requires the Owner's recorded approval.
+ *
+ * Pure, and exported, because four places need the same answer and must not
+ * each have their own: both loan forms, the loan page, and the tests. It
+ * describes the difference; it decides nothing. `approve_loan` applies the
+ * same comparison inside the transaction that stores the figures, and it is
+ * the one that counts.
+ */
+export interface AgreedTotalDifference {
+  /** Agreed minus calculated. Positive means the borrower was told more. */
+  readonly difference: number;
+  /** Whether the tolerance covers it, so no Owner approval is needed. */
+  readonly withinTolerance: boolean;
+}
+
+export function agreedTotalDifference({
+  calculatedTotal,
+  agreedTotal,
+  toleranceUgx,
+}: {
+  readonly calculatedTotal: number | null;
+  readonly agreedTotal: number | null;
+  readonly toleranceUgx: number;
+}): AgreedTotalDifference | null {
+  if (calculatedTotal === null || agreedTotal === null) return null;
+
+  const difference = agreedTotal - calculatedTotal;
+
+  return { difference, withinTolerance: Math.abs(difference) <= toleranceUgx };
+}
