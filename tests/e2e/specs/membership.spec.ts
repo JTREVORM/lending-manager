@@ -337,6 +337,21 @@ test.describe('the enrolment workflow', () => {
       [clientId],
     );
     await start.click();
+    await expect(
+      main.getByRole('heading', { name: 'Membership Enrolment Details' }),
+    ).toBeVisible();
+    const policy = await queryHarnessOne<{ registration_fee: string }>(
+      `select registration_fee::text
+         from public.membership_policy_versions
+        where id = public.active_membership_policy_id()`,
+    );
+    const fee = Number(policy.registration_fee);
+    await expect(
+      main
+        .locator('dt')
+        .filter({ hasText: /^Registration Fee$/ })
+        .locator('+ dd'),
+    ).toHaveText(`UGX ${fee.toLocaleString('en-UG')}`);
 
     const next = main.getByRole('button', { name: 'Continue', exact: true });
     const witness = main.getByLabel('Who witnessed it?');
@@ -372,7 +387,9 @@ test.describe('the enrolment workflow', () => {
     await expect(
       main.getByRole('heading', { name: 'Confirm this enrolment' }),
     ).toBeVisible();
-    await expect(main.getByLabel('Total to collect')).toHaveText('UGX 55,000');
+    await expect(main.getByLabel('Total to collect')).toHaveText(
+      `UGX ${(fee + 50_000).toLocaleString('en-UG')}`,
+    );
     await expect(main.locator('[aria-current="step"]')).toHaveText(/Review & Confirm/);
 
     await main.getByRole('button', { name: 'Edit details' }).click();
