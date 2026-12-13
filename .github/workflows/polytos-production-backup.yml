@@ -361,7 +361,12 @@ jobs:
               workflow_run:$run, repo_commit:$commit, row_counts:$counts,
               coverage:["public","auth","storage","supabase_migrations","roles","storage files"]}' \
             > payload/MANIFEST.json
-          sha256sum payload/MANIFEST.json >> payload/SHA256SUMS
+          # From inside the payload, so the recorded path reads `./MANIFEST.json`
+          # like every other member. Appending it from one directory up recorded
+          # `payload/MANIFEST.json`, which the restore test — which verifies from
+          # inside the unpacked payload — could not open. That one line is why
+          # the restore test had never passed; every other member verified.
+          ( cd payload && sha256sum ./MANIFEST.json >> SHA256SUMS )
           echo "--- SHA256SUMS ---"; cat payload/SHA256SUMS
 
       - name: Encrypt on the runner, before anything leaves it
