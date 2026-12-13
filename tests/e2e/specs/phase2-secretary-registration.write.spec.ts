@@ -644,14 +644,20 @@ test.describe('P2-07 — preparing a loan application', () => {
       )
       .not.toBe('');
 
-    await evidence(page, 'p2-07-draft-prepared');
-
-    await page.goto(`/loans/${draftId}`);
+    // The server action sends the counter to the application workbench. The
+    // row can commit before that navigation arrives in the browser.
+    await expect(page).toHaveURL(
+      (url) => url.pathname === `/loans/${draftId}/application`,
+    );
+    await expect(
+      page.getByRole('heading', { name: 'Application', exact: true }),
+    ).toBeVisible();
     await expectNoErrorBoundary(page);
+    await evidence(page, 'p2-07-draft-prepared');
 
     // Resuming it: the edit screen opens rather than refusing.
     await page.goto(`/loans/${draftId}/edit`);
-    await expect(page).toHaveURL(/\/loans\/[0-9a-f-]{36}\/edit/);
+    await expect(page).toHaveURL((url) => url.pathname === `/loans/${draftId}/edit`);
     await expectNoErrorBoundary(page);
 
     // Abandoning it, through the control on the loan page.

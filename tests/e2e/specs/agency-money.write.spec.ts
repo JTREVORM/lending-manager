@@ -268,6 +268,23 @@ async function recordPurchase(
   const form = tradeForm(page);
   await chooseOption(form, /what happened/i, 'We bought float');
   await chooseOption(form, /float received into/i, `Line ${line.tillName}`);
+  // Keep the purchase independent of the shared till's cash reservations.
+  // Supply any missing float-purchase funding as a balanced bank fixture.
+  const funding = await queryHarnessOne<{ id: string; available: string }>(
+    `select a.id, public.cash_account_available_balance(a.id)::text as available
+       from public.ledger_accounts a
+      join public.branches b on b.id = a.branch_id
+     where b.branch_code = $1 and a.status = 'active' and a.is_postable
+       and a.cash_kind = 'bank'
+     order by public.cash_account_available_balance(a.id) desc, a.code
+     limit 1`,
+    [line.branchCode],
+  );
+  const shortfall = BigInt(amounts.paid) - BigInt(funding.available);
+  if (shortfall > 0n) {
+    await postOpeningBalance(funding.id, shortfall, `Fixture: fund trade ${reference}`);
+  }
+  await form.getByLabel(/^paid from$/i).selectOption(funding.id);
   await form.getByLabel(/^float \(ugx\)/i).fill(String(amounts.float));
   await form.getByLabel(/^paid \(ugx\)/i).fill(String(amounts.paid));
   await form.getByLabel(/^reference/i).fill(reference);
@@ -332,6 +349,7 @@ async function buyFloat(
 
   const trade = await tradeByReference(reference);
   expect(trade.status).toBe('posted');
+  expect(trade.journal).not.toBeNull();
   return reference;
 }
 
@@ -417,6 +435,8 @@ test.describe('a suspended agent line', () => {
   test('stops new float going in and says why, and keeps what it holds', async ({
     browser,
   }) => {
+    // Five signed-in browser contexts exercise recording, posting and suspension.
+    test.setTimeout(120_000);
     const owner = await asRole(browser, 'owner');
     let line: Line;
     try {
@@ -434,16 +454,14 @@ test.describe('a suspended agent line', () => {
     try {
       await suspending.page.goto('/agency/lines');
       await expectNoErrorBoundary(suspending.page);
-      const form = suspending.page
-        .getByRole('group', { name: `Agent line Line ${line.tillName}` })
-        .getByRole('form', { name: `Suspend Line ${line.tillName}` });
+      const account = suspending.page.getByRole('group', {
+        name: `Agent line Line ${line.tillName}`,
+      });
+      const form = account.getByRole('form', { name: `Suspend Line ${line.tillName}` });
       await form.getByLabel(/^reason/i).fill('E2E: emergency suspension');
       await form.getByRole('button', { name: /suspend this line/i }).click();
       await expect(
-        suspending.page
-          .getByText(/suspend/i)
-          .filter({ visible: true })
-          .first(),
+        account.getByRole('form', { name: `Resume Line ${line.tillName}` }),
       ).toBeVisible();
     } finally {
       await suspending.context.close();
@@ -486,9 +504,8 @@ test.describe('a suspended agent line', () => {
       // matters at a counter — the typed figures are still there.
       await expect(
         form
-          .getByText(/suspended|not active/i)
-          .filter({ visible: true })
-          .first(),
+          .getByRole('alert')
+          .getByText(/agent line is suspended, so float may not be bought/i),
       ).toBeVisible();
       await expect(form.getByLabel(/^reference/i)).toHaveValue(reference);
 
@@ -1308,20 +1325,32 @@ async function transactionBranch(reference: string): Promise<string | null> {
  * own fixtures do — one balanced journal, against equity.
  */
 async function fundLine(line: Line, amount: number): Promise<void> {
+  await postOpeningBalance(
+    line.ledgerAccountId,
+    amount,
+    `Fixture: fund ${line.tillName}`,
+  );
+}
+
+async function postOpeningBalance(
+  ledgerAccountId: string,
+  amount: number | bigint,
+  description: string,
+): Promise<void> {
   await queryHarness(
     `select public.post_journal(
-        (select branch_id from public.agency_provider_float_accounts where id = $1),
-        current_date, $3, 'opening_balance', null, null, null,
+        (select branch_id from public.ledger_accounts where id = $1),
+        public.business_date(), $2, 'opening_balance', null, null, null,
         jsonb_build_array(
-          jsonb_build_object('account_id', $2::uuid, 'debit', $4::bigint, 'credit', 0),
+          jsonb_build_object('account_id', $1::uuid, 'debit', $3::bigint, 'credit', 0),
           jsonb_build_object('account_id', public.ledger_account_by_code('3000'),
-            'debit', 0, 'credit', $4::bigint)),
+            'debit', 0, 'credit', $3::bigint)),
         now(),
         (select p.id from public.profiles p
            join public.user_roles r on r.profile_id = p.id
           where r.role_key = 'owner_admin' order by p.created_at limit 1),
         'browser suite fixture')`,
-    [line.floatAccountId, line.ledgerAccountId, `Fixture: fund ${line.tillName}`, amount],
+    [ledgerAccountId, description, amount],
   );
 }
 
