@@ -3331,6 +3331,51 @@ console.log(
     );
   }
 
+  // The responsive projects start on their own books. Give them the held
+  // cash that the desktop write scenarios put in transit before P7-R1.
+  if (process.env.E2E_SEED_CASH_IN_TRANSIT === '1') {
+    const amount = 1_000;
+    const source = await one(
+      `select till.branch_id, till.id as till_id, bank.id as bank_id,
+              greatest($1::bigint - public.cash_account_available_balance(till.id), 0)::text as shortfall
+         from public.ledger_accounts till
+         join public.ledger_accounts bank
+           on bank.branch_id = till.branch_id and bank.cash_kind = 'bank'
+        where till.cash_kind = 'cash_at_hand'
+          and till.status = 'active' and bank.status = 'active'
+          and till.is_postable and bank.is_postable
+        order by greatest($1::bigint - public.cash_account_available_balance(till.id), 0),
+                 till.code, bank.code
+        limit 1`,
+      [amount],
+    );
+    if (source === undefined) {
+      throw new Error(
+        'The responsive cash-position fixture needs a till and a bank account.',
+      );
+    }
+    if (source.shortfall !== '0') {
+      await one(
+        `select public.post_journal(
+           $1::uuid, public.business_date(), 'Opening capital for the responsive deposit',
+           'opening_balance', null, null, null,
+           jsonb_build_array(
+             jsonb_build_object('account_id', $2::uuid, 'debit', $3::bigint, 'credit', 0),
+             jsonb_build_object('account_id', public.ledger_account_by_code('3000'),
+                                'debit', 0, 'credit', $3::bigint)
+           ))`,
+        [source.branch_id, source.till_id, source.shortfall],
+      );
+    }
+    await asUser(owner, 'select public.record_bank_deposit($1, $2, $3, $4, $5)', [
+      source.till_id,
+      source.bank_id,
+      amount,
+      'Cash in transit for the responsive cash-position checks',
+      randomUUID(),
+    ]);
+  }
+
   const trial = await one(
     `select sum(total_debit)::text as debits, sum(total_credit)::text as credits
        from public.trial_balance`,

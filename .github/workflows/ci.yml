@@ -406,6 +406,7 @@ jobs:
       E2E_OPENING_BUSINESS: ${{ matrix.opening || '0' }}
       E2E_PHASE_10: ${{ matrix.lifecycle || '0' }}
       E2E_STORAGE: ${{ matrix.storage || '0' }}
+      E2E_SEED_CASH_IN_TRANSIT: ${{ (matrix.project == 'tablet' || matrix.project == 'mobile') && '1' || '0' }}
     steps:
       - uses: actions/checkout@v4
       - *browser-node
