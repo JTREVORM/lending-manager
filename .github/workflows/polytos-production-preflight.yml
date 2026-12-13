@@ -225,8 +225,13 @@ jobs:
                (select count(*) from pg_policies where schemaname='public') as policies" 2>&1 | tee -a "$R"
           say '```'
           say ""
-          say "Reference, measured on a $EXPECTED_BASELINE-baseline database: tables 98, views 73, functions 442, policies 144."
+          say "Reference, measured on a $EXPECTED_BASELINE-baseline database: tables 106, views 82, functions 514, policies 152."
           say "If production does not match, production is not at $EXPECTED_BASELINE - P1's question answered a second way."
+          say ""
+          say "Those four were measured by applying this repository's first $EXPECTED_BASELINE migrations to an"
+          say "empty PostgreSQL 17 database on 2026-12-13 and counting, so they are the repository's"
+          say "own answer and not a remembered one. The same reconstruction also matched production on"
+          say "columns, constraints, indexes and triggers, each as a count and an md5."
 
           # ---------------- P3: anything in flight ----------------
           say ""
