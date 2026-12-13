@@ -95,12 +95,31 @@ interface Figures {
   readonly daily: number;
 }
 
-/** LN260044 as the agreement actually reads: 11,000 a day over 351,000. */
+/*
+ * The four agreements, as the borrowers have now confirmed them.
+ *
+ * These are the client-confirmed figures, which differ from the ones the
+ * investigation published in two places that matter:
+ *
+ *   - the corrected LN260044 is collected at 10,000 a day, not 11,000, so it
+ *     runs 36 collections rather than 32;
+ *   - agreement C carries 65,300 of interest, not the 75,300 §8.3 published.
+ *     That single difference is where the UGX 10,095 ceiling excess came from:
+ *     10,000 of it was an overstatement in the report and the remaining 95 is
+ *     ordinary rounding on a fifteen-per-cent agreement, inside the hundred
+ *     the Owner accepts. No exceptional rate approval is needed for any of the
+ *     four.
+ *
+ * Each is identified by its loan or client number, never by the borrower's
+ * name: this repository is public.
+ */
+
+/** LN260044 as the agreement actually reads: 10,000 a day over 351,000. */
 const LN260044_CORRECTED: Figures = {
   principal: 305_200,
   interest: 45_800,
   total: 351_000,
-  daily: 11_000,
+  daily: 10_000,
 };
 
 /** LN260044 as it was carried in: the figures the investigation found. */
@@ -119,12 +138,34 @@ const CL26041: Figures = {
   daily: 10_500,
 };
 
-/** The unregistered borrower's loan: 17,000 a day over 510,000. */
+/**
+ * The unregistered borrower's loan: 16,500 a day over 500,000.
+ *
+ * 65,300 of interest on 434,700 is 1,502 bp a month against `IL-LEGACY`'s
+ * 1,500 — ninety-five shillings of rounding, and inside the tolerance. The
+ * 31 collections run just past a month, which is why the ceiling is computed
+ * on the collection span and not on the integer term: as a two-month loan the
+ * product would have appeared to permit 130,410.
+ */
 const UNREGISTERED: Figures = {
   principal: 434_700,
-  interest: 75_300,
-  total: 510_000,
-  daily: 17_000,
+  interest: 65_300,
+  total: 500_000,
+  daily: 16_500,
+};
+
+/**
+ * The fourth confirmed agreement: 6,000 a day over 172,500, nothing collected.
+ *
+ * Priced exactly at the ceiling — 22,500 is fifteen per cent of 150,000 — so
+ * it is the case that proves the control admits what the product permits and
+ * not a shilling less.
+ */
+const UNCOLLECTED: Figures = {
+  principal: 150_000,
+  interest: 22_500,
+  total: 172_500,
+  daily: 6_000,
 };
 
 /**
@@ -309,20 +350,6 @@ async function freshClient(): Promise<string> {
   return row.id;
 }
 
-/**
- * What the Owner writes when they authorise a price above the product's.
- *
- * Scenario 8.3's own figures — 75,300 of interest on 434,700 over a single
- * month of collections — are 1,732 bp a month against `IL-LEGACY`'s ceiling of
- * 1,500, which in shillings is 65,205 against 75,300: ten thousand over, not a
- * rounding difference. The agreement is real and the borrower is owed a
- * record of it, so taking it on is possible; it is possible only with the
- * Owner's authorisation on the file, which is the control the 2026 cutover
- * import never applied and this work does.
- */
-const PRICED_ABOVE_CEILING =
-  'The agreement predates this system and was signed at the price the register records; the Owner has seen the paper and authorises it as a historical rate.';
-
 /** The rounding the business accepts on a price, as the Owner would set it. */
 async function setTolerance(shillings: number): Promise<void> {
   await query(
@@ -402,7 +429,6 @@ describeDb(
       it("reproduces the investigation's figures for the unregistered borrower", async () => {
         const result = await takeOn(owner, {
           figures: UNREGISTERED,
-          rateAuthorisation: PRICED_ABOVE_CEILING,
           agreementDate: '2026-11-20',
           treatment: 'opening_position',
           repayments: [{ date: '2026-11-21', amount: 38_000 }],
@@ -412,36 +438,31 @@ describeDb(
 
         const b = await balances(result.loanId!);
 
-        // 17,000 a day over 510,000 is 30 collections, and the schedule has to
+        // 16,500 a day over 500,000 is 31 collections, and the schedule has to
         // sum to the agreement exactly rather than approximately.
-        expect(b.scheduledTotal).toBe(510_000);
+        expect(b.scheduledTotal).toBe(500_000);
         expect(b.totalPaid).toBe(38_000);
 
-        // The split this system's own rule produces: interest 7,530,
-        // principal 30,470, principal remaining 404,230.
+        // Interest 6,465, principal 31,535, principal remaining 403,165 —
+        // which is the split §8.3 itself published for a daily collection of
+        // 16,500, reproduced to the shilling by this system's own rule.
         //
-        // §8.3 of the investigation derived interest 6,661 / principal 31,339
-        // by hand, and that figure cannot be reproduced. 510,000 over 17,000 a
-        // day is thirty collections carrying 2,510 of interest each; 38,000
-        // covers two of them and 4,000 of the third, and `import_legacy_loan`
-        // takes interest before principal *within* a collection — so the third
-        // collection's whole 2,510 is interest, giving 7,530. That is the rule
-        // all forty-six carried-over loans were imported under, and §8.1's and
-        // §8.2's figures reproduce under it exactly (8,612 and 4,110, both
-        // asserted in this file). Taking the report's figure instead would mean
-        // allocating this one borrower's collections differently from every
-        // other borrower's, so the engine's rule stands and the discrepancy is
-        // reported rather than coded around.
-        expect(b.interestPaid).toBe(7_530);
-        expect(b.principalPaid).toBe(30_470);
-        expect(b.principalRemaining).toBe(404_230);
+        // The report's headline figure of 6,661 was computed at 17,000 a day,
+        // the daily the borrower has now corrected to 16,500; the report
+        // stated the alternative in the same breath ("at 16,500 the split is
+        // interest 6,465 / principal 31,535"). So the engine and the
+        // investigation agree once both are working from the confirmed
+        // agreement, and the interest-first allocation rule needed no change.
+        expect(b.interestPaid).toBe(6_465);
+        expect(b.principalPaid).toBe(31_535);
+        expect(b.principalRemaining).toBe(403_165);
 
         const installments = await queryOne<{ n: string }>(
           `select pg_catalog.count(*)::text as n
            from public.loan_installments where loan_id = $1`,
           [result.loanId],
         );
-        expect(Number(installments.n)).toBe(30);
+        expect(Number(installments.n)).toBe(31);
       });
 
       it('anchors the collection dates on the day the agreement was actually made', async () => {
@@ -450,7 +471,6 @@ describeDb(
         // registered now. The first collection falls the day after.
         const result = await takeOn(owner, {
           figures: UNREGISTERED,
-          rateAuthorisation: PRICED_ABOVE_CEILING,
           agreementDate: '2026-10-05',
           treatment: 'opening_position',
         });
@@ -464,7 +484,7 @@ describeDb(
         );
 
         expect(row.first).toBe('2026-10-06');
-        expect(row.last).toBe('2026-11-04');
+        expect(row.last).toBe('2026-11-05');
       });
 
       it('posts the opening position against owner capital, and touches no till', async () => {
@@ -472,7 +492,6 @@ describeDb(
 
         const result = await takeOn(owner, {
           figures: UNREGISTERED,
-          rateAuthorisation: PRICED_ABOVE_CEILING,
           agreementDate: '2026-11-20',
           treatment: 'opening_position',
           repayments: [{ date: '2026-11-21', amount: 38_000 }],
@@ -480,12 +499,11 @@ describeDb(
 
         expect(result.ok, result.message).toBe(true);
 
-        // Dr 1200 434,700 / Cr 3000 434,700, then Dr 3000 30,470 / Cr 1200
-        // 30,470 for the principal already recovered — the entry §8.3 derived,
-        // with the principal recovered as this system's allocation rule
-        // computes it rather than as the report's hand-derivation did.
-        expect(await loanAccountMovement(result.loanId!, '1200')).toBe(404_230);
-        expect(await loanAccountMovement(result.loanId!, '3000')).toBe(-404_230);
+        // Dr 1200 434,700 / Cr 3000 434,700, then Dr 3000 31,535 / Cr 1200
+        // 31,535 for the principal already recovered — exactly the entry §8.3
+        // derived, on the confirmed figures.
+        expect(await loanAccountMovement(result.loanId!, '1200')).toBe(403_165);
+        expect(await loanAccountMovement(result.loanId!, '3000')).toBe(-403_165);
 
         // No cash leg and no income leg: the money moved before these books
         // opened.
@@ -498,7 +516,6 @@ describeDb(
       it('records each historical collection on its own date, and refuses to reverse any of them', async () => {
         const result = await takeOn(owner, {
           figures: UNREGISTERED,
-          rateAuthorisation: PRICED_ABOVE_CEILING,
           agreementDate: '2026-11-01',
           treatment: 'opening_position',
           repayments: [
@@ -560,7 +577,6 @@ describeDb(
       it('allocates every collection to the shilling', async () => {
         const result = await takeOn(owner, {
           figures: UNREGISTERED,
-          rateAuthorisation: PRICED_ABOVE_CEILING,
           agreementDate: '2026-11-01',
           treatment: 'opening_position',
           repayments: [
@@ -736,14 +752,20 @@ describeDb(
 
         const after = await balances(result.loanId!);
 
-        // §8.1, derived by hand from the agreed daily of 11,000: 32
-        // collections, interest summing to 45,800, the 60,000 paid splitting
-        // interest 8,612 / principal 51,388, principal remaining 253,812.
+        // On the confirmed daily of 10,000: 36 collections, interest summing
+        // to 45,800, and the 60,000 collected — the 30,000 already recorded
+        // against the withdrawn record plus the 30,000 that was not — covering
+        // six collections exactly and splitting interest 7,829 / principal
+        // 52,171, leaving 253,029 of principal.
+        //
+        // §8.1 derived 8,612 / 51,388 at 11,000 a day. Same rule, different
+        // agreement: the schedule is 36 collections rather than 32, so each
+        // one carries less interest.
         expect(after.scheduledTotal).toBe(351_000);
         expect(after.totalPaid).toBe(60_000);
-        expect(after.interestPaid).toBe(8_612);
-        expect(after.principalPaid).toBe(51_388);
-        expect(after.principalRemaining).toBe(253_812);
+        expect(after.interestPaid).toBe(7_829);
+        expect(after.principalPaid).toBe(52_171);
+        expect(after.principalRemaining).toBe(253_029);
         expect(after.totalOutstanding).toBe(291_000);
 
         const installments = await queryOne<{ n: string }>(
@@ -751,11 +773,12 @@ describeDb(
            from public.loan_installments where loan_id = $1`,
           [result.loanId],
         );
-        expect(Number(installments.n)).toBe(32);
+        expect(Number(installments.n)).toBe(36);
 
         // The net movement across both loans, measured as the change this
-        // correction made: Dr 1200 24,483 / Cr 3000 24,483, which is the
-        // single entry §8.1 derived. Two entries rather than one because a
+        // correction made: Dr 1200 23,700 / Cr 3000 23,700 — the single
+        // correcting entry §8.1 derived, recomputed on the confirmed daily of
+        // 10,000 (the report's 24,483 was at 11,000). Two entries rather than one because a
         // journal entry names one loan, and the sum has to come out the same —
         // this is the assertion that says it does.
         //
@@ -772,8 +795,8 @@ describeDb(
           (await loanAccountMovement(result.loanId!, '3000')) -
           before3000;
 
-        expect(net1200).toBe(24_483);
-        expect(net3000).toBe(-24_483);
+        expect(net1200).toBe(23_700);
+        expect(net3000).toBe(-23_700);
 
         // And the withdrawn record now carries nothing: its whole receivable
         // moved out, which is what makes the correction a move and not a
@@ -1140,7 +1163,6 @@ describeDb(
         const first = await takeOn(owner, {
           clientId: borrower,
           figures: UNREGISTERED,
-          rateAuthorisation: PRICED_ABOVE_CEILING,
           agreementDate: '2026-11-20',
           treatment: 'opening_position',
           reference: paper,
@@ -1152,7 +1174,6 @@ describeDb(
         const second = await takeOn(owner, {
           clientId: borrower,
           figures: UNREGISTERED,
-          rateAuthorisation: PRICED_ABOVE_CEILING,
           agreementDate: '2026-11-20',
           treatment: 'opening_position',
           reference: paper,
@@ -1187,7 +1208,6 @@ describeDb(
         const first = await takeOn(owner, {
           clientId: borrower,
           figures: UNREGISTERED,
-          rateAuthorisation: PRICED_ABOVE_CEILING,
           agreementDate: '2026-11-20',
           treatment: 'opening_position',
           reference: paper,
@@ -1198,7 +1218,6 @@ describeDb(
         const second = await takeOn(owner, {
           clientId: borrower,
           figures: { ...UNREGISTERED, interest: 80_300, total: 515_000 },
-          rateAuthorisation: PRICED_ABOVE_CEILING,
           agreementDate: '2026-11-20',
           treatment: 'opening_position',
           reference: paper,
@@ -1279,7 +1298,6 @@ describeDb(
           takeOn(owner, {
             clientId: borrower,
             figures: UNREGISTERED,
-            rateAuthorisation: PRICED_ABOVE_CEILING,
             agreementDate: '2026-11-20',
             treatment: 'opening_position',
             reference: paper,
@@ -1287,7 +1305,6 @@ describeDb(
           takeOn(owner, {
             clientId: borrower,
             figures: UNREGISTERED,
-            rateAuthorisation: PRICED_ABOVE_CEILING,
             agreementDate: '2026-11-20',
             treatment: 'opening_position',
             reference: paper,
@@ -1320,7 +1337,6 @@ describeDb(
 
         const result = await takeOn(owner, {
           figures: UNREGISTERED,
-          rateAuthorisation: PRICED_ABOVE_CEILING,
           agreementDate: '2026-11-20',
           treatment: 'opening_position',
           repayments: [{ date: '2026-11-21', amount: 600_000 }],
@@ -1340,7 +1356,6 @@ describeDb(
       it('refuses a collection dated before the agreement itself', async () => {
         const result = await takeOn(owner, {
           figures: UNREGISTERED,
-          rateAuthorisation: PRICED_ABOVE_CEILING,
           agreementDate: '2026-11-20',
           treatment: 'opening_position',
           repayments: [{ date: '2026-11-19', amount: 17_000 }],
@@ -1353,7 +1368,6 @@ describeDb(
       it('refuses an agreement dated in the future', async () => {
         const result = await takeOn(owner, {
           figures: UNREGISTERED,
-          rateAuthorisation: PRICED_ABOVE_CEILING,
           agreementDate: '2027-01-15',
           treatment: 'opening_position',
         });
@@ -1419,10 +1433,12 @@ describeDb(
         expect(Number(row.implied)).toBe(1_000);
         expect(Number(row.implied)).toBeLessThanOrEqual(Number(row.max));
 
-        // And in the money the control is actually applied to: 1,500 bp a
-        // month on 600,000 over three months is 270,000, which 180,000 is
-        // well inside.
-        expect(Number(row.ceiling)).toBe(270_000);
+        // And in the money the control is actually applied to: 78 collections
+        // is 2.6 months of collecting, and 1,500 bp a month on 600,000 over
+        // 2.6 months is 234,000, which 180,000 is well inside. Not 270,000:
+        // the integer term rounds 2.6 up to three, and a ceiling that rounds
+        // up in the borrower's disfavour is not a ceiling.
+        expect(Number(row.ceiling)).toBe(234_000);
         expect(Number(row.tolerance)).toBe(100);
         expect(row.auth).toBeNull();
       });
@@ -1649,6 +1665,277 @@ describeDb(
 
         expect(withoutCapability.ok).toBe(false);
         expect(withoutCapability.message).toMatch(/loans:approve_total_variance/);
+      });
+    });
+
+    // =========================================================================
+    // The fourth confirmed agreement, and the price exactly at the ceiling
+    // =========================================================================
+
+    describe('an agreement nothing has been collected against yet', () => {
+      it('registers it, with a schedule and no payments at all', async () => {
+        const cashBefore = await accountMovement('1010-BR2601');
+
+        const result = await takeOn(owner, {
+          figures: UNCOLLECTED,
+          agreementDate: '2026-12-01',
+          treatment: 'cash_already_paid_out',
+          fundingAccountId: cashAccountId,
+        });
+
+        expect(result.ok, result.message).toBe(true);
+
+        const b = await balances(result.loanId!);
+        expect(b.scheduledTotal).toBe(172_500);
+        expect(b.totalPaid).toBe(0);
+        expect(b.principalRemaining).toBe(150_000);
+
+        // 6,000 a day over 172,500 is 29 collections, the last one short.
+        const installments = await queryOne<{ n: string; last: string }>(
+          `select pg_catalog.count(*)::text as n,
+                  pg_catalog.min(expected_amount)::text as last
+             from public.loan_installments where loan_id = $1`,
+          [result.loanId],
+        );
+        expect(Number(installments.n)).toBe(29);
+        expect(Number(installments.last)).toBe(4_500);
+
+        // The whole principal out of the till, and nothing else: no receipt,
+        // because nothing has come back yet, and so no income either.
+        expect(await loanAccountMovement(result.loanId!, '1200')).toBe(150_000);
+        expect(await loanAccountMovement(result.loanId!, '4100')).toBe(0);
+        expect(await accountMovement('1010-BR2601')).toBe(cashBefore - 150_000);
+        expect(await trialBalanceDifference()).toBe(0);
+      });
+
+      it('admits a price exactly at the ceiling, with no authorisation and no variance', async () => {
+        // 22,500 is fifteen per cent of 150,000 and the collections run inside
+        // a month, so the ceiling is 22,500 and the agreement is at it. A
+        // control that refused this would be refusing what the product
+        // offers.
+        const result = await takeOn(owner, {
+          figures: UNCOLLECTED,
+          agreementDate: '2026-12-01',
+          treatment: 'cash_already_paid_out',
+          fundingAccountId: cashAccountId,
+        });
+
+        expect(result.ok, result.message).toBe(true);
+
+        const row = await queryOne<{ ceiling: string; auth: string | null }>(
+          `select ceiling_interest::text as ceiling, rate_authorisation as auth
+             from public.loan_take_ons where loan_id = $1`,
+          [result.loanId],
+        );
+        expect(Number(row.ceiling)).toBe(22_500);
+        expect(row.auth).toBeNull();
+
+        const variance = await queryOne<{ n: string }>(
+          `select pg_catalog.count(*)::text as n
+             from public.loan_agreed_total_variances where loan_id = $1`,
+          [result.loanId],
+        );
+        expect(Number(variance.n)).toBe(0);
+      });
+
+      it('computes the ceiling on the collection span, not on the rounded-up term', async () => {
+        // The confirmed agreement C: 31 collections, which is one month and a
+        // day. As a two-month loan the product would appear to permit 130,410
+        // of interest; over 31/30 of a month it permits 67,379, and the
+        // agreement's 65,300 is inside that. One shilling off the daily figure
+        // must not double what the business may charge.
+        const result = await takeOn(owner, {
+          figures: UNREGISTERED,
+          agreementDate: '2026-12-08',
+          treatment: 'opening_position',
+        });
+
+        expect(result.ok, result.message).toBe(true);
+
+        const row = await queryOne<{
+          ceiling: string;
+          term: string;
+          auth: string | null;
+        }>(
+          `select t.ceiling_interest::text as ceiling,
+                  l.loan_term_months::text as term,
+                  t.rate_authorisation as auth
+             from public.loan_take_ons t
+             join public.loans l on l.id = t.loan_id
+            where t.loan_id = $1`,
+          [result.loanId],
+        );
+
+        expect(Number(row.ceiling)).toBe(67_379);
+        // The record still stores a whole number of months, because a loan
+        // term is a whole number of months. The ceiling is simply not computed
+        // from it.
+        expect(Number(row.term)).toBe(2);
+        expect(row.auth).toBeNull();
+      });
+    });
+
+    // =========================================================================
+    // Cash: the same payout is never posted twice
+    // =========================================================================
+
+    describe('how a superseded record may be funded', () => {
+      /** A loan written, approved and paid out through this system. */
+      async function disbursedLoan() {
+        const scenario = await createLoanScenario();
+        const loanId = await createDraftLoan(scenario.clientId);
+        await submitLoan(loanId, scenario);
+        await approveLoan(loanId, scenario);
+        await disburseApprovedLoan(loanId, scenario);
+        return { scenario, loanId };
+      }
+
+      it('refuses to pay the same cash out twice', async () => {
+        const { scenario, loanId } = await disbursedLoan();
+
+        const result = await takeOn(scenario.owner, {
+          clientId: scenario.clientId,
+          figures: {
+            principal: 600_000,
+            interest: 180_000,
+            total: 780_000,
+            daily: 10_000,
+          },
+          agreementDate: '2026-12-01',
+          treatment: 'cash_already_paid_out',
+          fundingAccountId: cashAccountId,
+          supersedes: loanId,
+          restatementReason: 'the agreed daily collection was entered wrongly',
+        });
+
+        // This is the duplicate-cash control. The cash leg for this payout is
+        // already on the books; posting another would take the money out of a
+        // till twice for one loan.
+        expect(result.ok).toBe(false);
+        expect(result.message).toMatch(/cannot be paid out again/);
+        expect(result.message).toMatch(/superseded_record/);
+      });
+
+      it('nets the clearing account to nothing across a superseded disbursement', async () => {
+        const { scenario, loanId } = await disbursedLoan();
+        const cashBefore = await accountMovement('1010-BR2601');
+
+        const result = await takeOn(scenario.owner, {
+          clientId: scenario.clientId,
+          figures: {
+            principal: 600_000,
+            interest: 180_000,
+            total: 780_000,
+            daily: 10_000,
+          },
+          agreementDate: '2026-12-01',
+          treatment: 'superseded_record',
+          supersedes: loanId,
+          restatementReason: 'the agreed daily collection was entered wrongly',
+        });
+
+        expect(result.ok, result.message).toBe(true);
+
+        // The position moves: out of the withdrawn record, through `1900`,
+        // onto the corrected loan. Each entry balances on its own and the
+        // clearing account ends empty, which is what says the move completed
+        // rather than half-completed.
+        expect(await loanAccountMovement(loanId, '1200')).toBe(0);
+        expect(await loanAccountMovement(result.loanId!, '1200')).toBe(600_000);
+        expect(await loanAccountMovement(loanId, '1900')).toBe(600_000);
+        expect(await loanAccountMovement(result.loanId!, '1900')).toBe(-600_000);
+
+        // And no cash moved at all: the money left the till when the loan was
+        // disbursed, and correcting the agreement is not a second payout.
+        expect(await accountMovement('1010-BR2601')).toBe(cashBefore);
+        expect(await trialBalanceDifference()).toBe(0);
+      });
+
+      it('refuses to take a position out of the clearing account that was never put in it', async () => {
+        const misstated = await importedLoan(LN260044_AS_IMPORTED, 30_000);
+
+        const result = await takeOn(owner, {
+          clientId: misstated.clientId,
+          figures: LN260044_CORRECTED,
+          agreementDate: '2026-12-01',
+          treatment: 'superseded_record',
+          supersedes: misstated.loanId,
+          restatementReason: 'the figures carried over did not match the agreement',
+        });
+
+        // A carried-over record posted nothing to `1900`, so a take-on that
+        // credited it would leave the clearing account holding a balance no
+        // restatement will ever clear — which is exactly the residue the
+        // account exists to make visible.
+        expect(result.ok).toBe(false);
+        expect(result.message).toMatch(
+          /nothing is held in the restatement clearing account/,
+        );
+      });
+
+      it('posts the first and only cash leg where the cutover recorded the funding wrongly', async () => {
+        // The case the confirmed figures raise. LN260044 was carried in as an
+        // opening position funded by owner capital, but the borrower has
+        // confirmed the money was handed over in cash — out of a till this
+        // system tracks — and never recorded. So the till's book balance has
+        // been overstated by the payout ever since, and this entry is the
+        // first cash leg the payout has ever had. Not a duplicate: the record
+        // being withdrawn posted none.
+        const misstated = await importedLoan(LN260044_AS_IMPORTED, 30_000);
+        const cashBefore = await accountMovement('1010-BR2601');
+
+        const result = await takeOn(owner, {
+          clientId: misstated.clientId,
+          figures: LN260044_CORRECTED,
+          agreementDate: '2026-12-01',
+          treatment: 'cash_already_paid_out',
+          fundingAccountId: cashAccountId,
+          repayments: [
+            { date: '2026-12-02', amount: 30_000 },
+            { date: '2026-12-08', amount: 30_000 },
+          ],
+          supersedes: misstated.loanId,
+          restatementReason:
+            'the figures carried over did not match the signed agreement, and the payout was made in cash from the head office till',
+        });
+
+        expect(result.ok, result.message).toBe(true);
+
+        // The whole principal out of the till on the agreement date, and the
+        // two collections back into it as the receipts they were.
+        expect(await accountMovement('1010-BR2601')).toBe(cashBefore - 305_200 + 60_000);
+        expect(await loanAccountMovement(result.loanId!, '1200')).toBe(305_200 - 52_171);
+        expect(await loanAccountMovement(result.loanId!, '4100')).toBe(-7_829);
+
+        // Owner capital is where the correction lands, because that is where
+        // the cutover import put the funding: the withdrawn record's position
+        // is taken back out of equity and nothing is left standing in it.
+        expect(await loanAccountMovement(misstated.loanId, '1200')).toBe(0);
+        expect(await loanAccountMovement(misstated.loanId, '3000')).toBe(0);
+
+        // The clearing account is untouched. This pair does not move a
+        // position through it; it corrects where the funding was recorded.
+        expect(await loanAccountMovement(misstated.loanId, '1900')).toBe(0);
+        expect(await loanAccountMovement(result.loanId!, '1900')).toBe(0);
+        expect(await trialBalanceDifference()).toBe(0);
+
+        // The register says which treatment was used and which record it
+        // replaced, so the decision can be read back rather than inferred
+        // from the entries.
+        const row = await queryOne<{
+          treatment: string;
+          supersedes: string;
+          restatement: string | null;
+        }>(
+          `select funding_treatment as treatment,
+                  supersedes_loan_id::text as supersedes,
+                  restatement_id::text as restatement
+             from public.loan_take_ons where loan_id = $1`,
+          [result.loanId],
+        );
+        expect(row.treatment).toBe('cash_already_paid_out');
+        expect(row.supersedes).toBe(misstated.loanId);
+        expect(row.restatement).not.toBeNull();
       });
     });
 

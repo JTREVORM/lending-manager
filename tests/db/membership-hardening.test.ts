@@ -1099,6 +1099,25 @@ describeDb('each activity is gated on the decisions that activity needs', () => 
     // that changed meaning supplied: the terms read as though they were the
     // ones in force. No second rule is written here, which is the point of
     // the test.
+    // ## Read in one statement, and only this file's own versions
+    //
+    // This test used to read every effective version in the database and then
+    // call `membership_policy_allows` for each one, row by row. Both halves of
+    // that were a race, and CI caught it: the suite runs its files in
+    // parallel against one database, `resetMembershipConfiguration()` disables
+    // the policy guards table-wide, nulls every `supersedes_id` and rebuilds
+    // the chain, and any file that calls it does so committed. So another
+    // file's fixture could delete, re-create or re-point a version between the
+    // snapshot and the live call — leaving the generated column that was read
+    // a moment ago disagreeing with the function asked just now, for a row
+    // this test never created and makes no claim about.
+    //
+    // Both halves are closed here. The function is asked inside the same
+    // statement that reads the columns, so there is no window between them;
+    // and the rows are this file's own three versions, named by id, so a
+    // reset running in another file cannot put a row into this comparison at
+    // all. `benefits-undecided.test.ts` carries a note about the same class of
+    // interference, found the same way.
     const rows = await query<Record<string, unknown> & { readonly id: string }>(
       `select id, status, approved_at,
               interest_basis, interest_method, savings_to_loan_multiplier_bps,
@@ -1106,10 +1125,18 @@ describeDb('each activity is gated on the decisions that activity needs', () => 
               profit_distribution_basis, medical_benefit_annual_cap,
               medical_benefit_claims_per_year, benefit_waiting_period_days,
               is_enrolment_enabled, is_savings_enabled, is_member_lending_enabled,
-              is_benefits_enabled, is_profit_sharing_enabled
+              is_benefits_enabled, is_profit_sharing_enabled,
+              public.membership_policy_allows(id, 'enrolment') as allows_enrolment,
+              public.membership_policy_allows(id, 'savings') as allows_savings,
+              public.membership_policy_allows(id, 'lending') as allows_lending,
+              public.membership_policy_allows(id, 'benefits') as allows_benefits,
+              public.membership_policy_allows(id, 'profit_sharing')
+                as allows_profit_sharing
          from public.membership_policy_versions
-        where effective_from <= public.business_date()
+        where id = any($1::uuid[])
+          and effective_from <= public.business_date()
         order by version`,
+      [[fx.supersededVersionId, fx.inForceVersionId, fx.draftVersionId]],
     );
 
     expect(rows.length).toBeGreaterThanOrEqual(2);
@@ -1148,8 +1175,10 @@ describeDb('each activity is gated on the decisions that activity needs', () => 
 
         // The terms, asked without their currency. Every row here has an
         // effective date that has arrived, so what is left of
-        // `membership_policy_allows` is exactly this.
-        expect(await allows(row.id, activity), label).toBe(
+        // `membership_policy_allows` is exactly this — and it was asked in
+        // the same statement that read the columns, so the two cannot have
+        // been answered about different states of the row.
+        expect(row[`allows_${activity}`], label).toBe(
           isActivityReady({ ...policy, status: 'active' }, activity),
         );
       }

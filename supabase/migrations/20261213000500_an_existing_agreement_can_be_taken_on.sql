@@ -69,9 +69,30 @@
 --     this take-on replaces. Dr `1200`, Cr `1900`, against which the
 --     restatement of the misstated record debits `1900` (F1). Permitted only
 --     with `p_supersedes_loan_id`, and only where that record came onto the
---     books as a cash disbursement; where it came on as an opening position
---     the corrected loan takes it on the same way, so equity nets to zero
---     across the pair.
+--     books as a cash disbursement — which is the case where the cash leg
+--     already exists and must not be posted a second time.
+--
+-- ## Superseding a record, and the one rule that governs it
+--
+-- Where a take-on replaces an existing record, the funding treatment is
+-- checked against how that record came onto the books. The rule is not that
+-- the two must match; it is that **the same payout is never posted as cash
+-- twice**:
+--
+--   - the predecessor posted a disbursement — the cash leg exists, so
+--     `superseded_record` is the only treatment permitted;
+--
+--   - the predecessor posted an opening position — no cash leg exists, so
+--     either `opening_position` (the cash really did leave before these books
+--     opened) or `cash_already_paid_out` (it came out of a company account on
+--     these books and the cutover import recorded the funding wrongly, so
+--     this is the first and only cash leg for it) is honest, and
+--     `superseded_record` is refused because nothing was ever put in `1900`
+--     for that record to take out.
+--
+-- Which of the two applies is a question about where the money came from, not
+-- about what the records say, so it is the caller's to answer and the
+-- register records the answer.
 --
 -- ## How the collections are treated follows from that, and not separately
 --
@@ -121,6 +142,22 @@
 --
 -- The implied monthly rate is still recorded, because it is what a reader
 -- wants to see. It is not what the control is applied to.
+--
+-- ## Over how many months
+--
+-- The months the ceiling is applied over are the collection span, not the
+-- integer term the loan record stores. The term is `ceil(collections / 30)`,
+-- which is a step: an agreement collected over thirty days is one month and
+-- one collected over thirty-one is two, so a single shilling off the daily
+-- figure would double the interest the product appeared to permit. On
+-- borrower B's confirmed agreement that is the difference between a ceiling of
+-- 67,379 and one of 130,410, and the second number is not a control.
+--
+-- So the span is `collections / 30`, carried as a fraction — but never below
+-- one month, because `IL-LEGACY`'s minimum term is one month and a loan
+-- collected inside a month is still a one-month loan. Pro rata above, floored
+-- at the minimum below: strictly tighter than the term in every case where
+-- the two differ.
 --
 -- Only the ceiling is applied. A historical agreement that charged *less*
 -- than the product's minimum is still what the borrower agreed, and refusing
@@ -406,6 +443,7 @@ declare
   v_rate_bps    integer;
   v_monthly_bps integer;
   v_tolerance   bigint;
+  v_ceiling_days integer;
   v_authorised  text := nullif(pg_catalog.btrim(coalesce(p_rate_authorisation, '')), '');
   v_ceiling_interest bigint;
   v_collected   bigint := 0;
@@ -638,10 +676,13 @@ begin
         using errcode = 'P0001';
     end if;
 
-    -- How the record being replaced came onto the books decides the funding
-    -- treatment this take-on must use, so that the two entries meet in the
-    -- same account and net to zero. It is checked rather than inferred: a
-    -- caller who believes something else about the loan should be told.
+    -- How the record being replaced came onto the books decides what this
+    -- take-on may do about funding. The rule is one thing only, and it is the
+    -- thing that matters: **the same payout is never posted as cash twice.**
+    --
+    -- It is read from the predecessor's own journal entry rather than taken
+    -- from the caller, because the caller's belief about how a loan was funded
+    -- is exactly what may be wrong.
     select e.source_type into v_source_type
     from public.journal_entries e
     where e.loan_id = p_supersedes_loan_id
@@ -649,16 +690,48 @@ begin
     order by e.posted_at
     limit 1;
 
-    if v_source_type = 'legacy_loan_opening' and p_funding_treatment <> 'opening_position' then
-      raise exception
-        'Source %: loan % came onto the books as an opening position funded before they opened, so the corrected agreement is taken on the same way. Use opening_position, and owner capital nets to zero across the pair.',
-        v_reference, v_superseded.loan_number
-        using errcode = 'P0001';
-    end if;
+    if v_source_type = 'loan_disbursement' then
+      -- The cash leg is already on these books. Paying it out again would
+      -- take the money out of a till twice for one payout, so the position
+      -- comes over through the clearing account instead.
+      if p_funding_treatment <> 'superseded_record' then
+        raise exception
+          'Source %: loan % was paid out in cash by this system, and that cash cannot be paid out again. Use superseded_record, which takes the position over through the restatement clearing account.',
+          v_reference, v_superseded.loan_number
+          using errcode = 'P0001';
+      end if;
 
-    if v_source_type = 'loan_disbursement' and p_funding_treatment <> 'superseded_record' then
+    elsif v_source_type = 'legacy_loan_opening' then
+      -- No cash leg exists for this payout. Two treatments are therefore both
+      -- honest, and which one is right is a question about the money, not
+      -- about the records:
+      --
+      --   `opening_position` — the cash really did leave before these books
+      --   opened, so the corrected agreement is taken on the same way and
+      --   owner capital nets to zero across the pair.
+      --
+      --   `cash_already_paid_out` — the cash came out of a company account
+      --   that *is* on these books and the cutover import recorded the
+      --   funding wrongly. Then this entry is the first and only cash leg for
+      --   the payout, so it is not a duplicate; the till's book balance has
+      --   been overstated by the unrecorded payout ever since, and posting it
+      --   is what brings the books back to the money. The restatement
+      --   withdraws the old position from owner capital, which is where the
+      --   import put it.
+      --
+      -- `superseded_record` is refused: nothing was ever posted to `1900` for
+      -- this record, so taking a position out of it would leave the clearing
+      -- account holding a credit that no restatement will ever clear.
+      if p_funding_treatment = 'superseded_record' then
+        raise exception
+          'Source %: loan % came onto the books as an opening position, so nothing is held in the restatement clearing account for it. Use opening_position if the cash left before these books opened, or cash_already_paid_out if it came out of a company account and was never recorded.',
+          v_reference, v_superseded.loan_number
+          using errcode = 'P0001';
+      end if;
+
+    elsif p_funding_treatment = 'superseded_record' then
       raise exception
-        'Source %: loan % was paid out in cash by this system, and that cash cannot be paid out again. Use superseded_record, which takes the position over through the restatement clearing account.',
+        'Source %: loan % carries neither an opening entry nor a disbursement, so there is no position to take over from it.',
         v_reference, v_superseded.loan_number
         using errcode = 'P0001';
     end if;
@@ -721,9 +794,23 @@ begin
   -- The comparison is on the money, for the reason the header gives: a flat
   -- charge turned into a monthly rate carries rounding, and the control must
   -- not be defeated by it in either direction.
+  -- The collection span in months, never less than the product's minimum
+  -- term of one. See the header: the integer term is a step, and a step is
+  -- not a control.
+  -- The collection span, floored at the product's minimum term of one month.
+  -- `greatest` is a syntactic construct rather than a schema-qualified
+  -- function, so it takes no `pg_catalog.` prefix, and is safe under
+  -- `search_path = ''` for the same reason.
+  v_ceiling_days := greatest(30, v_count);
+
+  -- One division, at the end. Taking the month count as a fraction first
+  -- loses the exact half: 434,700 at 1,500 bp over 31/30 of a month is
+  -- 67,378.5, which rounds up to 67,379, but 31/30 carried as a decimal makes
+  -- it 67,378.4999… and rounds down. A borrower is not owed a shilling less
+  -- because of how the arithmetic was ordered.
   v_ceiling_interest := pg_catalog.round(
     p_principal::numeric * v_product.max_interest_rate_bps::numeric
-      * v_term::numeric / 10000::numeric
+      * v_ceiling_days::numeric / 300000::numeric
   )::bigint;
 
   select coalesce(bs.agreed_total_tolerance_ugx, 0) into v_tolerance
