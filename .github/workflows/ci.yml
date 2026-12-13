@@ -5,9 +5,9 @@ name: CI
 # unit tests over three defects that only a real browser against a real
 # database could see, which is the entire reason the end-to-end harness exists.
 #
-# Four jobs run in parallel. `checks` and `database` are fast; `browser`
-# stands up the Docker-free stack (real PostgreSQL + the real PostgREST binary
-# + the auth shim + the production Next build) and drives Playwright over it.
+# `checks` and `database` run alongside the browser jobs. The seeded browser
+# stack uses PostgreSQL, PostgREST, the auth shim and a production Next build.
+# A separate runner and database serve each browser mode that needs its own stack.
 # The security release rehearsal uses PostgreSQL 17 and a pinned real Auth server.
 
 on:
@@ -246,14 +246,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+      - &browser-node
+        uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
 
       - run: npm ci
 
-      - name: Put PostgreSQL binaries on PATH
+      - &browser-postgres
+        name: Put PostgreSQL binaries on PATH
         run: echo "$(ls -d /usr/lib/postgresql/*/bin | tail -1)" >> "$GITHUB_PATH"
 
       # `-f`, retries and a pinned digest, all for the same reason.
@@ -268,7 +270,8 @@ jobs:
       # and is checked against the digest of the file this project has been
       # running all along. The rehearsal job below has pinned its Auth binary
       # this way from the start; this is the same thing for the other one.
-      - name: Install the real PostgREST binary
+      - &browser-postgrest
+        name: Install the real PostgREST binary
         run: |
           mkdir -p .e2e
           curl -fsSL --retry 5 --retry-delay 3 --retry-all-errors \
@@ -278,10 +281,12 @@ jobs:
           tar -C .e2e -xf .e2e/pgrst.tar.xz
           chmod +x .e2e/postgrest
 
-      - name: Install Playwright Chromium
+      - &browser-chromium
+        name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
 
-      - name: Bring up the stack (migrate, seed, build, serve)
+      - &browser-stack
+        name: Bring up the stack (migrate, seed, build, serve)
         run: bash tests/e2e/harness/stack.sh up
 
       # The stack is brought up by the previous step. Each `run:` is its own
@@ -300,7 +305,7 @@ jobs:
       - name: Browser tests
         run: |
           source <(bash tests/e2e/harness/stack.sh env)
-          npx playwright test
+          npx playwright test --project=desktop --project=tablet --project=mobile --project=fresh-install
 
       # ----------------------------------------------------------------
       # The delivery evidence for Polytos Phase 4.
@@ -361,7 +366,8 @@ jobs:
           retention-days: 30
           if-no-files-found: error
 
-      - name: Tear down the stack
+      - &browser-stop
+        name: Tear down the stack
         if: always()
         run: bash tests/e2e/harness/stack.sh down || true
 
@@ -372,6 +378,55 @@ jobs:
           name: playwright-report
           # Traces, screenshots and the HTML report — never the harness logs,
           # which would carry the synthetic-but-local credentials.
+          path: |
+            .e2e/playwright/
+            playwright-report/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  browser-isolated:
+    name: browser E2E (${{ matrix.project }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - project: opening-business
+            opening: '1'
+            lifecycle: '0'
+            storage: '0'
+          - project: phase-10
+            opening: '1'
+            lifecycle: '1'
+            storage: '0'
+          - project: document-storage
+            opening: '0'
+            lifecycle: '0'
+            storage: '1'
+    env:
+      E2E_OPENING_BUSINESS: ${{ matrix.opening }}
+      E2E_PHASE_10: ${{ matrix.lifecycle }}
+      E2E_STORAGE: ${{ matrix.storage }}
+    steps:
+      - uses: actions/checkout@v4
+      - *browser-node
+      - run: npm ci
+      - *browser-postgres
+      - *browser-postgrest
+      - *browser-chromium
+      - *browser-stack
+      - name: Browser tests
+        env:
+          PLAYWRIGHT_PROJECT: ${{ matrix.project }}
+        run: |
+          source <(bash tests/e2e/harness/stack.sh env)
+          npx playwright test --project="$PLAYWRIGHT_PROJECT"
+      - *browser-stop
+      - name: Upload Playwright artifacts on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-${{ matrix.project }}
           path: |
             .e2e/playwright/
             playwright-report/
