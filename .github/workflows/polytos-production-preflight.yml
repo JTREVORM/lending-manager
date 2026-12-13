@@ -56,8 +56,15 @@ env:
   FORBIDDEN_PROJECT_REF: 'fszgwemtgyrbhngajpzm'
   POOLER_PORT: '5432'
   PG_MAJOR: '17'
-  EXPECTED_BASELINE: '236'
-  EXPECTED_PENDING: '22'
+  # What production is expected to hold, and what this release expects to be
+  # pending. Reported, not asserted: P1 prints both against the live counts so
+  # a mismatch is read by the operator rather than hidden by an exit code.
+  #
+  # Moved from 236/22 to 267/6 for the POLYTOS loan correction. 236/22 was the
+  # Phase-18 security release and had been stale for nine releases, so P1 was
+  # printing a disagreement on every run and meaning nothing by it.
+  EXPECTED_BASELINE: '267'
+  EXPECTED_PENDING: '6'
 
 jobs:
   preflight:

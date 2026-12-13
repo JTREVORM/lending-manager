@@ -5,6 +5,6 @@ import { dedicatedPage } from '@/lib/architecture/dedicated-page';
 
 import OriginalPage from '../../../record/page';
 
-export const metadata: Metadata = { title: 'Record Transaction' };
+export const metadata: Metadata = { title: 'Record transaction' };
 
 export default dedicatedPage('/agency/workspaces/mobile-money/record', OriginalPage);

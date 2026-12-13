@@ -618,3 +618,60 @@ The per-row invocation count in §1.1 was obtained by replacing
 `user_has_permission` with a `plpgsql` version that increments a counter
 table, running the read, and restoring the original — on the local harness
 only.
+
+---
+
+# Appendix — the browser bundle budget, 840 → 850 KB (POLYTOS loan correction, F1–F7)
+
+Recorded here because a budget that moves without a record is not a budget.
+The reasoning in full is in `tests/integration/bundle.test.ts`, beside the
+assertion it governs; this is the measurement and the regression check.
+
+## What was measured, and how
+
+`gzipSync(level 9)` over every file in `.next/static/chunks`, which is what
+`tests/integration/bundle.test.ts` asserts, run against a production
+`npm run build` of a clean tree at each point:
+
+| Tree | Total | Chunks |
+|---|---|---|
+| `origin/main` (merge base `47e1122`) | **832 KB** | 130 |
+| This branch, F1–F7 complete | **844 KB** | 132 |
+| The same tree without the F6 duplicate warning | 843–844 KB | 132 |
+
+Twelve kilobytes for seven fixes. The 840 ceiling had already been crossed
+earlier in the series than the run that reported it, because the suite was
+executing against a `.next` older than the change — the CI job now re-runs
+the bundle assertions *after* the production build for exactly that reason,
+and the figures above were taken from builds made for the purpose.
+
+## Why it is a raise and not a regression
+
+- **No dependency was added.** `package.json` and `package-lock.json` are
+  byte-for-byte the merge base's.
+- **The largest single chunk did not move**: 71.4 KB against its 120 KB
+  ceiling, the same figure the previous raise recorded. That is the assertion
+  that catches a library arriving, and it is untouched.
+- **Almost all of this work ships nothing to the browser.** The restatement,
+  the take-on, the merge, the NIN rehearsal and the duplicate matching are
+  database functions behind Server Actions; the merged-file banner and the
+  `/loans/restated` route are Server Components. What the browser gained is
+  the duplicate warning on `/clients/new` — a block of text, a list and a
+  checkbox — the `merged` status in `lib/domain/client.ts`, and a two-line
+  tolerance comparison.
+- **850 leaves 6 KB of headroom**, so the next careless import still fails.
+
+## No significant performance regression
+
+The per-page ceilings in `tests/e2e/specs/performance.spec.ts` are
+**unchanged** — 220 KB of JavaScript, 24 KB of CSS, 336 KB on the wire, 55
+requests — and every budgeted page passed them in the full Playwright run of
+this release (1,616 passed, 196 skipped, none failed, across desktop, tablet
+and phone widths). `/clients/new` was **added** to that list, so the screen
+the browser actually gained code on is now measured rather than taken on
+trust.
+
+Nothing in F1–F7 changes a query plan, an index or a policy that a budgeted
+page reads. The six migrations add tables, columns, functions and triggers;
+the only index added is on `clients.merged_into_client_id`, which is read by
+the merged-file banner and by nothing on a register's path.
