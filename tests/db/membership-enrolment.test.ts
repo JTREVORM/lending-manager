@@ -1040,6 +1040,37 @@ async function commitFee(params: readonly unknown[]) {
 }
 
 describeDb('standalone membership fee authorization and posting', () => {
+  it('does not treat a standalone fee receipt as a completed enrolment', async () => {
+    const membership = await pendingMembership();
+    const [clientId, feeKey, witness, deposit, depositKey, policy, fee] =
+      enrolmentAttempt(membership.clientId, null);
+    const payment = await commitFee([membership.id, fee, feeKey]);
+    expect(payment.ok, payment.message).toBe(true);
+
+    const replay = await commitEnrolment([
+      clientId,
+      feeKey,
+      witness,
+      deposit,
+      depositKey,
+      policy,
+      fee,
+    ]);
+    expect(replay).toMatchObject({ ok: false, code: 'P0001', rows: [] });
+    expect(replay.message).toMatch(/separate registration fee/i);
+    expect(await enrolmentPostings(clientId)).toEqual({
+      memberships: 1,
+      fees: 1,
+      deposits: 0,
+      journals: 1,
+    });
+    expect(
+      await queryOne('select status from public.memberships where id = $1', [
+        membership.id,
+      ]),
+    ).toEqual({ status: 'pending' });
+  });
+
   it('replays the same receipt only to its original authorized officer for the same payment', async () => {
     const membership = await pendingMembership();
     const otherMembership = await pendingMembership();
@@ -1189,6 +1220,7 @@ describeDb('reviewed enrolment authorization and posting', () => {
 
     const changed = [...attempt];
     changed[3] = null;
+    changed[4] = randomUUID();
     const changedPayment = await asUser(fx.secretary, ENROL_REVIEWED_SQL, changed);
     expect(changedPayment).toMatchObject({ ok: false, code: 'P0001' });
 

@@ -56,7 +56,9 @@ begin
 
   -- Serialize enrolments for this client, and hold eligibility and branch
   -- stable until posting commits. Missing and out-of-scope clients share a refusal.
-  select * into v_client from public.clients where id = p_client_id for update;
+  -- Other workflows can still take the key-share lock required by foreign
+  -- keys when writing a journal or receipt for this client.
+  select * into v_client from public.clients where id = p_client_id for no key update;
 
   if not found or not public.user_can_see_branch(v_client.branch_id) then
     raise exception 'Choose a client from your enrolment register.' using errcode = '42501';
@@ -102,6 +104,22 @@ begin
         using errcode = '42501';
     end if;
 
+    -- The fee key is shared with standalone collection. Only the combined
+    -- transaction creates the membership, receipt and verified acceptance
+    -- together, with the same database transaction timestamp.
+    if not exists (
+      select 1
+      from public.memberships m
+      join public.membership_terms_acceptances a on a.membership_id = m.id
+       and a.policy_version_id = v_fee.policy_version_id
+       and a.created_at = v_fee.created_at
+       and a.verification_status = 'verified'
+      where m.id = v_fee.membership_id and m.created_at = v_fee.created_at
+    ) then
+      raise exception 'This submission key belongs to a separate registration fee. Check the member register.'
+        using errcode = 'P0001';
+    end if;
+
     if v_has_review and (v_fee.policy_version_id is distinct from p_reviewed_policy_id
                          or v_fee.amount is distinct from p_reviewed_registration_fee) then
       raise exception 'This enrolment was already recorded with different amounts or terms. Check the member register.'
@@ -109,15 +127,16 @@ begin
     end if;
 
     select * into v_deposit from public.savings_transactions
-    where idempotency_key = p_deposit_idempotency_key;
+    where membership_id = v_fee.membership_id and kind = 'deposit'
+      and created_at = v_fee.created_at
+    order by (idempotency_key = p_deposit_idempotency_key) desc, id
+    limit 1;
 
     if v_fee.payment_method is distinct from p_payment_method
        or v_fee.external_reference is distinct from nullif(pg_catalog.upper(pg_catalog.btrim(p_fee_reference)), '')
-       or (v_deposit.membership_id = v_fee.membership_id and v_deposit.amount is distinct from v_deposit_amount)
+       or v_deposit.amount is distinct from v_deposit_amount
        or (v_deposit_amount is not null and (
-         v_deposit.membership_id is distinct from v_fee.membership_id
-         or v_deposit.kind is distinct from 'deposit'
-         or v_deposit.amount is distinct from v_deposit_amount
+         v_deposit.idempotency_key is distinct from p_deposit_idempotency_key
          or v_deposit.payment_method is distinct from p_payment_method
          or v_deposit.external_reference is distinct from nullif(pg_catalog.upper(pg_catalog.btrim(p_deposit_reference)), '')
        )) then
