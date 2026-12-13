@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { ClientMembershipPanel } from '@/components/membership/client-membership-panel';
+import { getEnrolmentDetailContent } from '@/components/membership/enrolment-detail-content';
 import { EnrolmentForm } from '@/components/membership/enrolment-form';
 import { EnrolmentAvatar } from '@/components/membership/enrolment-inputs';
 import { MembershipHistory } from '@/components/membership/membership-history';
@@ -508,6 +509,7 @@ describe('membership enrolment', () => {
     monthlySavingsMinimum: toUgx(10_000),
     witnesses: [{ profileId: 'w1', fullName: 'Opio James' }],
     idempotencyKey: '33333333-2222-4333-8444-555555555555',
+    detailContent: getEnrolmentDetailContent(null),
     /* The channel register, as the page reads it. Phase 7, F17. */
     channels: TEST_CHANNELS,
   };
@@ -554,11 +556,13 @@ describe('membership enrolment', () => {
 
   it('offers no second account to a client who already signs in', () => {
     // §4, and the point of the whole section: one person, one online account.
+    const account = { hasAccount: true, hasLogin: true, phone: '+256771234567' };
     render(
       <EnrolmentForm
         {...PROPS}
         canCreateLogin
-        existingAccount={{ hasAccount: true, hasLogin: true, phone: '+256771234567' }}
+        existingAccount={account}
+        detailContent={getEnrolmentDetailContent(account)}
       />,
     );
 
@@ -574,11 +578,13 @@ describe('membership enrolment', () => {
   });
 
   it('sends a half-finished account to be completed rather than started again', () => {
+    const account = { hasAccount: true, hasLogin: false, phone: '+256771234567' };
     render(
       <EnrolmentForm
         {...PROPS}
         canCreateLogin
-        existingAccount={{ hasAccount: true, hasLogin: false, phone: '+256771234567' }}
+        existingAccount={account}
+        detailContent={getEnrolmentDetailContent(account)}
       />,
     );
 

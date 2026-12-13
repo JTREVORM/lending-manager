@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
 
+import { getEnrolmentDetailContent } from '@/components/membership/enrolment-detail-content';
 import { EnrolmentForm } from '@/components/membership/enrolment-form';
 import { EnrolmentHeader } from '@/components/membership/enrolment-header';
 import {
@@ -181,6 +182,7 @@ export default async function EnrolMemberPage({
               channels={channels}
               idempotencyKey={idempotencyKey}
               selectionHref={selectionHref}
+              detailContent={getEnrolmentDetailContent(account)}
               canCreateLogin={
                 account !== null && contextCan(context, 'clients:create_login')
               }
@@ -190,7 +192,6 @@ export default async function EnrolMemberPage({
                   : {
                       hasAccount: account.hasAccount,
                       hasLogin: account.hasLogin,
-                      phone: account.phone,
                     }
               }
             />

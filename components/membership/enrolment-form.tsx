@@ -8,15 +8,13 @@ import {
   Check,
   Coins,
   CreditCard,
-  IdCard,
-  Info,
   Laptop,
   UserRound,
-  UsersRound,
   X,
   type LucideIcon,
 } from 'lucide-react';
 
+import type { EnrolmentDetailContent } from '@/components/membership/enrolment-detail-content';
 import { OnlineAccountFields } from '@/components/clients/online-account-fields';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -39,11 +37,14 @@ import {
   requiresExternalReference,
   type PaymentChannel,
 } from '@/lib/domain/payment';
-import { CONSENT_METHOD_DESCRIPTIONS, CONSENT_METHOD_LABELS } from '@/lib/domain/savings';
+import { CONSENT_METHOD_LABELS } from '@/lib/domain/savings';
 import type { FieldErrors } from '@/lib/errors';
 import { enrolMemberAction, type MembershipActionResult } from '@/lib/membership/actions';
-import { clientLoginBlockSchema } from '@/lib/validation/client';
-import { enrolMemberSchemaFor, savingsAmountSchema } from '@/lib/validation/savings';
+import { clientLoginBlockSchema } from '@/lib/validation/client-login';
+import {
+  enrolMemberSchemaFor,
+  savingsAmountSchema,
+} from '@/lib/validation/savings-enrolment';
 import { parseSafely } from '@/lib/validation/validate';
 
 const CONSENT_METHOD = 'witnessed_in_branch';
@@ -63,6 +64,7 @@ export function EnrolmentForm({
   selectionHref = ROUTES.enrolMember,
   canCreateLogin = false,
   existingAccount = null,
+  detailContent,
   channels,
 }: {
   readonly clientId: string;
@@ -80,8 +82,8 @@ export function EnrolmentForm({
   readonly existingAccount?: {
     readonly hasAccount: boolean;
     readonly hasLogin: boolean;
-    readonly phone: string | null;
   } | null;
+  readonly detailContent: EnrolmentDetailContent;
   readonly channels: readonly PaymentChannel[];
 }) {
   const router = useRouter();
@@ -382,32 +384,13 @@ export function EnrolmentForm({
             </Card>
           ) : (
             <Card className="space-y-3 p-3 sm:p-4">
-              <SectionHeading
-                id="enrolment-details"
-                icon={IdCard}
-                title="Membership Enrolment Details"
-                description="Record how the member accepted the terms and how they paid."
-                main
-              />
+              {detailContent.details}
               <div className="grid min-w-0 gap-3 @min-[720px]:grid-cols-2">
                 <section
                   aria-labelledby="enrolment-witness"
                   className="border-border bg-surface-sunken/35 min-w-0 space-y-3 rounded-lg border p-3"
                 >
-                  <SectionHeading
-                    id="enrolment-witness"
-                    icon={UsersRound}
-                    title="Witness Information"
-                    description={CONSENT_METHOD_DESCRIPTIONS[CONSENT_METHOD]}
-                  />
-                  <div className="border-info/25 bg-info-surface text-info flex items-start gap-2 rounded-md border p-2.5 text-xs leading-snug">
-                    <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-                    <p>
-                      To use a one-time code, signed document or portal confirmation, take
-                      the application first and record the evidence against the pending
-                      membership.
-                    </p>
-                  </div>
+                  {detailContent.witness}
                   <Field
                     label="Name signed as member"
                     name="signatureName"
@@ -437,12 +420,7 @@ export function EnrolmentForm({
                   aria-labelledby="enrolment-payment"
                   className="border-border bg-surface-sunken/35 min-w-0 space-y-3 rounded-lg border p-3"
                 >
-                  <SectionHeading
-                    id="enrolment-payment"
-                    icon={CreditCard}
-                    title="Payment Method"
-                    description="How was the registration fee paid?"
-                  />
+                  {detailContent.payment}
                   <fieldset className="min-w-0">
                     <legend className="sr-only">Payment method</legend>
                     {activeChannels.length === 0 ? (
@@ -548,43 +526,19 @@ export function EnrolmentForm({
                 </section>
               </div>
 
-              {existingAccount?.hasLogin === true ? (
-                <Alert className="py-2.5 sm:py-3">
-                  <div className="flex items-start gap-2.5">
-                    <Info
-                      aria-hidden="true"
-                      className="text-info mt-0.5 size-5 shrink-0"
-                    />
-                    <div>
-                      <p className="font-bold">
-                        This customer already has an online account
-                      </p>
-                      <p className="mt-0.5">
-                        They sign in with{' '}
-                        {existingAccount.phone ?? 'their registered phone number'} and
-                        their existing password. Their membership and savings will appear
-                        in that same account.
-                      </p>
-                    </div>
-                  </div>
-                </Alert>
-              ) : existingAccount?.hasAccount === true ? (
-                <Alert tone="warning" title="Online account setup is incomplete">
-                  The customer has no password yet. Finish setting up their account from
-                  their client profile.
-                </Alert>
-              ) : canCreateLogin ? (
-                <OnlineAccountFields
-                  values={account}
-                  onChange={(changes) =>
-                    setAccount((current) => ({ ...current, ...changes }))
-                  }
-                  fieldError={fieldError}
-                  disabled={pending}
-                  fallbackPhone={clientPhone ?? undefined}
-                  description="Optional. An online account lets the member check their savings, loan repayments and membership details."
-                />
-              ) : null}
+              {detailContent.accountNotice ??
+                (canCreateLogin ? (
+                  <OnlineAccountFields
+                    values={account}
+                    onChange={(changes) =>
+                      setAccount((current) => ({ ...current, ...changes }))
+                    }
+                    fieldError={fieldError}
+                    disabled={pending}
+                    fallbackPhone={clientPhone ?? undefined}
+                    description="Optional. An online account lets the member check their savings, loan repayments and membership details."
+                  />
+                ) : null)}
               <div className="flex flex-wrap gap-2">
                 {result?.reviewRequired === true ? (
                   <Button onClick={() => window.location.reload()}>
@@ -634,38 +588,6 @@ function Summary({
           {children}
         </dd>
       </dl>
-    </div>
-  );
-}
-
-function SectionHeading({
-  id,
-  icon: Icon,
-  title,
-  description,
-  main = false,
-}: {
-  readonly id: string;
-  readonly icon: LucideIcon;
-  readonly title: string;
-  readonly description: string;
-  readonly main?: boolean;
-}) {
-  const Heading = main ? 'h2' : 'h3';
-  return (
-    <div className="flex min-w-0 items-start gap-2.5">
-      <span className="bg-accent-surface text-accent flex size-9 shrink-0 items-center justify-center rounded-lg">
-        <Icon aria-hidden="true" className="size-5" />
-      </span>
-      <div className="min-w-0">
-        <Heading
-          id={id}
-          className={`leading-tight font-bold ${main ? 'text-lg' : 'text-sm'}`}
-        >
-          {title}
-        </Heading>
-        <p className="text-text-muted mt-0.5 text-xs leading-snug">{description}</p>
-      </div>
     </div>
   );
 }
