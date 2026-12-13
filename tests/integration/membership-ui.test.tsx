@@ -519,12 +519,13 @@ describe('membership enrolment', () => {
       profileId: 'a481f095-eb8e-4d03-93ba-99343d9e4c94',
       fullName: 'Opio James',
     };
-    vi.mocked(enrolMemberAction).mockResolvedValueOnce({
+    const reviewResult: ReturnType<typeof enrolMemberAction> = Promise.resolve({
       ok: false,
       reviewRequired: true,
       message:
         'Reload the enrolment form and review the updated amounts before confirming.',
     });
+    vi.mocked(enrolMemberAction).mockReturnValueOnce(reviewResult);
     render(<EnrolmentForm {...PROPS} witnesses={[witness]} />);
     fireEvent.change(screen.getByLabelText(/Who witnessed it/), {
       target: { value: witness.profileId },
@@ -532,6 +533,7 @@ describe('membership enrolment', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: /Enrol and collect/ }));
+      await reviewResult;
     });
 
     expect(screen.getByRole('button', { name: 'Reload current policy' })).toBeVisible();
