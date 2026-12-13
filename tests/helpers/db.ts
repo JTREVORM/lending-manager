@@ -268,6 +268,11 @@ export async function deleteLoanCorrectionRegisters(): Promise<void> {
   const guards: readonly (readonly [string, string])[] = [
     ['loan_take_ons', 'loan_take_ons_no_delete'],
     ['loan_restatements', 'loan_restatements_no_delete'],
+    // F6. `client_merges` holds both client records with `on delete restrict`,
+    // so a suite that merged two fixture clients would otherwise break the
+    // teardown that removes them. Append-only in production for the same
+    // reason the other two are, and suspended here the same way.
+    ['client_merges', 'client_merges_no_delete'],
   ];
 
   for (const [table, trigger] of guards) {
@@ -277,6 +282,7 @@ export async function deleteLoanCorrectionRegisters(): Promise<void> {
   try {
     await query(`delete from public.loan_take_ons`);
     await query(`delete from public.loan_restatements`);
+    await query(`delete from public.client_merges`);
   } finally {
     for (const [table, trigger] of guards) {
       await query(`alter table public.${table} enable trigger ${trigger}`);

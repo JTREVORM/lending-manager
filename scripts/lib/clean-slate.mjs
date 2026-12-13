@@ -245,6 +245,7 @@ export const TRUNCATE_TABLES = [
   // --- customers and guarantors -----------------------------------------
   'clients',
   'client_identities',
+  'client_merges',
   'client_guarantors',
   'client_remarks',
   'guarantors',

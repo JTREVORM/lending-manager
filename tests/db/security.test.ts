@@ -216,6 +216,9 @@ describeDb('row level security', () => {
       // The legacy cutover. The Secretary's worklist of clients still missing a
       // required personal detail. SELECT only, like every other view.
       'client_incomplete_profiles:SELECT',
+      // F6. The client merge register. SELECT only: it is written by
+      // `merge_client_records` and append-only to everyone afterwards.
+      'client_merges:SELECT',
       'client_remarks:INSERT',
       'client_remarks:SELECT',
       'clients:INSERT',
@@ -573,6 +576,7 @@ describeDb('row level security', () => {
       'client_identities:INSERT',
       'client_identities:SELECT',
       'client_identities:UPDATE',
+      'client_merges:SELECT',
       'client_remarks:INSERT',
       'client_remarks:SELECT',
       'clients:INSERT',
@@ -1644,6 +1648,7 @@ describeDb('privileged functions', () => {
       'cash_account_available_balance',
       'cash_account_pending_amount',
       'certify_agency_commission_reconciliation',
+      'client_duplicate_candidates',
       'client_guarantors_guard_detach',
       'client_has_live_loan',
       // Polytos Phase 3. Customer online accounts. The three RPCs each check
@@ -1698,6 +1703,7 @@ describeDb('privileged functions', () => {
       'ensure_branch_transit_account',
       'ensure_penalty_applied',
       'finalise_meeting_minutes',
+      'find_possible_duplicate_clients',
       'generate_loan_schedule',
       'guarantor_consent_terms_guard',
       'guarantors_guard_privileged_columns',
@@ -1905,9 +1911,11 @@ describeDb('privileged functions', () => {
       'memberships_guard_transition',
       'memberships_record_status',
       'memberships_stamp_provenance',
+      'merge_client_records',
       'mirror_low_balance_settings',
       'next_membership_policy_version',
       'next_reference',
+      'nin_conflicts',
       'notify_absence_notice_pending',
       'notify_beneficiary_awaiting_verification',
       'notify_benefit_claim_transition',
@@ -2422,6 +2430,7 @@ describeDb('privileged functions', () => {
       'carry_forward_unpaid_installments',
       'cash_account_available_balance',
       'certify_agency_commission_reconciliation',
+      'client_duplicate_candidates',
       'client_has_live_loan',
       'client_has_outstanding_loan',
       // The legacy cutover. The profile-completion form asks which of the six
@@ -2430,6 +2439,7 @@ describeDb('privileged functions', () => {
       // own policy on `clients` still decides, and the answer is column names
       // rather than any value.
       'client_missing_details',
+      'client_name_similarity_threshold',
       'client_outstanding_loans',
       'client_portal_account_state',
       'close_agency_agent_line',
@@ -2473,6 +2483,7 @@ describeDb('privileged functions', () => {
       'ensure_agency_float_account',
       'ensure_branch_cash_account',
       'finalise_meeting_minutes',
+      'find_possible_duplicate_clients',
       'guarantor_candidates',
       // Phase 6. SECURITY INVOKER, so a session reading a balance sees only
       // what Row Level Security allows it to.
@@ -2549,7 +2560,9 @@ describeDb('privileged functions', () => {
       // Polytos Phase 3. The calendar-monthly collection date rule, granted
       // for the same reason: pure, immutable, and the one place the rule is
       // stated, so the preview and the generator cannot disagree about it.
+      'merge_client_records',
       'monthly_collection_date',
+      'nin_conflicts',
       'open_benefit_claim',
       'open_deposit_investigation',
       'open_savings_account',

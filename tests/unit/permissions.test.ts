@@ -361,6 +361,7 @@ describe('authorization matrix', () => {
     // Owner-only: a standing commercial judgement, not an operational state.
     'clients:blacklist': ['owner_admin'],
     'clients:archive': ['owner_admin'],
+    'clients:merge': ['owner_admin'],
     'clients:documents': ['manager', 'owner_admin'],
     // Not held by the Secretary/Treasurer, who reads the directory all day.
     'clients:view_nin': ['manager', 'owner_admin'],

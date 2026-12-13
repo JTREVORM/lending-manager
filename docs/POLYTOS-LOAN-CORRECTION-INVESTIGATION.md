@@ -561,6 +561,87 @@ is refused.
   entry carrying both client numbers. Asserts that the survivor's derived
   balances equal the sum of both before and after.
 
+#### What implementation found, and what changed
+
+Two parts of the proposal above did not survive contact with the schema. Both
+are recorded here because the reasoning matters more than the plan did.
+
+**"Prevent" was already done, and it protects almost nothing.**
+`client_identities_nin_unique` has existed since cutover
+(`20261003000200_clients.sql`). A read-only rehearsal against the live register
+measured what it is worth:
+
+| | |
+|---|---|
+| borrowers in the register | 48 |
+| holding a National Identification Number | **7** |
+| holding none | 41 |
+| of those 41, also holding no telephone number | 41 |
+| NIN conflicts | **0** |
+| known duplicate pairs the index caught | **0 of 2** |
+
+Neither known duplicate pair carries a NIN on either side, so neither was ever
+in reach of the index. What would have caught them is the telephone number —
+one pair shares one — and the name. So detection, not the constraint, is the
+control that matters, and nothing here makes a NIN mandatory: refusing a loan
+over a missing one is F5's subject.
+
+`nin_conflicts()` keeps the rehearsal as a function, so the question can be
+asked again before anybody tightens the rule further.
+
+**The name threshold is 0.45, measured rather than chosen.** Across the 1,128
+pairs 48 borrowers make: 15 score ≥ 0.30, 10 ≥ 0.40, **5 ≥ 0.45**, 4 ≥ 0.50,
+1 ≥ 0.60. The two real pairs score 0.842 and 0.480, so 0.45 is the loosest
+threshold that catches both, and at that setting the whole register yields five
+candidates — two real and three names that merely resemble one another. 0.50
+would miss the pair the system most needs to find.
+
+**"Re-points loans, payments, savings, guarantor links, identities and remarks"
+is not possible, and would not be right.** Thirty-one tables name a client. Ten
+refuse UPDATE outright through `reject_mutation()`, with no trusted-path
+exemption and no capability that lifts it — `savings_transactions`,
+`client_remarks`, `loan_penalties`, `legacy_loan_imports`, `loan_restatements`,
+`loan_take_ons` and the four snapshot tables. Of the twenty-one that allow an
+UPDATE, each carries a guard freezing its own key columns, and all but three of
+those guards refuse to let the client be changed: `loan_payments` because a
+receipt names the file it was received against, `loan_guarantors` because
+guarantors are part of an application and are frozen once it leaves draft, and
+so on.
+
+So a merge moves three things, and they are the three that change a
+forward-looking control:
+
+1. **the loans** — the one-active-loan ceiling, arrears, credit history and
+   member loan eligibility are all counted against `loans.client_id`, and a
+   live loan left on the duplicate is exactly what let one borrower hold two
+   at once;
+2. **the National Identification Number and document**, where the survivor
+   holds neither — the number moves rather than the row, because the cutover
+   import gave every carried-over borrower an identity row holding nothing;
+3. **the guarantor associations**, which are about the person rather than any
+   one loan.
+
+Everything else stays where it is and is read through
+`clients.merged_into_client_id`. That is also why the duplicate is **retained
+and marked `merged`** rather than archived or deleted: the file that is no
+longer a person still answers for the history written against it. Nothing is
+lost and nothing is rewritten.
+
+The merge refuses two records carrying different NINs, refuses a survivor that
+has itself been merged away, refuses the officer who registered the duplicate
+while another holder of `clients:merge` exists, is idempotent on a repeated
+call, and asserts the loan count and the whole collection total equal on the
+other side inside the same transaction. `client_merges` records both client
+numbers, what each file held before, what the survivor holds after, exactly
+what moved, and any portal login released.
+
+One consequence is worth stating plainly rather than hiding: where both files
+hold an active loan, the merge leaves the survivor holding two, above the
+`max_active_loans_per_client` ceiling of one. That state is what the duplicate
+created; the merge reveals it. Refusing the merge would leave the two files
+apart, which is worse, and a *further* loan is then refused by the ordinary
+rule.
+
 ### F7 — A carried-over opening record cannot be reversed into cash *(migration + UI)*
 
 * `reverse_payment` refuses when `is_legacy_opening = true`:

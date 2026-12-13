@@ -382,6 +382,10 @@ describe('column type discipline', () => {
       // name that says so.
       loan_restatements: 'restated_at',
       loan_take_ons: 'taken_on_at',
+      // F6. The same reasoning again: the row *is* the record that two client
+      // files were declared one person, so its creation instant is the instant
+      // that happened.
+      client_merges: 'merged_at',
       // Polytos Phase 1. The row *is* the record that a membership changed
       // status, so its creation instant already has a name that says what it
       // means. A `created_at` beside `occurred_at` would be two columns
@@ -593,6 +597,8 @@ describe('column type discipline', () => {
       // `updated_at` would be a column that can never advance.
       'loan_restatements',
       'loan_take_ons',
+      // F6. The client merge register, for the same reason.
+      'client_merges',
     ]);
 
     for (const table of createdTables) {

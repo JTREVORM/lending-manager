@@ -2046,6 +2046,34 @@ export type Database = {
         };
         Relationships: [];
       };
+      client_merges: {
+        Row: {
+          id: string;
+          kept_client_id: string;
+          kept_client_number: string;
+          merged_client_id: string;
+          merged_client_number: string;
+          reason: string;
+          kept_loans_before: number;
+          merged_loans_before: number;
+          kept_collected_before: number;
+          merged_collected_before: number;
+          kept_loans_after: number;
+          kept_collected_after: number;
+          loans_moved: number;
+          identities_moved: number;
+          guarantor_links_moved: number;
+          released_profile_id: string | null;
+          merged_at: string;
+          merged_by: string | null;
+          merged_by_label: string;
+        };
+        /** Written only by merge_client_records; no role holds INSERT. */
+        Insert: never;
+        /** Append-only: a trigger refuses UPDATE and DELETE behind the missing privilege. */
+        Update: never;
+        Relationships: [];
+      };
       client_remarks: {
         Row: {
           id: string;
@@ -2110,6 +2138,11 @@ export type Database = {
           legacy_source_reference: string | null;
           /** Stored generated column: true while any of the six personal details is absent. Supplying one is refused. */
           profile_incomplete: boolean | null;
+          /** F6. Set only by merge_client_records; editing the client to set it is refused. */
+          merged_into_client_id: string | null;
+          merged_at: string | null;
+          merged_by: string | null;
+          merge_reason: string | null;
         };
         Insert: {
           id?: string;
@@ -11495,6 +11528,58 @@ export type Database = {
       loan_calculated_total_repayment: {
         Args: { p_loan_id: string };
         Returns: number;
+      };
+      nin_conflicts: {
+        Args: Record<string, never>;
+        Returns: {
+          nin: string;
+          client_count: number;
+          client_numbers: string[];
+        }[];
+      };
+      client_name_similarity_threshold: {
+        Args: Record<string, never>;
+        Returns: number;
+      };
+      find_possible_duplicate_clients: {
+        Args: {
+          p_full_name: string;
+          p_phone?: string | null;
+          p_nin?: string | null;
+          p_exclude_client_id?: string | null;
+        };
+        Returns: {
+          client_id: string;
+          client_number: string;
+          full_name: string;
+          status: string;
+          match_reason: string;
+          name_similarity: number;
+          score: number;
+        }[];
+      };
+      client_duplicate_candidates: {
+        Args: Record<string, never>;
+        Returns: {
+          left_client_id: string;
+          left_client_number: string;
+          left_full_name: string;
+          right_client_id: string;
+          right_client_number: string;
+          right_full_name: string;
+          shares_nin: boolean;
+          shares_phone: boolean;
+          name_similarity: number;
+          score: number;
+        }[];
+      };
+      merge_client_records: {
+        Args: {
+          p_keep_client_id: string;
+          p_merge_client_id: string;
+          p_reason: string;
+        };
+        Returns: string;
       };
       restate_loan_agreement: {
         Args: {

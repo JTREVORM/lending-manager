@@ -27,6 +27,12 @@
  *     operational state.
  *   - `archived` — the record is retained but out of use. This is what
  *     replaces deletion; nothing in the application deletes a client.
+ *   - `merged` — F6. The record is not a person: it was found to duplicate
+ *     another file and `merge_client_records` joined the two, moving the
+ *     loans onto the survivor and leaving this one pointing at it. It is not
+ *     a status anybody sets. It appears here because a row read from the
+ *     database can carry it, and because the directory and the reports need
+ *     to be able to name it in words.
  */
 import {
   formatBusinessDate,
@@ -40,6 +46,7 @@ export const CLIENT_STATUSES = [
   'suspended',
   'blacklisted',
   'archived',
+  'merged',
 ] as const;
 
 export type ClientStatus = (typeof CLIENT_STATUSES)[number];
@@ -56,6 +63,7 @@ export const CLIENT_STATUS_LABELS: Readonly<Record<ClientStatus, string>> = {
   suspended: 'Suspended',
   blacklisted: 'Blacklisted',
   archived: 'Archived',
+  merged: 'Merged',
 };
 
 /** One line explaining what the status means, shown beside the control. */
@@ -65,6 +73,7 @@ export const CLIENT_STATUS_DESCRIPTIONS: Readonly<Record<ClientStatus, string>> 
   suspended: 'Temporarily restricted while something is resolved.',
   blacklisted: 'Deliberately refused future lending.',
   archived: 'Retained but out of use.',
+  merged: 'A duplicate file, joined to the surviving record.',
 };
 
 /**
@@ -80,6 +89,21 @@ export const CLIENT_STATUSES_REQUIRING_REASON: readonly ClientStatus[] = [
 
 export function statusRequiresReason(status: ClientStatus): boolean {
   return CLIENT_STATUSES_REQUIRING_REASON.includes(status);
+}
+
+/**
+ * Statuses nobody assigns.
+ *
+ * F6. `merged` is written by `merge_client_records` and by nothing else — the
+ * database refuses it on any other path, including to `service_role` — so it
+ * is not offered on the status control and not accepted from a form. Stated
+ * here rather than in the component, so that the status picker, the validation
+ * schema and anything added later all read the same list.
+ */
+export const CLIENT_STATUSES_NOT_ASSIGNABLE: readonly ClientStatus[] = ['merged'];
+
+export function statusIsAssignable(status: ClientStatus): boolean {
+  return !CLIENT_STATUSES_NOT_ASSIGNABLE.includes(status);
 }
 
 /**

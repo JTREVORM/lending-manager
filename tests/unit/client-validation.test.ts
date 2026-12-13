@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   CLIENT_STATUSES,
+  statusIsAssignable,
   PROFILE_DETAILS,
   PROFILE_DETAIL_COUNT,
   MINIMUM_CLIENT_AGE,
@@ -56,14 +57,29 @@ const VALID_CLIENT = {
 };
 
 describe('client status', () => {
-  it('names exactly the five business states', () => {
+  it('names exactly the five business states, and the one nobody sets', () => {
     expect([...CLIENT_STATUSES]).toEqual([
       'active',
       'inactive',
       'suspended',
       'blacklisted',
       'archived',
+      // F6. Written by merge_client_records and by nothing else. It is in the
+      // list because a row read from the database can carry it and the
+      // directory has to name it; it is not a state anybody moves a client to.
+      'merged',
     ]);
+  });
+
+  it('offers every state but the merged one', () => {
+    expect(CLIENT_STATUSES.filter(statusIsAssignable)).toEqual([
+      'active',
+      'inactive',
+      'suspended',
+      'blacklisted',
+      'archived',
+    ]);
+    expect(statusIsAssignable('merged')).toBe(false);
   });
 
   it('discriminates statuses', () => {

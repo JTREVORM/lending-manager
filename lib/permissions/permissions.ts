@@ -401,6 +401,16 @@ export const PERMISSIONS = [
   'clients:blacklist',
   /** Archive a client record, which replaces deletion. */
   'clients:archive',
+  /**
+   * F6. Declare two client records to be the same person.
+   *
+   * Moves the duplicate's loans, National Identification Number and guarantor
+   * associations onto the surviving file and retains the duplicate pointing at
+   * it. Confers no power to edit or delete a payment, a savings transaction, a
+   * membership, a fine or a journal entry: all of those stay append-only and
+   * keep naming the record they were written against.
+   */
+  'clients:merge',
   /** Upload or replace a client's photograph and identity document. */
   'clients:documents',
   /** Read a client's National Identification Number and identity document. */
@@ -1348,6 +1358,7 @@ export const ROLE_PERMISSIONS: Readonly<Record<RoleKey, readonly Permission[]>> 
     'clients:status',
     'clients:blacklist',
     'clients:archive',
+    'clients:merge',
     'clients:documents',
     'clients:view_nin',
     'clients:link_auth',
