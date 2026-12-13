@@ -112,6 +112,19 @@ export async function createLoanScenario(options?: {
    * afterwards.
    */
   readonly incompleteLegacyClient?: boolean;
+  /**
+   * Place the borrower in a named branch rather than the oldest active one.
+   *
+   * `clients_stamp_branch` fills a null branch with the earliest active branch,
+   * and `loans_stamp_branch` takes the loan's branch from its borrower — so a
+   * test that asserts something about a branch's *till* shares that till with
+   * every other file running against the same database in parallel. CI caught
+   * exactly that: `lending-lifecycle-end-to-end` asserts head office cannot
+   * cover a disbursement, and another file's `fundBranchTill` had put 49.4m in
+   * it. A branch of its own is the only way that assertion can be about this
+   * test.
+   */
+  readonly branchId?: string;
 }): Promise<LoanScenario> {
   const secretary = await createTestUser('secretary_treasurer');
   const manager = await createTestUser('manager');
@@ -123,11 +136,12 @@ export async function createLoanScenario(options?: {
       : await queryOne<{ id: string }>(
           `insert into public.clients
              (full_name, sex, date_of_birth, phone, occupation, village_area, district, status,
-              status_reason)
+              status_reason, branch_id)
            values ('Loan Borrower', 'female', '1990-01-01', $1, 'Trader', 'Kalerwe', 'Kampala',
-                   $2, case when $2 in ('suspended','blacklisted') then 'fixture' else null end)
+                   $2, case when $2 in ('suspended','blacklisted') then 'fixture' else null end,
+                   $3)
            returning id`,
-          [nextPhone(), options?.clientStatus ?? 'active'],
+          [nextPhone(), options?.clientStatus ?? 'active', options?.branchId ?? null],
         );
 
   await query(`insert into public.client_identities (client_id, nin) values ($1, $2)`, [
