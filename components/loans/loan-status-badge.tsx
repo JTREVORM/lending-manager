@@ -18,6 +18,10 @@ const TONES: Readonly<
   active: 'success',
   cleared: 'neutral',
   cancelled: 'danger',
+  // F1. Neutral, like `cleared` and `draft`: a withdrawn record is not a
+  // failure and not a live debt. It is a page of history, and the label says
+  // so in words.
+  restated: 'neutral',
 };
 
 export function LoanStatusBadge({ status }: { readonly status: LoanStatus }) {

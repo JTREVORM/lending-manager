@@ -1,7 +1,13 @@
 import type { PoolClient } from 'pg';
 import { inject } from 'vitest';
 
-import { query, queryOne } from './db';
+import {
+  deleteLegacyLoanImports,
+  deleteLoanAgreedTotalVariances,
+  deleteLoanCorrectionRegisters,
+  query,
+  queryOne,
+} from './db';
 
 /**
  * Database-level role impersonation for the authorization tests.
@@ -495,6 +501,11 @@ export async function deleteTestUsers(): Promise<void> {
     await query(`delete from public.loan_guarantor_snapshots`);
     await query(`delete from public.loan_identity_snapshots`);
     await query(`delete from public.loan_product_snapshots`);
+    // The legacy cutover register holds its loan, client and opening payment
+    // with `on delete restrict`. See `deleteLegacyLoanImports`.
+    await deleteLegacyLoanImports();
+    await deleteLoanCorrectionRegisters();
+    await deleteLoanAgreedTotalVariances();
     await query(`delete from public.loans`);
 
     // Polytos Phase 1. Before the clients and profiles they reference:

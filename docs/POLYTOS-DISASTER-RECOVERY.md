@@ -91,6 +91,52 @@ which is the property that makes it safe to keep backups outside the platform.
 Keep the passphrase in a password manager with its own backup, and treat
 losing it as equivalent to losing every backup.
 
+## Where this stands, 14 December 2026
+
+Checked while preparing the F1–F7 release, by dispatching the workflow three
+times against live production.
+
+**The pipeline is now verified end to end. Nothing is stored.**
+
+Two defects were found and fixed in the course of proving it, which is why the
+restore test had never passed before:
+
+1. The member checksums are written from inside `backup/payload`, so each
+   records `./database.dump` and the like — but the manifest's own checksum was
+   appended afterwards from one directory up, as `payload/MANIFEST.json`. That
+   path cannot resolve where the restore test verifies, so `sha256sum -c` failed
+   on the manifest every time. Five of six members had always verified clean;
+   the dump was never the problem.
+2. With that fixed the test passed while `pg_restore` logged
+   `errors ignored on restore: 246` — **171 of them RLS policies** — because
+   `supabase db dump --role-only` emits `ALTER` and `GRANT` for the platform's
+   roles but never `CREATE`, and the restore target is bare PostgreSQL. The
+   restored database held every figure and almost none of the rules about who
+   may read them, and the assertions could not tell, because they counted
+   migrations, tables, auth tables and functions and never counted policies —
+   though `rls_policies=` has been in every backup's `row-counts.txt` all along.
+
+The restore target now creates the four platform roles before replaying
+`roles.sql`, and the gate asserts the restored policy count against the dumped
+one. The clean run:
+
+```
+migrations:    restored=267  dumped=267
+public tables: restored=106  dumped=106
+RLS policies:  restored=152  dumped=152
+auth tables restored: 27
+public functions restored: 514
+RESTORE VERIFIED from the encrypted backup alone.
+```
+
+No errors ignored. Dump, Storage files, manifest, checksums, gpg on the runner,
+decrypt, verify and restore all work against real production data.
+
+**What is still missing is only the three secrets below.** Until they exist, a
+stored run refuses in seconds, and 48 clients, 48 loans, 97 payments and 701
+audit rows have no copy anywhere. The daily schedule also remains commented out
+in the workflow — re-enable it once the first stored run has succeeded.
+
 ## Setting it up — one time, from a phone
 
 Until these three exist, the scheduled run **fails on purpose** rather than

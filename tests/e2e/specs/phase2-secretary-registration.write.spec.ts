@@ -7,6 +7,7 @@ import {
   queryHarnessOne,
   stateFile,
   test,
+  submitClientRegistration,
 } from './fixtures';
 import { evidence } from './evidence';
 
@@ -115,7 +116,7 @@ test.describe('P2-01 and P2-02 — registering and editing a client', () => {
     await page.getByLabel('District').fill('Wakiso');
     await page.getByLabel('Occupation').fill('Market vendor');
 
-    await page.getByRole('button', { name: /register client/i }).click();
+    await submitClientRegistration(page);
 
     // Registration lands on the new client's own page.
     await page.waitForURL(/\/clients\/[0-9a-f-]{36}/, { timeout: 20_000 });
@@ -219,7 +220,7 @@ test.describe('P2-01 and P2-02 — registering and editing a client', () => {
     await page.getByLabel('District').fill('Wakiso');
     await page.getByLabel('Occupation').fill('Market vendor');
 
-    await page.getByRole('button', { name: /register client/i }).click();
+    await submitClientRegistration(page);
 
     // Still on the form.
     await expect(page).toHaveURL(/\/clients\/new$/);

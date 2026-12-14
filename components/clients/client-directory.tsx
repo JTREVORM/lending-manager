@@ -70,6 +70,17 @@ import { clientActions, clientLoginAction } from '@/lib/registers/row-actions';
  * own, resolved by the page from the request's session; nothing here asks the
  * database who the reader is.
  */
+/**
+ * The row marker for a profile a new loan cannot yet be issued against.
+ *
+ * Short, because it sits under a name in a narrow column, and it says the
+ * consequence rather than the state: "incomplete" alone reads as a tidiness
+ * problem, and this is the reason a borrower standing at the counter is turned
+ * away. What exactly is missing is on the client's own page; the register only
+ * has to tell the officer which record to open.
+ */
+const INCOMPLETE_MARKER = 'Profile incomplete — no new loan';
+
 type ClientSortKey = 'number' | 'name' | 'phone' | 'registered' | 'status';
 
 function sortValue(client: ClientSummary, key: ClientSortKey): string {
@@ -96,7 +107,12 @@ export function ClientDirectory({
   onImport,
 }: {
   readonly page: ClientPage;
-  readonly filter: { readonly query: string; readonly status: string };
+  readonly filter: {
+    readonly query: string;
+    readonly status: string;
+    /** `'incomplete'` narrows to profiles a new loan cannot be issued against. */
+    readonly profile: string;
+  };
   /** The reader's capabilities, resolved on the server. */
   readonly permissions: readonly string[];
   /** Registers the checked rows of an import file. Omitted when not permitted. */
@@ -104,7 +120,7 @@ export function ClientDirectory({
     rows: readonly Readonly<Record<string, string>>[],
   ) => Promise<ClientImportResult>;
 }) {
-  const searched = filter.query !== '' || filter.status !== '';
+  const searched = filter.query !== '' || filter.status !== '' || filter.profile !== '';
   const held = useMemo(() => new Set(permissions), [permissions]);
 
   const [sort, setSort] = useState<SortState<ClientSortKey>>(null);
@@ -291,8 +307,10 @@ export function ClientDirectory({
               </select>
             </label>
             <p className="register-dialog-note">
-              These narrow the records on this page. Branch and profile completion are not
-              held on the client record, so they cannot be filtered.
+              These narrow the records on this page. Branch is not held on the client
+              record, so it cannot be filtered; profile completion is, and its filter is
+              beside the search box because it narrows the whole register rather than one
+              page of it.
             </p>
             {extraFilters > 0 ? (
               <button
@@ -331,6 +349,21 @@ export function ClientDirectory({
                 value: status,
                 label: CLIENT_STATUS_LABELS[status],
               })),
+            ],
+          },
+          {
+            /* The question the register could not answer. A new loan is
+               refused while any of six details is missing, and until this
+               filter existed the only way to find out which borrowers were
+               affected was to raise a loan for each of them and read the
+               refusal. */
+            id: 'client-profile',
+            label: 'Profile',
+            param: 'profile',
+            value: filter.profile,
+            options: [
+              { value: '', label: 'Any' },
+              { value: 'incomplete', label: 'Incomplete — cannot take a new loan' },
             ],
           },
         ]}
@@ -380,6 +413,9 @@ export function ClientDirectory({
                       <p className="text-text-muted font-mono text-sm">
                         {client.clientNumber}
                       </p>
+                      {client.profileIncomplete ? (
+                        <p className="text-warning mt-0.5 text-xs">{INCOMPLETE_MARKER}</p>
+                      ) : null}
                     </RowLink>
                   </div>
                   <ClientStatusBadge status={client.status} />
@@ -485,7 +521,12 @@ export function ClientDirectory({
                       </RowLink>
                     </TableCell>
                     <TableCell width="name-wide" wrap="wrap">
-                      <TableLead primary={client.fullName} />
+                      <TableLead
+                        primary={client.fullName}
+                        secondary={
+                          client.profileIncomplete ? INCOMPLETE_MARKER : undefined
+                        }
+                      />
                     </TableCell>
                     <TableCell width="phone" className="text-text-muted">
                       <PhoneValue value={client.phone} />

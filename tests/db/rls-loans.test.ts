@@ -559,6 +559,10 @@ describeDb('loan row level security', () => {
         // `case`, so a screen and a report cannot disagree about which bucket
         // a loan is in. A view, so SELECT only and no policy of its own.
         'loan_aging:SELECT',
+        // F3. The register of agreed contractual totals: SELECT only, written
+        // exclusively by `approve_loan` as the table owner, with UPDATE and
+        // DELETE refused by trigger as well as left ungranted.
+        'loan_agreed_total_variances:SELECT',
         'loan_application_profile:SELECT',
         // Phase 6 adds derived balance views under this prefix. They carry no
         // policy of their own — a view cannot — and reach the loan through
@@ -637,10 +641,16 @@ describeDb('loan row level security', () => {
         'loan_recovery_actions:SELECT',
         'loan_recovery_register:SELECT',
         'loan_recovery_status:SELECT',
+        // F1 and F2. The two correction registers: SELECT only, written by
+        // `restate_loan_agreement` and `take_on_existing_agreement` as the table
+        // owner, with UPDATE and DELETE refused by trigger as well as left
+        // ungranted. A correction to a borrower's record is history, not a draft.
+        'loan_restatements:SELECT',
         'loan_salary_details:INSERT',
         'loan_salary_details:SELECT',
         'loan_salary_details:UPDATE',
         'loan_schedules:SELECT',
+        'loan_take_ons:SELECT',
         // Phase 13. The backing for every view in the loan module: the loan,
         // its product, its collection state and its guarantor count.
         // `security_invoker` and SELECT only, like every other register here.
@@ -703,6 +713,9 @@ describeDb('loan row level security', () => {
       );
 
       expect(rows.map((row) => `${row.tablename}:${row.cmd}`)).toEqual([
+        // F3. A read policy on `loans:view` and nothing else: the register is
+        // written by `approve_loan` as the table owner.
+        'loan_agreed_total_variances:SELECT',
         'loan_business_details:INSERT',
         'loan_business_details:SELECT',
         'loan_business_details:UPDATE',
@@ -749,10 +762,14 @@ describeDb('loan row level security', () => {
         // DELETE outright, so there is no write grant for a policy to gate.
         'loan_recovery_actions:INSERT',
         'loan_recovery_actions:SELECT',
+        // F1 and F2. A read policy on `loans:view` and nothing else: both
+        // registers are written by their own function, as the table owner.
+        'loan_restatements:SELECT',
         'loan_salary_details:INSERT',
         'loan_salary_details:SELECT',
         'loan_salary_details:UPDATE',
         'loan_schedules:SELECT',
+        'loan_take_ons:SELECT',
         'loans:INSERT',
         'loans:SELECT',
         'loans:UPDATE',

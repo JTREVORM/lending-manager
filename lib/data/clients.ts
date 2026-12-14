@@ -5,7 +5,13 @@ import { unstable_rethrow } from 'next/navigation';
 import { mapDatabaseError } from '@/lib/db-errors';
 import { logger } from '@/lib/logger';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
-import { isClientStatus, isSex, type ClientStatus, type Sex } from '@/lib/domain/client';
+import {
+  PROFILE_DETAILS,
+  isClientStatus,
+  isSex,
+  type ClientStatus,
+  type Sex,
+} from '@/lib/domain/client';
 import type { ClientSearchInput } from '@/lib/validation/client';
 
 /**
@@ -52,6 +58,14 @@ export interface ClientSummary {
   readonly status: ClientStatus;
   readonly registeredAt: string;
   readonly hasPortalLogin: boolean;
+  /**
+   * Is a detail a new loan requires still missing?
+   *
+   * On the register so the row itself can say so. The alternative — finding
+   * out when a loan is refused — is what happened for the first week after
+   * cutover.
+   */
+  readonly profileIncomplete: boolean;
 }
 
 /** Everything on the client record itself. Still no NIN. */
@@ -68,6 +82,36 @@ export interface ClientDetail extends ClientSummary {
   readonly profileId: string | null;
   readonly createdAt: string;
   readonly updatedAt: string;
+  /**
+   * Is any of the six details a new loan requires still missing?
+   *
+   * A generated column: phone, sex, date of birth, occupation, village or area
+   * and district. `loans_require_complete_client_profile` refuses a new loan
+   * while it is true — on forty-one of the forty-eight borrowers carried in
+   * from the paper register — and nothing in the application read it, so the
+   * refusal arrived at the counter with a borrower standing there and no
+   * screen anywhere had mentioned it.
+   */
+  readonly profileIncomplete: boolean;
+  /** Which of the six are missing, in the database's own field names. */
+  readonly missingDetails: readonly string[];
+}
+
+/**
+ * Which of the six a row is still missing, named as the database names them.
+ *
+ * Derived from the row rather than read from `client_missing_details`, so one
+ * read answers both questions and the two can never disagree: the generated
+ * `profile_incomplete` column and this list are computed from the same six
+ * values. A row that was selected without all six would under-report, so
+ * every caller selects them.
+ *
+ * The six themselves are defined once, in `lib/domain/client.ts`.
+ */
+function missingProfileDetails(row: Record<string, unknown>): readonly string[] {
+  return PROFILE_DETAILS.filter(
+    (detail) => row[detail.column] === null || row[detail.column] === undefined,
+  ).map((detail) => detail.field);
 }
 
 /** The sensitive half, read only with `clients:view_nin`. */
@@ -84,9 +128,9 @@ export interface ClientPage {
 
 /** The columns the directory needs. Deliberately not `select('*')`. */
 const SUMMARY_COLUMNS =
-  'id, client_number, full_name, phone, village_area, district, status, registered_at, profile_id';
+  'id, client_number, full_name, phone, village_area, district, status, registered_at, profile_id, profile_incomplete';
 
-const DETAIL_COLUMNS = `${SUMMARY_COLUMNS}, sex, date_of_birth, alternative_phone, occupation, business_type, photo_path, status_reason, status_changed_at, notes, created_at, updated_at`;
+const DETAIL_COLUMNS = `${SUMMARY_COLUMNS}, sex, date_of_birth, alternative_phone, occupation, business_type, photo_path, status_reason, status_changed_at, notes, created_at, updated_at, profile_incomplete`;
 
 interface SummaryRow {
   id: string;
@@ -98,6 +142,7 @@ interface SummaryRow {
   status: string;
   registered_at: string;
   profile_id: string | null;
+  profile_incomplete: boolean | null;
 }
 
 function toSummary(row: SummaryRow): ClientSummary {
@@ -113,6 +158,7 @@ function toSummary(row: SummaryRow): ClientSummary {
     status: isClientStatus(row.status) ? row.status : 'inactive',
     registeredAt: row.registered_at,
     hasPortalLogin: row.profile_id !== null,
+    profileIncomplete: row.profile_incomplete === true,
   };
 }
 
@@ -153,6 +199,14 @@ export async function listClients(filter: ClientSearchInput): Promise<ClientPage
     .select(SUMMARY_COLUMNS)
     .order('registered_at', { ascending: false })
     .range(from, to);
+
+  if (filter.profile === 'incomplete') {
+    // The same predicate `public.client_incomplete_profiles` uses, applied to
+    // the register rather than through the view: the register's search, status
+    // filter and pagination all have to compose with it, and a view with its
+    // own column set would mean maintaining two queries that must agree.
+    query = query.eq('profile_incomplete', true);
+  }
 
   if (filter.status !== null) {
     query = query.eq('status', filter.status);
@@ -240,7 +294,10 @@ export async function getClientBanner(clientId: string) {
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase
     .from('clients')
-    .select(`${SUMMARY_COLUMNS}, photo_path, status_reason, status_changed_at`)
+    .select(
+      `${SUMMARY_COLUMNS}, sex, date_of_birth, occupation, photo_path, status_reason, status_changed_at,
+       merged_into_client_id, merged_at, merge_reason`,
+    )
     .eq('id', clientId)
     .maybeSingle();
 
@@ -255,6 +312,52 @@ export async function getClientBanner(clientId: string) {
     photoPath: data.photo_path,
     statusReason: data.status_reason,
     statusChangedAt: data.status_changed_at,
+    // The banner sits above every client tab, so it is the one place a
+    // borrower whose profile is short of a new loan can be told so wherever
+    // the reader happens to be. It therefore carries the same two fields as
+    // the full detail, and selects the three columns the summary omits to
+    // earn them.
+    missingDetails: missingProfileDetails(data),
+    // F6. Where this file was found to duplicate another, the record that
+    // survived it. The banner is above every tab, so an officer who opens the
+    // dead file from a loan, a payment or a search is told so wherever they
+    // came in — and told where the person actually is.
+    mergedInto: await readMergePointer(data),
+  };
+}
+
+/**
+ * F6. The survivor a merged file points at, or null on an ordinary one.
+ *
+ * A second read rather than an embedded join. `merged_into_client_id` points
+ * at `clients` itself, and PostgREST would not resolve a self-referencing
+ * embed from its schema cache — the browser run came back 500 on exactly the
+ * page this banner exists for. One extra query, only on a merged record,
+ * which is a handful of rows in the whole register.
+ */
+async function readMergePointer(row: Record<string, unknown>): Promise<{
+  readonly clientId: string;
+  readonly clientNumber: string;
+  readonly mergedAt: string | null;
+  readonly reason: string | null;
+} | null> {
+  const clientId = row.merged_into_client_id;
+  if (typeof clientId !== 'string') return null;
+
+  const supabase = await createSupabaseServerClient();
+  const { data } = await supabase
+    .from('clients')
+    .select('client_number')
+    .eq('id', clientId)
+    .maybeSingle();
+
+  return {
+    clientId,
+    // Empty where the survivor is not readable by this caller. The banner
+    // still says the file was merged, which is the part that matters.
+    clientNumber: typeof data?.client_number === 'string' ? data.client_number : '',
+    mergedAt: typeof row.merged_at === 'string' ? row.merged_at : null,
+    reason: typeof row.merge_reason === 'string' ? row.merge_reason : null,
   };
 }
 
@@ -289,6 +392,7 @@ export async function getClient(
     notes: string | null;
     created_at: string;
     updated_at: string;
+    profile_incomplete: boolean | null;
   };
 
   return {
@@ -309,6 +413,8 @@ export async function getClient(
     profileId: row.profile_id,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+    profileIncomplete: row.profile_incomplete === true,
+    missingDetails: missingProfileDetails(row as unknown as Record<string, unknown>),
   };
 }
 

@@ -401,6 +401,16 @@ export const PERMISSIONS = [
   'clients:blacklist',
   /** Archive a client record, which replaces deletion. */
   'clients:archive',
+  /**
+   * F6. Declare two client records to be the same person.
+   *
+   * Moves the duplicate's loans, National Identification Number and guarantor
+   * associations onto the surviving file and retains the duplicate pointing at
+   * it. Confers no power to edit or delete a payment, a savings transaction, a
+   * membership, a fine or a journal entry: all of those stay append-only and
+   * keep naming the record they were written against.
+   */
+  'clients:merge',
   /** Upload or replace a client's photograph and identity document. */
   'clients:documents',
   /** Read a client's National Identification Number and identity document. */
@@ -506,6 +516,49 @@ export const PERMISSIONS = [
   'loans:documents',
   /** Read the identity snapshots captured against a loan. */
   'loans:view_sensitive',
+  /**
+   * Accept an agreed contractual total that differs from the calculated one by
+   * more than the configured tolerance, with a recorded justification.
+   *
+   * The Owner's alone, and separate from `loans:approve`, because the two are
+   * different acts. Approving a loan applies the business's rules to an
+   * application; accepting a difference beyond the tolerance *sets aside* a
+   * figure the rules produced, and the business decided that is the Owner's
+   * judgement. The Manager holds `loans:approve` and does not hold this.
+   *
+   * It buys no room on the rate. `approve_loan` still refuses an agreed total
+   * that would price the loan above what the product permits, and refuses it
+   * on this route with no tolerance slack at all. See migration
+   * `20261213000300`.
+   */
+  'loans:approve_total_variance',
+
+  /**
+   * Withdraw a loan record whose agreement was misstated, in favour of a
+   * corrected one. The Owner's alone.
+   *
+   * A loan's terms freeze when it leaves draft, and everything derived from
+   * them is append-only, so a misstated agreement cannot be edited: the record
+   * is withdrawn and a corrected one stands in its place, with the receivable
+   * moved between them by balanced journals. That rewrites what a borrower is
+   * recorded as owing, which is why it sits with the Owner and not with the
+   * Manager who may approve and disburse. `restate_loan_agreement` also
+   * refuses a self-restatement where another holder of this capability exists.
+   * See migration `20261213000400`.
+   */
+  'loans:restate',
+
+  /**
+   * Register a loan the business is already collecting against, with its real
+   * agreement date and its historical collections. The Owner's alone.
+   *
+   * It writes a loan straight to active, with an opening position or a
+   * recorded cash payout behind it, which no other route can do. The 2026
+   * cutover import did the same thing once, as a migration; this is the same
+   * act performed deliberately afterwards, and it carries the interest-rate
+   * ceiling the import never applied. See migration `20261213000500`.
+   */
+  'loans:take_on',
 
   // Phase 5. One capability, not a `schedules:view` / `schedules:view_all`
   // pair: a schedule is visible exactly when its loan is, and every staff
@@ -1305,6 +1358,7 @@ export const ROLE_PERMISSIONS: Readonly<Record<RoleKey, readonly Permission[]>> 
     'clients:status',
     'clients:blacklist',
     'clients:archive',
+    'clients:merge',
     'clients:documents',
     'clients:view_nin',
     'clients:link_auth',
@@ -1365,6 +1419,9 @@ export const ROLE_PERMISSIONS: Readonly<Record<RoleKey, readonly Permission[]>> 
     'loans:cancel',
     'loans:cancel_draft',
     'loans:view_sensitive',
+    'loans:approve_total_variance',
+    'loans:restate',
+    'loans:take_on',
 
     'schedules:view',
 

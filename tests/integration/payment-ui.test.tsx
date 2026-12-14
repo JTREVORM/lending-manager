@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { LoanBalanceSummary } from '@/components/payments/loan-balance-summary';
 import { PaymentForm } from '@/components/payments/payment-form';
+import { PaymentCorrection } from '@/components/payments/payment-correction';
 import { PaymentReceipt } from '@/components/payments/payment-receipt';
 import { PaymentRegister, type PaymentRow } from '@/components/payments/payment-register';
 import { PaymentReversalPanel } from '@/components/payments/payment-reversal-panel';
@@ -1118,5 +1119,79 @@ describe('the client portal payment history', () => {
 
     expect(container.querySelector('table')).toBeNull();
     expect(container.querySelector('ul')?.querySelectorAll('li')).toHaveLength(2);
+  });
+});
+
+describe('the Correction section', () => {
+  const CORRECTION = {
+    paymentId: 'p1',
+    paymentNumber: 'PAY260043',
+    amount: 30_000,
+    loanNumber: 'LN260044',
+    willReopenLoan: false,
+    alreadyReversed: false,
+    isLegacyOpening: false,
+  };
+
+  /**
+   * Two kinds of row live in `loan_payments` and only one is a receipt.
+   *
+   * A payment somebody took at a counter can be reversed: the record stays and
+   * a contra journal gives the money back. An opening paid-to-date carried
+   * over from the paper register cannot — no cash arrived, no repayment
+   * journal was posted, and a contra would credit a till that never received
+   * the money. The database refuses it at three layers; what is asserted here
+   * is only what the Owner is shown.
+   */
+
+  it('offers the reversal control for a payment taken at the counter', () => {
+    render(<PaymentCorrection {...CORRECTION} />);
+
+    expect(screen.getByRole('button', { name: /^Reverse…$/i })).toBeInTheDocument();
+  });
+
+  it('offers no reversal control for a carried-over opening record', () => {
+    render(<PaymentCorrection {...CORRECTION} isLegacyOpening />);
+
+    // Not a disabled button, and not a button at all: there is nothing here to
+    // press. A control that can only fail is worse than its absence.
+    expect(screen.queryByRole('button', { name: /Reverse/i })).toBeNull();
+    expect(screen.getByText(/cannot be reversed/i)).toBeInTheDocument();
+  });
+
+  it('says what the record is, in the terms the books use', () => {
+    render(<PaymentCorrection {...CORRECTION} isLegacyOpening />);
+
+    const text = document.body.textContent ?? '';
+
+    expect(text).toMatch(/PAY260043/);
+    expect(text).toMatch(/LN260044/);
+    expect(text).toMatch(/opening paid-to-date carried over/i);
+    expect(text).toMatch(/not a receipt/i);
+    expect(text).toMatch(/no cash account was credited/i);
+  });
+
+  it('says why, and names the remedy', () => {
+    // A refusal that only says no is what sent staff to the workaround. The
+    // explanation has to carry the consequence and the next step.
+    render(<PaymentCorrection {...CORRECTION} isLegacyOpening />);
+
+    const text = document.body.textContent ?? '';
+
+    expect(text).toMatch(/refund of money the business never took/i);
+    expect(text).toMatch(/interest it never earned/i);
+    expect(text).toMatch(/opening position is corrected instead/i);
+    expect(text).toMatch(/ask the Owner/i);
+  });
+
+  it('never calls the refusal a deletion, or the record a mistake', () => {
+    render(<PaymentCorrection {...CORRECTION} isLegacyOpening />);
+
+    const text = document.body.textContent ?? '';
+
+    expect(text).not.toMatch(/\bdelete\b|\bremove\b|\bvoid\b/i);
+    // The record is correct as a record. What may be wrong is the figure the
+    // paper register carried, which is a different thing and a different fix.
+    expect(text).not.toMatch(/\berror\b|\bmistake\b|\binvalid\b/i);
   });
 });

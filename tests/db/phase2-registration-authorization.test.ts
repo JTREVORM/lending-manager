@@ -297,6 +297,32 @@ describeDb('Phase 2 registration authorization', () => {
       return row.id;
     }
 
+    /**
+     * A loan already awaiting approval, inserted in that state.
+     *
+     * Not drafted and then submitted: since
+     * `20261213000200_an_application_cannot_become_un_completable`, a
+     * submission is refused unless the application already carries the
+     * guarantors approval will ask for, and these tests are about who may
+     * cancel a submitted loan rather than about how it got there. The guard is
+     * BEFORE UPDATE, so an insert in the target state is the shortest honest
+     * way to stand one up.
+     */
+    async function submittedLoan(clientId: string): Promise<string> {
+      const row = await queryOne<{ id: string }>(
+        `insert into public.loans
+           (client_id, principal_amount, interest_rate_bps, interest_method,
+            loan_term_months, repayment_frequency, min_loan_amount_applied,
+            grace_period_days_applied, penalty_rate_bps_applied,
+            proposed_disbursement_date, status)
+         values ($1, 600000, 1500, 'reducing_balance_monthly', 3, 'monthly',
+                 100000, 3, 5000, public.business_date(), 'pending_approval')
+         returning id`,
+        [clientId],
+      );
+      return row.id;
+    }
+
     it('lets the counter abandon a draft', async () => {
       const clientId = await makeClient('Draft Owner', '+256700301001');
       const loanId = await draftLoan(clientId);
@@ -323,13 +349,9 @@ describeDb('Phase 2 registration authorization', () => {
 
     it('refuses the counter a loan that has been submitted', async () => {
       const clientId = await makeClient('Submitted Owner', '+256700301002');
-      const loanId = await draftLoan(clientId);
+      const loanId = await submittedLoan(clientId);
 
       const refused = await asUserScript(secretary, [
-        {
-          sql: `update public.loans set status = 'pending_approval' where id = $1`,
-          params: [loanId],
-        },
         {
           sql: `select public.cancel_loan($1, 'Changed my mind')`,
           params: [loanId],
@@ -345,13 +367,9 @@ describeDb('Phase 2 registration authorization', () => {
 
     it('still lets the Owner withdraw a submitted application', async () => {
       const clientId = await makeClient('Owner Withdraws', '+256700301003');
-      const loanId = await draftLoan(clientId);
+      const loanId = await submittedLoan(clientId);
 
       const result = await asUserScript(owner, [
-        {
-          sql: `update public.loans set status = 'pending_approval' where id = $1`,
-          params: [loanId],
-        },
         {
           sql: `select public.cancel_loan($1, 'Client withdrew the request')`,
           params: [loanId],

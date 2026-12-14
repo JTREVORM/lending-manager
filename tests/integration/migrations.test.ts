@@ -371,6 +371,21 @@ describe('column type discipline', () => {
       // means. A `created_at` beside `imported_at` would be two columns holding
       // one value, which is how they eventually come to disagree.
       legacy_loan_imports: 'imported_at',
+      // F3. The row *is* the record that an agreed contractual total was
+      // applied to a loan, so its creation instant already has a name that
+      // says what it means. A `created_at` beside `recorded_at` would be two
+      // columns holding one value.
+      loan_agreed_total_variances: 'recorded_at',
+      // F1 and F2. The same reasoning. The row *is* the record that a loan
+      // record was withdrawn, or that an existing agreement was taken on, so
+      // its creation instant is the instant that happened and already has a
+      // name that says so.
+      loan_restatements: 'restated_at',
+      loan_take_ons: 'taken_on_at',
+      // F6. The same reasoning again: the row *is* the record that two client
+      // files were declared one person, so its creation instant is the instant
+      // that happened.
+      client_merges: 'merged_at',
       // Polytos Phase 1. The row *is* the record that a membership changed
       // status, so its creation instant already has a name that says what it
       // means. A `created_at` beside `occurred_at` would be two columns
@@ -568,6 +583,22 @@ describe('column type discipline', () => {
       // different figures is refused, so the row is never rewritten: UPDATE and
       // DELETE are refused by trigger and neither privilege is granted.
       'legacy_loan_imports',
+      // F3, for the same reason. The row is the evidence of which figures the
+      // business agreed, what the calculation said, which tolerance applied
+      // and who authorised a difference beyond it, at the moment the loan was
+      // approved. UPDATE and DELETE are refused by trigger and neither
+      // privilege is granted, so an `updated_at` would be a column that can
+      // never advance — and one implying the agreement could be restated
+      // here rather than through a restatement of its own.
+      'loan_agreed_total_variances',
+      // F1 and F2. Append-only correction registers, for the same reason: a
+      // register of what was corrected is history. UPDATE and DELETE are
+      // refused by trigger and neither privilege is granted, so an
+      // `updated_at` would be a column that can never advance.
+      'loan_restatements',
+      'loan_take_ons',
+      // F6. The client merge register, for the same reason.
+      'client_merges',
     ]);
 
     for (const table of createdTables) {
@@ -821,6 +852,12 @@ describe('types stay in step with the schema', () => {
       'clients_guard_legacy_provenance',
       'loans_require_complete_client_profile',
       'loan_payments_guard_legacy_opening',
+      // F2. The invariant the one-opening-per-loan unique index used to
+      // approximate, now that an opening position can carry a loan's dated
+      // historical collections rather than one aggregate: a loan's
+      // carried-over records cannot total more than the loan ever owed. It
+      // spans two tables, so it cannot be a CHECK.
+      'loan_payments_assert_carried_over_total',
       'disburse_loan_legacy_guard',
       'journal_entries_assert_one_opening',
       // Phase 4A. Three agency guards, each enforcing an invariant that spans

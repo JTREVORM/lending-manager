@@ -7,6 +7,7 @@ import { notFound } from 'next/navigation';
 import { LoanBreakdownTable } from '@/components/loans/loan-breakdown-table';
 import { LoanCollateralPanel } from '@/components/loans/loan-collateral-panel';
 import { LoanGuaranteePanel } from '@/components/loans/loan-guarantee-panel';
+import { AgreedTotalPanel } from '@/components/loans/agreed-total-panel';
 import { LoanLifecyclePanel } from '@/components/loans/loan-lifecycle-panel';
 import { LoanRecoveryPanel } from '@/components/loans/loan-recovery-panel';
 import { LoanStatusBadge } from '@/components/loans/loan-status-badge';
@@ -23,6 +24,7 @@ import { contextCan } from '@/lib/auth/context';
 import { guardPermission } from '@/lib/auth/guard';
 import {
   getLoan,
+  getLoanAgreedTotal,
   getLoanClientSnapshot,
   getLoanIdentitySnapshots,
   getLoanPeriods,
@@ -205,6 +207,11 @@ export default async function LoanDetailPage({
   // database decision rather than a conditional written here.
   const memberLoan = await getMemberLoan(loanId);
 
+  // F3. Null on every loan written the ordinary way: the reader returns
+  // nothing unless somebody entered a figure agreed with the borrower, so the
+  // panel appears exactly where there is a figure to explain.
+  const agreedTotal = await getLoanAgreedTotal(loan);
+
   /*
     The accounts the money could be handed out of.
 
@@ -350,6 +357,41 @@ export default async function LoanDetailPage({
             : `${LOAN_CLOSURE_DESCRIPTIONS[loan.closureKind]} `}
           {loan.cancellationReason ?? 'No reason was recorded.'}
           {loan.cancelledAt !== null ? ` (${formatRecordedDate(loan.cancelledAt)})` : ''}
+        </Alert>
+      ) : null}
+
+      {/*
+        The moment a borrower asks for another loan.
+
+        A cleared loan is the business's best customer: they borrowed and they
+        paid. It is also the moment `loans_require_complete_client_profile`
+        turns them away, because forty-one of the forty-eight borrowers carried
+        in from the paper register are missing one of the six details a new
+        application needs — and nothing said so until the refusal arrived with
+        the borrower standing at the counter. Said here, while the officer has
+        the cleared loan open, there is time to collect the detail before it is
+        needed.
+
+        Only on a cleared loan: on an active one the borrower is not asking for
+        another, and the client page already carries the same notice for
+        anybody who goes looking.
+      */}
+      {loan.status === 'cleared' && loan.clientProfileIncomplete ? (
+        <Alert tone="warning" title="Before this borrower takes another loan">
+          This loan is cleared, but {loan.clientName}&rsquo;s profile is missing details a
+          new application needs, so a new loan would be refused.{' '}
+          {contextCan(context, 'clients:update') ? (
+            <Link
+              href={`${ROUTES.clients}/${loan.clientId}/edit`}
+              className="text-accent font-medium underline-offset-2 hover:underline"
+            >
+              Complete the profile
+            </Link>
+          ) : (
+            'Ask a Manager or the Owner to complete the profile'
+          )}{' '}
+          before the next application is started. Nothing about this cleared loan changes
+          either way.
         </Alert>
       ) : null}
 
@@ -920,6 +962,22 @@ export default async function LoanDetailPage({
         </section>
       ) : null}
 
+      {/* --- The agreed total, where one was entered ----------------------- */}
+      {agreedTotal !== null ? (
+        <section aria-labelledby="agreed-total-heading" className="min-w-0 space-y-3">
+          <h2 id="agreed-total-heading" className="text-text text-lg font-semibold">
+            Agreed total
+          </h2>
+
+          <AgreedTotalPanel
+            loanId={loan.id}
+            status={loan.status}
+            agreed={agreedTotal}
+            canApproveVariance={contextCan(context, 'loans:approve_total_variance')}
+          />
+        </section>
+      ) : null}
+
       {/* --- Lifecycle ---------------------------------------------------- */}
       <section aria-labelledby="lifecycle-heading" className="min-w-0 space-y-3">
         <h2 id="lifecycle-heading" className="text-text text-lg font-semibold">
@@ -942,6 +1000,15 @@ export default async function LoanDetailPage({
             canDisburse: contextCan(context, 'loans:disburse'),
             canCancel: contextCan(context, 'loans:cancel'),
             canCancelDraft: contextCan(context, 'loans:cancel_draft'),
+            /* The author's own route back. Not a capability on its own: it is
+               `loans:submit` plus being the person `loans_guard_transition`
+               recorded as having submitted this application. The guard
+               re-checks exactly this, so what is decided here is only whether
+               the control is offered. */
+            canWithdrawSubmission:
+              contextCan(context, 'loans:submit') &&
+              loan.submittedById !== null &&
+              loan.submittedById === context.profileId,
           }}
         />
       </section>

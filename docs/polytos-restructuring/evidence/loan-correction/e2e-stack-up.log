@@ -1,0 +1,19 @@
+
+> lending-manager@0.1.0 e2e:up
+> bash tests/e2e/harness/stack.sh up
+
+  database
+  auth shim schema
+psql:/home/user/lending-manager/tests/e2e/harness/harness.sql:45: NOTICE:  role "authenticator" has already been granted membership in role "anon" by role "lending"
+psql:/home/user/lending-manager/tests/e2e/harness/harness.sql:45: NOTICE:  role "authenticator" has already been granted membership in role "authenticated" by role "lending"
+psql:/home/user/lending-manager/tests/e2e/harness/harness.sql:45: NOTICE:  role "authenticator" has already been granted membership in role "service_role" by role "lending"
+  tls certificate
+  postgrest
+  auth shim
+  seed
+  application
+  verifying the sign-in path
+  shim TLS validates against the harness CA
+  postgrest reachable
+  the seeded owner can sign in
+  ready on http://127.0.0.1:3000 (database lending_e2e)

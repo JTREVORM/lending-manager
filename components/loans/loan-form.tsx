@@ -12,13 +12,28 @@ import { SelectField } from '@/components/clients/select-field';
 import { Money } from '@/components/ui/money';
 import { LoanBreakdownTable } from './loan-breakdown-table';
 import { createLoanAndRedirect, updateLoanDraftAction } from '@/lib/loans/actions';
-import { calculateLoan } from '@/lib/domain/loan';
+import { agreedTotalDifference, calculateLoan } from '@/lib/domain/loan';
 import { formatUgx, toUgx } from '@/lib/domain/money';
 import { formatBps, toBps } from '@/lib/domain/rate';
 import { bpsToPercent, percentToBps } from '@/lib/loans/application-policy';
 import type { LoanDetail } from '@/lib/data/loans';
 import type { ActionResult } from '@/lib/auth/actions';
 import type { LoanActionResult } from '@/lib/loans/actions';
+
+/**
+ * A whole-shilling amount as typed, or null while it is not one yet.
+ *
+ * Spaces and thousands separators are forgiven because staff type them; a
+ * half-typed figure is not an error, it is somebody still typing, so this
+ * returns null rather than throwing. Exported because both loan forms parse
+ * the same two money boxes and must agree on what counts as an amount.
+ */
+export function parseWholeAmount(text: string): number | null {
+  const cleaned = text.replace(/[\s,]/g, '');
+  if (!/^\d+$/.test(cleaned)) return null;
+  const value = Number(cleaned);
+  return Number.isSafeInteger(value) && value > 0 ? value : null;
+}
 
 export interface LoanFormSettings {
   readonly defaultMonthlyInterestRateBps: number;
@@ -28,6 +43,66 @@ export interface LoanFormSettings {
   readonly maxLoanTermMonths: number;
   readonly multiMonthMinAmount: number;
   readonly defaultRepaymentFrequency: string;
+  /**
+   * The business's floor on guarantors, which every product sits above.
+   *
+   * `validate_loan_for_approval` requires
+   * `greatest(business_settings.min_guarantors_required, product.min_guarantors)`,
+   * and these forms used to show the product's figure alone. On LN260001 the
+   * product asked for none, the business asked for one, the form said "None
+   * required by this product", and the application reached
+   * `pending_approval` with no guarantor — where guarantors can no longer be
+   * added. Showing one number and enforcing another is how an application
+   * becomes un-completable.
+   */
+  readonly minGuarantorsRequired: number;
+  /**
+   * How far the agreed contractual total may sit from the calculated one
+   * before the Owner has to accept the difference in writing.
+   *
+   * Zero on a business that has not set it, which is the backward-compatible
+   * setting: every difference then needs the Owner. Shown rather than assumed,
+   * because the figure is a release decision and the screen must not state a
+   * tolerance the database does not hold.
+   */
+  readonly agreedTotalToleranceUgx: number;
+}
+
+/**
+ * How many guarantors this application actually needs.
+ *
+ * The stricter of the two rules, which is the one `validate_loan_for_approval`
+ * applies. Exported because three screens must agree on it, and because the
+ * number staff are shown has to be the number the database will ask for.
+ */
+export function effectiveMinGuarantors(
+  productMinGuarantors: number | undefined,
+  businessMinGuarantors: number,
+): number {
+  return Math.max(productMinGuarantors ?? 0, businessMinGuarantors);
+}
+
+/**
+ * A borrower in the picker, with whatever stands in the way of lending to them.
+ *
+ * Both reasons at once where both apply: a borrower can perfectly well have an
+ * active loan *and* an incomplete profile, and an officer told only about the
+ * first will clear it and meet the second.
+ */
+export function clientPickerLabel(client: ClientOption): string {
+  const reasons = [
+    client.hasActiveLoan ? 'has an active loan' : '',
+    client.profileIncomplete ? 'profile incomplete' : '',
+  ].filter((reason) => reason !== '');
+
+  return reasons.length === 0 ? client.label : `${client.label} — ${reasons.join(', ')}`;
+}
+
+/** The requirement in a sentence, for a form that has to say it plainly. */
+export function describeGuarantorRequirement(required: number): string {
+  if (required === 0) return 'None required';
+  if (required === 1) return 'At least one';
+  return `At least ${String(required)}`;
 }
 
 /**
@@ -67,6 +142,21 @@ export interface ClientOption {
   readonly id: string;
   readonly label: string;
   readonly hasActiveLoan: boolean;
+  /**
+   * Is a detail a new loan requires still missing from this borrower's record?
+   *
+   * `loans_require_complete_client_profile` refuses the loan — at submission,
+   * at approval and at disbursement — while any of phone, sex, date of birth,
+   * occupation, village or area and district is absent. Forty-one of the
+   * forty-eight borrowers carried in from the paper register are in that
+   * state, and the picker said nothing: an officer chose the borrower, filled
+   * in the whole application and met the refusal at the end of it.
+   *
+   * Flagged rather than hidden, on the same principle as the active-loan
+   * marker beside it. Somebody looking for a borrower needs to be told why
+   * they cannot be chosen, not to find them mysteriously absent.
+   */
+  readonly profileIncomplete: boolean;
 }
 
 export interface FrequencyOption {
@@ -157,6 +247,16 @@ export function LoanForm({
     editing ? String(loan.loanTermMonths) : '1',
   );
   /*
+    The total the borrower was actually told, where it was agreed as a round
+    figure rather than read off the calculation. Blank on almost every
+    application, and blank means "use the calculation".
+  */
+  const [agreedTotalText, setAgreedTotalText] = useState(
+    editing && loan.agreedTotalRepayment !== null
+      ? String(loan.agreedTotalRepayment)
+      : '',
+  );
+  /*
     Held as a **percentage**, which is the unit the business speaks in.
 
     It used to be held — and asked for — in basis points, and that is the
@@ -217,12 +317,7 @@ export function LoanForm({
     [products, productId],
   );
 
-  const principal = useMemo(() => {
-    const cleaned = principalText.replace(/[\s,]/g, '');
-    if (!/^\d+$/.test(cleaned)) return null;
-    const value = Number(cleaned);
-    return Number.isSafeInteger(value) && value > 0 ? value : null;
-  }, [principalText]);
+  const principal = useMemo(() => parseWholeAmount(principalText), [principalText]);
 
   /**
    * The periods this product offers.
@@ -314,6 +409,14 @@ export function LoanForm({
     (proposedRateBps < product.minInterestRateBps ||
       proposedRateBps > product.maxInterestRateBps);
 
+  const agreedTotal = parseWholeAmount(agreedTotalText);
+
+  const agreedDifference = agreedTotalDifference({
+    calculatedTotal: preview === null ? null : preview.totalExpectedRepayment,
+    agreedTotal,
+    toleranceUgx: settings.agreedTotalToleranceUgx,
+  });
+
   return (
     <div className="min-w-0 space-y-5">
       <form ref={formRef} action={formAction} className="space-y-4" noValidate>
@@ -365,9 +468,16 @@ export function LoanForm({
                     {formatBps(toBps(product.defaultInterestRateBps))} per month
                   </ProductFact>
                   <ProductFact label="Guarantors">
-                    {product.minGuarantors === 0
-                      ? 'None required by this product'
-                      : `At least ${String(product.minGuarantors)}`}
+                    {/* The effective requirement, not the product's own
+                        figure: the business sets a floor that every product
+                        sits above, and approval applies the stricter of the
+                        two. See `effectiveMinGuarantors`. */}
+                    {describeGuarantorRequirement(
+                      effectiveMinGuarantors(
+                        product.minGuarantors,
+                        settings.minGuarantorsRequired,
+                      ),
+                    )}
                   </ProductFact>
                   <ProductFact label="Security">
                     {product.collateralRequired ? 'Collateral required' : 'Not required'}
@@ -395,9 +505,7 @@ export function LoanForm({
                   value: client.id,
                   // Flagged rather than hidden: a staff member looking for
                   // somebody needs to know why they cannot be chosen.
-                  label: client.hasActiveLoan
-                    ? `${client.label} — has an active loan`
-                    : client.label,
+                  label: clientPickerLabel(client),
                 })),
               ]}
               error={fieldError('clientId')}
@@ -485,6 +593,25 @@ export function LoanForm({
           />
 
           {/*
+            Optional, and deliberately placed after the figures it argues
+            with. Entering it does not change the interest rate: the rate
+            rules are applied to the rate, and `approve_loan` refuses an
+            agreed total that would price the loan above what the product
+            permits. See the migration `20261213000300`.
+          */}
+          <Field
+            label="Total agreed with the borrower"
+            name="agreedTotalRepayment"
+            inputMode="numeric"
+            value={agreedTotalText}
+            onChange={(event) => {
+              setAgreedTotalText(event.target.value);
+            }}
+            hint="Optional. Only where a round figure was written on the agreement. Leave blank to use the calculation below."
+            error={fieldError('agreedTotalRepayment')}
+          />
+
+          {/*
             Only where the product permits it. A disabled control would say
             "you may not do this"; its absence says "this product has one
             rate", which is the truth.
@@ -546,6 +673,17 @@ export function LoanForm({
             {product.name} permits {formatBps(toBps(product.minInterestRateBps))} to{' '}
             {formatBps(toBps(product.maxInterestRateBps))} a month. Approval will refuse a
             rate outside that.
+          </Alert>
+        ) : null}
+
+        {agreedDifference !== null && agreedDifference.difference !== 0 ? (
+          <Alert tone={agreedDifference.withinTolerance ? 'info' : 'warning'}>
+            The agreed total is{' '}
+            <Money amount={toUgx(Math.abs(agreedDifference.difference))} />{' '}
+            {agreedDifference.difference > 0 ? 'more' : 'less'} than the calculation.{' '}
+            {agreedDifference.withinTolerance
+              ? `That is inside the ${formatUgx(toUgx(settings.agreedTotalToleranceUgx))} the business accepts, and approval will apply it to the final month.`
+              : `That is beyond the ${formatUgx(toUgx(settings.agreedTotalToleranceUgx))} the business accepts, so the Owner must approve the difference and say why before this loan can be approved.`}
           </Alert>
         ) : null}
 

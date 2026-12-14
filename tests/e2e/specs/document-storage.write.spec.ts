@@ -11,6 +11,7 @@ import {
   queryHarnessOne,
   stateFile,
   test,
+  submitClientRegistration,
 } from './fixtures';
 
 /**
@@ -279,7 +280,7 @@ test.describe('an authorized officer files a client document', () => {
     await page
       .getByLabel('Photograph', { exact: true })
       .setInputFiles(upload('registration.jpg', 'image/jpeg', syntheticJpeg()));
-    await page.getByRole('button', { name: /register client/i }).click();
+    await submitClientRegistration(page);
     await expect(page).toHaveURL(/\/clients\/[0-9a-f-]{36}\/profile$/);
     const photo = page
       .getByRole('region', { name: 'Client summary' })

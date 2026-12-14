@@ -1931,6 +1931,7 @@ export type Database = {
           allow_client_as_guarantor: boolean;
           guarantor_min_age_years: number;
           guarantor_max_active_loans: number;
+          agreed_total_tolerance_ugx: number;
         };
         Insert: {
           id?: number;
@@ -1952,6 +1953,7 @@ export type Database = {
           allow_client_as_guarantor?: boolean;
           guarantor_min_age_years?: number;
           guarantor_max_active_loans?: number;
+          agreed_total_tolerance_ugx?: number;
         };
         Update: {
           id?: number;
@@ -1973,6 +1975,7 @@ export type Database = {
           allow_client_as_guarantor?: boolean;
           guarantor_min_age_years?: number;
           guarantor_max_active_loans?: number;
+          agreed_total_tolerance_ugx?: number;
         };
         Relationships: [];
       };
@@ -2043,6 +2046,34 @@ export type Database = {
         };
         Relationships: [];
       };
+      client_merges: {
+        Row: {
+          id: string;
+          kept_client_id: string;
+          kept_client_number: string;
+          merged_client_id: string;
+          merged_client_number: string;
+          reason: string;
+          kept_loans_before: number;
+          merged_loans_before: number;
+          kept_collected_before: number;
+          merged_collected_before: number;
+          kept_loans_after: number;
+          kept_collected_after: number;
+          loans_moved: number;
+          identities_moved: number;
+          guarantor_links_moved: number;
+          released_profile_id: string | null;
+          merged_at: string;
+          merged_by: string | null;
+          merged_by_label: string;
+        };
+        /** Written only by merge_client_records; no role holds INSERT. */
+        Insert: never;
+        /** Append-only: a trigger refuses UPDATE and DELETE behind the missing privilege. */
+        Update: never;
+        Relationships: [];
+      };
       client_remarks: {
         Row: {
           id: string;
@@ -2107,6 +2138,11 @@ export type Database = {
           legacy_source_reference: string | null;
           /** Stored generated column: true while any of the six personal details is absent. Supplying one is refused. */
           profile_incomplete: boolean | null;
+          /** F6. Set only by merge_client_records; editing the client to set it is refused. */
+          merged_into_client_id: string | null;
+          merged_at: string | null;
+          merged_by: string | null;
+          merge_reason: string | null;
         };
         Insert: {
           id?: string;
@@ -2384,6 +2420,72 @@ export type Database = {
         Relationships: [];
       };
 
+      loan_agreed_total_variances: {
+        Row: {
+          id: string;
+          loan_id: string;
+          loan_number: string;
+          principal_amount: number;
+          loan_term_months: number;
+          interest_rate_bps: number;
+          interest_method: string;
+          interest_basis: string | null;
+          calculated_total: number;
+          agreed_total: number;
+          difference: number;
+          tolerance_applied: number;
+          within_tolerance: boolean;
+          approved_by: string | null;
+          approved_at: string | null;
+          justification: string | null;
+          recorded_at: string;
+          recorded_by: string | null;
+          recorded_by_label: string;
+        };
+        Insert: {
+          id?: string;
+          loan_id: string;
+          loan_number: string;
+          principal_amount: number;
+          loan_term_months: number;
+          interest_rate_bps: number;
+          interest_method: string;
+          interest_basis?: string | null;
+          calculated_total: number;
+          agreed_total: number;
+          difference: number;
+          tolerance_applied: number;
+          within_tolerance: boolean;
+          approved_by?: string | null;
+          approved_at?: string | null;
+          justification?: string | null;
+          recorded_at?: string;
+          recorded_by?: string | null;
+          recorded_by_label: string;
+        };
+        Update: {
+          id?: string;
+          loan_id?: string;
+          loan_number?: string;
+          principal_amount?: number;
+          loan_term_months?: number;
+          interest_rate_bps?: number;
+          interest_method?: string;
+          interest_basis?: string | null;
+          calculated_total?: number;
+          agreed_total?: number;
+          difference?: number;
+          tolerance_applied?: number;
+          within_tolerance?: boolean;
+          approved_by?: string | null;
+          approved_at?: string | null;
+          justification?: string | null;
+          recorded_at?: string;
+          recorded_by?: string | null;
+          recorded_by_label?: string;
+        };
+        Relationships: [];
+      };
       loan_client_snapshots: {
         Row: {
           loan_id: string;
@@ -3161,6 +3263,225 @@ export type Database = {
        * Phase 13. What a salary product asks for, one row per loan. Writable
        * only while the loan is a draft.
        */
+      /**
+       * F1. What a loan record said before it was withdrawn in favour of a
+       * corrected one, and what stands in its place. Append-only.
+       */
+      loan_restatements: {
+        Row: {
+          id: string;
+          loan_id: string;
+          loan_number: string;
+          client_id: string;
+          reason: string;
+          before_status: string;
+          before_principal: number;
+          before_interest: number;
+          before_total: number;
+          before_interest_rate_bps: number;
+          before_interest_method: string;
+          before_term_months: number;
+          before_repayment_frequency: string;
+          before_agreement_date: string;
+          before_agreed_total: number | null;
+          before_scheduled_total: number;
+          before_total_collected: number;
+          before_principal_remaining: number;
+          before_total_outstanding: number;
+          before_installments: number;
+          before_payments: number;
+          replacement_loan_id: string | null;
+          replacement_loan_number: string | null;
+          after_principal: number | null;
+          after_interest: number | null;
+          after_total: number | null;
+          after_interest_rate_bps: number | null;
+          after_term_months: number | null;
+          after_agreement_date: string | null;
+          after_total_collected: number | null;
+          adjustment_entry_id: string | null;
+          adjustment_amount: number;
+          adjustment_account_code: string;
+          restated_at: string;
+          restated_by: string | null;
+          restated_by_label: string;
+        };
+        Insert: {
+          id?: string;
+          loan_id: string;
+          loan_number: string;
+          client_id: string;
+          reason: string;
+          before_status: string;
+          before_principal: number;
+          before_interest: number;
+          before_total: number;
+          before_interest_rate_bps: number;
+          before_interest_method: string;
+          before_term_months: number;
+          before_repayment_frequency: string;
+          before_agreement_date: string;
+          before_agreed_total?: number | null;
+          before_scheduled_total: number;
+          before_total_collected: number;
+          before_principal_remaining: number;
+          before_total_outstanding: number;
+          before_installments: number;
+          before_payments: number;
+          replacement_loan_id?: string | null;
+          replacement_loan_number?: string | null;
+          after_principal?: number | null;
+          after_interest?: number | null;
+          after_total?: number | null;
+          after_interest_rate_bps?: number | null;
+          after_term_months?: number | null;
+          after_agreement_date?: string | null;
+          after_total_collected?: number | null;
+          adjustment_entry_id?: string | null;
+          adjustment_amount: number;
+          adjustment_account_code: string;
+          restated_at?: string;
+          restated_by?: string | null;
+          restated_by_label: string;
+        };
+        Update: {
+          id?: string;
+          loan_id?: string;
+          loan_number?: string;
+          client_id?: string;
+          reason?: string;
+          before_status?: string;
+          before_principal?: number;
+          before_interest?: number;
+          before_total?: number;
+          before_interest_rate_bps?: number;
+          before_interest_method?: string;
+          before_term_months?: number;
+          before_repayment_frequency?: string;
+          before_agreement_date?: string;
+          before_agreed_total?: number | null;
+          before_scheduled_total?: number;
+          before_total_collected?: number;
+          before_principal_remaining?: number;
+          before_total_outstanding?: number;
+          before_installments?: number;
+          before_payments?: number;
+          replacement_loan_id?: string | null;
+          replacement_loan_number?: string | null;
+          after_principal?: number | null;
+          after_interest?: number | null;
+          after_total?: number | null;
+          after_interest_rate_bps?: number | null;
+          after_term_months?: number | null;
+          after_agreement_date?: string | null;
+          after_total_collected?: number | null;
+          adjustment_entry_id?: string | null;
+          adjustment_amount?: number;
+          adjustment_account_code?: string;
+          restated_at?: string;
+          restated_by?: string | null;
+          restated_by_label?: string;
+        };
+        Relationships: [];
+      };
+      /**
+       * F2. What an existing agreement was taken on as: its real agreement
+       * date, the figures the register held, how it was funded and the price
+       * the Owner authorised where it sat above the product's. Append-only.
+       */
+      loan_take_ons: {
+        Row: {
+          id: string;
+          source_reference: string;
+          loan_id: string;
+          client_id: string;
+          agreement_date: string;
+          source_principal: number;
+          source_interest: number;
+          source_total: number;
+          source_daily: number;
+          source_collected: number;
+          funding_treatment: string;
+          funding_account_id: string | null;
+          implied_monthly_rate_bps: number;
+          product_max_rate_bps: number;
+          ceiling_interest: number;
+          tolerance_applied: number;
+          rate_authorised_by: string | null;
+          rate_authorisation: string | null;
+          installments_written: number;
+          repayments_written: number;
+          opening_receivable: number;
+          journal_entry_id: string | null;
+          supersedes_loan_id: string | null;
+          restatement_id: string | null;
+          figures_fingerprint: string;
+          taken_on_at: string;
+          taken_on_by: string | null;
+          taken_on_by_label: string;
+        };
+        Insert: {
+          id?: string;
+          source_reference: string;
+          loan_id: string;
+          client_id: string;
+          agreement_date: string;
+          source_principal: number;
+          source_interest: number;
+          source_total: number;
+          source_daily: number;
+          source_collected: number;
+          funding_treatment: string;
+          funding_account_id?: string | null;
+          implied_monthly_rate_bps: number;
+          product_max_rate_bps: number;
+          ceiling_interest: number;
+          tolerance_applied: number;
+          rate_authorised_by?: string | null;
+          rate_authorisation?: string | null;
+          installments_written: number;
+          repayments_written: number;
+          opening_receivable: number;
+          journal_entry_id?: string | null;
+          supersedes_loan_id?: string | null;
+          restatement_id?: string | null;
+          figures_fingerprint: string;
+          taken_on_at?: string;
+          taken_on_by?: string | null;
+          taken_on_by_label: string;
+        };
+        Update: {
+          id?: string;
+          source_reference?: string;
+          loan_id?: string;
+          client_id?: string;
+          agreement_date?: string;
+          source_principal?: number;
+          source_interest?: number;
+          source_total?: number;
+          source_daily?: number;
+          source_collected?: number;
+          funding_treatment?: string;
+          funding_account_id?: string | null;
+          implied_monthly_rate_bps?: number;
+          product_max_rate_bps?: number;
+          ceiling_interest?: number;
+          tolerance_applied?: number;
+          rate_authorised_by?: string | null;
+          rate_authorisation?: string | null;
+          installments_written?: number;
+          repayments_written?: number;
+          opening_receivable?: number;
+          journal_entry_id?: string | null;
+          supersedes_loan_id?: string | null;
+          restatement_id?: string | null;
+          figures_fingerprint?: string;
+          taken_on_at?: string;
+          taken_on_by?: string | null;
+          taken_on_by_label?: string;
+        };
+        Relationships: [];
+      };
       loan_salary_details: {
         Row: {
           loan_id: string;
@@ -3282,6 +3603,12 @@ export type Database = {
           grace_period_days_applied: number;
           penalty_rate_bps_applied: number;
           proposed_disbursement_date: string;
+          agreed_total_repayment: number | null;
+          agreed_total_variance_approved_by: string | null;
+          agreed_total_variance_approved_at: string | null;
+          agreed_total_variance_justification: string | null;
+          agreed_total_variance_agreed: number | null;
+          agreed_total_variance_calculated: number | null;
           status: string;
           submitted_at: string | null;
           submitted_by: string | null;
@@ -3328,6 +3655,12 @@ export type Database = {
           grace_period_days_applied: number;
           penalty_rate_bps_applied: number;
           proposed_disbursement_date: string;
+          agreed_total_repayment?: number | null;
+          agreed_total_variance_approved_by?: string | null;
+          agreed_total_variance_approved_at?: string | null;
+          agreed_total_variance_justification?: string | null;
+          agreed_total_variance_agreed?: number | null;
+          agreed_total_variance_calculated?: number | null;
           status?: string;
           submitted_at?: string | null;
           submitted_by?: string | null;
@@ -3364,6 +3697,12 @@ export type Database = {
           grace_period_days_applied?: number;
           penalty_rate_bps_applied?: number;
           proposed_disbursement_date?: string;
+          agreed_total_repayment?: number | null;
+          agreed_total_variance_approved_by?: string | null;
+          agreed_total_variance_approved_at?: string | null;
+          agreed_total_variance_justification?: string | null;
+          agreed_total_variance_agreed?: number | null;
+          agreed_total_variance_calculated?: number | null;
           status?: string;
           submitted_at?: string | null;
           submitted_by?: string | null;
@@ -11180,6 +11519,92 @@ export type Database = {
       };
       approve_loan: {
         Args: { p_loan_id: string };
+        Returns: string;
+      };
+      approve_loan_total_variance: {
+        Args: { p_loan_id: string; p_justification: string };
+        Returns: string;
+      };
+      loan_calculated_total_repayment: {
+        Args: { p_loan_id: string };
+        Returns: number;
+      };
+      nin_conflicts: {
+        Args: Record<string, never>;
+        Returns: {
+          nin: string;
+          client_count: number;
+          client_numbers: string[];
+        }[];
+      };
+      client_name_similarity_threshold: {
+        Args: Record<string, never>;
+        Returns: number;
+      };
+      find_possible_duplicate_clients: {
+        Args: {
+          p_full_name: string;
+          p_phone?: string | null;
+          p_nin?: string | null;
+          p_exclude_client_id?: string | null;
+        };
+        Returns: {
+          client_id: string;
+          client_number: string;
+          full_name: string;
+          status: string;
+          match_reason: string;
+          name_similarity: number;
+          score: number;
+        }[];
+      };
+      client_duplicate_candidates: {
+        Args: Record<string, never>;
+        Returns: {
+          left_client_id: string;
+          left_client_number: string;
+          left_full_name: string;
+          right_client_id: string;
+          right_client_number: string;
+          right_full_name: string;
+          shares_nin: boolean;
+          shares_phone: boolean;
+          name_similarity: number;
+          score: number;
+        }[];
+      };
+      merge_client_records: {
+        Args: {
+          p_keep_client_id: string;
+          p_merge_client_id: string;
+          p_reason: string;
+        };
+        Returns: string;
+      };
+      restate_loan_agreement: {
+        Args: {
+          p_loan_id: string;
+          p_reason: string;
+          p_replacement_loan_id?: string | null;
+        };
+        Returns: string;
+      };
+      take_on_existing_agreement: {
+        Args: {
+          p_source_reference: string;
+          p_client_id: string;
+          p_agreement_date: string;
+          p_principal: number;
+          p_agreed_interest: number;
+          p_total_repayment: number;
+          p_daily_repayment: number;
+          p_funding_treatment: string;
+          p_funding_account_id?: string | null;
+          p_repayments?: Json;
+          p_supersedes_loan_id?: string | null;
+          p_restatement_reason?: string | null;
+          p_rate_authorisation?: string | null;
+        };
         Returns: string;
       };
       payment_business_date: {

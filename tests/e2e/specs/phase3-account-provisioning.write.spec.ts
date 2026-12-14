@@ -10,6 +10,7 @@ import {
   signInAs,
   stateFile,
   test,
+  submitClientRegistration,
 } from './fixtures';
 import { evidencePhase3 } from './evidence';
 
@@ -129,7 +130,7 @@ async function registerClient(
     await page.locator('input[name="temporaryPassword"]').fill(login.password);
   }
 
-  await page.getByRole('button', { name: /register client/i }).click();
+  await submitClientRegistration(page);
 }
 
 /** The account state the panel reads, straight from the database. */

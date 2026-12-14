@@ -219,3 +219,106 @@ export async function confirmRecordedReceipts(): Promise<void> {
       where state = 'pending'`,
   );
 }
+
+/**
+ * Clear the agreed-total register, so a loan can be torn down.
+ *
+ * `loan_agreed_total_variances` holds its loan with `on delete restrict` and
+ * is append-only, for the same reason the legacy register is: the figures a
+ * loan was approved against are evidence. The same owner-level trigger
+ * exemption applies, and for the same reason — a row left behind breaks the
+ * *next* suite's teardown with a foreign-key refusal a long way from its
+ * cause.
+ *
+ * A no-op on a database where no loan carried an agreed total, which is
+ * almost every run.
+ */
+export async function deleteLoanAgreedTotalVariances(): Promise<void> {
+  if (!hasDatabase) return;
+
+  await query(
+    `alter table public.loan_agreed_total_variances
+       disable trigger loan_agreed_total_variances_no_delete`,
+  );
+  try {
+    await query(`delete from public.loan_agreed_total_variances`);
+  } finally {
+    await query(
+      `alter table public.loan_agreed_total_variances
+         enable trigger loan_agreed_total_variances_no_delete`,
+    );
+  }
+}
+
+/**
+ * Clear the take-on and restatement registers, so a loan teardown can proceed.
+ *
+ * Both hold their loans with `on delete restrict` and both are append-only,
+ * and `loan_take_ons` holds the restatement it produced the same way — so
+ * they come off in that order. In production the restriction is exactly right:
+ * these two registers are the evidence of how an agreement was registered and
+ * why a record was withdrawn, and nothing deletes them. It is suspended here
+ * through the same owner-level trigger exemption every other append-only
+ * table's teardown uses, and the rules it suspends are asserted directly in
+ * `tests/db/loan-restatement-and-take-on.test.ts`.
+ */
+export async function deleteLoanCorrectionRegisters(): Promise<void> {
+  if (!hasDatabase) return;
+
+  const guards: readonly (readonly [string, string])[] = [
+    ['loan_take_ons', 'loan_take_ons_no_delete'],
+    ['loan_restatements', 'loan_restatements_no_delete'],
+    // F6. `client_merges` holds both client records with `on delete restrict`,
+    // so a suite that merged two fixture clients would otherwise break the
+    // teardown that removes them. Append-only in production for the same
+    // reason the other two are, and suspended here the same way.
+    ['client_merges', 'client_merges_no_delete'],
+  ];
+
+  for (const [table, trigger] of guards) {
+    await query(`alter table public.${table} disable trigger ${trigger}`);
+  }
+
+  try {
+    await query(`delete from public.loan_take_ons`);
+    await query(`delete from public.loan_restatements`);
+    await query(`delete from public.client_merges`);
+  } finally {
+    for (const [table, trigger] of guards) {
+      await query(`alter table public.${table} enable trigger ${trigger}`);
+    }
+  }
+}
+
+/**
+ * Clear the legacy cutover register, so a loan teardown can proceed.
+ *
+ * `legacy_loan_imports` holds its loan, its client and its opening payment
+ * with `on delete restrict`, and is append-only: both a DELETE and an UPDATE
+ * are refused by `reject_mutation()`. In production that is exactly right —
+ * the register is the evidence of what was carried in from paper, and nothing
+ * deletes it — so the restriction is suspended here through the same
+ * owner-level trigger exemption every other append-only table's teardown
+ * uses.
+ *
+ * Called from `deleteTestLoans` and `deleteTestUsers` rather than from the
+ * suites that import a legacy loan, because the row they leave behind does
+ * not break *their* teardown; it breaks the next suite's, with a foreign-key
+ * refusal a long way from its cause.
+ *
+ * A no-op on a database that holds no imports, which is almost every run.
+ */
+export async function deleteLegacyLoanImports(): Promise<void> {
+  if (!hasDatabase) return;
+
+  await query(
+    `alter table public.legacy_loan_imports disable trigger legacy_loan_imports_no_delete`,
+  );
+  try {
+    await query(`delete from public.legacy_loan_imports`);
+  } finally {
+    await query(
+      `alter table public.legacy_loan_imports enable trigger legacy_loan_imports_no_delete`,
+    );
+  }
+}

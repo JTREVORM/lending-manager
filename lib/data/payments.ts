@@ -67,6 +67,19 @@ export interface PaymentDetail extends PaymentSummary {
   readonly reversedAt: string | null;
   readonly reversalReason: string | null;
   readonly reversedByLabel: string | null;
+  /**
+   * Is this the paid-to-date carried over for the loan at cutover?
+   *
+   * Not a receipt. No cash arrived at a counter, no repayment journal was
+   * posted, and the record cannot be reversed — `reverse_payment`, the table
+   * guard and `post_reversal_journal` all refuse it, because a contra would
+   * record a refund of money the business never took.
+   *
+   * Read here so the Correction panel can be replaced by the explanation
+   * rather than offering a control that can only fail. Hiding the control is
+   * not the protection; the three database layers are.
+   */
+  readonly isLegacyOpening: boolean;
 }
 
 export interface PaymentAllocationRow {
@@ -308,6 +321,7 @@ export async function getPayment(paymentId: string): Promise<PaymentDetail | nul
     .select(
       `${SUMMARY_COLUMNS}, outstanding_before, outstanding_after,
        client_name_at_payment, notes, reversed_at, reversal_reason,
+       is_legacy_opening,
        reversed_by_profile:profiles!loan_payments_reversed_by_fkey ( full_name )`,
     )
     .eq('id', paymentId)
@@ -332,6 +346,7 @@ export async function getPayment(paymentId: string): Promise<PaymentDetail | nul
     reversedAt: nullableText(row, 'reversed_at'),
     reversalReason: nullableText(row, 'reversal_reason'),
     reversedByLabel: nullableText(reverser, 'full_name'),
+    isLegacyOpening: row.is_legacy_opening === true,
   };
 }
 

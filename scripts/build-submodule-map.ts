@@ -21,6 +21,7 @@ import {
   type NavModule,
 } from '../components/layout/nav-items';
 import { agencyModuleSections } from '../lib/agency/modules';
+import { submoduleForPath } from '../lib/architecture/navigation';
 
 interface Candidate {
   readonly href: string;
@@ -122,8 +123,42 @@ function pathFor(base: string, fixed: Record<string, string>): string | null {
 
 const seen = new Map<string, unknown>();
 
+/**
+ * The query-string href a rail entry stands for.
+ *
+ * The rail wraps its filtered destinations in `canonicalDestination()`, which
+ * has already rewritten them by the time this script reads them: the entry for
+ * withdrawn and corrected loans reads `/loans/restated`, not
+ * `/loans?stage=restated`. So this script could only ever be run once. Run a
+ * second time it found no query strings at all, derived nothing from them, and
+ * wrote a map with half the destinations missing — which is what happened, and
+ * is why the map had to be restored from the last commit.
+ *
+ * The map it writes records each entry's original `href`, so the rewrite is
+ * reversible: a candidate that is already a dedicated path is turned back into
+ * the href it came from. A destination the rail has just gained is not in the
+ * map yet and has not been rewritten either, so it arrives with its query
+ * string and needs nothing.
+ *
+ * Which makes this script idempotent, and that is the property it must have:
+ * anyone adding a rail entry runs it, and running it must not cost them the
+ * hundred entries they did not touch.
+ */
+function filterHref(href: string): string {
+  if (!href.startsWith('/')) return href;
+
+  const url = new URL(href, 'http://polytos.invalid');
+  const known = submoduleForPath(url.pathname);
+  if (known?.href === undefined) return href;
+
+  // Any extra params on the link — a search term, a page number — are the
+  // reader's own narrowing and are not part of the destination's identity, so
+  // the stored href is the whole answer.
+  return known.href;
+}
+
 for (const candidate of candidates) {
-  const url = new URL(candidate.href, 'http://polytos.invalid');
+  const url = new URL(filterHref(candidate.href), 'http://polytos.invalid');
   const fixed: Record<string, string> = {};
   url.searchParams.forEach((value, key) => {
     fixed[key] = value;
@@ -152,11 +187,17 @@ for (const candidate of candidates) {
     fixed,
     permission: candidate.permission,
     ...(candidate.requires === undefined ? {} : { requires: candidate.requires }),
-    href: candidate.href,
+    href: filterHref(candidate.href),
   });
 }
 
 const entries = [...seen.values()];
-const out = join(process.cwd(), 'lib/architecture/submodule-map.json');
+
+// Somewhere else on request, so a test can generate the map and compare it
+// without writing over the committed one. Unset, it writes where it always
+// has.
+const out =
+  process.env.SUBMODULE_MAP_OUT ??
+  join(process.cwd(), 'lib/architecture/submodule-map.json');
 writeFileSync(out, JSON.stringify(entries, null, 2) + '\n');
 process.stdout.write(`${String(entries.length)} dedicated pages\n`);

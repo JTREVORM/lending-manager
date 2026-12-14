@@ -8,6 +8,7 @@ import {
   queryHarnessOne,
   stateFile,
   test,
+  attachClientGuarantors,
 } from './fixtures';
 import { evidence } from './evidence';
 
@@ -695,9 +696,16 @@ async function aPendingApplication(page: Page): Promise<string> {
   const found = waiting[0]?.id;
   if (found !== undefined) return found;
 
+  // With a guarantor registered on the profile, because F5 refuses a
+  // submission that would produce an application nobody can approve. A
+  // borrower with nobody behind them cannot be submitted at all now, which is
+  // the point of that rule and not something for this file to work around.
   const client = await queryHarnessOne<{ id: string }>(
     `select c.id from public.clients c
       where c.status = 'active'
+        and exists (
+          select 1 from public.client_guarantors cg
+           where cg.client_id = c.id and cg.active)
         and not exists (
           select 1 from public.loans l
            where l.client_id = c.id
@@ -741,6 +749,14 @@ async function aPendingApplication(page: Page): Promise<string> {
   await expect(
     page.getByRole('heading', { name: 'Application', exact: true }),
   ).toBeVisible();
+
+  // What the counter does on the application screen before it presses
+  // submit. Driven here rather than through the guarantor panel because this
+  // file is about who may approve, and `guarantor-recovery.write.spec.ts`
+  // already drives that panel.
+  const attached = await attachClientGuarantors(draftId, client.id);
+  expect(attached, 'the borrower chosen had no guarantor to attach').toBeGreaterThan(0);
+
   await page.goto(`/loans/${draftId}`);
   await page.getByRole('button', { name: /^submit for approval$/i }).click();
 
