@@ -603,8 +603,8 @@ test.describe('supporting documents on a loan application', () => {
       .locator('#loan-document-file')
       .setInputFiles(upload('support.pdf', 'application/pdf', syntheticPdf()));
 
-    // The Storage upload and the workbench refresh run through a streaming
-    // server action. Start the UI assertion once that response has completed.
+    // The workbench streams the action response. The document can be stored
+    // and visible while the rest of the response is still open.
     const [filed] = await Promise.all([
       page.waitForResponse((response) => {
         const request = response.request();
@@ -617,7 +617,22 @@ test.describe('supporting documents on a loan application', () => {
       page.getByRole('button', { name: /File this document/i }).click(),
     ]);
     expect(filed.ok(), 'the filing server action must return successfully').toBe(true);
-    expect(await filed.finished(), 'the filing response must finish').toBeNull();
+
+    await expect
+      .poll(
+        async () => {
+          const row = await queryHarnessOne<{ matching: number }>(
+            `select count(*)::int as matching from public.loan_documents where loan_id = $1 and label = $2`,
+            [loanId, description],
+          );
+          return row.matching;
+        },
+        {
+          timeout: 25_000,
+          message: 'the filing must record exactly one matching document',
+        },
+      )
+      .toBe(1);
 
     await expect(page.getByText(description)).toBeVisible();
 
