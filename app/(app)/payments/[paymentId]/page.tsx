@@ -5,7 +5,7 @@ import { notFound } from 'next/navigation';
 
 import { PaymentRecorded } from '@/components/payments/payment-recorded';
 import { PaymentReceipt } from '@/components/payments/payment-receipt';
-import { PaymentReversalPanel } from '@/components/payments/payment-reversal-panel';
+import { PaymentCorrection } from '@/components/payments/payment-correction';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
 import { DataTable, TableCell, TableHead, TableRow } from '@/components/ui/data-table';
@@ -160,6 +160,17 @@ export default async function PaymentDetailPage({
               />
             </Detail>
             <Detail label="Recorded by">{payment.recordedByLabel}</Detail>
+            {payment.isLegacyOpening ? (
+              /* Said on the record, not only in the Correction section,
+                 because the figures above read exactly like a receipt and
+                 this one is not one. A staff member reconciling the day's
+                 cash needs to know that none of this money passed through a
+                 drawer. */
+              <Detail label="Origin">
+                Carried over from the previous register at cutover. Not money received at
+                a counter; no cash account was credited.
+              </Detail>
+            ) : null}
             <Detail label="Borrower name on the receipt">
               {payment.clientNameAtPayment}
             </Detail>
@@ -289,13 +300,18 @@ export default async function PaymentDetailPage({
             Correction
           </h2>
 
-          <PaymentReversalPanel
+          {/* Which control the Owner gets is a decision about what kind of
+              record this is, so it lives with the components and is tested
+              there. A carried-over opening paid-to-date is not a receipt and
+              cannot be reversed; see `PaymentCorrection`. */}
+          <PaymentCorrection
             paymentId={payment.id}
             paymentNumber={payment.paymentNumber}
             amount={payment.amount}
             loanNumber={payment.loanNumber}
             willReopenLoan={loan?.status === 'cleared'}
             alreadyReversed={isReversed}
+            isLegacyOpening={payment.isLegacyOpening}
           />
         </section>
       ) : null}

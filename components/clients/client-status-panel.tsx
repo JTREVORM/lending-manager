@@ -10,6 +10,7 @@ import { SelectField } from './select-field';
 import { changeClientStatusAction } from '@/lib/clients/actions';
 import {
   CLIENT_STATUSES,
+  statusIsAssignable,
   CLIENT_STATUS_DESCRIPTIONS,
   CLIENT_STATUS_LABELS,
   isClientStatus,
@@ -67,6 +68,9 @@ export function ClientStatusPanel({
   );
 
   const available = CLIENT_STATUSES.filter((status) => {
+    // F6. `merged` is written by `merge_client_records` alone; offering it
+    // here would offer a change the database refuses on every other path.
+    if (!statusIsAssignable(status)) return false;
     if (status === 'blacklisted') return canBlacklist;
     if (status === 'archived') return canArchive;
     return true;

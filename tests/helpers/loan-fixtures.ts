@@ -1,4 +1,11 @@
-import { getClient, query, queryOne } from './db';
+import {
+  deleteLegacyLoanImports,
+  deleteLoanAgreedTotalVariances,
+  deleteLoanCorrectionRegisters,
+  getClient,
+  query,
+  queryOne,
+} from './db';
 import { createTestUser, type TestUser } from './auth-fixtures';
 
 /**
@@ -18,7 +25,7 @@ import { createTestUser, type TestUser } from './auth-fixtures';
 /** Distinct phone numbers inside the fixture-cleanup prefix. */
 let counter = 0;
 
-function nextPhone(): string {
+export function nextPhone(): string {
   counter += 1;
   return `+2567000${String(80_000 + (counter % 19_000)).padStart(5, '0')}`;
 }
@@ -34,7 +41,7 @@ function nextPhone(): string {
  * in to keep the numbers distinct per worker; the format is the one the
  * `^C[MF][0-9A-Z]{12}$` check requires, twelve characters after the prefix.
  */
-function nextNin(prefix: 'CM' | 'CF'): string {
+export function nextNin(prefix: 'CM' | 'CF'): string {
   counter += 1;
   const worker = (process.pid % 60_466_176).toString(36).toUpperCase().padStart(5, '0');
   const serial = (counter % 60_466_176).toString(36).toUpperCase().padStart(5, '0');
@@ -49,6 +56,44 @@ export interface LoanScenario {
   readonly owner: TestUser;
 }
 
+/**
+ * A borrower as the paper register held them: three of the six details blank.
+ *
+ * In its own transaction with `app.legacy_client_import` set, because that is
+ * the flag `import_legacy_loan` sets around its own insert and
+ * `clients_guard_legacy_provenance` refuses the provenance to anybody else.
+ * The fixture stands in for the import rather than reaching past the guard.
+ */
+async function insertLegacyIncompleteClient(status: string): Promise<{ id: string }> {
+  const client = await getClient();
+
+  try {
+    await client.query('begin');
+    await client.query(`select set_config('app.legacy_client_import', 'on', true)`);
+
+    const result = await client.query<{ id: string }>(
+      `insert into public.clients
+         (full_name, sex, date_of_birth, phone, occupation, village_area, district,
+          status, status_reason, imported_from_legacy, legacy_source_reference)
+       values ('Loan Borrower', null, null, $1, null, 'Kalerwe', 'Kampala',
+               $2,
+               case when $2 in ('suspended','blacklisted') then 'fixture' else null end,
+               true, 'fixture:register')
+       returning id`,
+      [nextPhone(), status],
+    );
+
+    await client.query('commit');
+
+    return result.rows[0] as { id: string };
+  } catch (error) {
+    await client.query('rollback');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 /** An active client with one complete guarantor attached. */
 export async function createLoanScenario(options?: {
   readonly clientStatus?: string;
@@ -56,20 +101,48 @@ export async function createLoanScenario(options?: {
   readonly incompleteGuarantor?: boolean;
   /** Attach no guarantor at all. */
   readonly withoutGuarantor?: boolean;
+  /**
+   * Carry the client in from the paper register, with three of the six
+   * details it never held.
+   *
+   * `clients_registration_complete_unless_legacy` permits an incomplete
+   * profile only on an imported record, and `imported_from_legacy` is
+   * immutable once written — so a borrower in the state forty-one of the
+   * register's are in has to be created that way rather than stripped back
+   * afterwards.
+   */
+  readonly incompleteLegacyClient?: boolean;
+  /**
+   * Place the borrower in a named branch rather than the oldest active one.
+   *
+   * `clients_stamp_branch` fills a null branch with the earliest active branch,
+   * and `loans_stamp_branch` takes the loan's branch from its borrower — so a
+   * test that asserts something about a branch's *till* shares that till with
+   * every other file running against the same database in parallel. CI caught
+   * exactly that: `lending-lifecycle-end-to-end` asserts head office cannot
+   * cover a disbursement, and another file's `fundBranchTill` had put 49.4m in
+   * it. A branch of its own is the only way that assertion can be about this
+   * test.
+   */
+  readonly branchId?: string;
 }): Promise<LoanScenario> {
   const secretary = await createTestUser('secretary_treasurer');
   const manager = await createTestUser('manager');
   const owner = await createTestUser('owner_admin');
 
-  const client = await queryOne<{ id: string }>(
-    `insert into public.clients
-       (full_name, sex, date_of_birth, phone, occupation, village_area, district, status,
-        status_reason)
-     values ('Loan Borrower', 'female', '1990-01-01', $1, 'Trader', 'Kalerwe', 'Kampala',
-             $2, case when $2 in ('suspended','blacklisted') then 'fixture' else null end)
-     returning id`,
-    [nextPhone(), options?.clientStatus ?? 'active'],
-  );
+  const client =
+    options?.incompleteLegacyClient === true
+      ? await insertLegacyIncompleteClient(options?.clientStatus ?? 'active')
+      : await queryOne<{ id: string }>(
+          `insert into public.clients
+             (full_name, sex, date_of_birth, phone, occupation, village_area, district, status,
+              status_reason, branch_id)
+           values ('Loan Borrower', 'female', '1990-01-01', $1, 'Trader', 'Kalerwe', 'Kampala',
+                   $2, case when $2 in ('suspended','blacklisted') then 'fixture' else null end,
+                   $3)
+           returning id`,
+          [nextPhone(), options?.clientStatus ?? 'active', options?.branchId ?? null],
+        );
 
   await query(`insert into public.client_identities (client_id, nin) values ($1, $2)`, [
     client.id,
@@ -610,6 +683,14 @@ export async function deleteTestLoans(): Promise<void> {
   }
 
   try {
+    // The legacy cutover register first. It holds the loan, the client and the
+    // opening payment with `on delete restrict`, so a suite that imported a
+    // carried-over agreement would otherwise break the *next* suite's
+    // teardown rather than its own. See `deleteLegacyLoanImports`.
+    await deleteLegacyLoanImports();
+    await deleteLoanCorrectionRegisters();
+    await deleteLoanAgreedTotalVariances();
+
     // The reversal pointer is a self-reference with `on delete restrict`, so
     // an entry and the contra entry that cancels it cannot both go in one
     // statement. Unstamping first is why `journal_entries_guard_update` is

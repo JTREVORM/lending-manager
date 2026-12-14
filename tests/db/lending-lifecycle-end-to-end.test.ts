@@ -59,6 +59,9 @@ const PRINCIPAL = 273_913;
 const describeDb = hasDatabase ? describe : describe.skip;
 
 describeDb(`the lending lifecycle${hasDatabase ? '' : ` — ${skipReason}`}`, () => {
+  /** The branch this file opens for itself; see the wallet test. */
+  let lifecycleBranchId: string | undefined;
+
   beforeAll(async () => {
     await setTestBusinessClock(fixtureNow);
   });
@@ -76,6 +79,16 @@ describeDb(`the lending lifecycle${hasDatabase ? '' : ` — ${skipReason}`}`, ()
     await deleteTestPayments();
     await deleteTestLoans();
     await deleteTestUsers();
+
+    // The branch this file opened for itself, and its two tills. Removed so
+    // that no other file ever sees a branch it did not expect.
+    if (lifecycleBranchId !== undefined) {
+      await query(`delete from public.ledger_accounts where branch_id = $1`, [
+        lifecycleBranchId,
+      ]);
+      await query(`delete from public.branches where id = $1`, [lifecycleBranchId]);
+    }
+
     await closePool();
   });
 
@@ -122,7 +135,40 @@ describeDb(`the lending lifecycle${hasDatabase ? '' : ` — ${skipReason}`}`, ()
   }
 
   it('refuses the money that is not in cash at hand, and pays it out of the wallet that holds it', async () => {
-    const scenario = await createLoanScenario();
+    // A branch of its own. This test asserts that a *till* cannot cover a
+    // disbursement, and head office's till is shared with every other file
+    // running against this database in parallel: CI found 49.4m in it, put
+    // there by another file's `fundBranchTill`, and the refusal this test is
+    // about never came. The assertion can only be about this test if the till
+    // belongs to it.
+    //
+    // Opened the day after every branch that already exists, deliberately.
+    // `clients_stamp_branch` fills a null branch with the *earliest* active
+    // one, so a branch opened on the fixture clock's today would have become
+    // the default branch for every client created anywhere afterwards -- in
+    // this file and in every other file sharing this database.
+    const branch = await queryOne<{ id: string; code: string }>(
+      `insert into public.branches (branch_code, name, location, opened_on, status)
+       values (public.next_reference('branch'), 'Lifecycle Wallet Branch', 'Kampala',
+               (select pg_catalog.max(opened_on) + 1 from public.branches), 'active')
+       returning id::text as id, branch_code as code`,
+    );
+    lifecycleBranchId = branch.id;
+
+    // A branch's cash accounts are not created with it, so the two this test
+    // moves money through are opened here. `ledger_accounts_cash_is_branch_held`
+    // is what ties a cash kind to a branch, which is the rule under test.
+    await query(
+      `insert into public.ledger_accounts
+         (code, name, account_type, normal_side, cash_kind, branch_id)
+       values ('1010-' || $2, 'Cash at Hand — Lifecycle', 'asset', 'debit',
+               'cash_at_hand', $1),
+              ('1030-' || $2, 'MTN Mobile Money — Lifecycle', 'asset', 'debit',
+               'mtn_mobile_money', $1)`,
+      [branch.id, branch.code],
+    );
+
+    const scenario = await createLoanScenario({ branchId: branch.id });
     const loanId = await createDraftLoan(scenario.clientId, {
       principal: PRINCIPAL,
       termMonths: 1,

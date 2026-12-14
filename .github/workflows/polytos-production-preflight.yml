@@ -56,8 +56,15 @@ env:
   FORBIDDEN_PROJECT_REF: 'fszgwemtgyrbhngajpzm'
   POOLER_PORT: '5432'
   PG_MAJOR: '17'
-  EXPECTED_BASELINE: '236'
-  EXPECTED_PENDING: '22'
+  # What production is expected to hold, and what this release expects to be
+  # pending. Reported, not asserted: P1 prints both against the live counts so
+  # a mismatch is read by the operator rather than hidden by an exit code.
+  #
+  # Moved from 236/22 to 267/6 for the POLYTOS loan correction. 236/22 was the
+  # Phase-18 security release and had been stale for nine releases, so P1 was
+  # printing a disagreement on every run and meaning nothing by it.
+  EXPECTED_BASELINE: '267'
+  EXPECTED_PENDING: '6'
 
 jobs:
   preflight:
@@ -218,8 +225,13 @@ jobs:
                (select count(*) from pg_policies where schemaname='public') as policies" 2>&1 | tee -a "$R"
           say '```'
           say ""
-          say "Reference, measured on a $EXPECTED_BASELINE-baseline database: tables 98, views 73, functions 442, policies 144."
+          say "Reference, measured on a $EXPECTED_BASELINE-baseline database: tables 106, views 82, functions 514, policies 152."
           say "If production does not match, production is not at $EXPECTED_BASELINE - P1's question answered a second way."
+          say ""
+          say "Those four were measured by applying this repository's first $EXPECTED_BASELINE migrations to an"
+          say "empty PostgreSQL 17 database on 2026-12-13 and counting, so they are the repository's"
+          say "own answer and not a remembered one. The same reconstruction also matched production on"
+          say "columns, constraints, indexes and triggers, each as a count and an md5."
 
           # ---------------- P3: anything in flight ----------------
           say ""
@@ -243,8 +255,14 @@ jobs:
           say ""
           say "| Table | Rows |"
           say "|---|---|"
-          for t in clients loans loan_payments profiles journal_entries savings_accounts \
-                   savings_transactions agency_transactions capital_contributions audit_log; do
+          # `capital_contributions` was on this list and does not exist: the
+          # capital register is `capital_fundings`. The loop printed
+          # "_no such relation_" and moved on, so the one table holding the
+          # owners' money was the one table this check never counted. Verified
+          # against the live catalogue before the rename.
+          for t in clients loans loan_payments profiles journal_entries journal_lines \
+                   savings_accounts savings_transactions agency_transactions \
+                   capital_fundings audit_log; do
             if [ "$(Q "select to_regclass('public.$t') is not null")" = "t" ]; then
               say "| \`public.$t\` | $(Q "select count(*) from public.$t") |"
             else
@@ -252,13 +270,40 @@ jobs:
             fi
           done
           say ""
-          if [ "$(Q "select to_regclass('public.unbalanced_entries') is not null")" = "t" ]; then
-            ub="$(Q "select count(*) from public.unbalanced_entries")"
-            say "Unbalanced journal entries: **$ub** - this must be 0. If it is not, the book is already"
-            say "inconsistent and that is a finding to raise before a release, not after."
-          else
-            say "\`public.unbalanced_entries\` does not exist on production."
+          # There is no `unbalanced_entries` relation on production and there
+          # never was one here, so this branch always fell through to "does not
+          # exist" and the double-entry check - the whole point of the section -
+          # was never performed.
+          #
+          # `PRODUCTION-PREFLIGHT.md` spotted the same thing on 8 December and
+          # corrected its own copy of the query; this workflow was left behind.
+          # The three statements below are that corrected query, so the manual
+          # procedure and the automated one now ask production the same question.
+          ub="$(Q "select count(*) from (select entry_id from public.journal_lines
+                     group by entry_id having sum(debit) <> sum(credit)) t")"
+          ewl="$(Q "select count(*) from public.journal_entries e
+                      where not exists (select 1 from public.journal_lines l
+                                         where l.entry_id = e.id)")"
+          dr="$(Q "select coalesce(sum(debit),0) from public.journal_lines")"
+          cr="$(Q "select coalesce(sum(credit),0) from public.journal_lines")"
+          say "| | |"
+          say "|---|---|"
+          say "| Journal entries whose legs do not balance | **$ub** |"
+          say "| Journal entries with no lines at all | **$ewl** |"
+          say "| Total debits | $dr |"
+          say "| Total credits | $cr |"
+          say ""
+          say "Both counts must be 0 and the two totals must be equal. If any of the three"
+          say "disagrees, the book is already inconsistent and that is a finding to raise before"
+          say "a release, not after."
+          p4fail=0
+          case "$ub" in ''|*[!0-9]*) : ;; *) [ "$ub" -gt 0 ] && p4fail=1 ;; esac
+          case "$ewl" in ''|*[!0-9]*) : ;; *) [ "$ewl" -gt 0 ] && p4fail=1 ;; esac
+          [ "$dr" = "$cr" ] || p4fail=1
+          if [ "$p4fail" = "1" ]; then
+            echo "::error::P4 found the production book out of balance. The release must stop here."
           fi
+          echo "p4fail=$p4fail" >> "$GITHUB_OUTPUT"
 
           # ---------------- P5: identities, as a count and a hash only ----------------
           say ""
@@ -271,13 +316,25 @@ jobs:
           say ""
           staff_n="$(Q "select count(*) from public.profiles")"
           # Computed and consumed in the same pipeline. Never written to a file.
+          #
+          # A profile carried a `role` column until the roles release moved a
+          # person's roles into `public.user_roles`, which lets one person hold
+          # several. Reading `profiles.role` here failed the whole preflight
+          # with `column "role" does not exist`, so the digest now folds every
+          # role a person holds, in key order, into one field. That changes the
+          # digest's value, not what it proves: §4 compares a digest this
+          # workflow took before the apply against one it takes after, so both
+          # sides are computed the same way.
           staff_h="$(psql "$DB_URL" --set=default_transaction_read_only=on -Atc \
-            "select id || '|' || coalesce(full_name,'') || '|' || coalesce(role,'')
-               from public.profiles order by id" | sha256sum | cut -d' ' -f1)"
+            "select p.id || '|' || coalesce(p.full_name,'') || '|' ||
+                    coalesce((select string_agg(ur.role_key, '+' order by ur.role_key)
+                                from public.user_roles ur
+                               where ur.profile_id = p.id), '')
+               from public.profiles p order by p.id" | sha256sum | cut -d' ' -f1)"
           say "| | |"
           say "|---|---|"
           say "| Staff and login rows | **$staff_n** |"
-          say "| SHA256 of the sorted \`id|full_name|role\` list | \`$staff_h\` |"
+          say "| SHA256 of the sorted \`id|full_name|roles\` list | \`$staff_h\` |"
           say ""
           say "Release plan §4 compares this digest after the apply. It must be identical."
           if [ "$(Q "select to_regclass('auth.users') is not null")" = "t" ]; then
@@ -302,7 +359,9 @@ jobs:
           say ""
           say "| Table | Rows |"
           say "|---|---|"
-          for t in branches company_settings finance_settings loan_products agency_providers; do
+          # `agency_providers` does not exist either; the register is
+          # `agency_service_providers`. Same silent miss as P4's.
+          for t in branches company_settings finance_settings loan_products agency_service_providers; do
             if [ "$(Q "select to_regclass('public.$t') is not null")" = "t" ]; then
               say "| \`public.$t\` | $(Q "select count(*) from public.$t") |"
             else
@@ -407,6 +466,28 @@ jobs:
             rm -f "$R"; exit 1
           fi
           echo "Report checked: no connection string, no UUID."
+
+      - name: The verdict
+        if: always()
+        env:
+          P4: ${{ steps.checks.outputs.p4fail }}
+          P8: ${{ steps.checks.outputs.p8fail }}
+        run: |
+          set -uo pipefail
+          # Until now the stopping conditions wrote `::error::` and nothing
+          # else. An annotation colours a line in the log; it does not fail a
+          # job, and the P1-P9 step runs without `-e`, so a preflight that
+          # found production out of balance or a constraint that would abort
+          # still reported success. A check whose failure looks like a pass is
+          # worse than no check.
+          stop=0
+          [ "${P4:-0}" = "1" ] && { echo "P4: the production book does not balance."; stop=1; }
+          [ "${P8:-0}" = "1" ] && { echo "P8: a re-added CHECK constraint would abort on existing rows."; stop=1; }
+          if [ "$stop" = "1" ]; then
+            echo "::error::Preflight STOP. Do not apply the migrations. See the run summary."
+            exit 1
+          fi
+          echo "No stopping condition found. P1-P9 read production and wrote nothing."
 
       - name: Publish the report to the run summary
         if: always()

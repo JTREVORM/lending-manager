@@ -55,6 +55,7 @@ import type {
   RegisteredGuarantorCandidate,
 } from '@/lib/data/loan-application';
 import { describeGuarantorIneligibility } from '@/lib/domain/guarantor';
+import { agreedTotalDifference } from '@/lib/domain/loan';
 import { loadRegisteredGuarantorOptions } from '@/lib/loans/guarantor-options';
 import {
   COLLATERAL_ITEM_TYPES,
@@ -72,11 +73,15 @@ import {
 } from '@/lib/loans/application-policy';
 import { submitLoanApplicationAction } from '@/lib/loans/application-submission';
 import { can, type RoleKey } from '@/lib/permissions';
-import type {
-  ClientOption,
-  FrequencyOption,
-  LoanFormSettings,
-  ProductOption,
+import {
+  clientPickerLabel,
+  describeGuarantorRequirement,
+  effectiveMinGuarantors,
+  parseWholeAmount,
+  type ClientOption,
+  type FrequencyOption,
+  type LoanFormSettings,
+  type ProductOption,
 } from './loan-form';
 
 export function LoanApplicationForm({
@@ -124,6 +129,9 @@ export function LoanApplicationForm({
   const [productId, setProductId] = useState(initial?.id ?? '');
   const [borrowerId, setBorrowerId] = useState('');
   const [principalText, setPrincipalText] = useState('');
+  // The round figure written on the agreement, where there is one. Blank on
+  // almost every application; blank means "use the calculation".
+  const [agreedTotalText, setAgreedTotalText] = useState('');
   const [termText, setTermText] = useState('1');
   const [rateText, setRateText] = useState('');
   const [date, setDate] = useState('');
@@ -180,12 +188,27 @@ export function LoanApplicationForm({
 
   const product = products.find((item) => item.id === productId);
 
-  const principal = useMemo(() => {
-    const cleaned = principalText.replace(/[\s,]/g, '');
-    if (!/^\d+$/.test(cleaned)) return null;
-    const value = Number(cleaned);
-    return Number.isSafeInteger(value) && value > 0 ? value : null;
-  }, [principalText]);
+  const principal = useMemo(() => parseWholeAmount(principalText), [principalText]);
+
+  /**
+   * How many guarantors this application needs before it can be submitted.
+   *
+   * The stricter of the business's floor and the product's own figure, which
+   * is the rule `validate_loan_for_approval` applies. Shown rather than the
+   * product's figure alone, because the two can differ and the one that binds
+   * is the larger — see `effectiveMinGuarantors`.
+   */
+  //
+  // `Number(...)` rather than the property itself: the React Compiler cannot
+  // see inside an imported function, so handing it a value read straight off
+  // `product` makes it assume `product` may be mutated — and it then declines
+  // to compile the two `useMemo`s below that depend on it. A fresh primitive
+  // carries no such claim. The arithmetic is unchanged; the column is an
+  // integer.
+  const requiredGuarantors = effectiveMinGuarantors(
+    product === undefined ? undefined : Number(product.minGuarantors),
+    settings.minGuarantorsRequired,
+  );
 
   /** The periods this product offers, narrowed by the multi-month threshold. */
   const permittedTerms = useMemo(() => {
@@ -275,6 +298,20 @@ export function LoanApplicationForm({
       rateBps < product.minInterestRateBps ||
       rateBps > product.maxInterestRateBps);
 
+  /*
+    The agreed total against the calculation.
+
+    `Number(...)` on the tolerance for the same reason the guarantor minimum
+    is wrapped below: a bare property read of `settings` inside an argument to
+    an imported function makes the React Compiler give up memoizing the
+    `useMemo` above it. A fresh primitive carries no aliasing claim.
+  */
+  const agreedDifference = agreedTotalDifference({
+    calculatedTotal: preview === null ? null : preview.totalExpectedRepayment,
+    agreedTotal: parseWholeAmount(agreedTotalText),
+    toleranceUgx: Number(settings.agreedTotalToleranceUgx),
+  });
+
   const approvesOnSubmission = shouldApproveOnSubmission(roles);
   const saved = state?.loanId !== undefined && state.ok !== false;
 
@@ -332,9 +369,7 @@ export function LoanApplicationForm({
               { value: '', label: 'Select a client…' },
               ...clients.map((item) => ({
                 value: item.id,
-                label: item.hasActiveLoan
-                  ? `${item.label} — has an active loan`
-                  : item.label,
+                label: clientPickerLabel(item),
               })),
             ]}
           />
@@ -421,6 +456,31 @@ export function LoanApplicationForm({
               label: item.label,
             }))}
           />
+
+          <Field
+            label="Total agreed with the borrower"
+            name="agreedTotalRepayment"
+            inputMode="numeric"
+            value={agreedTotalText}
+            onChange={(event) => {
+              setAgreedTotalText(event.target.value);
+            }}
+            hint="Optional. Only where a round figure was written on the agreement. Leave blank to use the calculation."
+            error={fieldError('agreedTotalRepayment')}
+          />
+
+          {agreedDifference !== null && agreedDifference.difference !== 0 ? (
+            <FullWidth>
+              <Alert tone={agreedDifference.withinTolerance ? 'info' : 'warning'}>
+                The agreed total is{' '}
+                <Money amount={toUgx(Math.abs(agreedDifference.difference))} />{' '}
+                {agreedDifference.difference > 0 ? 'more' : 'less'} than the calculation.{' '}
+                {agreedDifference.withinTolerance
+                  ? `That is inside the ${formatUgx(toUgx(Number(settings.agreedTotalToleranceUgx)))} the business accepts, and approval will apply it to the final month.`
+                  : `That is beyond the ${formatUgx(toUgx(Number(settings.agreedTotalToleranceUgx)))} the business accepts, so the Owner must approve the difference and say why before this loan can be approved.`}
+              </Alert>
+            </FullWidth>
+          ) : null}
 
           <Field
             label="Intended disbursement date"
@@ -564,11 +624,17 @@ export function LoanApplicationForm({
         <FormSection
           title="Guarantors"
           description={
+            /* The effective requirement, which is the stricter of the
+               business's floor and the product's own figure — the rule
+               `validate_loan_for_approval` applies. This description used to
+               read the product alone and so told staff "This product requires
+               none" on an application the business required one for. They
+               submitted it, and guarantors cannot be added after that. */
             product === undefined
               ? 'Eligibility and the signed undertaking are checked under the existing rules.'
-              : product.minGuarantors === 0
-                ? 'This product requires none. Any you add are checked under the existing rules.'
-                : `This product requires at least ${String(product.minGuarantors)}. Approval refuses an application with fewer.`
+              : requiredGuarantors === 0
+                ? 'None required. Any you add are checked under the existing rules.'
+                : `${describeGuarantorRequirement(requiredGuarantors)} — and they must be on the application before it is submitted, because guarantors cannot be added afterwards.`
           }
         >
           <FullWidth>

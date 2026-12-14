@@ -268,7 +268,7 @@ describe('cancelling and returning', () => {
 });
 
 describe('the loan status model', () => {
-  it('declares exactly the six lifecycle states', () => {
+  it('declares exactly the seven lifecycle states', () => {
     expect([...LOAN_STATUSES]).toEqual([
       'draft',
       'pending_approval',
@@ -276,6 +276,8 @@ describe('the loan status model', () => {
       'active',
       'cleared',
       'cancelled',
+      // F1. A record withdrawn in favour of a corrected agreement.
+      'restated',
     ]);
   });
 
@@ -293,18 +295,28 @@ describe('the loan status model', () => {
       draft: ['pending_approval', 'cancelled'],
       pending_approval: ['draft', 'approved', 'cancelled'],
       approved: ['active', 'cancelled'],
-      active: ['cleared'],
-      cleared: [],
+      active: ['cleared', 'restated'],
+      cleared: ['restated'],
       cancelled: [],
+      restated: [],
     });
   });
 
-  it('makes cancelled and cleared terminal', () => {
+  it('makes cancelled and restated terminal, and leaves cleared only one way out', () => {
     // A cancelled loan was never agreed; reviving one would make a loan
-    // nobody approved become active.
+    // nobody approved become active. A withdrawn record is terminal for a
+    // stronger reason: the borrower's position is on the corrected loan, so
+    // bringing this one back would record the same debt twice.
     for (const to of LOAN_STATUSES) {
       expect(canTransition('cancelled', to), `cancelled -> ${to}`).toBe(false);
-      expect(canTransition('cleared', to), `cleared -> ${to}`).toBe(false);
+      expect(canTransition('restated', to), `restated -> ${to}`).toBe(false);
+    }
+
+    // F1. A repaid loan can still be withdrawn in favour of a corrected
+    // agreement — the business discovers a misstatement after the borrower has
+    // finished paying — and that is the only move it has.
+    for (const to of LOAN_STATUSES) {
+      expect(canTransition('cleared', to), `cleared -> ${to}`).toBe(to === 'restated');
     }
   });
 

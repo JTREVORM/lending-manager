@@ -361,7 +361,12 @@ jobs:
               workflow_run:$run, repo_commit:$commit, row_counts:$counts,
               coverage:["public","auth","storage","supabase_migrations","roles","storage files"]}' \
             > payload/MANIFEST.json
-          sha256sum payload/MANIFEST.json >> payload/SHA256SUMS
+          # From inside the payload, so the recorded path reads `./MANIFEST.json`
+          # like every other member. Appending it from one directory up recorded
+          # `payload/MANIFEST.json`, which the restore test — which verifies from
+          # inside the unpacked payload — could not open. That one line is why
+          # the restore test had never passed; every other member verified.
+          ( cd payload && sha256sum ./MANIFEST.json >> SHA256SUMS )
           echo "--- SHA256SUMS ---"; cat payload/SHA256SUMS
 
       - name: Encrypt on the runner, before anything leaves it
@@ -457,6 +462,21 @@ jobs:
              -c "create extension if not exists pgcrypto schema extensions" \
              -c "create extension if not exists \"uuid-ossp\" schema extensions" \
              -c "create extension if not exists pg_trgm schema extensions"
+          # `supabase db dump --role-only` emits ALTER and GRANT for the
+          # platform's own roles but never CREATE, because on Supabase they
+          # always exist. On bare PostgreSQL they do not, and without them
+          # `pg_restore` dropped 246 objects on the floor - 171 of them RLS
+          # policies granted TO authenticated - while still reporting a restore
+          # that passed every assertion. The three below are exactly the roles
+          # the first run found missing; service_role joins them because grants
+          # name it and creating a role nothing references costs nothing.
+          for r in anon authenticated authenticator service_role; do
+            $R -c "do \$\$ begin
+                     if not exists (select 1 from pg_catalog.pg_roles where rolname = '$r') then
+                       execute pg_catalog.format('create role %I nologin noinherit', '$r');
+                     end if;
+                   end \$\$"
+          done
           psql -h 127.0.0.1 -p 55432 -U postgres -d restore_check -q \
             -f verify/payload/roles.sql 2>&1 | tail -5 || true
 
@@ -478,17 +498,25 @@ jobs:
             "select count(*) from information_schema.tables where table_schema='auth'")"
           got_fn="$(psql -h 127.0.0.1 -p 55432 -U postgres -d restore_check -At -c \
             "select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public'")"
+          # The row the first passing run showed was needed. A database restored
+          # without its policies holds the same figures and none of the rules
+          # about who may read them, and the counts above cannot tell.
+          got_pol="$(psql -h 127.0.0.1 -p 55432 -U postgres -d restore_check -At -c \
+            "select count(*) from pg_policies where schemaname='public'")"
 
           want_mig="$(grep '^migrations=' verify/payload/row-counts.txt | cut -d= -f2)"
           want_tab="$(grep '^public_tables=' verify/payload/row-counts.txt | cut -d= -f2)"
+          want_pol="$(grep '^rls_policies=' verify/payload/row-counts.txt | cut -d= -f2)"
           echo "migrations: restored=$got_mig dumped=$want_mig"
           echo "public tables: restored=$got_tab dumped=$want_tab"
+          echo "RLS policies: restored=$got_pol dumped=$want_pol"
           echo "auth tables restored: $got_auth"
           echo "public functions restored: $got_fn"
 
           fail=0
           [ "$got_mig" = "$want_mig" ] || { echo "::error::migration history did not restore intact"; fail=1; }
           [ "$got_tab" = "$want_tab" ] || { echo "::error::public tables did not restore intact"; fail=1; }
+          [ "$got_pol" = "$want_pol" ] || { echo "::error::$got_pol of $want_pol RLS policies restored. A restore without its policies is not a recovery."; fail=1; }
           [ "$got_auth" -gt 0 ]        || { echo "::error::no auth schema tables restored"; fail=1; }
           [ "$got_fn" -gt 300 ]        || { echo "::error::only $got_fn public functions restored"; fail=1; }
           [ "$fail" = "0" ] || exit 1

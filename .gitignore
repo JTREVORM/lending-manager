@@ -128,3 +128,8 @@ scripts/legacy-import/source-analysis.json
 scripts/legacy-import/import-*-valid-rows.sql
 docs/legacy-import-exceptions.csv
 docs/Polytos-Legacy-Import-Exception-Report.xlsx
+
+# The named annex to docs/POLYTOS-LOAN-CORRECTION-INVESTIGATION.md: it maps
+# client numbers to names, telephone numbers and identification numbers. The
+# report itself names no borrower; the annex is how staff read it.
+work/

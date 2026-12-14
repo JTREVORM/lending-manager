@@ -31,6 +31,7 @@ import {
 } from '@/lib/clients/detail-routes';
 import {
   CLIENT_STATUS_LABELS,
+  describeMissingDetails,
   formatClientLocation,
   formatRecordedDate,
   maskNin,
@@ -173,6 +174,42 @@ export default async function ClientDetailsLayout({
 
       <ClientDetailNav clientId={client.id} visible={visible} />
 
+      {/*
+        F6. A file that is not a person.
+
+        It is kept, rather than deleted, because twenty-six tables that name a
+        client refuse UPDATE — payments, savings transactions, memberships,
+        fines, journal entries, every snapshot — so the history written against
+        this record cannot be moved onto the survivor and is read through this
+        pointer instead. An officer who arrives here from an old receipt or a
+        search needs to be told that, and told where the person is now.
+      */}
+      {client.mergedInto !== null && client.mergedInto !== undefined ? (
+        <Alert tone="warning" title="This file is a duplicate that has been merged">
+          <p>
+            It was found to be the same person as{' '}
+            <Link
+              href={`/clients/${client.mergedInto.clientId}/profile`}
+              className="font-semibold underline"
+            >
+              {client.mergedInto.clientNumber}
+            </Link>
+            {client.mergedInto.mergedAt
+              ? ` on ${formatRecordedDate(client.mergedInto.mergedAt)}`
+              : ''}
+            . Make any change on that record, not this one.
+          </p>
+          {client.mergedInto.reason !== null ? (
+            <p className="mt-2">{client.mergedInto.reason}</p>
+          ) : null}
+          <p className="mt-2">
+            The repayments, savings, membership and journal entries recorded against this
+            file are still here and still count. They name the file they were written
+            against, which is why it is kept.
+          </p>
+        </Alert>
+      ) : null}
+
       {client.status === 'blacklisted' || client.status === 'suspended' ? (
         <Alert tone={client.status === 'blacklisted' ? 'danger' : 'warning'}>
           <strong>This client is {client.status}.</strong>{' '}
@@ -180,6 +217,46 @@ export default async function ClientDetailsLayout({
           {client.statusChangedAt
             ? ` (${formatRecordedDate(client.statusChangedAt)})`
             : ''}
+        </Alert>
+      ) : null}
+
+      {/*
+        A profile a new loan cannot yet be issued against.
+
+        `loans_require_complete_client_profile` refuses a new loan while any of
+        the six is missing, and it refuses it at submission, at approval and at
+        disbursement — so an officer who does not know could fill in a whole
+        application and be stopped at the end of it. Forty-one of the
+        forty-eight borrowers carried in from the paper register are in this
+        state and nothing anywhere said so, which is how an officer came to
+        register a second client record for a borrower rather than complete the
+        first.
+
+        Warning rather than danger: nothing is wrong with this borrower. A
+        detail the paper register never carried is missing, their repayments
+        are unaffected, and the remedy is on the next screen.
+      */}
+      {client.profileIncomplete && client.status !== 'archived' ? (
+        <Alert tone="warning" title="This profile is incomplete">
+          <p>
+            {client.missingDetails.length === 1
+              ? 'One detail is missing: '
+              : `${String(client.missingDetails.length)} details are missing: `}
+            <strong>{describeMissingDetails(client.missingDetails)}</strong>. This
+            borrower cannot be given a new loan until all six are recorded. Repayments on
+            existing loans are unaffected.
+          </p>
+          {contextCan(context, 'clients:update') ? (
+            <p className="mt-2">
+              <Link
+                href={`${ROUTES.clients}/${client.id}/edit`}
+                className="text-accent font-medium underline-offset-2 hover:underline"
+              >
+                Complete the profile
+              </Link>{' '}
+              — what is known can be saved now and the rest added later.
+            </p>
+          ) : null}
         </Alert>
       ) : null}
 

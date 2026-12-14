@@ -107,7 +107,7 @@ describeBundle('the browser bundle', () => {
     ).toBeLessThanOrEqual(120);
   });
 
-  it('keeps every chunk the application has under 840 KB gzipped in total', () => {
+  it('keeps every chunk the application has under 850 KB gzipped in total', () => {
     // The sum of every chunk, which is the ceiling on what the application
     // could *ever* ask a phone to download across a whole session. It was
     // 410 KB over forty chunks when this was written, and 506 KB over
@@ -660,9 +660,50 @@ describeBundle('the browser bundle', () => {
     // role is permitted to see — is the one thing all forty can honestly
     // offer. The registers with typed exporters of their own hide it rather
     // than showing two export buttons.
+    //
+    // Raised from 840 to 850 by the POLYTOS loan-correction phases (F1-F7).
+    // Measured, so the arithmetic is on the record rather than implied: the
+    // merge base is 832 KB over 130 chunks, this branch is 844 over 132, and
+    // the 840 line it crossed was crossed before the phase that is being
+    // measured here -- the gate went red earlier in the series and was not
+    // caught, because the suite ran against a `.next` older than the change.
+    // Each build above was made from a clean tree and measured with this same
+    // function, not inferred from the route table.
+    //
+    // Twelve kilobytes for six fixes, held to the same arguments as every
+    // raise above:
+    //
+    //   - **No new dependency.** `package.json` and `package-lock.json` are
+    //     byte-for-byte the merge base's, and the largest chunk has not moved:
+    //     71.4 KB against the 120 KB ceiling above, the same figure the last
+    //     raise recorded. That is the assertion that catches a library
+    //     arriving, and it is untouched.
+    //   - **Almost all of it is server code.** The restatement, the take-on,
+    //     the merge and the NIN rehearsal are database functions behind Server
+    //     Actions; the merged-file banner is a Server Component. None of them
+    //     ship a byte to the browser. What the browser gained is the
+    //     duplicate warning on `/clients/new` -- a block of text, a list and a
+    //     checkbox -- the `merged` status in the shared vocabulary of
+    //     `lib/domain/client.ts`, and the tolerance comparison, which is one
+    //     function of two lines.
+    //   - **The duplicate check costs one kilobyte.** Built with and without
+    //     it, on the same tree: 844 and 845, a kilobyte apart. (Both a
+    //     kilobyte above the figure above, which is a later build: the
+    //     `/loans/restated` route the same round added ships nothing of its
+    //     own and the chunks fell out slightly differently.) It is a warning
+    //     the register needs and the cheapest
+    //     possible form of it, because the matching itself is a database
+    //     function and the browser only renders what came back.
+    //   - **The new route is budgeted.** `/clients/new` joins the per-page
+    //     ceilings in `tests/e2e/specs/performance.spec.ts`, which are
+    //     unchanged. A total raised without the screen that grew measured
+    //     under a per-page budget would be a total raised on trust.
+    //
+    // Raised, not removed. 850 is 6 KB of headroom over what this branch
+    // measures, so the next careless import still fails here.
     const total = chunks.reduce((sum, path) => sum + gzippedSize(path), 0);
 
-    expect(Math.round(total / 1024)).toBeLessThanOrEqual(840);
+    expect(Math.round(total / 1024)).toBeLessThanOrEqual(850);
   });
 
   it('emits no source map for the browser', () => {

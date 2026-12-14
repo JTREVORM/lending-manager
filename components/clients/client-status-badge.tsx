@@ -18,6 +18,10 @@ const TONES: Readonly<
   suspended: 'warning',
   blacklisted: 'danger',
   archived: 'neutral',
+  // F6. Not a restriction and not a judgement: the file is simply not a
+  // person. Neutral, like an archived record, because there is nothing for an
+  // officer to act on.
+  merged: 'neutral',
 };
 
 export function ClientStatusBadge({ status }: { readonly status: ClientStatus }) {

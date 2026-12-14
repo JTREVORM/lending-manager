@@ -429,6 +429,9 @@ describe('the workflow stages', () => {
       'cleared',
       'rejected',
       'withdrawn',
+      // F1. Records withdrawn in favour of a corrected agreement, so the
+      // register never shows one as a live loan.
+      'restated',
     ]);
   });
 

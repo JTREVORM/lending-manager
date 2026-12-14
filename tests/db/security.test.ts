@@ -216,6 +216,9 @@ describeDb('row level security', () => {
       // The legacy cutover. The Secretary's worklist of clients still missing a
       // required personal detail. SELECT only, like every other view.
       'client_incomplete_profiles:SELECT',
+      // F6. The client merge register. SELECT only: it is written by
+      // `merge_client_records` and append-only to everyone afterwards.
+      'client_merges:SELECT',
       'client_remarks:INSERT',
       'client_remarks:SELECT',
       'clients:INSERT',
@@ -263,6 +266,10 @@ describeDb('row level security', () => {
       'legacy_loan_imports:SELECT',
       // Phase 14. Aging, SELECT only like every other derived view.
       'loan_aging:SELECT',
+      // F3. The register of agreed contractual totals. SELECT only: the rows
+      // are written by `approve_loan`, which runs as the table owner, and
+      // UPDATE and DELETE are refused by trigger as well as left ungranted.
+      'loan_agreed_total_variances:SELECT',
       'loan_application_profile:SELECT',
       // Phase 4. The snapshots and the contractual breakdown are read-only to
       // every session: they are written exclusively by `approve_loan`, which
@@ -344,10 +351,16 @@ describeDb('row level security', () => {
       'loan_recovery_actions:SELECT',
       'loan_recovery_register:SELECT',
       'loan_recovery_status:SELECT',
+      // F1 and F2. The two correction registers: SELECT only, written by
+      // `restate_loan_agreement` and `take_on_existing_agreement` as the table
+      // owner, with UPDATE and DELETE refused by trigger as well as left
+      // ungranted. A correction to a borrower's record is history, not a draft.
+      'loan_restatements:SELECT',
       'loan_salary_details:INSERT',
       'loan_salary_details:SELECT',
       'loan_salary_details:UPDATE',
       'loan_schedules:SELECT',
+      'loan_take_ons:SELECT',
       // Phase 13. The loan module's register. `security_invoker` and SELECT
       // only, like every other register here.
       'loan_workflow_register:SELECT',
@@ -563,6 +576,7 @@ describeDb('row level security', () => {
       'client_identities:INSERT',
       'client_identities:SELECT',
       'client_identities:UPDATE',
+      'client_merges:SELECT',
       'client_remarks:INSERT',
       'client_remarks:SELECT',
       'clients:INSERT',
@@ -590,6 +604,9 @@ describeDb('row level security', () => {
       // the rows are written by a definer function, and UPDATE and DELETE are
       // refused by trigger.
       'legacy_loan_imports:SELECT',
+      // F3, for the same reason. A read policy on `loans:view`, and nothing
+      // else: the rows are written by `approve_loan` as the table owner.
+      'loan_agreed_total_variances:SELECT',
       'loan_business_details:INSERT',
       'loan_business_details:SELECT',
       'loan_business_details:UPDATE',
@@ -645,10 +662,14 @@ describeDb('row level security', () => {
       // DELETE outright, so there is no write grant for a policy to gate.
       'loan_recovery_actions:INSERT',
       'loan_recovery_actions:SELECT',
+      // F1 and F2. A read policy on `loans:view` and nothing else: both
+      // registers are written by their own function, as the table owner.
+      'loan_restatements:SELECT',
       'loan_salary_details:INSERT',
       'loan_salary_details:SELECT',
       'loan_salary_details:UPDATE',
       'loan_schedules:SELECT',
+      'loan_take_ons:SELECT',
       'loans:INSERT',
       'loans:SELECT',
       'loans:UPDATE',
@@ -1477,6 +1498,13 @@ describeDb('privileged functions', () => {
       'approve_benefit_claim',
       'approve_expense',
       'approve_loan',
+      // F3. The Owner's acceptance of an agreed total beyond the configured
+      // tolerance. DEFINER because it writes the five approval columns on the
+      // loan, which `loans_guard_transition` refuses to anybody writing them
+      // directly, and because it writes the audit row itself. It checks
+      // `loans:approve_total_variance` — owner_admin alone — before it reads
+      // its arguments.
+      'approve_loan_total_variance',
       'approve_reconciliation',
       'approve_transfer',
       'assert_agency_account_operator',
@@ -1620,6 +1648,7 @@ describeDb('privileged functions', () => {
       'cash_account_available_balance',
       'cash_account_pending_amount',
       'certify_agency_commission_reconciliation',
+      'client_duplicate_candidates',
       'client_guarantors_guard_detach',
       'client_has_live_loan',
       // Polytos Phase 3. Customer online accounts. The three RPCs each check
@@ -1674,6 +1703,7 @@ describeDb('privileged functions', () => {
       'ensure_branch_transit_account',
       'ensure_penalty_applied',
       'finalise_meeting_minutes',
+      'find_possible_duplicate_clients',
       'generate_loan_schedule',
       'guarantor_consent_terms_guard',
       'guarantors_guard_privileged_columns',
@@ -1708,6 +1738,12 @@ describeDb('privileged functions', () => {
       // Phase 14. Freezes a pledged item's identity once the loan is live,
       // stamps who released or realised it, and refuses a status that moves
       // backwards.
+      // F3. Advisory: what the calculation says this loan's total would be as
+      // it stands, resolved the way `approve_loan` resolves the rate. DEFINER
+      // so that the figure a screen shows and the figure approval computes
+      // come from one implementation. It writes nothing, and it answers only
+      // for a loan the caller may already read.
+      'loan_calculated_total_repayment',
       'loan_collateral_guard',
       // Phase 13. Confines a document write to a draft, stamps the uploader,
       // and keeps a stored document pointing where it was filed.
@@ -1719,6 +1755,10 @@ describeDb('privileged functions', () => {
       // Reads the provenance table to answer one question, asked by the
       // disbursement guard and by the ledger backfill.
       'loan_is_legacy_import',
+      // F2. Holds the invariant the one-opening-per-loan unique index used to
+      // approximate: a loan's carried-over records cannot total more than the
+      // loan. DEFINER so it reads `loans` whatever the writer may see.
+      'loan_payments_assert_carried_over_total',
       'loan_payments_assign_number',
       'loan_payments_guard_legacy_opening',
       'loan_payments_guard_mutation',
@@ -1871,9 +1911,11 @@ describeDb('privileged functions', () => {
       'memberships_guard_transition',
       'memberships_record_status',
       'memberships_stamp_provenance',
+      'merge_client_records',
       'mirror_low_balance_settings',
       'next_membership_policy_version',
       'next_reference',
+      'nin_conflicts',
       'notify_absence_notice_pending',
       'notify_beneficiary_awaiting_verification',
       'notify_benefit_claim_transition',
@@ -2008,6 +2050,11 @@ describeDb('privileged functions', () => {
       // `authenticated`.
       'require_savings_account_access',
       'reschedule_membership_meeting',
+      // F1. Withdraws a misstated loan record in favour of a corrected one,
+      // moving the receivable between them by balanced journals. Owner only,
+      // and refused to the officer who wrote the record where another holder
+      // of `loans:restate` exists.
+      'restate_loan_agreement',
       'return_agency_transaction',
       'reverse_agency_cash_banking',
       'reverse_agency_float_trade',
@@ -2111,6 +2158,9 @@ describeDb('privileged functions', () => {
       'submit_agency_transaction',
       'submit_benefit_claim',
       'submit_reconciliation',
+      // F2. Registers a loan the business is already collecting against, with
+      // its real agreement date and its historical collections. Owner only.
+      'take_on_existing_agreement',
       'transition_membership_to_policy',
       'update_agency_agent_line',
       'update_agency_transaction',
@@ -2310,6 +2360,13 @@ describeDb('privileged functions', () => {
       'approve_benefit_claim',
       'approve_expense',
       'approve_loan',
+      // F3. The Owner's acceptance of an agreed total beyond the configured
+      // tolerance. DEFINER because it writes the five approval columns on the
+      // loan, which `loans_guard_transition` refuses to anybody writing them
+      // directly, and because it writes the audit row itself. It checks
+      // `loans:approve_total_variance` — owner_admin alone — before it reads
+      // its arguments.
+      'approve_loan_total_variance',
       'approve_reconciliation',
       'approve_transfer',
       // Polytos Phase 3. Granted because a screen reads it, and safe to grant
@@ -2373,6 +2430,7 @@ describeDb('privileged functions', () => {
       'carry_forward_unpaid_installments',
       'cash_account_available_balance',
       'certify_agency_commission_reconciliation',
+      'client_duplicate_candidates',
       'client_has_live_loan',
       'client_has_outstanding_loan',
       // The legacy cutover. The profile-completion form asks which of the six
@@ -2381,6 +2439,7 @@ describeDb('privileged functions', () => {
       // own policy on `clients` still decides, and the answer is column names
       // rather than any value.
       'client_missing_details',
+      'client_name_similarity_threshold',
       'client_outstanding_loans',
       'client_portal_account_state',
       'close_agency_agent_line',
@@ -2424,6 +2483,7 @@ describeDb('privileged functions', () => {
       'ensure_agency_float_account',
       'ensure_branch_cash_account',
       'finalise_meeting_minutes',
+      'find_possible_duplicate_clients',
       'guarantor_candidates',
       // Phase 6. SECURITY INVOKER, so a session reading a balance sees only
       // what Row Level Security allows it to.
@@ -2433,6 +2493,12 @@ describeDb('privileged functions', () => {
       'issue_membership_card',
       'issue_membership_consent_code',
       'ledger_account_balance',
+      // F3. Advisory: what the calculation says this loan's total would be as
+      // it stands, resolved the way `approve_loan` resolves the rate. DEFINER
+      // so that the figure a screen shows and the figure approval computes
+      // come from one implementation. It writes nothing, and it answers only
+      // for a loan the caller may already read.
+      'loan_calculated_total_repayment',
       'loan_collection_period_total',
       // Whether a loan was carried over, which the loan screen asks so it can
       // hide a disbursement action that would be refused anyway.
@@ -2494,7 +2560,9 @@ describeDb('privileged functions', () => {
       // Polytos Phase 3. The calendar-monthly collection date rule, granted
       // for the same reason: pure, immutable, and the one place the rule is
       // stated, so the preview and the generator cannot disagree about it.
+      'merge_client_records',
       'monthly_collection_date',
+      'nin_conflicts',
       'open_benefit_claim',
       'open_deposit_investigation',
       'open_savings_account',
@@ -2585,6 +2653,7 @@ describeDb('privileged functions', () => {
       'request_savings_withdrawal',
       'require_client_portal_password_change',
       'reschedule_membership_meeting',
+      'restate_loan_agreement',
       'return_agency_transaction',
       'reverse_agency_cash_banking',
       'reverse_agency_float_trade',
@@ -2665,6 +2734,7 @@ describeDb('privileged functions', () => {
       'submit_agency_transaction',
       'submit_benefit_claim',
       'submit_reconciliation',
+      'take_on_existing_agreement',
       'transition_membership_to_policy',
       'update_agency_agent_line',
       'update_agency_transaction',

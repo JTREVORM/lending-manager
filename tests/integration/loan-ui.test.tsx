@@ -431,6 +431,7 @@ describe('the lifecycle panel', () => {
     canDisburse: true,
     canCancel: true,
     canCancelDraft: true,
+    canWithdrawSubmission: true,
   };
 
   it('offers submission on a draft, and nothing else', () => {
@@ -605,6 +606,7 @@ describe('the lifecycle panel', () => {
           canDisburse: false,
           canCancel: false,
           canCancelDraft: false,
+          canWithdrawSubmission: false,
         }}
       />,
     );
@@ -646,5 +648,89 @@ describe('the loan status badge', () => {
     expect(approved.container.innerHTML).not.toBe(active.container.innerHTML);
     expect(approved.container.textContent).toBe('Approved');
     expect(active.container.textContent).toBe('Active');
+  });
+});
+
+describe('taking your own submission back', () => {
+  const BASE = {
+    loanId: '0f8fad5b-d9cb-469f-a165-70867728950e',
+    loanNumber: 'LN260001',
+    clientName: 'Nakato Beatrice',
+    principal: 600_000,
+    totalExpected: 780_000,
+    proposedDate: '5 Sep 2026',
+    approvalFailures: [],
+    fundingAccounts: [],
+  };
+
+  /** A Secretary/Treasurer looking at the application they submitted. */
+  const SUBMITTER = {
+    canSubmit: true,
+    canApprove: false,
+    canDisburse: false,
+    canCancel: false,
+    canCancelDraft: false,
+    canWithdrawSubmission: true,
+  };
+
+  it('offers the submitter the control, in their own words', () => {
+    render(
+      <LoanLifecyclePanel {...BASE} status="pending_approval" capabilities={SUBMITTER} />,
+    );
+
+    // Not "Return for correction": that is a reviewer's verdict on somebody
+    // else's work, and an officer who left a guarantor off is not reviewing
+    // anything. The words have to be the ones they would use, or they will not
+    // recognise the control as theirs — which is how four applications sat
+    // where they were.
+    expect(
+      screen.getByRole('button', { name: 'Take this submission back' }),
+    ).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Return for correction/ })).toBeNull();
+  });
+
+  it('offers nothing to somebody who neither approves nor submitted it', () => {
+    render(
+      <LoanLifecyclePanel
+        {...BASE}
+        status="pending_approval"
+        capabilities={{ ...SUBMITTER, canWithdrawSubmission: false }}
+      />,
+    );
+
+    // The relaxation is "your own submission", not "anybody who can submit".
+    expect(
+      screen.queryByRole('button', { name: 'Take this submission back' }),
+    ).toBeNull();
+    expect(screen.queryByRole('button', { name: /Return for correction/ })).toBeNull();
+  });
+
+  it('shows an approver the review wording, not the withdrawal', () => {
+    render(
+      <LoanLifecyclePanel
+        {...BASE}
+        status="pending_approval"
+        capabilities={{ ...SUBMITTER, canApprove: true }}
+      />,
+    );
+
+    // One control, not two, even for somebody who is both. A Manager who
+    // submitted an application and can also approve it is reviewing it.
+    expect(
+      screen.getByRole('button', { name: 'Return for correction instead' }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole('button', { name: 'Take this submission back' }),
+    ).toBeNull();
+  });
+
+  it('offers it only while a decision is pending', () => {
+    render(<LoanLifecyclePanel {...BASE} status="approved" capabilities={SUBMITTER} />);
+
+    // Once it is approved there is no submission to take back: the way out of
+    // an approved loan is cancellation, which is somebody else's decision.
+    expect(
+      screen.queryByRole('button', { name: 'Take this submission back' }),
+    ).toBeNull();
   });
 });

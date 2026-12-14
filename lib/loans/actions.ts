@@ -43,6 +43,7 @@ import { checkActorRateLimit } from '@/lib/security/rate-limit';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import {
   approveLoanSchema,
+  approveLoanTotalVarianceSchema,
   cancelLoanSchema,
   createLoanSchema,
   disburseLoanSchema,
@@ -198,6 +199,7 @@ export async function createLoanAction(
     repaymentFrequency: formData.get('repaymentFrequency'),
     proposedInterestRateBps: formData.get('proposedInterestRateBps'),
     proposedDisbursementDate: formData.get('proposedDisbursementDate'),
+    agreedTotalRepayment: formData.get('agreedTotalRepayment'),
     notes: formData.get('notes'),
   });
 
@@ -295,6 +297,11 @@ export async function createLoanAction(
       repayment_frequency: input.repaymentFrequency,
       proposed_interest_rate_bps: input.proposedInterestRateBps,
       proposed_disbursement_date: input.proposedDisbursementDate,
+      // Null where nothing separate was agreed, which is most loans. Where it
+      // is given, `approve_loan` decides whether the business may honour it:
+      // within the tolerance, with the Owner's recorded approval beyond that,
+      // and never above the product's rate ceiling.
+      agreed_total_repayment: input.agreedTotalRepayment,
       notes: input.notes,
       // Placeholders, overwritten at approval. See the note above.
       interest_rate_bps: settings.default_monthly_interest_rate_bps,
@@ -377,6 +384,7 @@ export async function updateLoanDraftAction(
     repaymentFrequency: formData.get('repaymentFrequency'),
     proposedInterestRateBps: formData.get('proposedInterestRateBps'),
     proposedDisbursementDate: formData.get('proposedDisbursementDate'),
+    agreedTotalRepayment: formData.get('agreedTotalRepayment'),
     notes: formData.get('notes'),
   });
 
@@ -410,6 +418,7 @@ export async function updateLoanDraftAction(
       repayment_frequency: input.repaymentFrequency,
       proposed_interest_rate_bps: input.proposedInterestRateBps,
       proposed_disbursement_date: input.proposedDisbursementDate,
+      agreed_total_repayment: input.agreedTotalRepayment,
       notes: input.notes,
     })
     .eq('id', input.loanId);
@@ -546,13 +555,29 @@ export async function approveLoanAction(
   };
 }
 
-/** Return a submitted loan to draft, with a note saying what to change. */
+/**
+ * Return a submitted application to draft, with a note saying why.
+ *
+ * Two people may do this and they are doing two different things. An approver
+ * returns it **for correction**, which is a review decision and needs
+ * `loans:approve`. The person who submitted it may also take their own
+ * submission back while nobody has decided on it — the same reasoning D1
+ * applied to abandoning a draft, and the gap that left LN260001 stuck: the
+ * officer who submitted an application with no guarantor could not ask the
+ * system to undo it, and registered a duplicate client instead.
+ *
+ * Either capability gets through this door; `loans_guard_transition` decides
+ * which of the two the caller actually is, against the `submitted_by` it
+ * stamped itself. That split is deliberate — an action cannot be the authority
+ * on whose submission this was, because it would be reading a column anybody
+ * can ask it to read.
+ */
 export async function returnLoanToDraftAction(
   _previous: ActionResult | undefined,
   formData: FormData,
 ): Promise<ActionResult> {
   try {
-    await requirePermission('loans:approve');
+    await requireAnyPermission(['loans:approve', 'loans:submit']);
   } catch (error) {
     return { ok: false, message: toPublicError(error).message };
   }
@@ -585,7 +610,70 @@ export async function returnLoanToDraftAction(
   revalidatePath(`${ROUTES.loans}/${parsed.data.loanId}`);
   revalidatePath(ROUTES.loans);
 
-  return { ok: true, message: 'The loan has been returned for correction.' };
+  // One sentence for both, because the action does not know which of the two
+  // callers it served and must not guess: the database decided that, and a
+  // message claiming "returned for correction" to somebody who withdrew their
+  // own submission would be the screen inventing a review that never happened.
+  return { ok: true, message: 'The application has been returned to draft.' };
+}
+
+/**
+ * Record the Owner's acceptance of an agreed total that sits outside the
+ * tolerance.
+ *
+ * The capability `loans:approve_total_variance` is the Owner's alone, and the
+ * database holds the same rule — this check only spares the Owner-less caller
+ * a round trip and a database refusal written for a developer.
+ *
+ * Everything that matters is decided in `approve_loan_total_variance`: that
+ * the loan is still an application, that an agreed total is actually present,
+ * that the difference genuinely exceeds the configured tolerance, and that the
+ * calculated total, agreed total, difference and interest rate are all written
+ * into the loan so a later approval can refuse a figure that has since moved.
+ * This action supplies the loan and the justification and nothing else, for the
+ * same reason `approveLoanAction` supplies no figures.
+ */
+export async function approveLoanTotalVarianceAction(
+  _previous: ActionResult | undefined,
+  formData: FormData,
+): Promise<ActionResult> {
+  try {
+    await requirePermission('loans:approve_total_variance');
+  } catch (error) {
+    return { ok: false, message: toPublicError(error).message };
+  }
+
+  const parsed = parseSafely(approveLoanTotalVarianceSchema, {
+    loanId: formData.get('loanId'),
+    justification: formData.get('justification'),
+  });
+
+  if (!parsed.success) {
+    return {
+      ok: false,
+      message: 'Say why the business is accepting this total.',
+      fieldErrors: parsed.error.fieldErrors,
+    };
+  }
+
+  const supabase = await createSupabaseServerClient();
+
+  const { error } = await supabase.rpc('approve_loan_total_variance', {
+    p_loan_id: parsed.data.loanId,
+    p_justification: parsed.data.justification,
+  });
+
+  if (error !== null) {
+    logger.warn('Could not approve an agreed-total difference.', { code: error.code });
+    return { ok: false, message: friendlyLoanError(error) };
+  }
+
+  revalidatePath(`${ROUTES.loans}/${parsed.data.loanId}`);
+
+  return {
+    ok: true,
+    message: 'The agreed total has been approved. The loan can now be approved.',
+  };
 }
 
 /**

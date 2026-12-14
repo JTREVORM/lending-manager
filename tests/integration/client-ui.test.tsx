@@ -84,6 +84,7 @@ const CLIENT_PAGE: ClientPage = {
       status: 'active',
       registeredAt: '2026-09-01T06:30:00Z',
       hasPortalLogin: true,
+      profileIncomplete: false,
     },
     {
       id: '1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d',
@@ -95,6 +96,7 @@ const CLIENT_PAGE: ClientPage = {
       status: 'blacklisted',
       registeredAt: '2026-09-05T06:30:00Z',
       hasPortalLogin: false,
+      profileIncomplete: false,
     },
   ],
   page: 1,
@@ -106,7 +108,7 @@ describe('the client directory', () => {
     render(
       <ClientDirectory
         page={CLIENT_PAGE}
-        filter={{ query: '', status: '' }}
+        filter={{ query: '', status: '', profile: '' }}
         permissions={[]}
       />,
     );
@@ -121,7 +123,7 @@ describe('the client directory', () => {
     render(
       <ClientDirectory
         page={CLIENT_PAGE}
-        filter={{ query: '', status: '' }}
+        filter={{ query: '', status: '', profile: '' }}
         permissions={[]}
       />,
     );
@@ -137,7 +139,7 @@ describe('the client directory', () => {
     const { container } = render(
       <ClientDirectory
         page={CLIENT_PAGE}
-        filter={{ query: '', status: '' }}
+        filter={{ query: '', status: '', profile: '' }}
         permissions={[]}
       />,
     );
@@ -152,7 +154,7 @@ describe('the client directory', () => {
     render(
       <ClientDirectory
         page={CLIENT_PAGE}
-        filter={{ query: '', status: '' }}
+        filter={{ query: '', status: '', profile: '' }}
         permissions={[]}
       />,
     );
@@ -164,7 +166,7 @@ describe('the client directory', () => {
     const { container } = render(
       <ClientDirectory
         page={CLIENT_PAGE}
-        filter={{ query: '', status: '' }}
+        filter={{ query: '', status: '', profile: '' }}
         permissions={[]}
       />,
     );
@@ -178,7 +180,7 @@ describe('the client directory', () => {
     const { container } = render(
       <ClientDirectory
         page={CLIENT_PAGE}
-        filter={{ query: '', status: '' }}
+        filter={{ query: '', status: '', profile: '' }}
         permissions={[]}
       />,
     );
@@ -194,7 +196,7 @@ describe('the client directory', () => {
     const { container } = render(
       <ClientDirectory
         page={CLIENT_PAGE}
-        filter={{ query: '', status: '' }}
+        filter={{ query: '', status: '', profile: '' }}
         permissions={[]}
       />,
     );
@@ -210,7 +212,7 @@ describe('the client directory', () => {
     render(
       <ClientDirectory
         page={CLIENT_PAGE}
-        filter={{ query: '', status: '' }}
+        filter={{ query: '', status: '', profile: '' }}
         permissions={[]}
       />,
     );
@@ -224,7 +226,7 @@ describe('the client directory', () => {
     render(
       <ClientDirectory
         page={{ clients: [], page: 1, hasMore: false }}
-        filter={{ query: 'zzz', status: '' }}
+        filter={{ query: 'zzz', status: '', profile: '' }}
         permissions={[]}
       />,
     );
@@ -237,7 +239,7 @@ describe('the client directory', () => {
     render(
       <ClientDirectory
         page={{ clients: [], page: 1, hasMore: false }}
-        filter={{ query: '', status: '' }}
+        filter={{ query: '', status: '', profile: '' }}
         permissions={[]}
       />,
     );
@@ -252,7 +254,7 @@ describe('the client directory', () => {
     render(
       <ClientDirectory
         page={{ ...CLIENT_PAGE, page: 1, hasMore: true }}
-        filter={{ query: '', status: '' }}
+        filter={{ query: '', status: '', profile: '' }}
         permissions={[]}
       />,
     );
@@ -281,7 +283,7 @@ describe('the client directory', () => {
             },
           ],
         }}
-        filter={{ query: '', status: '' }}
+        filter={{ query: '', status: '', profile: '' }}
         permissions={[]}
       />,
     );
@@ -317,6 +319,8 @@ const CLIENT_DETAIL: ClientDetail = {
   profileId: null,
   createdAt: '2026-01-05T08:00:00Z',
   updatedAt: '2026-01-05T08:00:00Z',
+  profileIncomplete: false,
+  missingDetails: [],
 };
 
 describe('the online account panel on a client record', () => {
@@ -848,5 +852,112 @@ describe('the client status badge', () => {
     // Showing them identically would flatten a distinction the business cares
     // about.
     expect(suspended.container.innerHTML).not.toBe(blacklisted.container.innerHTML);
+  });
+});
+
+/**
+ * A borrower the paper register carried, missing three of the six details a
+ * new loan needs.
+ */
+const INCOMPLETE_CLIENT: ClientDetail = {
+  ...CLIENT_DETAIL,
+  sex: null,
+  dateOfBirth: null,
+  occupation: null,
+  profileIncomplete: true,
+  missingDetails: ['sex', 'dateOfBirth', 'occupation'],
+};
+
+describe('completing a profile the register left short', () => {
+  it('says what is missing, before anything is filled in', () => {
+    render(<ClientForm client={INCOMPLETE_CLIENT} canRecordNin canUploadDocuments />);
+
+    // The screens said nothing at all about this, so the refusal arrived at
+    // submission with a borrower standing at the counter. The form now opens
+    // with the list.
+    expect(screen.getByText('This profile is incomplete')).toBeTruthy();
+    const alert = screen.getByText('This profile is incomplete').closest('div');
+    expect(alert?.textContent).toContain('sex');
+    expect(alert?.textContent).toContain('date of birth');
+    expect(alert?.textContent).toContain('occupation');
+  });
+
+  it('does not require the missing fields, so part of it can be saved', () => {
+    render(<ClientForm client={INCOMPLETE_CLIENT} canRecordNin canUploadDocuments />);
+
+    // A borrower who remembers their occupation but must bring their date of
+    // birth tomorrow should not be turned away twice. `required` here would
+    // make the browser refuse the save the officer can actually make.
+    for (const label of ['Sex', 'Date of birth', 'Occupation']) {
+      expect(
+        screen.getByLabelText<HTMLInputElement>(label, { exact: false }).required,
+      ).toBe(false);
+    }
+  });
+
+  it('still requires every field when the profile is complete', () => {
+    render(<ClientForm client={CLIENT_DETAIL} canRecordNin canUploadDocuments />);
+
+    // The relaxation is for completing a record the register left short, not a
+    // general licence to save a half-filled client. A complete profile cannot
+    // be emptied through this form.
+    expect(
+      screen.getByLabelText<HTMLInputElement>('Date of birth', { exact: false }).required,
+    ).toBe(true);
+  });
+
+  it('still requires every field when registering somebody new', () => {
+    render(<ClientForm canRecordNin canUploadDocuments />);
+
+    expect(
+      screen.getByLabelText<HTMLInputElement>('Date of birth', { exact: false }).required,
+    ).toBe(true);
+    expect(screen.queryByText('This profile is incomplete')).toBeNull();
+  });
+});
+
+describe('finding the borrowers who cannot be given a loan', () => {
+  const INCOMPLETE_PAGE: ClientPage = {
+    ...CLIENT_PAGE,
+    clients: [
+      { ...CLIENT_PAGE.clients[0]!, profileIncomplete: true },
+      CLIENT_PAGE.clients[1]!,
+    ],
+  };
+
+  it('marks the rows whose profile is short', () => {
+    render(
+      <ClientDirectory
+        page={INCOMPLETE_PAGE}
+        filter={{ query: '', status: '', profile: '' }}
+        permissions={[]}
+      />,
+    );
+
+    // Said on the row, because the officer's question at the counter is which
+    // record to open — not which of the six details is missing, which is on
+    // the client's own page.
+    expect(
+      screen.getAllByText('Profile incomplete — no new loan').length,
+    ).toBeGreaterThan(0);
+  });
+
+  it('offers the filter that finds them all', () => {
+    render(
+      <ClientDirectory
+        page={CLIENT_PAGE}
+        filter={{ query: '', status: '', profile: '' }}
+        permissions={[]}
+      />,
+    );
+
+    // Forty-one of the register's borrowers are in this state. Without a
+    // filter the only way to find them was to open each record in turn, which
+    // is why nobody did.
+    const select = screen.getByLabelText<HTMLSelectElement>('Profile');
+    expect(Array.from(select.options).map((option) => option.value)).toEqual([
+      '',
+      'incomplete',
+    ]);
   });
 });

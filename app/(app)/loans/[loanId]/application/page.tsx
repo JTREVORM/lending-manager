@@ -364,6 +364,12 @@ export default async function LoanApplicationPage({
           Nothing is attached and no consent is implied: putting a named person
           on the hook for somebody else's debt is a decision a member of staff
           makes with that person, not something a screen does on their behalf.
+
+          Since the submission guard, a *new* application cannot reach this
+          state at all — `loans_guard_transition` refuses the submission. This
+          alert is for the ones already in it, and it now names the route the
+          reader actually has: whoever submitted it can take it back
+          themselves, and everybody else still asks an approver.
         */}
         {!editable &&
         (loan.status === 'pending_approval' || loan.status === 'draft') &&
@@ -387,9 +393,23 @@ export default async function LoanApplicationPage({
                   .map((candidate) => candidate.fullName)
                   .join(', ')} — who can be added once it is back in draft.`
               : ''}{' '}
-            An Owner or Manager should use <strong>Return for correction</strong> on the
-            loan page, which puts it back into draft with the guarantors intact and
-            without cancelling it or starting another application.
+            {contextCan(context, 'loans:submit') &&
+            loan.submittedById !== null &&
+            loan.submittedById === context.profileId ? (
+              <>
+                {' '}
+                You submitted this application, so you can put it back into draft
+                yourself: use <strong>Take this submission back</strong> on the loan page.
+                The guarantors already on it stay, and the application is not cancelled.
+              </>
+            ) : (
+              <>
+                {' '}
+                An Owner or Manager should use <strong>Return for correction</strong> on
+                the loan page, which puts it back into draft with the guarantors intact
+                and without cancelling it or starting another application.
+              </>
+            )}
           </Alert>
         ) : null}
 

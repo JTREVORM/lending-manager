@@ -10,6 +10,7 @@ import {
   signInAs,
   stateFile,
   test,
+  submitClientRegistration,
 } from './fixtures';
 
 /**
@@ -159,7 +160,7 @@ async function registerCustomer(
     await page.locator('input[name="temporaryPassword"]').fill(temporaryPassword);
   }
 
-  await page.getByRole('button', { name: /register client/i }).click();
+  await submitClientRegistration(page);
   await page.waitForURL(/\/clients\/[0-9a-f-]{36}/, { timeout: 30_000 });
   await expectNoErrorBoundary(page);
 

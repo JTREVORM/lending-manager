@@ -102,6 +102,7 @@ describeDb('tables', () => {
     'cash_receipt_confirmations',
     'client_guarantors',
     'client_identities',
+    'client_merges',
     'client_remarks',
     'clients',
     'company_settings',
@@ -127,6 +128,12 @@ describeDb('tables', () => {
     // with different figures is refused rather than restating a loan a
     // borrower has been repaying against.
     'legacy_loan_imports',
+    // F3: the register of agreed contractual totals. One row per approval
+    // that applied a figure agreed with the borrower, carrying what the
+    // calculation said, what was agreed, the difference, the tolerance that
+    // applied and — beyond it — who authorised it and why. Append-only: it is
+    // the evidence of a pricing decision.
+    'loan_agreed_total_variances',
     // Phase 13: the product-specific answers an application gives, and the
     // guarantors of a particular loan with the undertaking each one signed.
     'loan_business_details',
@@ -159,8 +166,13 @@ describeDb('tables', () => {
     'loan_product_snapshots',
     'loan_products',
     'loan_recovery_actions',
+    // F1 and F2. The two correction registers: what a loan record said before
+    // it was withdrawn, and what an existing agreement was taken on as. Both
+    // append-only.
+    'loan_restatements',
     'loan_salary_details',
     'loan_schedules',
+    'loan_take_ons',
     'loans',
     // Polytos Phase 1: the membership foundation — the effective-dated
     // policy, the membership itself, its lifecycle history and the terms a
@@ -636,12 +648,18 @@ describeDb('foreign keys', () => {
       'client_guarantors.detached_by -> profiles (n)',
       'client_guarantors.guarantor_id -> guarantors (r)',
       'client_identities.client_id -> clients (c)',
+      'client_merges.kept_client_id -> clients (r)',
+      'client_merges.merged_by -> profiles (n)',
+      'client_merges.merged_client_id -> clients (r)',
+      'client_merges.released_profile_id -> profiles (n)',
       'client_remarks.client_id -> clients (c)',
       'client_remarks.created_by -> profiles (r)',
       'client_remarks.retracts_remark_id -> client_remarks (r)',
       // Phase 10. A branch that has clients or loans cannot be removed.
       'clients.branch_id -> branches (r)',
       'clients.created_by -> profiles (n)',
+      'clients.merged_by -> profiles (n)',
+      'clients.merged_into_client_id -> clients (r)',
       'clients.profile_id -> profiles (r)',
       'clients.status_changed_by -> profiles (n)',
       'company_settings.updated_by -> profiles (r)',
@@ -680,6 +698,13 @@ describeDb('foreign keys', () => {
       'legacy_loan_imports.imported_by -> profiles (n)',
       'legacy_loan_imports.loan_id -> loans (r)',
       'legacy_loan_imports.opening_payment_id -> loan_payments (r)',
+      // F3. `r` on the loan: the register is the evidence of how a live loan
+      // was priced, so the loan cannot be deleted from under it. `n` on both
+      // people, which is attribution rather than substance — a departed
+      // Owner's approval is still a fact about the loan.
+      'loan_agreed_total_variances.approved_by -> profiles (n)',
+      'loan_agreed_total_variances.loan_id -> loans (r)',
+      'loan_agreed_total_variances.recorded_by -> profiles (n)',
       // Phase 13. The application's own answers and its own guarantors, all
       // `r` on the loan and on the people they name: an application is the
       // evidence a decision was made on, so nothing it points at may be
@@ -775,11 +800,33 @@ describeDb('foreign keys', () => {
       'loan_recovery_actions.corrects_action_id -> loan_recovery_actions (r)',
       'loan_recovery_actions.created_by -> profiles (r)',
       'loan_recovery_actions.loan_id -> loans (r)',
+      // F1. The withdrawn record, the borrower, the corrected loan standing in
+      // its place and the journal entry that moved the position: all
+      // restricted, because a register of what was corrected cannot lose the
+      // things it names. The officer is nulled, as attribution is everywhere.
+      'loan_restatements.adjustment_entry_id -> journal_entries (r)',
+      'loan_restatements.client_id -> clients (r)',
+      'loan_restatements.loan_id -> loans (r)',
+      'loan_restatements.replacement_loan_id -> loans (r)',
+      'loan_restatements.restated_by -> profiles (n)',
       'loan_salary_details.created_by -> profiles (n)',
       'loan_salary_details.loan_id -> loans (r)',
       'loan_schedules.generated_by -> profiles (r)',
       'loan_schedules.loan_id -> loans (c)',
       'loan_schedules.repayment_frequency -> repayment_frequencies (r)',
+      // F2. The same shape for the take-on register, with the funding account
+      // and the restatement it carried out, where it superseded a record.
+      'loan_take_ons.client_id -> clients (r)',
+      'loan_take_ons.funding_account_id -> ledger_accounts (r)',
+      'loan_take_ons.journal_entry_id -> journal_entries (r)',
+      'loan_take_ons.loan_id -> loans (r)',
+      'loan_take_ons.rate_authorised_by -> profiles (n)',
+      'loan_take_ons.restatement_id -> loan_restatements (r)',
+      'loan_take_ons.supersedes_loan_id -> loans (r)',
+      'loan_take_ons.taken_on_by -> profiles (n)',
+      // F3. Attribution for the Owner's acceptance of an agreed total beyond
+      // the tolerance, `n` for the same reason as the approver above.
+      'loans.agreed_total_variance_approved_by -> profiles (n)',
       'loans.approved_by -> profiles (n)',
       'loans.branch_id -> branches (r)',
       'loans.cancelled_by -> profiles (n)',
@@ -796,7 +843,12 @@ describeDb('foreign keys', () => {
       // terms are what they are.
       'loans.membership_id -> memberships (r)',
       'loans.repayment_frequency -> repayment_frequencies (r)',
+      'loans.restated_by -> profiles (n)',
       'loans.submitted_by -> profiles (n)',
+      // F1. The corrected loan standing in this record's place. Restricted:
+      // the loan it points at is the one carrying the borrower's position, and
+      // a withdrawn record must not be left pointing at nothing.
+      'loans.superseded_by_loan_id -> loans (r)',
       // Polytos Phase 1. RESTRICT on everything a membership's identity or
       // its history depends on — the client it belongs to, the branch it is
       // held at, the policy version governing it — because none of those may

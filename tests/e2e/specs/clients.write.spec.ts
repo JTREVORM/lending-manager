@@ -118,6 +118,15 @@ test.describe('registering a client', () => {
    *
    * So the behaviour is the product's and this test guards it: the second
    * registration goes through, and both people are findable.
+   *
+   * ## What F6 added, and what it did not
+   *
+   * Two borrowers are in the production register twice, each because nothing
+   * at the counter ever said the first file was there. So the shared number is
+   * now *questioned* -- the officer is shown the record that holds it and
+   * ticks to say these are different people -- and then the registration goes
+   * through exactly as it did before. A question, not a wall; this test now
+   * walks both halves of it.
    */
   test('two clients may share a phone number', async ({ page }) => {
     await page.goto('/clients/new');
@@ -130,6 +139,22 @@ test.describe('registering a client', () => {
     await page.getByLabel('District').fill('Kampala');
     await page.getByLabel('Occupation').fill('Driver');
 
+    await page.getByRole('button', { name: /register client/i }).click();
+
+    // F6. Refused once, and it says which record it is worried about and why,
+    // rather than only that something matched.
+    await expect(page.getByText(/may already be this person/i).first()).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(page.getByText(NEW_CLIENT.fullName).first()).toBeVisible();
+    await expect(page.getByText(/same telephone number/i).first()).toBeVisible();
+    await expect(page).toHaveURL(/\/clients\/new/);
+    await expectNoErrorBoundary(page);
+
+    // The officer says they are different people, and submits again. Nothing
+    // typed is lost in between.
+    await expect(page.getByLabel('Full name')).toHaveValue(`Nansubuga Second ${STAMP}`);
+    await page.getByLabel(/different person/i).check();
     await page.getByRole('button', { name: /register client/i }).click();
 
     // Accepted, and it lands on the second client's own page — the same

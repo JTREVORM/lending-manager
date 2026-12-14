@@ -425,19 +425,71 @@ describeDb('the loan lifecycle', () => {
       },
     );
 
-    it('refuses an application with no guarantor of its own', async () => {
+    it('refuses to submit an application with no guarantor of its own', async () => {
       // Phase 13 moved the rule: approval counts the guarantors on the
       // *application*, not the client's register. Detaching a register entry
       // after drafting no longer changes what the loan relies on — the loan
-      // recorded it — and that is the point of the move. What still refuses
-      // an approval is an application nobody agreed to back.
+      // recorded it — and that is the point of the move.
+      //
+      // The refusal now arrives at submission rather than at approval, and it
+      // has to: `loan_guarantors` is frozen once the application leaves draft,
+      // so a submitted application with too few guarantors can never be
+      // approved and can never be corrected either. It was the only state in
+      // the machine with no way out, and four of the register's applications
+      // reached it.
       const own = await createLoanScenario();
       const loanId = await createDraftLoan(own.clientId, {
         withoutLoanGuarantors: true,
       });
-      await submitLoan(loanId, own);
 
-      await expect(approveAs(own.owner, loanId)).rejects.toThrow(
+      await expect(submitLoan(loanId, own)).rejects.toThrow(
+        /needs 1 guarantor\(s\) and has 0/,
+      );
+
+      // Left in draft, where the guarantors can still be added.
+      expect(
+        (
+          await queryOne<{ status: string }>(
+            `select status from public.loans where id = $1`,
+            [loanId],
+          )
+        ).status,
+      ).toBe('draft');
+    });
+
+    it('still refuses to approve an application that reached review with none', async () => {
+      // Defence in depth for the rows that predate the submission rule. The
+      // guard is BEFORE UPDATE, so a row inserted already awaiting approval
+      // never passed it — which is exactly the shape of the applications that
+      // were stuck before the rule existed. Approval must still refuse them.
+      const own = await createLoanScenario();
+      const loanId = await createDraftLoan(own.clientId, {
+        withoutLoanGuarantors: true,
+      });
+
+      await query(
+        `insert into public.loans
+           (client_id, principal_amount, interest_rate_bps, interest_method,
+            loan_term_months, repayment_frequency, min_loan_amount_applied,
+            grace_period_days_applied, penalty_rate_bps_applied,
+            proposed_disbursement_date, status)
+         select client_id, principal_amount, interest_rate_bps, interest_method,
+                loan_term_months, repayment_frequency, min_loan_amount_applied,
+                grace_period_days_applied, penalty_rate_bps_applied,
+                proposed_disbursement_date, 'pending_approval'
+           from public.loans where id = $1`,
+        [loanId],
+      );
+
+      const stuck = await queryOne<{ id: string }>(
+        `select id from public.loans
+          where client_id = (select client_id from public.loans where id = $1)
+            and status = 'pending_approval'
+          order by created_at desc limit 1`,
+        [loanId],
+      );
+
+      await expect(approveAs(own.owner, stuck.id)).rejects.toThrow(
         /insufficient_guarantors/,
       );
     });

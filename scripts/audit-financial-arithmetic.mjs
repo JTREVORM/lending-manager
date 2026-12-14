@@ -270,6 +270,125 @@ const ACKNOWLEDGED = [
       'the divisor of those two divisions, cast so the division stays exact ' +
       'and cast straight back to bigint.',
   },
+
+  // --- The take-on of an agreement already running, migration 20261213000500.
+  //
+  // Four lines, and the first two are the same two already acknowledged above
+  // against 20261209000400, because this is the migration that restates that
+  // logic for an agreement taken on at the counter rather than imported. The
+  // register keys on the file path, so the restated file needs its own entries
+  // and cannot inherit them.
+  //
+  // Not one of the four computes an amount the borrower pays. Every figure the
+  // agreement carries — principal, interest, total repayment, the daily
+  // collection — is the figure written on the paper the borrower signed, passed
+  // in and stored unchanged. Checked against the function body before these
+  // were written; `register_existing_agreement` is where to check them again.
+  {
+    path: 'supabase/migrations/20261213000500_an_existing_agreement_can_be_taken_on.sql',
+    snippet: 'pg_catalog.ceil(v_count / 30.0)',
+    reason:
+      'the smallest whole number of months that contains the collection ' +
+      'plan, from a count of collections. A count, not an amount: the ' +
+      'agreement records no term, and loan_term_months is the only thing ' +
+      'this feeds.',
+  },
+  {
+    path: 'supabase/migrations/20261213000500_an_existing_agreement_can_be_taken_on.sql',
+    snippet: '(p_agreed_interest::numeric / p_principal::numeric) * 10000',
+    reason:
+      'the flat charge already agreed on paper, expressed as a rate so the ' +
+      'screens show the true charge rather than the product placeholder. A ' +
+      'rate is not an amount and nothing is computed back from it: ' +
+      'total_interest and total_expected_repayment are the paper figures ' +
+      'themselves, and the schedule is built from those.',
+  },
+  {
+    path: 'supabase/migrations/20261213000500_an_existing_agreement_can_be_taken_on.sql',
+    snippet: 'v_rate_bps::numeric / v_term::numeric',
+    reason:
+      'that same rate spread over the months the collections run, so a flat ' +
+      'charge can be compared with a product band quoted per month. A rate ' +
+      'divided by a count of months is a rate; it is quoted in the refusal ' +
+      'message and never multiplied back into money.',
+  },
+  // The ceiling itself, on two lines of one expression. These are the only two
+  // entries in this register that sit on an amount, and the casts are there
+  // *because* it is one: a shilling principal times a basis-point rate times a
+  // day count overflows a bigint well inside MAX_UGX_AMOUNT, and `numeric` is
+  // the only exact type wide enough to hold it. No decimal arithmetic happens —
+  // there is exactly one division, last, and the result is rounded straight
+  // back to bigint. Integer arithmetic here would be exact for ordinary
+  // figures and would overflow at the top of the permitted range, which is the
+  // worse failure: a ceiling that wraps admits a price it should refuse.
+  // Verified against the four confirmed agreements, which reproduce their
+  // asserted ceilings to the shilling.
+  {
+    path: 'supabase/migrations/20261213000500_an_existing_agreement_can_be_taken_on.sql',
+    snippet: 'p_principal::numeric * v_product.max_interest_rate_bps::numeric',
+    reason:
+      'the interest ceiling: an exact-width product of two integer figures, ' +
+      'too wide for a bigint, which is what `numeric` is for.',
+  },
+  {
+    path: 'supabase/migrations/20261213000500_an_existing_agreement_can_be_taken_on.sql',
+    snippet: '* v_ceiling_days::numeric / 300000::numeric',
+    reason:
+      'the rest of that one expression — the collection span, then the ' +
+      'single division by 300000 that turns basis points over thirty days ' +
+      'into shillings. Reported only once the block-comment rule was ' +
+      'tightened; before that this line was skipped for beginning with `*`.',
+  },
+
+  // --- One borrower, one record, migration 20261213000600.
+  //
+  // Six pg_trgm similarity scores on a 0-1 scale. Not shillings, and no money
+  // is reachable from them: the only thing they do is decide which records are
+  // offered to a counter as possible duplicates, and in what order. A merge
+  // moves money only through `merge_client_records`, which reconciles its
+  // totals inside the transaction and is covered by tests/db.
+  {
+    path: 'supabase/migrations/20261213000600_one_borrower_one_record.sql',
+    snippet: 'select 0.45::real',
+    reason:
+      'the name-similarity threshold, calibrated against the live register: ' +
+      'the loosest value that catches both known duplicate pairs. A score, ' +
+      'not an amount.',
+  },
+  {
+    path: 'supabase/migrations/20261213000600_one_borrower_one_record.sql',
+    snippet: "when a.name = '' then 0::real",
+    reason:
+      'an absent name scores zero, typed to match `extensions.similarity` ' +
+      'in the other arm of the same CASE, which returns real.',
+  },
+  {
+    path: 'supabase/migrations/20261213000600_one_borrower_one_record.sql',
+    snippet: 'case when nin_match then 1.0::real',
+    reason:
+      'a shared National Identification Number ranks above every trigram ' +
+      'score, so the counter sees the certain match first. A rank, not an ' +
+      'amount.',
+  },
+  {
+    path: 'supabase/migrations/20261213000600_one_borrower_one_record.sql',
+    snippet: 'when phone_match then 0.9::real',
+    reason:
+      'a shared telephone number ranks just below a shared NIN, because a ' +
+      'household shares a handset. A rank, not an amount.',
+  },
+  {
+    path: 'supabase/migrations/20261213000600_one_borrower_one_record.sql',
+    snippet: 'case when shares_nin then 1.0::real',
+    reason:
+      'the same ranking, in the register-wide candidate view that lists ' +
+      'pairs rather than matches against one asked-for person.',
+  },
+  {
+    path: 'supabase/migrations/20261213000600_one_borrower_one_record.sql',
+    snippet: 'when shares_phone then 0.9::real',
+    reason: 'the same, for a shared telephone number.',
+  },
 ];
 
 const findings = [];
@@ -277,12 +396,40 @@ const findings = [];
 function scan(path) {
   const text = readFileSync(path, 'utf8');
 
+  // Whether the line being read sits inside a `/* ... */` block.
+  //
+  // This used to be guessed from the line alone: anything whose first
+  // character was `*` was taken for a JSDoc continuation and skipped. A
+  // multi-line SQL expression continued onto a line beginning with its
+  // multiplication operator is indistinguishable from that by shape, so
+  //
+  //     v_ceiling_interest := pg_catalog.round(
+  //       p_principal::numeric * v_product.max_interest_rate_bps::numeric
+  //         * v_ceiling_days::numeric / 300000::numeric
+  //     )::bigint;
+  //
+  // had its first line read and its second skipped — a numeric cast and a
+  // decimal-literal division, in the interest ceiling of all places, that this
+  // audit could never have reported. Measured across the whole repository when
+  // the rule was tightened: four lines had been hidden by it, three of them
+  // genuine prose inside `/** ... */` and the fourth that one.
+  //
+  // Tracking the block means prose is still skipped for being prose, and
+  // arithmetic is never skipped for resembling it.
+  let inBlockComment = false;
+
   text.split('\n').forEach((line, index) => {
     const trimmed = line.trim();
 
+    const opens = line.lastIndexOf('/*');
+    const closes = line.lastIndexOf('*/');
+    const wasInBlockComment = inBlockComment;
+    if (opens !== -1 && opens > closes) inBlockComment = true;
+    else if (closes !== -1 && closes > opens) inBlockComment = false;
+
     // Comments explain the hazard; they are not the hazard.
     if (
-      trimmed.startsWith('*') ||
+      (wasInBlockComment && trimmed.startsWith('*')) ||
       trimmed.startsWith('//') ||
       trimmed.startsWith('--') ||
       trimmed.startsWith('/*')

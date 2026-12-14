@@ -36,6 +36,7 @@ import { redirect } from 'next/navigation';
 import { ROUTES } from '@/config/app';
 import { requirePermission } from '@/lib/auth/context';
 import { mapDatabaseError } from '@/lib/db-errors';
+import { PROFILE_DETAILS, describeMissingDetails } from '@/lib/domain/client';
 import { toPublicError } from '@/lib/errors';
 import { logger } from '@/lib/logger';
 import { CLIENT_NOTICE_LOGIN_FAILED } from '@/lib/clients/portal-account-state';
@@ -54,6 +55,7 @@ import {
   retractRemarkSchema,
   updateClientIdentitySchema,
   updateClientSchema,
+  updateIncompleteClientSchema,
 } from '@/lib/validation/client';
 import { describeFieldErrors, parseSafely } from '@/lib/validation/validate';
 import type { ActionResult } from '@/lib/auth/actions';
@@ -78,6 +80,28 @@ export interface ClientActionResult extends ActionResult {
    * can choose. The page maps this to a fixed sentence of its own.
    */
   readonly loginRequestedButNotCreated?: boolean;
+  /**
+   * F6. Records the register already holds that may be this same person.
+   *
+   * Present only when the officer has not yet said they are different people.
+   * The registration is refused *once*, with these listed, and goes through on
+   * the next submission — so the check is a question rather than a wall. Two
+   * borrowers are in the production register twice because nothing ever asked.
+   *
+   * No National Identification Number is carried here, whatever matched. The
+   * officer is told that a record already holds the number they typed; they
+   * are not shown a number they did not already have.
+   */
+  readonly possibleDuplicates?: readonly PossibleDuplicate[];
+}
+
+/** F6. One record the register already holds that may be the same person. */
+export interface PossibleDuplicate {
+  readonly clientNumber: string;
+  readonly fullName: string;
+  readonly status: string;
+  /** Why it matched: the identification number, the telephone, or the name. */
+  readonly matchReason: 'nin' | 'phone' | 'name';
 }
 
 /**
@@ -198,6 +222,50 @@ export async function createClientAction(
   }
 
   const supabase = await createSupabaseServerClient();
+
+  // --- 0b. Is this person already in the register? ------------------------
+  //
+  // F6. Asked before a client number is spent, and asked once. Two borrowers
+  // are in the production register twice, each because a registration could
+  // not be completed on the existing file and a second one was made instead —
+  // and nothing at the counter ever said the first one was there.
+  //
+  // A question, not a wall: the officer is shown what matched, ticks to say
+  // these are different people, and submits again. An officer who knows the
+  // register holds twins, or a mother and daughter of the same name, is not
+  // stopped from registering either of them.
+  if (asText(formData.get('confirmNotDuplicate')) !== 'yes') {
+    const { data: matches, error: duplicateError } = await supabase.rpc(
+      'find_possible_duplicate_clients',
+      {
+        p_full_name: input.fullName,
+        p_phone: input.phone,
+        p_nin: input.nin ?? null,
+      },
+    );
+
+    // A failed check never blocks a registration. The duplicate it would have
+    // caught is a problem; a counter that cannot register anybody is a worse
+    // one, and `client_duplicate_candidates()` finds the same pair afterwards.
+    if (duplicateError === null && matches !== null && matches.length > 0) {
+      return {
+        ok: false,
+        message:
+          matches.length === 1
+            ? 'One record in the register may already be this person. Check it before registering a second one.'
+            : `${String(matches.length)} records in the register may already be this person. Check them before registering another.`,
+        possibleDuplicates: matches.map((row) => ({
+          clientNumber: row.client_number,
+          fullName: row.full_name,
+          status: row.status,
+          matchReason:
+            row.match_reason === 'nin' || row.match_reason === 'phone'
+              ? row.match_reason
+              : 'name',
+        })),
+      };
+    }
+  }
 
   // --- 1. The client row -------------------------------------------------
   // `client_number` is absent: the trigger mints it and refuses a supplied
@@ -337,8 +405,38 @@ export async function updateClientAction(
     return { ok: false, message: toPublicError(error).message };
   }
 
-  const parsed = parseSafely(updateClientSchema, {
-    clientId: formData.get('clientId'),
+  const clientId = formData.get('clientId');
+  const supabase = await createSupabaseServerClient();
+
+  /*
+    Which rules this submission is held to depends on the client's **current**
+    state, read here and not taken from the form.
+
+    A client whose profile is already incomplete may be completed a piece at a
+    time: forty-one of the borrowers carried in from the paper register are in
+    that state, `loans_require_complete_client_profile` refuses each of them a
+    new loan until all six fields are present, and a form that demanded all six
+    in one submission meant a staff member who had found the phone number but
+    not the date of birth could save nothing. Nothing is what got saved.
+
+    A client whose profile is complete is held to the full rules, because
+    relaxing them for everybody would let an officer blank a field and quietly
+    make a borrower unable to borrow. And even on the lenient path, a field
+    that currently holds a value may not be emptied — checked below. Partial
+    completion adds what is known; it never removes what is recorded.
+  */
+  const { data: current } = await supabase
+    .from('clients')
+    .select(
+      'profile_incomplete, phone, sex, date_of_birth, occupation, village_area, district',
+    )
+    .eq('id', typeof clientId === 'string' ? clientId : '')
+    .maybeSingle();
+
+  const completingProfile = current?.profile_incomplete === true;
+
+  const submitted = {
+    clientId,
     fullName: formData.get('fullName'),
     sex: formData.get('sex'),
     dateOfBirth: formData.get('dateOfBirth'),
@@ -349,7 +447,11 @@ export async function updateClientAction(
     villageArea: formData.get('villageArea'),
     district: formData.get('district'),
     notes: formData.get('notes'),
-  });
+  };
+
+  const parsed = completingProfile
+    ? parseSafely(updateIncompleteClientSchema, submitted)
+    : parseSafely(updateClientSchema, submitted);
 
   if (!parsed.success) {
     return {
@@ -360,7 +462,33 @@ export async function updateClientAction(
   }
 
   const input = parsed.data;
-  const supabase = await createSupabaseServerClient();
+
+  if (completingProfile && current !== null && current !== undefined) {
+    // Nothing recorded may be unrecorded by the lenient path.
+    const row = current as unknown as Record<string, unknown>;
+    const submittedByColumn: Record<string, unknown> = {
+      phone: input.phone,
+      sex: input.sex,
+      date_of_birth: input.dateOfBirth,
+      occupation: input.occupation,
+      village_area: input.villageArea,
+      district: input.district,
+    };
+
+    const emptied = PROFILE_DETAILS.filter(
+      (detail) =>
+        row[detail.column] !== null && submittedByColumn[detail.column] === null,
+    );
+
+    if (emptied.length > 0) {
+      return {
+        ok: false,
+        message: `This profile is being completed, so a detail already on it cannot be removed. Put back the ${describeMissingDetails(
+          emptied.map((detail) => detail.field),
+        )}.`,
+      };
+    }
+  }
 
   // An explicit column list. Note the absence of `client_number`, `status`,
   // `profile_id` and `photo_path` — each has its own operation and capability,
@@ -389,7 +517,42 @@ export async function updateClientAction(
   revalidatePath(`${ROUTES.clients}/${input.clientId}`, 'layout');
   revalidatePath(ROUTES.clients);
 
-  return { ok: true, message: 'The client record has been updated.' };
+  if (!completingProfile) {
+    return { ok: true, message: 'The client record has been updated.' };
+  }
+
+  /*
+    On the completion path the useful sentence is not "saved" — it is whether
+    this borrower can now be given a loan.
+
+    `loans_require_complete_client_profile` refuses a new loan while any of the
+    six is missing, and until now a staff member had no way to find out how
+    close they were except by trying to raise a loan and reading the refusal.
+    Computed from what was written rather than re-read, so the answer is about
+    this submission.
+  */
+  const written: Record<string, unknown> = {
+    phone: input.phone,
+    sex: input.sex,
+    date_of_birth: input.dateOfBirth,
+    occupation: input.occupation,
+    village_area: input.villageArea,
+    district: input.district,
+  };
+
+  const stillMissing = PROFILE_DETAILS.filter(
+    (detail) => written[detail.column] === null,
+  );
+
+  return {
+    ok: true,
+    message:
+      stillMissing.length === 0
+        ? 'The client record has been updated. The profile is now complete, so this borrower can be given a new loan.'
+        : `The client record has been updated. Still needed before a new loan can be issued: ${describeMissingDetails(
+            stillMissing.map((detail) => detail.field),
+          )}. Repayments on existing loans are unaffected.`,
+  };
 }
 
 /** Correct a client's National Identification Number. Requires reading it. */

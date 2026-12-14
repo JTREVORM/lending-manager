@@ -152,6 +152,39 @@ export const proposedInterestRateSchema = z
   .transform((value) => value ?? null);
 
 /**
+ * The total repayment the business agreed with the borrower.
+ *
+ * Optional, and blank is the normal answer: most loans are written at the
+ * figure the engine computes and have nothing separate to record. Where the
+ * business agreed a round total at the counter — which is what the paper
+ * register carried — this is where that figure goes, and the loan is approved
+ * against it rather than against the computed one.
+ *
+ * Bounded by the database rather than here: it may not be below the
+ * principal, it may differ from the calculated total only within the
+ * business's tolerance or with the Owner's recorded approval, and the
+ * interest it implies may never exceed the product's rate ceiling. Those are
+ * rules about money and they are enforced where the money is, in
+ * `approve_loan`. What this schema does is refuse anything that is not a
+ * whole number of shillings, so a mistyped decimal is not quietly rounded
+ * into the price of a loan.
+ */
+export const agreedTotalRepaymentSchema = z
+  .union([
+    z.literal(''),
+    ugxAmountFromText({
+      empty: 'Enter the total agreed with the borrower, or leave it blank.',
+      malformed:
+        'Enter a whole number of shillings, for example 293500 or 293,500. Ugandan shillings have no smaller unit.',
+      nonPositive: 'Enter a total greater than zero, or leave it blank.',
+    }),
+  ])
+  .transform((value) => (value === '' ? null : value))
+  .nullable()
+  .optional()
+  .transform((value) => value ?? null);
+
+/**
  * Starting a loan draft.
  *
  * Phase 13 puts the product first. It is required rather than defaulted,
@@ -171,6 +204,7 @@ export const createLoanSchema = z.object({
   repaymentFrequency: repaymentFrequencySchema,
   proposedInterestRateBps: proposedInterestRateSchema,
   proposedDisbursementDate: proposedDisbursementDateSchema,
+  agreedTotalRepayment: agreedTotalRepaymentSchema,
   notes: optionalNote('Notes', 2000),
 });
 
@@ -194,6 +228,23 @@ export const submitLoanSchema = z.object({ loanId: uuidSchema });
 
 /** Approving. Nothing to supply: every figure is computed server-side. */
 export const approveLoanSchema = z.object({ loanId: uuidSchema });
+
+/**
+ * The Owner accepting a difference between the agreed and the calculated total.
+ *
+ * The justification is required and its lower bound is deliberate, for the
+ * same reason a cancellation reason has one: "ok" is not a record of a
+ * decision about the price of a loan, and this is the sentence an auditor will
+ * read years later.
+ */
+export const approveLoanTotalVarianceSchema = z.object({
+  loanId: uuidSchema,
+  justification: z
+    .string({ error: 'Say why the business is accepting this total.' })
+    .trim()
+    .min(10, 'Say why in a sentence, so the record explains itself later.')
+    .max(2000, 'A justification cannot be longer than 2000 characters.'),
+});
 
 /** Returning a draft for correction, with a note saying what to change. */
 export const returnLoanSchema = z.object({
