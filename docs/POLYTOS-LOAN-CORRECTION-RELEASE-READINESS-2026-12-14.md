@@ -182,16 +182,19 @@ Each was found by a gate, not by reading, and each is fixed on this branch.
 
 ## 6. Known, not fixed
 
-**Editing a seeded draft loan refuses with "Invalid input: expected string,
-received null".** Found while setting up the variance-approval browser test.
-It is **pre-existing** — nothing in this change touches `loan-form.tsx`,
-`updateLoanDraftSchema` or the draft update action — and it is not on the
-correction path. The variance approval is driven through its own screen and
-RPC in the browser test; only the fixture that puts a difference on the draft
-goes through the harness connection, the way `fundTillForLoan` does. This
-deserves its own change and its own test; it is recorded here rather than
-fixed, because fixing a form this release does not touch would be a second
-change hidden inside the first.
+**Nothing from this release's verification remains unfixed.**
+
+The one item that stood here — *editing a seeded draft loan refuses with
+"Invalid input: expected string, received null"* — was fixed in `fee17b5`,
+in its own commit with its own regression tests, after the client named draft
+application recovery as one of their original complaints. The cause was not
+the schema it appeared to be: `loadLoanFormData` offered only clients with
+`status = 'active'`, so a draft whose borrower had since been blacklisted had
+no matching option, the `<select>` sat at `selectedIndex === -1`, and the
+browser submitted no `clientId` entry at all. The form now reads the draft's
+own borrower by id as well as the active list, labels them with their status,
+and the two validation messages name the field instead of the type. Three
+browser tests cover it; they fail against the pre-fix build.
 
 ---
 
