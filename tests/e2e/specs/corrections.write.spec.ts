@@ -504,3 +504,71 @@ test.describe.serial('approving a difference on the agreed total', () => {
     await evidenceCorrections(page, 'agreed-total-variance-approved');
   });
 });
+
+// ===========================================================================
+// Who may do any of it
+//
+// The database refuses a Manager each of the four acts — `tests/db/
+// loan-restatement-and-take-on.test.ts` ("refuses a Manager, who may approve
+// loans but not withdraw one"), `tests/db/client-merge.test.ts` ("a caller
+// without the capability") and `tests/db/agreed-total-tolerance.test.ts`
+// ("refuses a Manager the approval, which is the Owner's alone"). That is the
+// layer that matters, and it is covered.
+//
+// This is the other half: a Manager must not be *offered* the workflows
+// either. A screen that opens and then refuses every button is the half-fix
+// the authorization phase forbids, and a rail entry that bounces the person
+// who follows it is the F6 defect the client reported. So each route is
+// followed as a Manager and as a Secretary, and the loan screen is read for
+// a correction entry that should not be there.
+// ===========================================================================
+
+const OWNER_ONLY_ROUTES = ['/loans/existing', '/clients/duplicates'] as const;
+
+for (const role of ['manager', 'secretary'] as const) {
+  test.describe(`as a ${role === 'manager' ? 'Manager' : 'Secretary/Treasurer'}`, () => {
+    test.use({ storageState: stateFile(role) });
+
+    test('is refused every correction screen, at the door', async ({ page }) => {
+      for (const route of [
+        ...OWNER_ONLY_ROUTES,
+        `/loans/${fixtures.loans.current}/correct`,
+      ]) {
+        // `commit`, as the authorization suite does: the only thing read is
+        // where the browser ended up, and a server redirect has happened by
+        // then.
+        await page.goto(route, { waitUntil: 'commit' });
+
+        expect(
+          new URL(page.url()).pathname,
+          `${route} must refuse a ${role} rather than open`,
+        ).toBe('/no-access');
+      }
+    });
+
+    test('is offered no way in from the loan it would correct', async ({ page }) => {
+      const response = await page.goto(`/loans/${fixtures.loans.current}`);
+
+      // The loan itself has to be on screen, or every assertion below holds
+      // for the wrong reason: a 404 offers nobody a correction link either.
+      expect(response?.status(), 'the loan screen must open for this role').toBe(200);
+      await expectNoErrorBoundary(page);
+
+      const main = page.locator('main');
+
+      await expect(
+        main.getByRole('heading', { name: /page not found/i }),
+        'this must be the loan, not a missing record',
+      ).toHaveCount(0);
+
+      await expect(
+        main.getByRole('link', { name: /correct this agreement/i }),
+        'the correction entry is the Owner’s',
+      ).toHaveCount(0);
+
+      await expect(
+        main.getByRole('button', { name: /withdraw this record/i }),
+      ).toHaveCount(0);
+    });
+  });
+}
