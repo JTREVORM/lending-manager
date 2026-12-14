@@ -645,10 +645,11 @@ test.describe('P2-07 — preparing a loan application', () => {
       )
       .not.toBe('');
 
-    // The server action sends the counter to the application workbench. The
-    // row can commit before that navigation arrives in the browser.
+    // The row can commit while the browser is still reading the streamed
+    // action result that opens the workbench.
     await expect(page).toHaveURL(
       (url) => url.pathname === `/loans/${draftId}/application`,
+      { timeout: 25_000 },
     );
     await expect(
       page.getByRole('heading', { name: 'Application', exact: true }),

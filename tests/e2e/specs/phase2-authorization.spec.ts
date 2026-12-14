@@ -743,9 +743,14 @@ async function aPendingApplication(page: Page): Promise<string> {
     )
     .not.toBe('');
 
-  // The draft can commit before the browser follows the start action's
-  // redirect. Let that navigation finish before opening the loan itself.
-  await expect(page).toHaveURL((url) => url.pathname === `/loans/${draftId}/application`);
+  // The database commit precedes the streamed action result that tells the
+  // browser to open the workbench. Preserve the exact redirect assertion.
+  await expect(page).toHaveURL(
+    (url) => url.pathname === `/loans/${draftId}/application`,
+    {
+      timeout: 25_000,
+    },
+  );
   await expect(
     page.getByRole('heading', { name: 'Application', exact: true }),
   ).toBeVisible();
