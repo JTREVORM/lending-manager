@@ -101,22 +101,23 @@ is why §7 is a question rather than a decision.
 
 ### The same gates on CI
 
-Run `49171397380`, on `a2bf8f4`:
+Run `49183375326`, on `1d05d36`. **Conclusion: success. All four jobs green.**
 
 | Job | Result |
 |---|---|
+| `checks, unit/integration, build` | **success** |
 | `database (real PostgreSQL)` | **success** |
 | `browser E2E (production build, fresh seed)` | **success** — 1,616 passed, 196 skipped |
 | `security release rehearsal (PostgreSQL 17, real Auth)` | **success** |
-| `checks, unit/integration, build` | **failure** |
 
-In the failing job, typecheck, lint, format and the 3,338 unit and integration
-tests all passed; `Money arithmetic audit` failed. Five later steps in that job
-were then **skipped**, not run: the secret scan over full history, the dependency
-audit, the production build, the no-secret-in-client-bundle grep and the browser
-bundle assertions. All five pass locally, and are recorded as such in the table
-above, but they have no CI result on this commit and should not be read as
-though they do. Clearing the money audit is what lets CI reach them.
+Every step of the checks job ran, which had not happened before: while the money
+audit failed, five steps behind it were skipped rather than run — the secret scan
+over full history, the dependency audit, the production build, the
+no-secret-in-client-bundle grep and the browser bundle assertions. All five now
+have a CI result, and all five pass.
+
+An earlier run, `49171397380` on `a2bf8f4`, is the record of the state before
+that: three jobs green and the checks job failing on the money audit alone.
 
 ## 5. The migrations against the live schema (R5)
 
@@ -240,11 +241,21 @@ No errors ignored. The pipeline is proven end to end against live production
 data: dump, Storage files, manifest, checksums, GPG on the runner, decrypt,
 verify, restore.
 
-**What is still failing.** Nothing is stored. Until the three secrets exist,
-48 clients, 48 loans, 97 payments and 701 audit rows have no copy anywhere.
-Setting them and dispatching once gives a real, verified recovery point; the
-Supabase free plan provides neither automated backup nor PITR, so this workflow
-is the whole of it.
+**What is still failing.** Nothing is stored. Tried once more against the exact
+release commit `1d05d36`, as run `49188879359`, so the refusal is on the record
+for the state that would be deployed and not an earlier one. It failed in
+seconds at the step that decides what the run is allowed to do:
+
+```
+Backup storage is not configured, so a backup would have nowhere durable to go.
+Set POLYTOS_BACKUP_PASSPHRASE, POLYTOS_BACKUP_REPO and POLYTOS_BACKUP_REPO_TOKEN.
+```
+
+Until those three exist, 48 clients, 48 loans, 97 payments and 701 audit rows
+have no copy anywhere. Setting them and dispatching once gives a real, verified
+recovery point; the Supabase free plan provides neither automated backup nor
+PITR, so this workflow is the whole of it. Repository secrets cannot be set from
+this session.
 
 ## 7. The money audit (R4) — resolved
 
@@ -324,7 +335,7 @@ changed or pushed.
 | Sync with main, verify against concurrent Codex work | done; main unmoved, both PRs rehearsed |
 | Document the bundle raise, verify no regression | done |
 | Backup and recovery preparation | pipeline verified; **nothing stored — needs three secrets** |
-| Run all mandatory CI checks | all pass locally; CI pending the push |
+| Run all mandatory CI checks | **all pass** — CI run `49183375326`, all four jobs green |
 | Final migration rehearsal | done — identical fingerprints, §5 |
 | Apply the migrations, merge, deploy | **not done — no stored backup exists** |
 
