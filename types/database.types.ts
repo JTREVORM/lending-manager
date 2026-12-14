@@ -8638,6 +8638,10 @@ export type Database = {
           loan_product_id: string | null;
           product_code: string | null;
           product_name: string | null;
+          loan_status: string | null;
+          loan_withdrawn: boolean | null;
+          superseded_by_loan_id: string | null;
+          is_superseded: boolean | null;
         };
         Relationships: [];
       };
@@ -8735,6 +8739,14 @@ export type Database = {
           penalty_eligible: boolean | null;
           penalty_projected_amount: number | null;
           delinquency_state: string | null;
+          is_withdrawn: boolean | null;
+          restated_at: string | null;
+          restated_by: string | null;
+          restatement_reason: string | null;
+          superseded_by_loan_id: string | null;
+          superseded_by_loan_number: string | null;
+          supersedes_loan_id: string | null;
+          supersedes_loan_number: string | null;
         };
         Relationships: [];
       };
@@ -8789,6 +8801,7 @@ export type Database = {
           arrears_total: number;
           due_today_total: number;
           current_due_total: number;
+          loans_restated: number | null;
         };
         Relationships: [];
       };
@@ -8852,6 +8865,8 @@ export type Database = {
           remaining_amount: number;
           remaining_principal: number;
           remaining_interest: number;
+          loan_status: string | null;
+          loan_withdrawn: boolean | null;
         };
         Relationships: [];
       };
@@ -9360,6 +9375,7 @@ export type Database = {
           collection_period: string | null;
           carry_forward_count: number | null;
           days_past_due: number | null;
+          loan_withdrawn: boolean | null;
         };
         Relationships: [];
       };

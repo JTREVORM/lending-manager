@@ -251,7 +251,17 @@ describe('the agreed total panel', () => {
     expect(screen.queryByRole('button', { name: /Approve this difference/ })).toBeNull();
   });
 
-  it('offers the Owner a form, and asks for the reason in writing', () => {
+  /*
+    The approval is two steps, and the second one is the form.
+
+    An approval names both figures, is written permanently against the loan,
+    and turns the difference into interest the borrower repays. So the Owner
+    reads what it does before there is a control that does it — the same
+    two-step a payment reversal uses, and for a larger consequence.
+  */
+  it('offers the Owner the form only once they have read the consequence', async () => {
+    const user = userEvent.setup();
+
     render(
       <AgreedTotalPanel
         loanId={LOAN_ID}
@@ -261,8 +271,36 @@ describe('the agreed total panel', () => {
       />,
     );
 
+    // Nothing to type into, and nothing to press that approves anything.
+    expect(screen.queryByLabelText('Why the business accepts this total')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Approve this difference' })).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: /Approve this difference/ }));
+
+    expect(screen.getByText(/This changes what the borrower repays/)).toBeTruthy();
+    expect(screen.getByText(/becomes.*more interest/s)).toBeTruthy();
+    expect(screen.getByText(/approval will refuse the loan/)).toBeTruthy();
     expect(screen.getByLabelText('Why the business accepts this total')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Approve this difference' })).toBeTruthy();
+  });
+
+  it('lets the Owner step back out of the confirmation without approving', async () => {
+    const user = userEvent.setup();
+
+    render(
+      <AgreedTotalPanel
+        loanId={LOAN_ID}
+        status="pending_approval"
+        agreed={agreed({ agreedTotal: 800_000 })}
+        canApproveVariance
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: /Approve this difference/ }));
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    expect(screen.queryByRole('button', { name: 'Approve this difference' })).toBeNull();
+    expect(screen.getByRole('button', { name: /Approve this difference…/ })).toBeTruthy();
   });
 
   it('tells anybody else that an Owner must accept it, rather than offering a form', () => {
@@ -325,7 +363,7 @@ describe('the agreed total panel', () => {
     expect(
       screen.getByText(/The recorded approval no longer matches these figures/),
     ).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Approve this difference' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Approve this difference…/ })).toBeTruthy();
   });
 
   it('invents no difference for a loan the engine cannot price', () => {
@@ -342,7 +380,9 @@ describe('the agreed total panel', () => {
     expect(screen.queryByRole('button', { name: 'Approve this difference' })).toBeNull();
   });
 
-  it('posts the loan it was given, so the action cannot be aimed at another', () => {
+  it('posts the loan it was given, so the action cannot be aimed at another', async () => {
+    const user = userEvent.setup();
+
     render(
       <AgreedTotalPanel
         loanId={LOAN_ID}
@@ -351,6 +391,8 @@ describe('the agreed total panel', () => {
         canApproveVariance
       />,
     );
+
+    await user.click(screen.getByRole('button', { name: /Approve this difference/ }));
 
     const hidden = document.querySelector('input[name="loanId"]');
 

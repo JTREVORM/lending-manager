@@ -152,6 +152,13 @@ const PORTFOLIO_BASE: PortfolioRow = {
   penaltyEligible: true,
   penaltyProjectedAmount: ugx(70_000),
   state: 'in_arrears',
+  isWithdrawn: false,
+  restatedAt: null,
+  restatementReason: null,
+  supersededByLoanId: null,
+  supersededByLoanNumber: null,
+  supersedesLoanId: null,
+  supersedesLoanNumber: null,
 };
 
 const PORTFOLIO: readonly PortfolioRow[] = [

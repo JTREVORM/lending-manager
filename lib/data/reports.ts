@@ -493,6 +493,16 @@ export interface PortfolioFilters {
   readonly query?: unknown;
   readonly page?: unknown;
   readonly pageSize?: unknown;
+  /**
+   * Include agreements withdrawn by a restatement.
+   *
+   * Off by default. A withdrawn record's receivable has already been taken
+   * off the ledger and every shilling repaid against it has been carried onto
+   * its successor, so counting it would state the book twice. Switch it on
+   * only where the point of the read is the correction itself — an audit
+   * trail, or a client file that labels the withdrawal.
+   */
+  readonly includeWithdrawn?: boolean;
 }
 
 export interface PortfolioRow {
@@ -564,7 +574,39 @@ export interface PortfolioRow {
   readonly penaltyEligible: boolean;
   readonly penaltyProjectedAmount: UgxAmount;
   readonly state: DelinquencyState | null;
+
+  /**
+   * Polytos. The restatement trail.
+   *
+   * `restate_loan_agreement` withdraws a misstated agreement: it sets the
+   * loan's status to `restated`, records who withdrew it and why, and posts a
+   * journal that takes the receivable off the ledger. The record stays, and
+   * stays readable, because a correction the business can no longer see is
+   * not a correction anybody can audit.
+   *
+   * `isWithdrawn` is therefore for labelling, never for arithmetic: a caller
+   * that needs the live book asks for withdrawn records to be left out rather
+   * than subtracting them from a total afterwards.
+   */
+  readonly isWithdrawn: boolean;
+  readonly restatedAt: string | null;
+  readonly restatementReason: string | null;
+  /** The corrected agreement this record was replaced by, if it was. */
+  readonly supersededByLoanId: string | null;
+  readonly supersededByLoanNumber: string | null;
+  /** The misstated agreement this record replaced, if it replaced one. */
+  readonly supersedesLoanId: string | null;
+  readonly supersedesLoanNumber: string | null;
 }
+
+/**
+ * The status `restate_loan_agreement` leaves on a withdrawn agreement.
+ *
+ * Written as a literal, the way the database writes it, rather than inferred
+ * from `superseded_by_loan_id`: a record can be withdrawn without a successor
+ * and still owes nothing, because the withdrawal journal already released it.
+ */
+const WITHDRAWN_LOAN_STATUS = 'restated';
 
 const PORTFOLIO_ROW_COLUMNS = `
   loan_id, loan_number, client_id, client_number, client_name, client_phone,
@@ -580,7 +622,9 @@ const PORTFOLIO_ROW_COLUMNS = `
   arrears_amount, due_today_amount, current_due, missed_installment_count,
   days_past_due, oldest_unpaid_due_date, oldest_past_due_date, grace_end_date,
   penalty_effective_date, within_grace_period, penalty_applied, penalty_eligible,
-  penalty_projected_amount, delinquency_state
+  penalty_projected_amount, delinquency_state,
+  is_withdrawn, restated_at, restatement_reason, superseded_by_loan_id,
+  superseded_by_loan_number, supersedes_loan_id, supersedes_loan_number
 `;
 
 function toPortfolioRow(row: Raw): PortfolioRow {
@@ -641,6 +685,14 @@ function toPortfolioRow(row: Raw): PortfolioRow {
     penaltyEligible: Boolean(row.penalty_eligible),
     penaltyProjectedAmount: money(row.penalty_projected_amount),
     state: isDelinquencyState(rawState) ? rawState : null,
+
+    isWithdrawn: Boolean(row.is_withdrawn),
+    restatedAt: nullableText(row.restated_at),
+    restatementReason: nullableText(row.restatement_reason),
+    supersededByLoanId: nullableText(row.superseded_by_loan_id),
+    supersededByLoanNumber: nullableText(row.superseded_by_loan_number),
+    supersedesLoanId: nullableText(row.supersedes_loan_id),
+    supersedesLoanNumber: nullableText(row.supersedes_loan_number),
   };
 }
 
@@ -663,6 +715,9 @@ async function queryPortfolio(
     })
     .limit(options.limit ?? MAX_EXPORT_ROWS + 1);
 
+  if (filters.includeWithdrawn !== true) {
+    query = query.neq('loan_status', WITHDRAWN_LOAN_STATUS);
+  }
   if (filters.statuses !== undefined && filters.statuses.length > 0) {
     query = query.in('loan_status', [...filters.statuses]);
   }
@@ -1183,7 +1238,11 @@ export async function getClientReport(
     .select(
       'client_id, loan_status, total_outstanding, arrears_amount, delinquency_state',
     )
-    .in('client_id', ids);
+    .in('client_id', ids)
+    // A withdrawn agreement owes nothing: its receivable was released and its
+    // repayments were carried onto the corrected record. Counting it here put
+    // a borrower's outstanding at the sum of both agreements.
+    .neq('loan_status', WITHDRAWN_LOAN_STATUS);
 
   const byClient = new Map<
     string,
@@ -1403,10 +1462,10 @@ export async function getLoanStatement(loanId: string): Promise<LoanStatement | 
 /** Every loan a borrower has had, newest first. For the portal and statements. */
 export async function listClientLoans(
   clientId: string,
-  options?: { readonly strict?: boolean },
+  options?: { readonly strict?: boolean; readonly includeWithdrawn?: boolean },
 ): Promise<readonly PortfolioRow[]> {
   return queryPortfolio(
-    { clientId },
+    { clientId, includeWithdrawn: options?.includeWithdrawn },
     { order: { column: 'created_at', ascending: false }, strict: options?.strict },
   );
 }

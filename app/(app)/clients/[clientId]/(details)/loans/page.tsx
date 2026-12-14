@@ -17,7 +17,10 @@ export default async function LoansPage({
   const { clientId } = await params;
   const { context } = await guardClientDetail(clientId, 'loans');
   const [loans, filters] = await Promise.all([
-    listClientLoans(clientId, { strict: true }),
+    // The client file is where a correction is audited, so a withdrawn
+    // agreement is listed here. `ClientLoanSummary` keeps it out of every
+    // total, which is the part that must not count it twice.
+    listClientLoans(clientId, { strict: true, includeWithdrawn: true }),
     searchParams,
   ]);
 

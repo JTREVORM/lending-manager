@@ -750,6 +750,7 @@ describe('recent payments', () => {
     receivedAt: '2026-10-04T07:30:00Z',
     businessDate: toBusinessDate('2026-10-04'),
     recordedByLabel: 'A Secretary',
+    isSuperseded: false,
     ...overrides,
   });
 

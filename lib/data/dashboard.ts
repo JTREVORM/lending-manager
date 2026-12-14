@@ -18,6 +18,16 @@ import {
 } from '@/lib/domain/reporting';
 
 /**
+ * The status `restate_loan_agreement` leaves on a withdrawn agreement.
+ *
+ * A withdrawn record's receivable has already been released on the ledger and
+ * its repayments carried onto the corrected agreement, so it is not live
+ * lending and must not appear on a dashboard that reports the live book. It
+ * stays readable on the loan's own file, which is where an audit looks.
+ */
+const WITHDRAWN_LOAN_STATUS = 'restated';
+
+/**
  * Reading the dashboards.
  *
  * ## Every figure is read, none is computed
@@ -593,6 +603,17 @@ export interface RecentPayment {
   readonly receivedAt: string;
   readonly businessDate: BusinessDate;
   readonly recordedByLabel: string;
+  /**
+   * Whether this receipt sits on an agreement a restatement withdrew.
+   *
+   * The receipt itself was posted and was never reversed, so `isEffective`
+   * stays true and the row is not struck through. What is true of it is that
+   * the same money has been carried onto the corrected agreement and is
+   * counted there, so it contributes nothing to a total — which is why the
+   * panel labels it rather than showing two identical receipts side by side
+   * with no explanation.
+   */
+  readonly isSuperseded: boolean;
 }
 
 /**
@@ -614,7 +635,7 @@ export async function listRecentPayments(
     .select(
       `payment_id, payment_number, loan_id, loan_number, client_id, client_name,
        amount, payment_method, status, is_effective, received_at, business_date,
-       recorded_by_label`,
+       recorded_by_label, is_superseded`,
     )
     .order('received_at', { ascending: false })
     .limit(Math.min(50, Math.max(1, limit)));
@@ -650,6 +671,7 @@ export async function listRecentPayments(
       receivedAt: text(row.received_at),
       businessDate: toBusinessDate(text(row.business_date)),
       recordedByLabel: text(row.recorded_by_label),
+      isSuperseded: Boolean(row.is_superseded),
     };
   });
 }
@@ -687,6 +709,10 @@ export async function listUpcomingCollections(options: {
     .gt('due_date', options.after)
     .lte('due_date', options.through)
     .gt('remaining_amount', 0)
+    // A withdrawn agreement's schedule is not collection work. Its successor
+    // carries the live schedule, and listing both asked the field to collect
+    // twice from one borrower on one day.
+    .eq('loan_withdrawn', false)
     .order('due_date', { ascending: true })
     .limit(Math.min(200, Math.max(1, options.limit ?? 25)));
 
@@ -771,6 +797,7 @@ async function listLoanActivity(
       `loan_id, loan_number, client_id, client_name, principal_amount,
        total_outstanding, disbursed_at, cleared_at, penalty_effective_date`,
     )
+    .neq('loan_status', WITHDRAWN_LOAN_STATUS)
     .not(column, 'is', null)
     .order(column, { ascending: false })
     .limit(Math.min(50, Math.max(1, limit)));
@@ -971,6 +998,7 @@ export async function listRecentLoanActivity(
       `loan_id, loan_number, client_id, client_name, principal_amount,
        total_outstanding, disbursed_at, cleared_at, penalty_effective_date`,
     )
+    .neq('loan_status', WITHDRAWN_LOAN_STATUS)
     .in('loan_id', wanted);
 
   if (error !== null) {
@@ -1031,6 +1059,7 @@ export async function listRecentlyPenalised(
       `loan_id, loan_number, client_id, client_name, principal_amount,
        total_outstanding, disbursed_at, cleared_at, penalty_effective_date`,
     )
+    .neq('loan_status', WITHDRAWN_LOAN_STATUS)
     .eq('penalty_applied', true)
     .order('penalty_effective_date', { ascending: false })
     .limit(Math.min(50, Math.max(1, limit)));

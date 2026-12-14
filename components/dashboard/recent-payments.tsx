@@ -16,6 +16,13 @@ import { DateValue } from '@/components/ui/data-value';
  * this panel needs to know that this morning's payment has since been
  * withdrawn — that is the single most useful thing the panel can tell them —
  * and the amount is struck through so it is not read as money in hand.
+ *
+ * A receipt on an agreement a restatement withdrew is marked differently. It
+ * was posted and was never reversed, so it is not struck through: the money
+ * did arrive. What it is not is money this panel may add up, because the same
+ * receipt has been carried onto the corrected agreement and counted there. It
+ * is labelled "Carried forward" and muted, which is the honest description of
+ * a receipt that is real, is not reversed, and belongs to another record.
  */
 export function RecentPayments({
   payments,
@@ -80,10 +87,15 @@ export function RecentPayments({
                 <Money
                   amount={payment.amount}
                   struck={!payment.isEffective}
-                  tone={payment.isEffective ? 'default' : 'muted'}
+                  tone={
+                    payment.isEffective && !payment.isSuperseded ? 'default' : 'muted'
+                  }
                 />
               </p>
               {payment.isEffective ? null : <Badge tone="danger">Reversed</Badge>}
+              {payment.isEffective && payment.isSuperseded ? (
+                <Badge tone="neutral">Carried forward</Badge>
+              ) : null}
             </div>
           </li>
         ))}

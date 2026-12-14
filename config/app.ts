@@ -437,6 +437,25 @@ export const ROUTES = {
    */
   paymentRegistries: '/settings/payments',
 
+  /**
+   * The Owner's corrections.
+   *
+   * Two routes, each keyed on what it acts on rather than gathered into a
+   * "corrections" section. `/loans/existing` registers an agreement made
+   * outside this system, which is a kind of lending and belongs with the loan
+   * book. `/clients/duplicates` is the merge worklist, which is a fact about
+   * client records and belongs with them. Correcting one misstated agreement
+   * has no route of its own at all: it opens at `/loans/{id}/correct`, beside
+   * `/loans/{id}/edit`, because it is a thing done to one loan and a reader
+   * must arrive at it from the loan they are correcting.
+   *
+   * Both sit above their parent in the prefix map, so `loans:take_on` and
+   * `clients:merge` guard them rather than `loans:view` and `clients:view`.
+   * The capabilities are the Owner's alone; the database re-checks each one.
+   */
+  registerExistingLoan: '/loans/existing',
+  clientDuplicates: '/clients/duplicates',
+
   users: '/users',
   audit: '/audit',
   guarantors: '/guarantors',

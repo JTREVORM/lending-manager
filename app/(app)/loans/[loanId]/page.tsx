@@ -8,6 +8,9 @@ import { LoanBreakdownTable } from '@/components/loans/loan-breakdown-table';
 import { LoanCollateralPanel } from '@/components/loans/loan-collateral-panel';
 import { LoanGuaranteePanel } from '@/components/loans/loan-guarantee-panel';
 import { AgreedTotalPanel } from '@/components/loans/agreed-total-panel';
+import { RestatementHistory } from '@/components/corrections/correction-history';
+import { WithdrawRecordPanel } from '@/components/corrections/withdraw-record-panel';
+import { listLoanRestatements } from '@/lib/data/corrections';
 import { LoanLifecyclePanel } from '@/components/loans/loan-lifecycle-panel';
 import { LoanRecoveryPanel } from '@/components/loans/loan-recovery-panel';
 import { LoanStatusBadge } from '@/components/loans/loan-status-badge';
@@ -213,6 +216,27 @@ export default async function LoanDetailPage({
   const agreedTotal = await getLoanAgreedTotal(loan);
 
   /*
+    The Owner's corrections.
+
+    Read behind the capabilities that perform them rather than behind
+    `loans:view`: somebody who may read a loan is not somebody who may withdraw
+    it, and the register of what has been corrected is offered to anybody who
+    can read the loan because it is part of the loan's own history.
+
+    A draft is edited, not corrected, and a record already withdrawn has been
+    corrected — so neither is offered the controls. `restate_loan_agreement`
+    and `take_on_existing_agreement` refuse both regardless; this is so that a
+    control which cannot work is not shown.
+  */
+  const canCorrectAgreement = contextCan(context, 'loans:take_on');
+  const canWithdrawRecord = contextCan(context, 'loans:restate');
+  const correctable = !['draft', 'restated', 'cancelled'].includes(loan.status);
+  const restatements = await listLoanRestatements({ loanId, limit: 5 });
+
+  /** This record's own withdrawal, where it is the record that was withdrawn. */
+  const withdrawal = restatements.find((record) => record.loanId === loanId);
+
+  /*
     The accounts the money could be handed out of.
 
     Only for a loan that is actually awaiting disbursement, and only for
@@ -338,6 +362,41 @@ export default async function LoanDetailPage({
           </span>{' '}
           {breakdownProblem} Report this to your administrator before collecting anything
           against it.
+        </Alert>
+      ) : null}
+
+      {/*
+        A withdrawn record says so at the top, not only in the Corrections
+        section further down. The loan statement carries the same banner; a
+        reader who opens the loan itself needs the same sentence, because
+        every figure below it is the position this agreement held when it was
+        withdrawn, not a debt anybody owes. Caught in the browser: the status
+        badge alone read as a state the loan was passing through.
+      */}
+      {withdrawal !== undefined ? (
+        <Alert tone="warning" title="This agreement has been withdrawn and corrected">
+          <p>
+            Withdrawn on {formatRecordedDate(withdrawal.restatedAt)} by{' '}
+            {withdrawal.restatedByLabel}. It owes nothing and is not collected on. The
+            figures below are the position it held, kept for the record.
+          </p>
+          {withdrawal.replacementLoanId !== null ? (
+            <p className="mt-2">
+              The agreement that replaced it is{' '}
+              <Link
+                href={`${ROUTES.loans}/${withdrawal.replacementLoanId}`}
+                className="underline underline-offset-2"
+              >
+                {withdrawal.replacementLoanNumber ?? 'the corrected loan'}
+              </Link>
+              , and every payment taken against this one is counted there.
+            </p>
+          ) : (
+            <p className="mt-2">
+              Nothing replaced it: the borrower has no live agreement.
+            </p>
+          )}
+          <p className="mt-2 italic">{withdrawal.reason}</p>
         </Alert>
       ) : null}
 
@@ -959,6 +1018,51 @@ export default async function LoanDetailPage({
             canRecord={contextCan(context, 'recovery:record')}
             today={today}
           />
+        </section>
+      ) : null}
+
+      {/* --- Corrections --------------------------------------------------- */}
+      {restatements.length > 0 ||
+      (correctable && (canCorrectAgreement || canWithdrawRecord)) ? (
+        <section aria-labelledby="correction-heading" className="min-w-0 space-y-3">
+          <h2 id="correction-heading" className="text-text text-lg font-semibold">
+            Corrections
+          </h2>
+
+          {loan.status === 'restated' ? null : correctable && canCorrectAgreement ? (
+            <Card className="space-y-2">
+              <h3 className="text-text font-medium">Correct this agreement</h3>
+              <p className="text-text-muted text-sm">
+                For a loan whose recorded figures do not match what was agreed with the
+                borrower. The corrected agreement is written and this record is withdrawn
+                in one act, carrying every repayment already taken. Nothing is edited and
+                nothing is deleted.
+              </p>
+              <ActionLink href={`${ROUTES.loans}/${loanId}/correct`}>
+                Correct the agreement
+              </ActionLink>
+            </Card>
+          ) : null}
+
+          {correctable && canWithdrawRecord ? (
+            <WithdrawRecordPanel
+              loanId={loan.id}
+              loanNumber={loan.loanNumber}
+              outstanding={position?.totalOutstanding ?? 0}
+              collected={position?.totalCollected ?? 0}
+              correctHref={`${ROUTES.loans}/${loanId}/correct`}
+            />
+          ) : null}
+
+          {/* Only where there is something to show. An empty "nothing has been
+              corrected" panel under every loan in the book would be noise on
+              the ordinary case, which is a loan nobody has corrected. */}
+          {restatements.length > 0 ? (
+            <RestatementHistory
+              restatements={restatements}
+              timeZone={companyBranding.branding.timezone}
+            />
+          ) : null}
         </section>
       ) : null}
 

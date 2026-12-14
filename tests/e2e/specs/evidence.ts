@@ -173,6 +173,22 @@ export async function evidencePhase10(
   await saveEvidence(page, name, join(EVIDENCE_PHASE_10, `scenario-${scenario}`));
 }
 
+/**
+ * The December 2026 loan-correction work: the four Owner-only workflows and
+ * the reporting defect they depend on.
+ *
+ * Its own directory because a reader checking the correction release should
+ * not have to pick its screens out of a phase folder.
+ */
+const EVIDENCE_CORRECTIONS = join(
+  process.cwd(),
+  'docs/polytos-restructuring/evidence/corrections',
+);
+
+export async function evidenceCorrections(page: Page, name: string): Promise<void> {
+  await saveEvidence(page, name, EVIDENCE_CORRECTIONS);
+}
+
 async function saveEvidence(page: Page, name: string, directory: string): Promise<void> {
   const project = test.info().project.name;
 

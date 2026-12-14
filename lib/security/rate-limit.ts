@@ -105,7 +105,13 @@ export type RateLimitedAction =
   | 'agency.reconcile'
   | 'agency.reconcile_decision'
   | 'agency.float_trade'
-  | 'agency.configure';
+  | 'agency.configure'
+  // The Owner's corrections. Rare, deliberate, and each one moves a borrower's
+  // position or merges two identities — so the ceiling is low and the window
+  // long, as it is for a reversal.
+  | 'loans.take_on'
+  | 'loans.restate'
+  | 'clients.merge';
 
 export interface RateLimitRule {
   /** Requests permitted inside one window. */
@@ -196,6 +202,32 @@ export const LIMITS: Readonly<Record<RateLimitedAction, RateLimitRule>> = {
     windowSeconds: 3600,
     onStoreFailure: 'closed',
     message: 'Too many reversals in the last hour. Try again shortly.',
+  },
+  /*
+    The corrections. Closed on a store failure, with the reversals: each of
+    these writes a journal entry or moves a borrower's whole file, and an
+    unlimited retry loop against one of them is worse than being told to wait.
+    The ceilings are what a day of deliberate correction work looks like —
+    the December cutover was four agreements and two merges — not what an
+    ordinary day of lending looks like.
+  */
+  'loans.take_on': {
+    limit: 20,
+    windowSeconds: 3600,
+    onStoreFailure: 'closed',
+    message: 'Too many loans registered in the last hour. Try again shortly.',
+  },
+  'loans.restate': {
+    limit: 20,
+    windowSeconds: 3600,
+    onStoreFailure: 'closed',
+    message: 'Too many agreement corrections in the last hour. Try again shortly.',
+  },
+  'clients.merge': {
+    limit: 20,
+    windowSeconds: 3600,
+    onStoreFailure: 'closed',
+    message: 'Too many record merges in the last hour. Try again shortly.',
   },
   // Phase 14. Recording the chase is ordinary work; letting a guarantor out or
   // selling an item is a decision.

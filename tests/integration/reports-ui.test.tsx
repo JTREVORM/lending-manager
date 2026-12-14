@@ -212,6 +212,13 @@ const portfolioRow = (overrides: Partial<PortfolioRow> = {}): PortfolioRow => ({
   penaltyEligible: false,
   penaltyProjectedAmount: ZERO,
   state: 'in_arrears',
+  isWithdrawn: false,
+  restatedAt: null,
+  restatementReason: null,
+  supersededByLoanId: null,
+  supersededByLoanNumber: null,
+  supersedesLoanId: null,
+  supersedesLoanNumber: null,
   ...overrides,
 });
 

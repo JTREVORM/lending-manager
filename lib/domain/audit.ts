@@ -120,6 +120,13 @@ export const AUDIT_ACTION_LABELS: Readonly<Record<string, string>> = {
   'loan.cleared': 'Settled a loan',
   'loan.reopened': 'Reopened a settled loan',
   'loan.penalty_applied': 'Applied a late-payment charge',
+  // The Owner's corrections. Emitted by the F1-F3 functions, which landed
+  // before this map did and so reached the audit trail as raw identifiers.
+  'loan.restated': 'Withdrew a misstated agreement',
+  'loan.taken_on': 'Registered an existing running loan',
+  'loan.agreed_total_applied': 'Applied the total agreed with the borrower',
+  'loan.agreed_total_variance_approved': 'Approved a difference in the agreed total',
+  'client.merged': 'Merged two records of one borrower',
   'payment.posted': 'Recorded a payment',
   'payment.allocated': 'Applied a payment to a loan',
   'payment.reversed': 'Reversed a payment',

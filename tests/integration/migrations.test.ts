@@ -814,6 +814,34 @@ describe('types stay in step with the schema', () => {
     }
   });
 
+  it('states security_invoker on every view it replaces', () => {
+    // `create or replace view` does NOT carry the old view's reloptions
+    // forward: replace a caller-scoped reporting view without repeating the
+    // clause and it comes back as a definer view, readable past the reader's
+    // own row-level policies. The test above reads only `create view`, so a
+    // migration that rewrites an existing view went unread — which is how
+    // nine reporting views were silently turned into definer views and had to
+    // be caught by `scripts/check-database-security.mjs` instead.
+    //
+    // A replacement must therefore say what it is. `= off` is allowed,
+    // because `company_identity` is deliberately a definer view; silence is
+    // not, because silence is indistinguishable from forgetting.
+    const statements = [
+      ...executableSql.matchAll(
+        /create\s+or\s+replace\s+view\s+public\.(\w+)([\s\S]*?)\sas\s/gi,
+      ),
+    ];
+
+    expect(statements.length).toBeGreaterThan(0);
+
+    for (const [, name, preamble] of statements) {
+      expect(
+        preamble ?? '',
+        `replacing view ${String(name)} must state security_invoker explicitly`,
+      ).toMatch(/security_invoker\s*=\s*(?:true|off)/i);
+    }
+  });
+
   it('declares every function in types/database.types.ts', () => {
     const types = readFileSync(join(process.cwd(), 'types', 'database.types.ts'), 'utf8');
 

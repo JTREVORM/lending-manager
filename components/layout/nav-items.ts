@@ -370,6 +370,16 @@ export const NAV_MODULES: readonly NavModule[] = [
         phase: 3,
       },
       {
+        // F6. Where the register may hold two records of one borrower. Behind
+        // `clients:merge`, the Owner's, rather than `clients:view`: reading
+        // the directory is ordinary counter work, and deciding that two files
+        // are one person — and which client number survives — is not.
+        href: canonicalDestination(ROUTES.clientDuplicates),
+        label: 'Possible Duplicates',
+        permission: 'clients:merge',
+        phase: 3,
+      },
+      {
         // The audit trail filtered to client records: who changed what, and
         // when. The only history of a client this system keeps.
         href: canonicalDestination(`${ROUTES.audit}?entity=client`),
@@ -818,6 +828,16 @@ export const NAV_MODULES: readonly NavModule[] = [
         permission: 'loans:view',
         phase: 13,
         prefetch: false,
+      },
+      {
+        // F2. An agreement made outside this system that the business is
+        // already collecting on. Behind `loans:take_on`, the Owner's: it puts
+        // a receivable and a journal entry on the books from figures typed by
+        // hand, which is not what `loans:create` is for.
+        href: canonicalDestination(ROUTES.registerExistingLoan),
+        label: 'Register an Existing Loan',
+        permission: 'loans:take_on',
+        phase: 13,
       },
       {
         href: canonicalDestination(`${ROUTES.audit}?entity=loan`),

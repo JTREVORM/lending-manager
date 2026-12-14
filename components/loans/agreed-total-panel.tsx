@@ -35,12 +35,13 @@
  * own kind of lie.
  */
 
-import { useActionState } from 'react';
+import { useActionState, useState } from 'react';
 
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
+import { useFocusWhen } from '@/components/ui/focus-on-appear';
 import { Money } from '@/components/ui/money';
 import { agreedTotalDifference } from '@/lib/domain/loan';
 import { DateValue } from '@/components/ui/data-value';
@@ -209,7 +210,12 @@ export function AgreedTotalPanel({
       ) : null}
 
       {outstanding && canApproveVariance ? (
-        <VarianceApprovalForm loanId={loanId} />
+        <VarianceApprovalForm
+          loanId={loanId}
+          agreedTotal={agreed.agreedTotal}
+          calculatedTotal={agreed.calculatedTotal}
+          difference={difference?.difference ?? null}
+        />
       ) : outstanding ? (
         <Alert tone="warning">
           This difference is beyond what the business accepts without approval. An Owner
@@ -220,19 +226,104 @@ export function AgreedTotalPanel({
   );
 }
 
-function VarianceApprovalForm({ loanId }: { readonly loanId: string }) {
+/**
+ * The approval itself, in two steps.
+ *
+ * ## Why the consequence is spelled out before the button appears
+ *
+ * An approval here is not a tick on a form. It names the two figures it was
+ * shown, it is written to `loan_agreed_total_variances` and to the audit log
+ * with the rate it was given, and the difference becomes *interest* on the
+ * loan — because the schema requires the total to be principal plus interest,
+ * so a higher agreed total is a higher effective rate. The product's own
+ * ceiling bounds it and `approve_loan` refuses a shilling over, but what the
+ * Owner is agreeing to is still a change to what the borrower pays.
+ *
+ * So the figures are restated, the consequence is said in money, and only then
+ * is there a button. The same two-step a payment reversal uses, for the same
+ * reason: the person pressing it should know what it does.
+ */
+function VarianceApprovalForm({
+  loanId,
+  agreedTotal,
+  calculatedTotal,
+  difference,
+}: {
+  readonly loanId: string;
+  readonly agreedTotal: number;
+  readonly calculatedTotal: number | null;
+  readonly difference: number | null;
+}) {
   const [state, formAction, pending] = useActionState<ActionResult | undefined, FormData>(
     approveLoanTotalVarianceAction,
     undefined,
   );
 
+  const [confirming, setConfirming] = useState(false);
+  const confirmRef = useFocusWhen<HTMLFormElement>(confirming);
+
+  if (!confirming) {
+    return (
+      <div className="min-w-0 space-y-2">
+        {state?.message !== undefined ? (
+          <Alert tone={state.ok ? 'success' : 'danger'}>{state.message}</Alert>
+        ) : null}
+        <p className="text-text-muted text-sm">
+          This difference is beyond what the business accepts without approval. Approving
+          it records both figures and your justification against the loan, permanently.
+        </p>
+        <Button
+          type="button"
+          variant="secondary"
+          onClick={() => {
+            setConfirming(true);
+          }}
+        >
+          Approve this difference&hellip;
+        </Button>
+      </div>
+    );
+  }
+
   return (
-    <form action={formAction} className="space-y-3">
+    <form action={formAction} className="space-y-3" ref={confirmRef} tabIndex={-1}>
       <input type="hidden" name="loanId" value={loanId} />
 
       {state?.message !== undefined ? (
         <Alert tone={state.ok ? 'success' : 'danger'}>{state.message}</Alert>
       ) : null}
+
+      <Alert tone="warning" title="This changes what the borrower repays">
+        <ul className="list-inside list-disc space-y-1">
+          <li>
+            The loan is approved against <Money amount={toUgx(agreedTotal)} />, not the{' '}
+            {calculatedTotal === null ? (
+              'figure the calculation produces'
+            ) : (
+              <Money amount={toUgx(calculatedTotal)} />
+            )}{' '}
+            the calculation produces.
+          </li>
+          {difference === null || difference === 0 ? null : (
+            <li>
+              The difference of <Money amount={toUgx(Math.abs(difference))} /> becomes{' '}
+              {difference > 0 ? 'more' : 'less'} interest, carried on the final
+              month&rsquo;s. The loan&rsquo;s recorded rate does not change, and the
+              product&rsquo;s own ceiling still applies — approval refuses a shilling over
+              it.
+            </li>
+          )}
+          <li>
+            The approval names these two figures. If either moves — the application is
+            edited, or the rate resolves differently — approval will refuse the loan until
+            the difference is approved again.
+          </li>
+          <li>
+            It is recorded permanently against the loan, with your name and the reason
+            below. It cannot be withdrawn.
+          </li>
+        </ul>
+      </Alert>
 
       <div className="min-w-0 space-y-1.5">
         <Label htmlFor="variance-justification">
@@ -255,9 +346,21 @@ function VarianceApprovalForm({ loanId }: { readonly loanId: string }) {
         ) : null}
       </div>
 
-      <Button type="submit" disabled={pending}>
-        {pending ? 'Recording…' : 'Approve this difference'}
-      </Button>
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" variant="danger" disabled={pending}>
+          {pending ? 'Recording…' : 'Approve this difference'}
+        </Button>
+        <Button
+          type="button"
+          variant="secondary"
+          disabled={pending}
+          onClick={() => {
+            setConfirming(false);
+          }}
+        >
+          Cancel
+        </Button>
+      </div>
     </form>
   );
 }

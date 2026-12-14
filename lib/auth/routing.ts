@@ -78,6 +78,11 @@ const ROUTE_PERMISSIONS: readonly {
   // every form instead of being told at the door.
   { prefix: ROUTES.paymentRegistries, permission: 'finance:settings' },
   { prefix: ROUTES.settings, permission: 'settings:view' },
+  // The merge worklist, above `/clients` so the narrower capability wins. A
+  // reader with `clients:view` sees two records of one borrower on the
+  // directory; deciding that they are one person, and which number survives,
+  // is `clients:merge` and is the Owner's.
+  { prefix: ROUTES.clientDuplicates, permission: 'clients:merge' },
   { prefix: ROUTES.clients, permission: 'clients:view' },
   // Polytos Phase 8. The longer prefix first. `/membership/policies` was the
   // policy register at `membership:view`, on the Phase 1 reasoning that
@@ -134,6 +139,11 @@ const ROUTE_PERMISSIONS: readonly {
   { prefix: ROUTES.newMemberLoan, permission: 'member_loans:create' },
   { prefix: ROUTES.memberLoans, permission: 'member_loans:view_eligibility' },
   { prefix: ROUTES.guarantors, permission: 'guarantors:view' },
+  // Registering an agreement made outside this system, above `/loans` for the
+  // reason the merge worklist sits above `/clients`: it puts a receivable and
+  // a journal entry on the books from figures typed by hand, which is
+  // `loans:take_on` and nobody else's.
+  { prefix: ROUTES.registerExistingLoan, permission: 'loans:take_on' },
   { prefix: ROUTES.loans, permission: 'loans:view' },
   // Its own capability as of Phase 6, rather than `dashboard:view`. The same
   // latent defect Phase 3 found on `/clients`: a placeholder route left

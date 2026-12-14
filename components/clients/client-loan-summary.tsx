@@ -31,8 +31,20 @@ export function ClientLoanSummary({
   readonly filters: ParamRecord;
   readonly canSeeSchedule: boolean;
 }) {
-  const active = loans.filter((loan) => loan.loanStatus === 'active');
-  const completed = loans.filter((loan) => loan.loanStatus === 'cleared');
+  /**
+   * The live book for this borrower.
+   *
+   * An agreement withdrawn by a restatement stays in the history table below,
+   * because the client file is where an audit looks for what was corrected.
+   * It is kept out of every figure above it: its receivable was released on
+   * the ledger and every shilling repaid against it was carried onto the
+   * corrected record, so adding it would state this borrower's position
+   * twice.
+   */
+  const live = loans.filter((loan) => !loan.isWithdrawn);
+  const withdrawn = loans.filter((loan) => loan.isWithdrawn);
+  const active = live.filter((loan) => loan.loanStatus === 'active');
+  const completed = live.filter((loan) => loan.loanStatus === 'cleared');
   const request = resolvePageRequest({ page: singleParam(filters, 'page') });
   const term = singleParam(filters, 'query')?.trim().toLowerCase() ?? '';
   const status = singleParam(filters, 'status');
@@ -51,15 +63,18 @@ export function ClientLoanSummary({
       </h2>
       <ClientMetrics
         items={[
-          { label: 'Total loans', value: loans.length },
+          { label: 'Total loans', value: live.length },
           { label: 'Active loans', value: active.length },
           { label: 'Completed loans', value: completed.length },
+          ...(withdrawn.length > 0
+            ? [{ label: 'Withdrawn and corrected', value: withdrawn.length }]
+            : []),
           {
             label: 'Principal borrowed',
             value: (
               <Money
                 amount={sumUgx(
-                  loans
+                  live
                     .filter((loan) => loan.disbursedAt !== null)
                     .map((loan) => loan.principalAmount),
                 )}
@@ -68,17 +83,15 @@ export function ClientLoanSummary({
           },
           {
             label: 'Outstanding principal',
-            value: (
-              <Money amount={sumUgx(loans.map((loan) => loan.principalRemaining))} />
-            ),
+            value: <Money amount={sumUgx(live.map((loan) => loan.principalRemaining))} />,
           },
           {
             label: 'Outstanding interest',
-            value: <Money amount={sumUgx(loans.map((loan) => loan.interestRemaining))} />,
+            value: <Money amount={sumUgx(live.map((loan) => loan.interestRemaining))} />,
           },
           {
             label: 'Total outstanding balance',
-            value: <Money amount={sumUgx(loans.map((loan) => loan.totalOutstanding))} />,
+            value: <Money amount={sumUgx(live.map((loan) => loan.totalOutstanding))} />,
           },
           {
             label: 'Amount due today',
@@ -195,7 +208,9 @@ function LoanStatus({ loan }: { readonly loan: PortfolioRow }) {
           ? 'info'
           : loan.loanStatus === 'cleared'
             ? 'success'
-            : 'neutral'
+            : loan.isWithdrawn
+              ? 'warning'
+              : 'neutral'
       }
     >
       {isLoanStatus(loan.loanStatus)

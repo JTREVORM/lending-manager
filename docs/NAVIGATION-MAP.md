@@ -52,10 +52,17 @@ Asserted by: `tests/integration/navigation.test.tsx`,
 | Inactive Clients | `/clients?status=inactive` | client register filter | `clients:view` |
 | Suspended Clients | `/clients?status=suspended` | client register filter | `clients:view` |
 | Blacklisted Clients | `/clients?status=blacklisted` | client register filter | `clients:view` |
+| Possible Duplicates | `/clients/duplicates` | — | `clients:merge` |
 | Client History | `/audit?entity=client` | audit trail entity filter | `audit:view` |
 
 Statuses are `CLIENT_STATUSES` (`lib/domain/client.ts`), parsed by
 `clientSearchSchema`.
+
+**Possible Duplicates** sits behind `clients:merge`, not `clients:view`.
+Reading the directory is ordinary counter work; deciding that two files are one
+person, and which client number survives, is the Owner's. The merge itself is
+`merge_client_records`, and it refuses two files carrying different
+identification numbers — so the identification is corrected first.
 
 ## Membership
 
@@ -189,6 +196,8 @@ no two entries can disagree about what "in arrears" means.
 | Cleared Loans | `/loans?stage=cleared` | `loans:view` |
 | Rejected | `/loans?stage=rejected` | `loans:view` |
 | Cancelled | `/loans?stage=withdrawn` | `loans:view` |
+| Withdrawn and Corrected | `/loans?stage=restated` | `loans:view` |
+| Register an Existing Loan | `/loans/existing` | `loans:take_on` |
 | Loans by Product | `/loans/by-product` *(no prefetch)* | `loans:view` |
 | Loan History | `/audit?entity=loan` | `audit:view` |
 
@@ -197,6 +206,18 @@ Awaiting Disbursement are different stages here**, so they are two entries
 rather than two labels on one query. **Rejected and Cancelled** are likewise
 two stages — a decision that went against the applicant, and an application
 they withdrew — so the brief's single "Rejected / Cancelled" became two rows.
+
+**Withdrawn and Corrected** is a third such stage, and not folded into
+Cancelled: these are loans the business did collect against, withdrawn in
+favour of a corrected agreement. They owe nothing and appear in no live total,
+but they stay readable, and somebody checking a correction needs to find them
+without knowing which borrower to look under.
+
+**Register an Existing Loan** and the correction screen at
+`/loans/{id}/correct` both sit behind `loans:take_on`, the Owner's, because
+each puts a receivable and a journal entry on the books from figures typed by
+hand. Correcting an agreement additionally needs `loans:restate`: a holder of
+one without the other is told so rather than shown a form that will refuse.
 
 ## Collections
 

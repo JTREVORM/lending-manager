@@ -12,6 +12,14 @@ import {
 } from '@/lib/domain/delinquency';
 
 /**
+ * The status `restate_loan_agreement` leaves on a withdrawn agreement.
+ *
+ * Its arrears and its schedule belong to the corrected record that replaced
+ * it; the withdrawn record itself owes nothing and cannot be collected on.
+ */
+const WITHDRAWN_LOAN_STATUS = 'restated';
+
+/**
  * Reading delinquency.
  *
  * ## Why these read a view and do not recompute
@@ -217,6 +225,9 @@ export async function listClientDelinquency(
     .from('loan_delinquency')
     .select(DELINQUENCY_COLUMNS)
     .eq('client_id', clientId)
+    // A withdrawn agreement is not a position the borrower is in: its figures
+    // were restated onto the corrected record, which is listed here instead.
+    .neq('loan_status', WITHDRAWN_LOAN_STATUS)
     .order('scheduled_completion_date', { ascending: false });
 
   if (error !== null) {
@@ -267,6 +278,8 @@ export async function listDelinquentLoans(
   let request = supabase
     .from('loan_delinquency')
     .select(DELINQUENCY_COLUMNS)
+    // A withdrawn agreement cannot be chased: nothing is owed on it.
+    .neq('loan_status', WITHDRAWN_LOAN_STATUS)
     // Most pressing first: the longest overdue, then the largest arrears.
     .order('days_past_due', { ascending: false })
     .order('total_outstanding', { ascending: false })
@@ -346,7 +359,8 @@ export async function countByDelinquencyState(): Promise<
 
   const { data, error } = await supabase
     .from('loan_delinquency')
-    .select('delinquency_state');
+    .select('delinquency_state')
+    .neq('loan_status', WITHDRAWN_LOAN_STATUS);
 
   const counts: Record<DelinquencyState, number> = {
     current: 0,

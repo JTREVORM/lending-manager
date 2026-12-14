@@ -163,6 +163,10 @@ export async function getCollectionSummary(
     .select(SUMMARY_COLUMNS)
     .gte('business_date', from)
     .lte('business_date', to)
+    // A payment on a superseded agreement is the same money as the payment
+    // carried onto its successor, which is in this period too. It is counted
+    // on the live record, so it is left out here rather than banked twice.
+    .eq('is_superseded', false)
     // One past the ceiling, so a truncated read is detectable rather than
     // silently the same shape as a complete one.
     .range(0, ROW_CEILING);

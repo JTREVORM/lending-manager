@@ -235,6 +235,75 @@ export function LoanStatementView({
         ) : null}
       </Card>
 
+      {loan.isWithdrawn ? (
+        <Alert tone="warning" title="This agreement has been withdrawn and corrected">
+          <p>
+            The figures on this record were misstated. The agreement was withdrawn
+            {loan.restatedAt === null ? null : (
+              <>
+                {' '}
+                on{' '}
+                <DateValue
+                  value={loan.restatedAt}
+                  variant="datetime"
+                  timeZone={timeZone}
+                />
+              </>
+            )}
+            {loan.supersededByLoanNumber === null ? (
+              '.'
+            ) : (
+              <>
+                {' '}
+                and replaced by{' '}
+                {forClient ? (
+                  <span className="font-mono">{loan.supersededByLoanNumber}</span>
+                ) : loan.supersededByLoanId === null ? (
+                  <span className="font-mono">{loan.supersededByLoanNumber}</span>
+                ) : (
+                  <Link
+                    href={`${ROUTES.loans}/${loan.supersededByLoanId}`}
+                    className="text-brand-700 font-mono hover:underline"
+                  >
+                    {loan.supersededByLoanNumber}
+                  </Link>
+                )}
+                , which carries the borrower&rsquo;s position and every shilling already
+                repaid.
+              </>
+            )}{' '}
+            Nothing is owed on this record. It is kept, in full, so that what the business
+            recorded before the correction can still be read.
+          </p>
+          {forClient || loan.restatementReason === null ? null : (
+            <p className="mt-2">
+              <span className="text-text-muted">Reason given:</span>{' '}
+              {loan.restatementReason}
+            </p>
+          )}
+        </Alert>
+      ) : null}
+
+      {loan.supersedesLoanNumber === null ? null : (
+        <Alert tone="info" title="This is a corrected agreement">
+          <p>
+            It replaces{' '}
+            {forClient || loan.supersedesLoanId === null ? (
+              <span className="font-mono">{loan.supersedesLoanNumber}</span>
+            ) : (
+              <Link
+                href={`${ROUTES.loans}/${loan.supersedesLoanId}`}
+                className="text-brand-700 font-mono hover:underline"
+              >
+                {loan.supersedesLoanNumber}
+              </Link>
+            )}
+            , which was withdrawn. Every payment made against that record is counted here,
+            so the amount paid below is the whole of what the borrower has paid.
+          </p>
+        </Alert>
+      )}
+
       <Card className="min-w-0">
         <h2 className="text-text text-base font-semibold">The loan</h2>
         <dl className="mt-3 grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-3">

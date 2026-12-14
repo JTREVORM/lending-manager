@@ -1513,6 +1513,47 @@ disagrees with the Overdue screen. A reader without the capability to see
 collections gets nulls and the stage falls back to the lifecycle status, which
 is honest: that reader genuinely does not know whether the loan is late.
 
+## Correcting an agreement, and a record that is no longer the live one
+
+A loan agreement is never edited in place. A misstated agreement is replaced:
+`take_on_existing_agreement` writes the corrected loan and, given
+`p_supersedes_loan_id`, calls `restate_loan_agreement` as its last act inside
+the same transaction, so either both happen or neither does and the borrower is
+never left without a live agreement. The withdrawn record keeps its number, its
+schedule and every receipt; its status becomes `restated`, it gains
+`restated_at`, `restated_by`, `restatement_reason` and `superseded_by_loan_id`,
+and a journal entry takes its receivable off the ledger.
+
+Two rules follow from that, and they are deliberately not one rule.
+
+1. **A withdrawn record owes nothing.** `status = 'restated'` is out of
+   outstanding balances, arrears, the collection sheet and the portfolio
+   totals — whether or not anything replaced it.
+2. **Money is counted once.** A payment leaves the collection *totals* when its
+   loan has a successor, because the successor carries that payment too. A
+   record withdrawn with nothing replacing it keeps counting what it collected,
+   because that money was collected.
+
+`is_effective` does not change meaning. It says a payment was not reversed, and
+four surfaces render it as a strike-through and the word *Reversed*. A
+carried-over receipt on a withdrawn record was posted and was not reversed; it
+reads **Carried forward**.
+
+Detail views keep every row and gain flag columns — `loan_withdrawn`,
+`is_superseded`, `superseded_by_loan_number`, `supersedes_loan_number`. The
+aggregates filter themselves, so no call site has to remember to. A withdrawn
+loan still has a page, a statement and a place in its borrower's history, each
+carrying a banner that says what happened, why, and which agreement replaced
+it; the borrower's portal shows only the live one.
+
+The screens are `/loans/existing` (register an agreement made outside this
+system), `/loans/{id}/correct` (replace a misstated one), `/clients/duplicates`
+(one borrower, one record) and the agreed-total approval on the loan page. The
+first three are the Owner's, behind `loans:take_on`, `loans:restate` and
+`clients:merge`; each states its consequence in money before it acts, takes a
+mandatory reason, and confirms in two steps. What each did is readable
+afterwards in `loan_restatements`, `loan_take_ons` and `client_merges`.
+
 # Phase 14 — what a loan is secured on, and what is done when it goes bad
 
 Two sections on a loan's page, and a hub above the arrears list. They have

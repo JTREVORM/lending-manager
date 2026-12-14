@@ -122,6 +122,14 @@ const SCREENS = [
   // colour, and using it as text is a WCAG AA violation wherever it lands.
   '/agency/money',
   '/agency/lines',
+  // The December 2026 correction workflows. Each puts a decision that moves
+  // a borrower's position behind a form: a money form with a repeating row
+  // editor and a live preview, and a worklist whose rows carry a radio
+  // choice and a revealed reason field. A label association or a focus order
+  // goes wrong there first — and did: the correction's reason field was a
+  // bare `<textarea>` with a heading above it and no accessible name.
+  '/loans/existing',
+  '/clients/duplicates',
 ] as const;
 
 test.describe('the staff application meets WCAG AA', () => {
