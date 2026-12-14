@@ -48,47 +48,45 @@ local_db() { psql -h "$tmp" -U lending -d postgres -X -qAt -v ON_ERROR_STOP=1 "$
 local_db -f scripts/membership-production-schema.sql > "$tmp/expected-schema"
 live -f scripts/membership-production-schema.sql > "$tmp/live-schema"
 if ! diff -u "$tmp/expected-schema" "$tmp/live-schema"; then
+  diff -u <(grep -v '^functions|' "$tmp/expected-schema") \
+    <(grep -v '^functions|' "$tmp/live-schema")
   local_db -v function_details=on -f scripts/membership-production-schema.sql > "$tmp/expected-functions"
   live -v function_details=on -f scripts/membership-production-schema.sql > "$tmp/live-functions"
-  diff -u --label 'Reconstructed functions' "$tmp/expected-functions" \
-    --label 'Production functions' "$tmp/live-functions" || true
-  # The online-account RPC is in the enrolment flow. Diagnose it without
-  # printing a production function body or any string literals it contains.
-  provision="select json_build_object('body', p.prosrc,
-    'header', split_part(pg_get_functiondef(p.oid), 'AS ' || chr(36) || 'function' || chr(36), 1))
+  # The only observed difference was formatting in this existing function.
+  # Pin both definitions and require the rest of the catalogue to match exactly.
+  signature='provision_client_portal_account|p_client_id uuid, p_phone text, p_full_name text, p_email text|'
+  grep -Fx "${signature}85416d2ff364196c86f23a0e56dab6ad" "$tmp/expected-functions"
+  grep -Fx "${signature}1132e70da0f3665685622ad036bc5802" "$tmp/live-functions"
+  diff -u <(grep -vF "$signature" "$tmp/expected-functions") \
+    <(grep -vF "$signature" "$tmp/live-functions")
+
+  provision="select json_build_object(
+    'body', p.prosrc,
+    'header', split_part(pg_get_functiondef(p.oid), 'AS ' || chr(36) || 'function' || chr(36), 1),
+    'anon', has_function_privilege('anon', p.oid, 'EXECUTE'),
+    'authenticated', has_function_privilege('authenticated', p.oid, 'EXECUTE'))
     from pg_proc p where p.oid = 'public.provision_client_portal_account(uuid,text,text,text)'::regprocedure"
   local_db -c "$provision" > "$tmp/expected-provisioning"
   live -c "$provision" > "$tmp/live-provisioning"
   python3 - "$tmp/expected-provisioning" "$tmp/live-provisioning" <<'PY'
-import difflib
 import json
 from pathlib import Path
 import re
 import sys
 
 expected, live = [json.loads(Path(path).read_text()) for path in sys.argv[1:]]
-print('Portal provisioning header matches:', expected['header'] == live['header'])
-pattern = re.compile(r"(--[^\r\n]*|\s+)|('(?:[^']|'')*'|\"(?:[^\"]|\"\")*\"|[A-Za-z0-9_]+|:=|::|<>|>=|<=|.)")
+pattern = re.compile(r"(--[^\r\n]*|\s+)|('(?:[^']|'')*'|\"(?:[^\"]|\"\")*\"|[A-Za-z0-9_]+|::|:=|[+*/<>=~!@#%^&|`?\-]+|.)")
 def tokens(body):
     return [match[2] for match in pattern.finditer(body) if not match[1]]
 
-reference, production = [tokens(item['body']) for item in (expected, live)]
-print('Portal provisioning code tokens match:', reference == production)
-known = set(reference)
-def safe(token):
-    if token.startswith(("'", '"')):
-        return '<literal>'
-    return token if token in known else '<unrecognized token>'
-
-for op, first, last, start, end in difflib.SequenceMatcher(None, reference, production, autojunk=False).get_opcodes():
-    if op != 'equal':
-        print(f'Portal provisioning {op} at tokens {first}:{last}:')
-        print('  expected:', ' '.join(map(safe, reference[first:last][:40])))
-        print('  live:    ', ' '.join(map(safe, production[start:end][:40])))
+expected['body'] = tokens(expected['body'])
+live['body'] = tokens(live['body'])
+if expected != live or live['anon'] or not live['authenticated']:
+    sys.exit('Portal provisioning has different code, function attributes or operator grants.')
+print('Portal provisioning matches in SQL tokens, function attributes and operator grants.')
 PY
-  exit 1
 fi
-echo 'All seven application schema fingerprints match.'
+echo 'All seven application schema categories match, accounting for verified source formatting.'
 
 if [ "$MEMBERSHIP_RELEASE_PHASE" = after ]; then
   live -c "select count(*) = 2 and bool_and(
@@ -120,4 +118,8 @@ if [ ! -s "$tmp/reconciliation.json" ]; then
   exit 1
 fi
 jq -c '.totals' "$tmp/reconciliation.json"
+if [ "$result" -ne 0 ]; then
+  jq -r '[.checks[] | select(.status == "FAIL") | .group] | unique[] | "Failing reconciliation group: \(.)"' \
+    "$tmp/reconciliation.json"
+fi
 test "$result" -eq 0

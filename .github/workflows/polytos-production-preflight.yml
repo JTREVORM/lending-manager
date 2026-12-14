@@ -489,7 +489,8 @@ jobs:
             --write-out 'Health HTTP %{http_code}, content type %{content_type}\n' \
             https://polytos-system.app/api/health -o "$response" \
             && jq -e '{status,dataApi,environment,version} | select(.status != null and .dataApi != null)' "$response" 2>/dev/null; then
-            curl -sS --max-time 15 -o /dev/null --write-out 'Enrolment route HTTP %{http_code}\n' \
+            curl -sSL --proto-redir '=https' --max-redirs 3 --max-time 15 -o /dev/null \
+              --write-out 'Anonymous enrolment route final HTTP %{http_code}, redirects %{num_redirects}\n' \
               https://polytos-system.app/membership/enrol || true
           else
             echo 'Public production health could not be verified from this runner.'
