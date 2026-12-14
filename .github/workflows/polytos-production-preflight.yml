@@ -42,6 +42,14 @@ on:
         type: string
         required: true
         default: ''
+      membership_release:
+        description: 'Compare the live schema and books for the membership release'
+        type: choice
+        default: 'none'
+        options:
+          - 'none'
+          - before
+          - after
 
 permissions:
   contents: read
@@ -164,6 +172,8 @@ jobs:
         id: checks
         env:
           DB_URL: ${{ steps.resolve.outputs.db_url }}
+          PGOPTIONS: '-c default_transaction_read_only=on'
+          MEMBERSHIP_RELEASE_PHASE: ${{ inputs.membership_release }}
         run: |
           set -uo pipefail
           mkdir -p work/preflight
@@ -171,6 +181,10 @@ jobs:
           # Read-only at the server, not merely by convention.
           Q() { psql "$DB_URL" --set=default_transaction_read_only=on -At -c "$1" 2>&1; }
           say() { printf '%s\n' "$1" | tee -a "$R"; }
+          case "$MEMBERSHIP_RELEASE_PHASE" in
+            before) EXPECTED_BASELINE=273; EXPECTED_PENDING=2 ;;
+            after) EXPECTED_BASELINE=275; EXPECTED_PENDING=0 ;;
+          esac
 
           say "# Polytos production preflight - P1 to P9 (read-only)"
           say ""
@@ -225,13 +239,11 @@ jobs:
                (select count(*) from pg_policies where schemaname='public') as policies" 2>&1 | tee -a "$R"
           say '```'
           say ""
-          say "Reference, measured on a $EXPECTED_BASELINE-baseline database: tables 106, views 82, functions 514, policies 152."
-          say "If production does not match, production is not at $EXPECTED_BASELINE - P1's question answered a second way."
-          say ""
-          say "Those four were measured by applying this repository's first $EXPECTED_BASELINE migrations to an"
-          say "empty PostgreSQL 17 database on 2026-12-13 and counting, so they are the repository's"
-          say "own answer and not a remembered one. The same reconstruction also matched production on"
-          say "columns, constraints, indexes and triggers, each as a count and an md5."
+          if [ "$MEMBERSHIP_RELEASE_PHASE" = before ] || [ "$MEMBERSHIP_RELEASE_PHASE" = after ]; then
+            say "The membership release check compares catalog fingerprints with a fresh PostgreSQL 17 reconstruction."
+          else
+            say "Reference, measured on the loan release's 267-migration baseline: tables 106, views 82, functions 514, policies 152."
+          fi
 
           # ---------------- P3: anything in flight ----------------
           say ""
@@ -448,6 +460,42 @@ jobs:
           say ""
           say "Production was read and never written. Every statement ran with"
           say "\`default_transaction_read_only=on\`. The superseded project \`$FORBIDDEN_PROJECT_REF\` was not contacted."
+
+      - uses: actions/setup-node@v4
+        if: inputs.membership_release == 'before' || inputs.membership_release == 'after'
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Prepare the isolated schema comparison
+        if: inputs.membership_release == 'before' || inputs.membership_release == 'after'
+        run: |
+          sudo apt-get -o Acquire::Retries=3 install -y postgresql-17
+          echo '/usr/lib/postgresql/17/bin' >> "$GITHUB_PATH"
+          npm ci
+
+      - name: Match the membership release schema and check the live ledger
+        if: inputs.membership_release == 'before' || inputs.membership_release == 'after'
+        env:
+          DB_URL: ${{ steps.resolve.outputs.db_url }}
+          MEMBERSHIP_RELEASE_PHASE: ${{ inputs.membership_release }}
+        run: bash scripts/check-membership-production-release.sh
+
+      - name: Observe the client’s public production domain
+        if: always() && (inputs.membership_release == 'before' || inputs.membership_release == 'after')
+        run: |
+          response=$(mktemp)
+          if curl -fsSL --proto-redir '=https' --max-redirs 3 --max-time 15 \
+            --write-out 'Health HTTP %{http_code}, content type %{content_type}\n' \
+            https://polytos-system.app/api/health -o "$response" \
+            && jq -e '{status,dataApi,environment,version} | select(.status != null and .dataApi != null)' "$response" 2>/dev/null; then
+            curl -sSL --proto-redir '=https' --max-redirs 3 --max-time 15 -o /dev/null \
+              --write-out 'Anonymous enrolment route final HTTP %{http_code}, redirects %{num_redirects}\n' \
+              https://polytos-system.app/membership/enrol || true
+          else
+            echo 'Public production health could not be verified from this runner.'
+          fi
+          rm -f "$response"
 
       - name: Guard - no secret or personal data in the report
         if: always()

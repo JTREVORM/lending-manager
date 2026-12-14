@@ -540,9 +540,9 @@
         "public_default_acl": false
       }
     },
-    "enrol_member(p_client_id uuid, p_payment_method text, p_fee_reference text, p_consent_method text, p_signature_name text, p_fee_idempotency_key uuid, p_signature_path text, p_witness_profile_id uuid, p_challenge_id uuid, p_initial_deposit bigint, p_deposit_reference text, p_deposit_idempotency_key uuid, p_notes text)": {
+    "enrol_member(p_client_id uuid, p_payment_method text, p_fee_reference text, p_consent_method text, p_signature_name text, p_fee_idempotency_key uuid, p_signature_path text, p_witness_profile_id uuid, p_challenge_id uuid, p_initial_deposit bigint, p_deposit_reference text, p_deposit_idempotency_key uuid, p_notes text, p_reviewed_policy_id uuid, p_reviewed_registration_fee bigint)": {
       "classification": "A",
-      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "reason": "Business RPC. Requires an authenticated enrolment officer, active client, branch access and reviewed policy before a submission can post. Replays also require the original actor, client and branch. These conditions and rollback are exercised by tests/db/membership-enrolment.test.ts.",
       "surface": {
         "anon": false,
         "authenticated": true,

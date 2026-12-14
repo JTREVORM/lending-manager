@@ -1,4 +1,11 @@
-import { expect, expectNoErrorBoundary, fixtures, stateFile, test } from './fixtures';
+import {
+  expect,
+  expectNoErrorBoundary,
+  fixtures,
+  queryHarnessOne,
+  stateFile,
+  test,
+} from './fixtures';
 
 /**
  * Taking a deposit, enrolling a member, and moving a withdrawal through its
@@ -338,7 +345,7 @@ test.describe('enrolling a member', () => {
 
       await page.goto(href);
 
-      if ((await page.getByLabel('The name the member signed as').count()) === 0) {
+      if ((await page.getByLabel('Name signed as member').count()) === 0) {
         await page.goto('/membership/enrol');
         continue;
       }
@@ -347,8 +354,12 @@ test.describe('enrolling a member', () => {
       // Witnessing is the only method offered here, and the screen says why:
       // a code is bound to a membership and a signature is stored under one,
       // and the membership is what this form creates.
-      await expect(page.getByText(/Witnessed in the branch/)).toBeVisible();
-      await expect(page.getByText(/need the membership to exist first/i)).toBeVisible();
+      await expect(
+        page.getByRole('heading', { name: 'Witness Information' }),
+      ).toBeVisible();
+      await expect(
+        page.getByText(/record the evidence against the pending membership/i),
+      ).toBeVisible();
 
       // The fee is shown and is not a field. A form that could send it could
       // enrol somebody for a shilling.
@@ -359,7 +370,7 @@ test.describe('enrolling a member', () => {
       // is also the recorder is not a witness.
       const witness = page.getByLabel('Who witnessed it?');
       await expect(witness).toBeVisible();
-      await expect(page.getByText(/You are not in this list/i)).toBeVisible();
+      await expect(page.getByText(/Choose another active staff member/i)).toBeVisible();
 
       const options = await witness.locator('option').allTextContents();
       expect(
@@ -372,7 +383,7 @@ test.describe('enrolling a member', () => {
       // A first deposit, taken at the same counter in the same act.
       await page.getByLabel(/First savings deposit/).fill('50000');
 
-      await expect(page.getByText('Collect UGX 55,000')).toBeVisible();
+      await expect(page.getByLabel('Total to collect')).toHaveText('UGX 55,000');
 
       await page.getByRole('button', { name: 'Continue' }).click();
 
@@ -412,6 +423,48 @@ test.describe('enrolling a member', () => {
     await expect(
       page.getByText('UGX 50,000').filter({ visible: true }).first(),
     ).toBeVisible();
+
+    const membershipId = new URL(page.url()).pathname.split('/').at(-1);
+    const posted = await queryHarnessOne<{
+      fees: number;
+      deposits: number;
+      fee_income: number;
+      savings_liability: number;
+      audit_events: number;
+    }>(
+      `with fee as (
+        select id, journal_entry_id, recorded_by from public.membership_fee_receipts
+         where membership_id = $1
+      ), deposit as (
+        select id, journal_entry_id, recorded_by from public.savings_transactions
+         where membership_id = $1 and kind = 'deposit'
+      )
+      select
+        (select count(*)::int from fee) as fees,
+        (select count(*)::int from deposit) as deposits,
+        (select sum(l.credit)::int from public.journal_lines l
+           join public.ledger_accounts a on a.id = l.account_id
+           join fee f on f.journal_entry_id = l.entry_id where a.code = '4340') as fee_income,
+        (select sum(l.credit)::int from public.journal_lines l
+           join public.ledger_accounts a on a.id = l.account_id
+           join deposit s on s.journal_entry_id = l.entry_id where a.code = '2100') as savings_liability,
+        (select count(*)::int from public.audit_log a
+           where exists (
+             select 1 from fee f where a.entity_id = f.id::text
+               and a.actor_profile_id = f.recorded_by and a.action = 'membership_fee.recorded'
+           ) or exists (
+             select 1 from deposit s where a.entity_id = s.id::text
+               and a.actor_profile_id = s.recorded_by and a.action = 'savings.deposit'
+           )) as audit_events`,
+      [membershipId],
+    );
+    expect(posted).toEqual({
+      fees: 1,
+      deposits: 1,
+      fee_income: 5_000,
+      savings_liability: 50_000,
+      audit_events: 2,
+    });
   });
 });
 

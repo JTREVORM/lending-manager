@@ -1204,23 +1204,11 @@ test.describe('Scenario C — the first customer', () => {
       await page.goto(`/clients/${client.id}`);
       await expectNoErrorBoundary(page);
 
-      // The screen is asserted unconditionally; the *upload itself* needs an
-      // object store this stack does not start, and is certified separately
-      // by the `document-storage` project — 22 browser tests against the real
-      // `supabase/storage-api`, which is what closed Phase 4's limitation
-      // L-1. Asserting a 503 here would prove nothing and would make this
-      // suite depend on a container runtime.
+      // This case verifies the client record's document section. The
+      // document-storage project verifies uploads against real Storage.
       await expect(
         page.getByRole('heading', { name: 'Identification Document' }),
       ).toBeVisible();
-
-      const storage = process.env.E2E_STORAGE_URL ?? '';
-      test.skip(
-        storage === '',
-        'Uploading a real file needs an object store. This stack starts none; ' +
-          'the upload path is certified by `--project=document-storage`, which ' +
-          'runs against the real supabase/storage-api on a stack of its own.',
-      );
     });
   });
 
@@ -1798,12 +1786,12 @@ test.describe('Scenario E — the first member', () => {
       await expectNoErrorBoundary(page);
       await waitForHydration(page, 'form');
 
-      await page.getByLabel(/the name the member signed as/i).fill(client.full_name);
+      await page.getByLabel(/name signed as member/i).fill(client.full_name);
 
       // A second member of staff has to witness it, and the database refuses
       // a witness who is also the recorder — which is why the Manager had to
       // exist before this step could.
-      await page.locator('#witness').selectOption({ index: 1 });
+      await page.getByLabel('Who witnessed it?').selectOption({ index: 1 });
 
       const method = page.locator('select[name="paymentMethod"]').first();
       if ((await method.count()) > 0) await method.selectOption('cash');

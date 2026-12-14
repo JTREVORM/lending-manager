@@ -249,9 +249,6 @@ start() {
       "${HARNESS_DIR}/storage.sh" prepare
     PGLOCAL_KEEP_DATABASE=1 PGLOCAL_PORT="${PG_PORT}" PGLOCAL_DB="${PG_DB}" \
       "${PROJECT_ROOT}/scripts/pg-local.sh" migrate >/dev/null
-    E2E_PG_PORT="${PG_PORT}" E2E_PG_USER="${PG_USER}" E2E_PG_DB="${PG_DB}" \
-    E2E_RUN_DIR="${RUN_DIR}" E2E_STORAGE_PORT="${STORAGE_PORT}" \
-      "${HARNESS_DIR}/storage.sh" grants
   else
   PGLOCAL_PORT="${PG_PORT}" PGLOCAL_DB="${PG_DB}" "${PROJECT_ROOT}/scripts/pg-local.sh" setup >/dev/null 2>&1 ||
     PGLOCAL_PORT="${PG_PORT}" PGLOCAL_DB="${PG_DB}" "${PROJECT_ROOT}/scripts/pg-local.sh" migrate >/dev/null
@@ -261,6 +258,13 @@ start() {
   psql "postgresql://${PG_USER}@127.0.0.1:${PG_PORT}/${PG_DB}" \
     -v ON_ERROR_STOP=1 -q -f "${HARNESS_DIR}/harness.sql" \
     -v password="'${POSTGREST_ROLE_PASSWORD}'" >/dev/null
+
+  if [[ "${STORAGE}" == "1" && -z "${E2E_REAL_AUTH_BINARY:-}" ]]; then
+    # The clean cluster only has the authenticator after harness.sql runs.
+    E2E_PG_PORT="${PG_PORT}" E2E_PG_USER="${PG_USER}" E2E_PG_DB="${PG_DB}" \
+      E2E_RUN_DIR="${RUN_DIR}" E2E_STORAGE_PORT="${STORAGE_PORT}" \
+      "${HARNESS_DIR}/storage.sh" grants
+  fi
 
   log "tls certificate"
   if [[ ! -f "${RUN_DIR}/cert.pem" ]]; then

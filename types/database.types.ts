@@ -11916,6 +11916,8 @@ export type Database = {
           p_deposit_reference?: string | null;
           p_deposit_idempotency_key?: string | null;
           p_notes?: string | null;
+          p_reviewed_policy_id?: string | null;
+          p_reviewed_registration_fee?: number | null;
         };
         Returns: string;
       };

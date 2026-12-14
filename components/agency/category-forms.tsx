@@ -1,12 +1,16 @@
 'use client';
 
-import { useActionState, useState, type ReactNode } from 'react';
+import { useActionState, useState, useSyncExternalStore, type ReactNode } from 'react';
 
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Field, SelectField } from '@/components/ui/field';
 import { useFormValues } from '@/components/ui/form-values';
 import type { AgencyActionResult } from '@/lib/agency/actions';
+
+function subscribeToHydration() {
+  return () => undefined;
+}
 
 /**
  * The provider category register's forms — Phase 7, F16.
@@ -165,6 +169,13 @@ export function CategoryForm({
     action,
     undefined,
   );
+  // A controlled field edited in server-rendered HTML can lose that value on
+  // the first React update. Enable the controls when their handlers are ready.
+  const hydrated = useSyncExternalStore(
+    subscribeToHydration,
+    () => true,
+    () => false,
+  );
 
   const blank: Record<string, string> = {};
   const ticks: Record<string, readonly string[]> = {};
@@ -205,6 +216,7 @@ export function CategoryForm({
                         type="checkbox"
                         name={field.name}
                         value={option.value}
+                        disabled={!hydrated}
                         checked={chosen.includes(option.value)}
                         onChange={(event) => {
                           tick(field.name, option.value, event.target.checked);
@@ -225,6 +237,7 @@ export function CategoryForm({
             required: field.required ?? false,
             hint: field.hint,
             error: errors[field.name]?.[0],
+            disabled: !hydrated,
             value: values[field.name] ?? '',
           };
 
@@ -255,7 +268,13 @@ export function CategoryForm({
         })}
 
         <div className="sm:col-span-2">
-          <Button type="submit" size="sm" variant="save" loading={pending}>
+          <Button
+            type="submit"
+            size="sm"
+            variant="save"
+            loading={pending}
+            disabled={!hydrated}
+          >
             {submit}
           </Button>
         </div>

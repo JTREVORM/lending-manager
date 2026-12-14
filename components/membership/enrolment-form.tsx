@@ -1,191 +1,97 @@
 'use client';
 
-import { useActionState, useState } from 'react';
+import { useActionState, useState, type SubmitEvent, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
+import {
+  ArrowRight,
+  Banknote,
+  Check,
+  Coins,
+  CreditCard,
+  Laptop,
+  UserRound,
+  X,
+  type LucideIcon,
+} from 'lucide-react';
 
+import type { EnrolmentDetailContent } from '@/components/membership/enrolment-detail-content';
+import { OnlineAccountFields } from '@/components/clients/online-account-fields';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { Field } from '@/components/ui/field';
+import { Field, SelectField } from '@/components/ui/field';
 import { useFocusWhen } from '@/components/ui/focus-on-appear';
 import { Money } from '@/components/ui/money';
+import { RowLink } from '@/components/ui/row-link';
 import { ROUTES } from '@/config/app';
+import type { WitnessCandidate } from '@/lib/data/savings';
+import { formatUgx, isUgxAmount, toUgx } from '@/lib/domain/money';
 import {
   channelLabel,
   EXTERNAL_REFERENCE_LABEL,
   externalReferenceHint,
   findPaymentChannel,
   offeredChannels,
+  paymentMethodLabels,
+  referenceRule,
   requiresExternalReference,
   type PaymentChannel,
-  type PaymentMethod,
 } from '@/lib/domain/payment';
-import { formatUgx, toUgx } from '@/lib/domain/money';
-import {
-  CONSENT_METHOD_DESCRIPTIONS,
-  CONSENT_METHOD_LABELS,
-  type ConsentMethod,
-} from '@/lib/domain/savings';
+import { CONSENT_METHOD_LABELS } from '@/lib/domain/savings';
+import type { FieldErrors } from '@/lib/errors';
 import { enrolMemberAction, type MembershipActionResult } from '@/lib/membership/actions';
-import { OnlineAccountFields } from '@/components/clients/online-account-fields';
-import { passwordFeedback, passwordRequirementsMet } from '@/lib/auth/password-feedback';
-import { RowLink } from '@/components/ui/row-link';
-import type { WitnessCandidate } from '@/lib/data/savings';
+import { clientLoginBlockSchema } from '@/lib/validation/client-login';
+import {
+  enrolMemberSchemaFor,
+  savingsAmountSchema,
+} from '@/lib/validation/savings-enrolment';
+import { parseSafely } from '@/lib/validation/validate';
 
-/**
- * Enrolling a client as a member.
- *
- * ## One submission, one transaction
- *
- * Everything on this form goes to `enrol_member` in a single call: the
- * membership, the registration fee and its journal entry, the verified
- * acceptance, the activation, the savings account and an optional first
- * deposit. It all happens, or none of it does.
- *
- * A wizard would be easier to build and would create two states this business
- * cannot afford: a member who paid and is not active, and a member who is
- * active and did not pay. Neither exists here, because there is no point
- * between them at which the work can be left.
- *
- * ## Consent is the part worth reading
- *
- * Phase 1 recorded a typed signature name and a typed witness name, and said
- * in its own migration what that was worth: a typed name is not consent,
- * because anybody with the form can type anybody's name. So this form collects
- * evidence the database can check, and the database — not this form — decides
- * whether it holds.
- *
- * **Witnessing is the only method available at this screen**, and that is a
- * consequence of the evidence rather than a simplification. Each of the other
- * three needs something that cannot exist yet, or somebody who is not at the
- * counter:
- *
- *   - a **one-time code** is bound to a membership and a policy version, and
- *     the membership does not exist until this form is submitted;
- *   - a **signed document** has to be uploaded under that same
- *     not-yet-existing membership's path, which is what makes "this member's
- *     own signature" expressible as a storage policy;
- *   - a **member portal** confirmation needs the member's own signed-in
- *     session, which is the whole point of it and is not something a counter
- *     can do on their behalf.
- *
- * All three are offered on the membership record afterwards, where the
- * membership exists. A client who wants to join by code or by signature has
- * their application taken first — which creates the pending membership — and
- * the fee and the acceptance are recorded against it.
- *
- * So the witness must be a named, active member of staff who is **not** the
- * person recording the enrolment. The picker below excludes the current user
- * for that reason, and the guard refuses them again.
- *
- * ## The fee amount is not a field
- *
- * It comes from the membership policy version in force, inside
- * `enrol_member`. A form that could send it could enrol somebody for a
- * shilling, and a member who joins in March would stop keeping March's terms
- * when the business changes the fee in June. The figure is *shown* so a
- * counter knows what to collect.
- *
- * ## One person, one online account
- *
- * Phase 3 §4. The same optional block as client registration, with one
- * difference that is the whole requirement: a client who already has a login
- * is not offered a second one. They are told, in a panel, that the membership
- * will appear in the account they already use — which is true for a reason
- * that needed no code, because what the portal shows a member comes from
- * their own membership record rather than from a second role or a second
- * identity. There is nothing to merge, no duplicate to avoid creating, and no
- * second password for somebody to forget.
- *
- * ## The idempotency key
- *
- * Minted server-side when this form renders and carried as a hidden field. A
- * double tap, a lost response or a back-button resubmission all send the same
- * key, and the database returns the membership that already exists rather than
- * enrolling twice and charging twice. See ADR-030.
- */
+const CONSENT_METHOD = 'witnessed_in_branch';
+const STEPS = ['Enrolment Details', 'Review & Confirm', 'Complete'];
+
 export function EnrolmentForm({
   clientId,
   clientName,
   clientNumber,
   clientPhone,
   registrationFee,
+  policyId,
   monthlySavingsMinimum,
+  savingsBlockedReason = null,
   witnesses,
   idempotencyKey,
+  selectionHref = ROUTES.enrolMember,
   canCreateLogin = false,
   existingAccount = null,
+  detailContent,
   channels,
 }: {
   readonly clientId: string;
   readonly clientName: string;
   readonly clientNumber: string;
-  /**
-   * The number the customer registered with, which prefills the sign-in field.
-   * Null for a legacy-imported record whose phone number has not been supplied
-   * yet: the field then starts empty rather than carrying an invented value.
-   */
   readonly clientPhone: string | null;
   readonly registrationFee: number;
+  readonly policyId: string;
   readonly monthlySavingsMinimum: number;
+  readonly savingsBlockedReason?: string | null;
   readonly witnesses: readonly WitnessCandidate[];
   readonly idempotencyKey: string;
-  /** Phase 3 §4. Whether to offer the optional online account at all. */
+  readonly selectionHref?: string;
   readonly canCreateLogin?: boolean;
-  /**
-   * What the customer already has, if anything. `hasLogin` false with
-   * `hasAccount` true is an account whose credential was never created — a
-   * half-finished provisioning, which is completed from the customer's page
-   * rather than started again here.
-   */
   readonly existingAccount?: {
     readonly hasAccount: boolean;
     readonly hasLogin: boolean;
-    readonly phone: string | null;
   } | null;
-  /**
-   * The payment channels in use, from the register. Phase 7, F17: the
-   * business's own list, not four literals compiled into this file, so a
-   * channel the Owner registers appears here without a release.
-   */
+  readonly detailContent: EnrolmentDetailContent;
   readonly channels: readonly PaymentChannel[];
 }) {
   const router = useRouter();
-
-  const [result, submit, pending] = useActionState<
-    MembershipActionResult | undefined,
-    FormData
-  >(async (previous, formData) => {
-    const next = await enrolMemberAction(previous, formData);
-
-    // A login that could not be created stops the redirect, and only that.
-    // The enrolment is posted either way; the officer needs to read what is
-    // outstanding before the screen changes under them.
-    if (next.ok && next.membershipId !== undefined && next.loginWarning === undefined) {
-      // `replace`, not `push`: the form's URL must not stay in history, or the
-      // back button offers to enrol the same client again. The destination
-      // reads the membership from the database and shows the membership
-      // number, the receipt and the savings account — none of which this form
-      // can state authoritatively.
-      router.replace(`${ROUTES.membership}/${next.membershipId}?enrolled=1`);
-    }
-
-    return next;
-  }, undefined);
-
-  // Witnessing is the only method whose evidence can exist at this point in
-  // the work. See the note at the top of this file: the other three each need
-  // the membership to exist first, and the membership is what this form
-  // creates.
-  const consentMethod: ConsentMethod = 'witnessed_in_branch';
-
+  const activeChannels = offeredChannels(channels);
+  const [feeKey] = useState(idempotencyKey);
   const [signatureName, setSignatureName] = useState(clientName);
   const [witnessProfileId, setWitnessProfileId] = useState('');
-  const [method, setMethod] = useState<PaymentMethod>(channels[0]?.code ?? '');
-
-  // The channel's own row decides whether a reference is required and what
-  // the field says. Phase 7, F17.
-  const channel = findPaymentChannel(channels, method);
+  const [method, setMethod] = useState(activeChannels[0]?.code ?? '');
   const [reference, setReference] = useState('');
   const [depositText, setDepositText] = useState('');
   const [depositReference, setDepositReference] = useState('');
@@ -196,452 +102,534 @@ export function EnrolmentForm({
     temporaryPassword: '',
   });
   const [confirming, setConfirming] = useState(false);
+  const [validation, setValidation] = useState<FieldErrors>({});
   const confirmRef = useFocusWhen<HTMLDivElement>(confirming);
-
-  const parsedDeposit = /^\d+$/.test(depositText.replace(/[\s,]/g, ''))
-    ? Number(depositText.replace(/[\s,]/g, ''))
-    : null;
-
-  const referenceMissing = requiresExternalReference(channel) && reference.trim() === '';
-  const depositReferenceMissing =
-    parsedDeposit !== null &&
-    requiresExternalReference(channel) &&
-    depositReference.trim() === '';
-
-  // A ticked box with an empty or non-conforming password would be refused by
-  // the action after the confirmation step, which is a long way to walk for a
-  // field the form can already judge.
-  const accountIncomplete =
-    account.createLogin &&
-    (account.loginPhone.trim() === '' ||
-      !passwordRequirementsMet(passwordFeedback(account.temporaryPassword, '')));
-
-  const canContinue =
-    signatureName.trim().length >= 2 &&
-    !referenceMissing &&
-    !depositReferenceMissing &&
-    witnessProfileId !== '' &&
-    !accountIncomplete &&
-    !pending;
-
+  const channel = findPaymentChannel(activeChannels, method);
+  const hasReference = requiresExternalReference(channel);
+  const deposit = savingsAmountSchema.safeParse(depositText);
+  const parsedDeposit =
+    savingsBlockedReason === null && deposit.success ? deposit.data : null;
   const total = registrationFee + (parsedDeposit ?? 0);
+  const totalSupported = isUgxAmount(total);
 
-  if (result?.ok === true) {
-    if (result.loginWarning !== undefined) {
-      return (
-        <div className="min-w-0 space-y-3">
-          <Alert tone="success">
-            <span className="font-medium">{result.message}</span>
-          </Alert>
-          <Alert tone="warning" title="The online account was not created">
-            {result.loginWarning} Nothing else was lost — the fee is posted and the
-            membership is active.
-          </Alert>
-          <div className="flex flex-wrap gap-3 text-sm">
-            {result.membershipId === undefined ? null : (
-              <RowLink
-                href={`${ROUTES.membership}/${result.membershipId}`}
-                className="text-accent underline underline-offset-2"
-              >
-                Open the membership
-              </RowLink>
-            )}
-            <RowLink
-              href={`${ROUTES.clients}/${clientId}`}
-              className="text-accent underline underline-offset-2"
-            >
-              Create the online account from their client page
-            </RowLink>
-          </div>
-        </div>
-      );
+  const [result, submit, pending] = useActionState<
+    MembershipActionResult | undefined,
+    FormData
+  >(async (previous, formData) => {
+    // Only confirmation calls the atomic posting action. The same fee key
+    // survives editing and retries so repeated submissions cannot post again.
+    if (account.createLogin) formData.set('temporaryPassword', account.temporaryPassword);
+    const next = await enrolMemberAction(previous, formData);
+    if (next.ok) setAccount((current) => ({ ...current, temporaryPassword: '' }));
+    if (next.ok && next.membershipId !== undefined && next.loginWarning === undefined) {
+      router.replace(`${ROUTES.membership}/${next.membershipId}?enrolled=1`);
+    } else if (next.reviewRequired === true) {
+      setConfirming(false);
+    } else if (!next.ok && next.fieldErrors !== undefined) {
+      setValidation(next.fieldErrors);
+      setConfirming(false);
+    }
+    return next;
+  }, undefined);
+
+  const enrolment = {
+    clientId,
+    reviewedPolicyId: policyId,
+    reviewedRegistrationFee: registrationFee,
+    idempotencyKey: feeKey,
+    consentMethod: CONSENT_METHOD,
+    signatureName,
+    witnessProfileId,
+    paymentMethod: method,
+    externalReference: hasReference ? reference : null,
+    initialDeposit: savingsBlockedReason === null ? depositText : null,
+    depositReference: hasReference && parsedDeposit !== null ? depositReference : null,
+    notes,
+  };
+
+  function review(event: SubmitEvent<HTMLFormElement>) {
+    if (confirming) return;
+    event.preventDefault();
+    if (result?.reviewRequired === true) return;
+
+    const validated = parseSafely(
+      enrolMemberSchemaFor(
+        referenceRule(activeChannels),
+        paymentMethodLabels(activeChannels),
+      ),
+      enrolment,
+    );
+    const errors: Record<string, readonly string[]> = validated.success
+      ? {}
+      : { ...validated.error.fieldErrors };
+    if (channel === undefined)
+      errors.paymentMethod = ['Select an available payment method.'];
+    if (!totalSupported) errors.initialDeposit = ['The combined amount is too large.'];
+
+    if (account.createLogin) {
+      const login = parseSafely(clientLoginBlockSchema, account);
+      if (!login.success) Object.assign(errors, login.error.fieldErrors);
     }
 
-    return (
-      <Alert tone="success">
-        <span className="font-medium">{result.message}</span> Opening the membership…
-      </Alert>
-    );
+    setValidation(errors);
+    if (Object.keys(errors).length === 0) setConfirming(true);
   }
 
+  const fieldError = (name: string) => validation[name]?.[0];
+  const accountStatus =
+    existingAccount?.hasLogin === true
+      ? 'Already Exists'
+      : existingAccount?.hasAccount === true
+        ? 'Setup incomplete'
+        : account.createLogin
+          ? 'Create on enrolment'
+          : existingAccount === null
+            ? 'Status unavailable'
+            : 'No online account';
+
   return (
-    <div className="min-w-0 space-y-4">
-      <form action={submit} className="min-w-0 space-y-4">
-        <input type="hidden" name="clientId" value={clientId} />
-        <input type="hidden" name="idempotencyKey" value={idempotencyKey} />
+    <div className="@container min-w-0 space-y-3">
+      <div className="grid gap-2 @min-[720px]:grid-cols-[1.2fr_1fr_1fr] @min-[720px]:gap-3">
+        <Summary icon={UserRound} label="Selected Client">
+          <span className="wrap-anywhere">{clientName}</span>
+          <span className="bg-accent-surface text-accent rounded-md px-2 py-0.5 text-xs font-semibold">
+            {clientNumber}
+          </span>
+        </Summary>
+        <Summary icon={Coins} label="Registration Fee" tone="amber">
+          <Money amount={toUgx(registrationFee)} />
+        </Summary>
+        <Summary
+          icon={Laptop}
+          label="Online Account"
+          tone={existingAccount?.hasLogin === true ? 'green' : 'blue'}
+        >
+          <span
+            className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-semibold ${existingAccount?.hasLogin === true ? 'bg-success-surface text-success' : 'bg-surface-sunken text-text-muted'}`}
+          >
+            {existingAccount?.hasLogin === true ? (
+              <Check aria-hidden="true" className="size-3.5" />
+            ) : null}
+            {accountStatus}
+          </span>
+        </Summary>
+      </div>
 
-        {result?.ok === false ? <Alert tone="danger">{result.message}</Alert> : null}
-
-        {/* --- Step one -------------------------------------------------- */}
-        {confirming ? null : (
-          <Card>
-            <dl className="mb-4 grid min-w-0 gap-3 sm:grid-cols-2">
-              <div className="min-w-0">
-                <dt className="text-text-muted text-sm">Client</dt>
-                <dd className="text-text font-medium break-words">
-                  {clientName}{' '}
-                  <span className="text-text-muted font-mono text-sm">
-                    {clientNumber}
-                  </span>
-                </dd>
-              </div>
-              <div className="min-w-0">
-                <dt className="text-text-muted text-sm">Registration fee</dt>
-                <dd className="text-text font-semibold tabular-nums">
-                  <Money amount={toUgx(registrationFee)} />
-                </dd>
-                <dd className="text-text-muted text-xs">
-                  From the membership policy in force, not typed here
-                </dd>
-              </div>
-            </dl>
-
-            {/* --- Consent ------------------------------------------------ */}
-            <input type="hidden" name="consentMethod" value={consentMethod} />
-            <div className="border-border min-w-0 rounded-lg border p-3">
-              <p className="text-text text-sm font-medium">
-                {CONSENT_METHOD_LABELS[consentMethod]}
-              </p>
-              <p className="text-text-muted mt-0.5 text-xs">
-                {CONSENT_METHOD_DESCRIPTIONS[consentMethod]}
-              </p>
-              <p className="text-text-muted mt-2 text-xs">
-                A one-time code, a signed document or a confirmation in the member&rsquo;s
-                own portal are all stronger, and all need the membership to exist first —
-                a code is bound to a membership, and a signature is stored under one. To
-                use any of them, take the application first and record the fee and the
-                acceptance against the pending membership.
-              </p>
-            </div>
-
-            <div className="mt-4 space-y-4">
-              <Field
-                label="The name the member signed as"
-                name="signatureName"
-                type="text"
-                autoComplete="off"
-                required
-                value={signatureName}
-                onChange={(event) => {
-                  setSignatureName(event.target.value);
-                }}
-                error={result?.fieldErrors?.signatureName?.[0]}
-                hint="Prefilled from the client record. Change it if they signed differently — it is how a later reader knows which name was used."
-              />
-
-              <div className="min-w-0">
-                <label
-                  htmlFor="witness"
-                  className="text-text mb-1 block text-sm font-medium"
-                >
-                  Who witnessed it?
-                </label>
-                <select
-                  id="witness"
-                  name="witnessProfileId"
-                  required
-                  value={witnessProfileId}
-                  onChange={(event) => {
-                    setWitnessProfileId(event.target.value);
-                  }}
-                  className="border-border bg-surface text-text focus-visible:outline-accent min-h-11 w-full rounded-lg border px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2"
-                >
-                  <option value="">Choose a member of staff…</option>
-                  {witnesses.map((witness) => (
-                    <option key={witness.profileId} value={witness.profileId}>
-                      {witness.fullName}
-                    </option>
-                  ))}
-                </select>
-                <p className="text-text-muted mt-1 text-xs">
-                  You are not in this list: a witness cannot be the person recording the
-                  enrolment, which is what makes witnessing mean anything.
-                </p>
-                {result?.fieldErrors?.witnessProfileId?.[0] === undefined ? null : (
-                  <p className="text-danger mt-1 text-xs">
-                    {result.fieldErrors.witnessProfileId[0]}
-                  </p>
-                )}
-              </div>
-            </div>
-
-            {/* --- The money ---------------------------------------------- */}
-            <div className="border-border mt-4 border-t pt-4">
-              <fieldset className="min-w-0">
-                <legend className="text-text mb-2 text-sm font-medium">
-                  How was the fee paid?
-                </legend>
-                <div className="flex min-w-0 flex-wrap gap-2">
-                  {offeredChannels(channels).map((candidate) => (
-                    <label
-                      key={candidate.code}
-                      className={`focus-within:outline-accent inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 text-sm focus-within:outline-2 focus-within:outline-offset-2 ${
-                        method === candidate.code
-                          ? 'border-accent bg-accent-surface text-accent'
-                          : 'border-border text-text'
-                      }`}
-                    >
-                      <input
-                        type="radio"
-                        name="paymentMethod"
-                        value={candidate.code}
-                        checked={method === candidate.code}
-                        onChange={() => {
-                          setMethod(candidate.code);
-                        }}
-                        className="sr-only"
-                      />
-                      {candidate.name}
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-
-              <div className="mt-4 space-y-4">
-                {requiresExternalReference(channel) ? (
-                  <Field
-                    label={`${EXTERNAL_REFERENCE_LABEL} for the fee`}
-                    name="externalReference"
-                    type="text"
-                    autoComplete="off"
-                    autoCapitalize="characters"
-                    required
-                    value={reference}
-                    onChange={(event) => {
-                      setReference(event.target.value);
-                    }}
-                    error={result?.fieldErrors?.externalReference?.[0]}
-                    hint={externalReferenceHint(channel)}
-                  />
-                ) : (
-                  <p className="text-text-muted text-sm">
-                    {channelLabel(channels, method)} payments carry no external reference.
-                    The receipt number is the reference.
-                  </p>
-                )}
-
-                <Field
-                  label="First savings deposit (optional)"
-                  name="initialDeposit"
-                  type="text"
-                  inputMode="numeric"
-                  autoComplete="off"
-                  value={depositText}
-                  onChange={(event) => {
-                    setDepositText(event.target.value);
-                  }}
-                  error={result?.fieldErrors?.initialDeposit?.[0]}
-                  hint={`If the member is paying into savings today as well. ${formatUgx(toUgx(monthlySavingsMinimum))} is the monthly minimum.`}
-                />
-
-                {parsedDeposit !== null && requiresExternalReference(channel) ? (
-                  <Field
-                    label="Transaction reference for the deposit"
-                    name="depositReference"
-                    type="text"
-                    autoComplete="off"
-                    autoCapitalize="characters"
-                    required
-                    value={depositReference}
-                    onChange={(event) => {
-                      setDepositReference(event.target.value);
-                    }}
-                    error={result?.fieldErrors?.depositReference?.[0]}
-                    hint="A second movement needs its own reference — the fee and the deposit are two postings."
-                  />
-                ) : null}
-
-                <Field
-                  label="Note (optional)"
-                  name="notes"
-                  type="text"
-                  autoComplete="off"
-                  value={notes}
-                  onChange={(event) => {
-                    setNotes(event.target.value);
-                  }}
-                  error={result?.fieldErrors?.notes?.[0]}
-                />
-              </div>
-            </div>
-
-            <div className="border-border mt-4 min-w-0 rounded-lg border p-3">
-              <p className="text-text text-sm font-medium tabular-nums">
-                Collect <Money amount={toUgx(total)} />
-              </p>
-              <p className="text-text-muted mt-0.5 text-xs tabular-nums">
-                <Money amount={toUgx(registrationFee)} /> registration fee
-                {parsedDeposit === null ? null : (
-                  <>
-                    {' and '}
-                    <Money amount={toUgx(parsedDeposit)} /> into savings
-                  </>
-                )}
-                . The fee is income; the deposit is money the business will owe the
-                member.
-              </p>
-            </div>
-
-            <div className="border-border mt-4 border-t pt-4">
-              {existingAccount?.hasLogin === true ? (
-                <Alert tone="info" title="This customer already has an online account">
-                  They sign in with {existingAccount.phone ?? 'their own phone number'}{' '}
-                  and the password they already chose. Their membership, savings and
-                  benefits appear in that same account once this enrolment is recorded —
-                  no second account is created, and nothing about their sign-in changes.
-                </Alert>
-              ) : existingAccount?.hasAccount === true ? (
-                <Alert
-                  tone="warning"
-                  title="An online account was started but not finished"
-                >
-                  Their account has no password yet, so they cannot sign in. Finish it
-                  from their client page — it is one step, and it does not affect this
-                  enrolment.
-                </Alert>
-              ) : canCreateLogin ? (
-                <OnlineAccountFields
-                  values={account}
-                  onChange={(changes) => {
-                    setAccount((current) => ({ ...current, ...changes }));
-                  }}
-                  fieldError={(name) => result?.fieldErrors?.[name]?.[0]}
-                  disabled={pending}
-                  fallbackPhone={clientPhone ?? undefined}
-                  description="Optional. A member with an online account can check their own savings balance, loan repayments and membership details without coming in."
-                />
-              ) : null}
-            </div>
-
-            <div className="mt-4">
-              <Button
-                type="button"
-                disabled={!canContinue}
-                onClick={() => {
-                  setConfirming(true);
-                }}
+      <ol
+        aria-label="Enrolment progress"
+        className="mx-auto grid max-w-4xl grid-cols-3 gap-2 py-1 @min-[720px]:gap-5"
+      >
+        {STEPS.map((label, index) => {
+          const current = result?.ok ? 2 : confirming ? 1 : 0;
+          return (
+            <li
+              key={label}
+              aria-current={current === index ? 'step' : undefined}
+              className={`flex min-w-0 flex-col items-center gap-1.5 text-center text-xs @min-[720px]:flex-row @min-[720px]:text-left ${current === index ? 'text-accent font-bold' : 'text-text-muted'}`}
+            >
+              <span
+                className={`flex size-7 shrink-0 items-center justify-center rounded-full border text-xs font-semibold @min-[720px]:size-8 ${current >= index ? 'border-accent bg-accent text-accent-contrast' : 'border-border-strong bg-surface'}`}
               >
-                Continue
-              </Button>
-            </div>
-          </Card>
-        )}
-
-        {/* --- Step two: confirm ---------------------------------------- */}
-        {confirming ? (
-          <Card ref={confirmRef} tabIndex={-1} aria-labelledby="confirm-enrol-heading">
-            {/* Step one is unmounted while this step is shown, and an
-                unmounted input is not submitted — so every value is carried
-                here. They are the same state step one edits, so the two
-                cannot disagree. */}
-            <input type="hidden" name="consentMethod" value={consentMethod} />
-            <input type="hidden" name="signatureName" value={signatureName} />
-            <input type="hidden" name="witnessProfileId" value={witnessProfileId} />
-            <input type="hidden" name="paymentMethod" value={method} />
-            {requiresExternalReference(channel) ? (
-              <input type="hidden" name="externalReference" value={reference} />
-            ) : null}
-            <input type="hidden" name="initialDeposit" value={depositText} />
-            {parsedDeposit !== null && requiresExternalReference(channel) ? (
-              <input type="hidden" name="depositReference" value={depositReference} />
-            ) : null}
-            <input type="hidden" name="notes" value={notes} />
-            {account.createLogin ? (
-              <>
-                <input type="hidden" name="createLogin" value="on" />
-                <input type="hidden" name="loginPhone" value={account.loginPhone} />
-                <input
-                  type="hidden"
-                  name="temporaryPassword"
-                  value={account.temporaryPassword}
-                />
-              </>
-            ) : null}
-
-            <h3 id="confirm-enrol-heading" className="text-text text-lg font-semibold">
-              Confirm this enrolment
-            </h3>
-            <p className="text-text-muted mt-1 text-sm">
-              Recording this takes the fee, posts it to the ledger, records the
-              member&rsquo;s acceptance, activates the membership and opens their savings
-              account — all at once, or not at all.
-            </p>
-
-            <dl className="mt-4 grid min-w-0 gap-3 sm:grid-cols-2">
-              <Confirm label="Client">
-                {clientName} <span className="font-mono">{clientNumber}</span>
-              </Confirm>
-              <Confirm label="Acceptance">
-                {CONSENT_METHOD_LABELS[consentMethod]}
-                <span className="text-text-muted block text-xs">
-                  witnessed by{' '}
-                  {witnesses.find((w) => w.profileId === witnessProfileId)?.fullName ??
-                    ''}
-                </span>
-              </Confirm>
-              <Confirm label="Signed as">{signatureName}</Confirm>
-              <Confirm label="Method">
-                {channelLabel(channels, method)}
-                {reference.trim() === '' ? null : (
-                  <span className="text-text-muted block font-mono text-xs">
-                    {reference.trim().toUpperCase()}
-                  </span>
+                {current > index ? (
+                  <Check aria-hidden="true" className="size-4" />
+                ) : (
+                  index + 1
                 )}
-              </Confirm>
-              <Confirm label="Registration fee">
-                <span className="tabular-nums">
+              </span>
+              <span>{label}</span>
+              {index === STEPS.length - 1 ? null : (
+                <span
+                  aria-hidden="true"
+                  className="bg-border-strong ml-1 hidden h-px flex-1 @min-[720px]:block"
+                />
+              )}
+            </li>
+          );
+        })}
+      </ol>
+
+      {result?.ok ? (
+        <Card className="space-y-3">
+          <Alert tone="success">{result.message}</Alert>
+          {result.loginWarning === undefined ? null : (
+            <>
+              <Alert tone="warning" title="Online account setup needs attention">
+                {result.loginWarning} The registration fee has been posted and the
+                membership is active.
+              </Alert>
+              <RowLink
+                href={`${ROUTES.clients}/${clientId}`}
+                className="text-accent block text-sm underline underline-offset-2"
+              >
+                Open the client profile to finish account setup
+              </RowLink>
+            </>
+          )}
+          {result.membershipId === undefined ? null : (
+            <RowLink
+              href={`${ROUTES.membership}/${result.membershipId}?enrolled=1`}
+              className="text-accent block text-sm underline underline-offset-2"
+            >
+              Open the membership
+            </RowLink>
+          )}
+        </Card>
+      ) : (
+        <form action={submit} onSubmit={review} noValidate className="space-y-3">
+          {result?.ok === false ? (
+            <Alert tone="danger">{result.message}</Alert>
+          ) : Object.keys(validation).length === 0 ? null : (
+            <Alert tone="danger">Check the highlighted fields before continuing.</Alert>
+          )}
+
+          {confirming ? (
+            <Card
+              ref={confirmRef}
+              tabIndex={-1}
+              aria-labelledby="confirm-enrol-heading"
+              className="space-y-4"
+            >
+              {Object.entries(enrolment).map(([name, value]) =>
+                value === null ? null : (
+                  <input key={name} type="hidden" name={name} value={value} />
+                ),
+              )}
+              {account.createLogin ? (
+                <>
+                  <input type="hidden" name="createLogin" value="on" />
+                  <input type="hidden" name="loginPhone" value={account.loginPhone} />
+                </>
+              ) : null}
+
+              <div>
+                <h2 id="confirm-enrol-heading" className="text-lg font-bold">
+                  Confirm this enrolment
+                </h2>
+                <p className="text-text-muted text-sm">
+                  Review the acceptance and collection details before recording the
+                  membership and payment.
+                </p>
+              </div>
+              <dl className="border-border grid min-w-0 gap-3 rounded-lg border p-3 sm:grid-cols-2">
+                <Confirm label="Acceptance">
+                  {CONSENT_METHOD_LABELS[CONSENT_METHOD]}
+                  <span className="text-text-muted block text-xs">
+                    Witnessed by{' '}
+                    {
+                      witnesses.find((witness) => witness.profileId === witnessProfileId)
+                        ?.fullName
+                    }
+                  </span>
+                </Confirm>
+                <Confirm label="Name signed as member">{signatureName}</Confirm>
+                <Confirm label="Payment method">
+                  {channelLabel(activeChannels, method)}
+                  {hasReference ? (
+                    <span className="text-text-muted block text-xs">
+                      Fee reference {reference.trim().toUpperCase()}
+                    </span>
+                  ) : null}
+                </Confirm>
+                <Confirm label="Registration fee">
                   <Money amount={toUgx(registrationFee)} />
-                </span>
-              </Confirm>
-              <Confirm label="Into savings">
-                <span className="tabular-nums">
+                </Confirm>
+                <Confirm label="First savings deposit">
                   {parsedDeposit === null ? (
-                    'Nothing today'
+                    'No deposit today'
                   ) : (
                     <Money amount={toUgx(parsedDeposit)} />
                   )}
-                </span>
-              </Confirm>
-              <Confirm label="Online account">
-                {account.createLogin ? (
-                  <>
-                    Yes, signing in with {account.loginPhone.trim()}
+                  {hasReference && parsedDeposit !== null ? (
                     <span className="text-text-muted block text-xs">
-                      They must change the temporary password at first sign-in
+                      Deposit reference {depositReference.trim().toUpperCase()}
                     </span>
-                  </>
-                ) : existingAccount?.hasLogin === true ? (
-                  'They already have one'
-                ) : (
-                  'Not now'
+                  ) : null}
+                </Confirm>
+                <Confirm label="Online account">
+                  {account.createLogin ? (
+                    <>
+                      Sign-in phone {account.loginPhone.trim()}
+                      <span className="text-text-muted block text-xs">
+                        The member changes the temporary password at first sign-in.
+                      </span>
+                    </>
+                  ) : (
+                    accountStatus
+                  )}
+                </Confirm>
+                {notes.trim() === '' ? null : (
+                  <Confirm label="Note">{notes.trim()}</Confirm>
                 )}
-              </Confirm>
-              <Confirm label="Total to collect">
-                <span className="text-lg font-semibold tabular-nums">
-                  <Money amount={toUgx(total)} />
-                </span>
-              </Confirm>
-            </dl>
+              </dl>
+              <CollectionTotal
+                registrationFee={registrationFee}
+                deposit={parsedDeposit}
+              />
+              <div className="flex flex-wrap gap-2">
+                <Button type="submit" loading={pending}>
+                  {pending
+                    ? 'Enrolling…'
+                    : `Enrol and collect ${formatUgx(toUgx(total))}`}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={pending}
+                  onClick={() => setConfirming(false)}
+                >
+                  Edit details
+                </Button>
+                {pending ? null : <CancelLink href={selectionHref} />}
+              </div>
+            </Card>
+          ) : (
+            <Card className="space-y-3 p-3 sm:p-4">
+              {detailContent.details}
+              <div className="grid min-w-0 gap-3 @min-[720px]:grid-cols-2">
+                <section
+                  aria-labelledby="enrolment-witness"
+                  className="border-border bg-surface-sunken/35 min-w-0 space-y-3 rounded-lg border p-3"
+                >
+                  {detailContent.witness}
+                  <Field
+                    label="Name signed as member"
+                    name="signatureName"
+                    autoComplete="off"
+                    required
+                    value={signatureName}
+                    onChange={(event) => setSignatureName(event.target.value)}
+                    error={fieldError('signatureName')}
+                    hint="Use the name the member signed with. This starts with the name on their client record."
+                  />
+                  <SelectField
+                    label="Who witnessed it?"
+                    name="witnessProfileId"
+                    required
+                    value={witnessProfileId}
+                    onChange={(event) => setWitnessProfileId(event.target.value)}
+                    options={witnesses.map((witness) => ({
+                      value: witness.profileId,
+                      label: witness.fullName,
+                    }))}
+                    placeholder="Choose a member of staff…"
+                    error={fieldError('witnessProfileId')}
+                    hint="Choose another active staff member who saw the member accept the terms."
+                  />
+                </section>
+                <section
+                  aria-labelledby="enrolment-payment"
+                  className="border-border bg-surface-sunken/35 min-w-0 space-y-3 rounded-lg border p-3"
+                >
+                  {detailContent.payment}
+                  <fieldset className="min-w-0">
+                    <legend className="sr-only">Payment method</legend>
+                    {activeChannels.length === 0 ? (
+                      <Alert tone="warning">There are no active payment methods.</Alert>
+                    ) : (
+                      <div className="grid grid-cols-2 gap-1.5 @min-[880px]:grid-cols-4">
+                        {activeChannels.map((candidate) => {
+                          const Icon = requiresExternalReference(candidate)
+                            ? CreditCard
+                            : Banknote;
+                          const selected = method === candidate.code;
+                          return (
+                            <label
+                              key={candidate.code}
+                              className={`focus-within:outline-accent flex min-h-11 min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-md border px-1.5 py-1 text-xs leading-tight font-semibold focus-within:outline-2 focus-within:outline-offset-2 @min-[880px]:text-[11px] ${selected ? 'border-accent bg-accent-surface text-accent' : 'border-border bg-surface'}`}
+                            >
+                              <input
+                                className="sr-only"
+                                type="radio"
+                                name="paymentMethod"
+                                value={candidate.code}
+                                checked={selected}
+                                onChange={() => {
+                                  setMethod(candidate.code);
+                                  setReference('');
+                                  setDepositReference('');
+                                }}
+                              />
+                              <Icon aria-hidden="true" className="size-4 shrink-0" />
+                              <span className="wrap-anywhere">{candidate.name}</span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    )}
+                    {fieldError('paymentMethod') === undefined ? null : (
+                      <p className="text-danger mt-1 text-xs" role="alert">
+                        {fieldError('paymentMethod')}
+                      </p>
+                    )}
+                  </fieldset>
+                  {hasReference ? (
+                    <Field
+                      label={`${EXTERNAL_REFERENCE_LABEL} for the fee`}
+                      name="externalReference"
+                      autoComplete="off"
+                      autoCapitalize="characters"
+                      required
+                      value={reference}
+                      onChange={(event) => setReference(event.target.value)}
+                      error={fieldError('externalReference')}
+                      hint={externalReferenceHint(channel)}
+                    />
+                  ) : channel === undefined ? null : (
+                    <p className="text-text-muted text-xs">
+                      Use the receipt number to reference this payment.
+                    </p>
+                  )}
 
-            <div className="mt-4 flex flex-wrap gap-2">
-              <Button type="submit" disabled={pending}>
-                {pending ? 'Enrolling…' : `Enrol and collect ${formatUgx(toUgx(total))}`}
-              </Button>
-              <Button
-                type="button"
-                variant="secondary"
-                disabled={pending}
-                onClick={() => {
-                  setConfirming(false);
-                }}
-              >
-                Change something
-              </Button>
-            </div>
-          </Card>
-        ) : null}
-      </form>
+                  {savingsBlockedReason !== null ? (
+                    <p className="text-text-muted text-xs">
+                      First savings deposit unavailable. {savingsBlockedReason}
+                    </p>
+                  ) : (
+                    <Field
+                      label="First savings deposit (optional)"
+                      name="initialDeposit"
+                      inputMode="numeric"
+                      autoComplete="off"
+                      placeholder="Enter amount (UGX)"
+                      value={depositText}
+                      onChange={(event) => setDepositText(event.target.value)}
+                      error={fieldError('initialDeposit')}
+                      hint={`Monthly savings minimum under the current policy: ${formatUgx(toUgx(monthlySavingsMinimum))}.`}
+                    />
+                  )}
+                  {parsedDeposit !== null && hasReference ? (
+                    <Field
+                      label="Transaction reference for the deposit"
+                      name="depositReference"
+                      autoComplete="off"
+                      autoCapitalize="characters"
+                      required
+                      value={depositReference}
+                      onChange={(event) => setDepositReference(event.target.value)}
+                      error={fieldError('depositReference')}
+                      hint="Enter the reference for the separate savings payment."
+                    />
+                  ) : null}
+                  <Field
+                    label="Note (optional)"
+                    name="notes"
+                    autoComplete="off"
+                    placeholder="Add a note about this enrolment"
+                    value={notes}
+                    onChange={(event) => setNotes(event.target.value)}
+                    error={fieldError('notes')}
+                  />
+                  <CollectionTotal
+                    registrationFee={registrationFee}
+                    deposit={parsedDeposit}
+                  />
+                </section>
+              </div>
+
+              {detailContent.accountNotice ??
+                (canCreateLogin ? (
+                  <OnlineAccountFields
+                    values={account}
+                    onChange={(changes) =>
+                      setAccount((current) => ({ ...current, ...changes }))
+                    }
+                    fieldError={fieldError}
+                    disabled={pending}
+                    fallbackPhone={clientPhone ?? undefined}
+                    description="Optional. An online account lets the member check their savings, loan repayments and membership details."
+                  />
+                ) : null)}
+              <div className="flex flex-wrap gap-2">
+                {result?.reviewRequired === true ? (
+                  <Button onClick={() => window.location.reload()}>
+                    Reload current policy
+                  </Button>
+                ) : (
+                  <Button type="submit" disabled={channel === undefined}>
+                    <ArrowRight aria-hidden="true" /> Continue
+                  </Button>
+                )}
+                <CancelLink href={selectionHref} />
+              </div>
+            </Card>
+          )}
+        </form>
+      )}
     </div>
+  );
+}
+
+function Summary({
+  icon: Icon,
+  label,
+  tone = 'blue',
+  children,
+}: {
+  readonly icon: LucideIcon;
+  readonly label: string;
+  readonly tone?: 'blue' | 'amber' | 'green';
+  readonly children: ReactNode;
+}) {
+  const iconTone = {
+    blue: 'bg-accent-surface text-accent',
+    amber: 'bg-warning-surface text-warning',
+    green: 'bg-success-surface text-success',
+  }[tone];
+  return (
+    <div className="border-border bg-surface flex min-w-0 items-center gap-3 rounded-lg border px-3 py-2.5 shadow-xs">
+      <span
+        className={`flex size-10 shrink-0 items-center justify-center rounded-lg ${iconTone}`}
+      >
+        <Icon aria-hidden="true" className="size-6" />
+      </span>
+      <dl className="min-w-0">
+        <dt className="text-text-muted text-xs font-medium">{label}</dt>
+        <dd className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-base leading-tight font-bold">
+          {children}
+        </dd>
+      </dl>
+    </div>
+  );
+}
+
+function CollectionTotal({
+  registrationFee,
+  deposit,
+}: {
+  readonly registrationFee: number;
+  readonly deposit: number | null;
+}) {
+  const total = registrationFee + (deposit ?? 0);
+  return (
+    <div className="border-warning/20 bg-warning-surface text-warning flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border px-3 py-2.5">
+      <Coins aria-hidden="true" className="size-5 shrink-0" />
+      <div className="min-w-0 grow">
+        <p className="text-text text-sm font-bold">Total to Collect</p>
+        <p className="text-text text-xs">
+          <Money amount={toUgx(registrationFee)} /> registration fee
+          {deposit === null ? null : (
+            <>
+              {' '}
+              + <Money amount={toUgx(deposit)} /> savings
+            </>
+          )}
+        </p>
+      </div>
+      <output aria-label="Total to collect" className="text-base font-bold tabular-nums">
+        {isUgxAmount(total) ? <Money amount={total} /> : 'Amount out of range'}
+      </output>
+    </div>
+  );
+}
+
+function CancelLink({ href }: { readonly href: string }) {
+  return (
+    <RowLink
+      href={href}
+      className="border-border-strong bg-surface hover:bg-surface-hover inline-flex min-h-11 items-center justify-center gap-2 rounded-md border px-4 text-sm font-medium md:min-h-9"
+    >
+      <X aria-hidden="true" className="size-4" /> Cancel
+    </RowLink>
   );
 }
 
@@ -650,12 +638,12 @@ function Confirm({
   children,
 }: {
   readonly label: string;
-  readonly children: React.ReactNode;
+  readonly children: ReactNode;
 }) {
   return (
     <div className="min-w-0">
-      <dt className="text-text-muted text-sm">{label}</dt>
-      <dd className="text-text break-words">{children}</dd>
+      <dt className="text-text-muted text-xs">{label}</dt>
+      <dd className="mt-0.5 text-sm font-medium wrap-anywhere">{children}</dd>
     </div>
   );
 }
