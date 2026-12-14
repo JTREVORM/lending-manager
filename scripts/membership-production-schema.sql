@@ -1,6 +1,12 @@
 begin read only;
 set local search_path = pg_catalog;
 
+\if :{?function_details}
+select p.proname, pg_get_function_identity_arguments(p.oid), md5(pg_get_functiondef(p.oid))
+from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+where n.nspname = 'public' and p.prokind in ('f', 'p', 'w')
+order by p.proname collate "C", pg_get_function_identity_arguments(p.oid) collate "C";
+\else
 with public_relations as (
   select c.*
   from pg_class c join pg_namespace n on n.oid = c.relnamespace
@@ -39,5 +45,6 @@ with public_relations as (
 )
 select kind, count(*), md5(string_agg(definition::text, E'\n' order by definition::text collate "C"))
 from objects group by kind order by kind;
+\endif
 
 commit;

@@ -47,7 +47,13 @@ local_db() { psql -h "$tmp" -U lending -d postgres -X -qAt -v ON_ERROR_STOP=1 "$
 
 local_db -f scripts/membership-production-schema.sql > "$tmp/expected-schema"
 live -f scripts/membership-production-schema.sql > "$tmp/live-schema"
-diff -u "$tmp/expected-schema" "$tmp/live-schema"
+if ! diff -u "$tmp/expected-schema" "$tmp/live-schema"; then
+  local_db -v function_details=on -f scripts/membership-production-schema.sql > "$tmp/expected-functions"
+  live -v function_details=on -f scripts/membership-production-schema.sql > "$tmp/live-functions"
+  diff -u --label 'Reconstructed functions' "$tmp/expected-functions" \
+    --label 'Production functions' "$tmp/live-functions" || true
+  exit 1
+fi
 echo 'All seven application schema fingerprints match.'
 
 if [ "$MEMBERSHIP_RELEASE_PHASE" = after ]; then

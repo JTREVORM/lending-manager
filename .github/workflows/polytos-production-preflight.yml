@@ -485,8 +485,9 @@ jobs:
         if: always() && (inputs.membership_release == 'before' || inputs.membership_release == 'after')
         run: |
           response=$(mktemp)
-          if curl -fsS --max-time 15 https://polytos-system.app/api/health -o "$response" \
-            && jq -e '{status,dataApi,environment,version} | select(.status != null and .dataApi != null)' "$response"; then
+          if curl -fsS --max-time 15 --write-out 'Health HTTP %{http_code}, content type %{content_type}\n' \
+            https://polytos-system.app/api/health -o "$response" \
+            && jq -e '{status,dataApi,environment,version} | select(.status != null and .dataApi != null)' "$response" 2>/dev/null; then
             curl -sS --max-time 15 -o /dev/null --write-out 'Enrolment route HTTP %{http_code}\n' \
               https://polytos-system.app/membership/enrol || true
           else
