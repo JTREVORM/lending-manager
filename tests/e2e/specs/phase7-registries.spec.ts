@@ -57,14 +57,28 @@ test.describe('§10 — the cash position reports what is registered', () => {
     await expectNoErrorBoundary(page);
     await expect(page.getByRole('heading', { name: /cash position/i })).toBeVisible();
 
-    // What the database says the screen should show: every active kind, plus
-    // any retired kind still holding a balance. That second clause is §8 —
-    // a kind taken out of service does not take its money with it.
+    // What the database says the screen should show: every kind that can be
+    // spent at the counter, whether or not it holds anything, plus any other
+    // kind that is holding money. The second clause is §8 — a kind taken out
+    // of service does not take its money with it — and the first is why a
+    // till kind keeps its zero, so the cards read the same every day.
+    //
+    // This read was `where k.is_active or coalesce(p.balance, 0) <> 0`, which
+    // asserted a card for every *active* kind. That is a different claim, and
+    // it is wrong about one case the screen decides deliberately: a kind that
+    // is registered and active but cannot be spent at the counter and holds
+    // nothing is left out, so that a business running no agency services does
+    // not see an empty "Agency electronic float" card beside its till. The
+    // disagreement only surfaced when a seed left `in_transit` at zero —
+    // otherwise every kind held something and both readings agreed — which is
+    // why a test asserting the wrong rule stayed green. The rule is the one
+    // `components/finance/cash-position.tsx` documents; this now reads it
+    // from the register instead of restating a stricter one.
     const expected = await queryHarness<{ name: string }>(
       `select distinct k.name
          from public.cash_account_kinds k
-         left join public.branch_cash_position p on p.cash_kind = k.code
-        where k.is_active or coalesce(p.balance, 0) <> 0`,
+         join public.branch_cash_position p on p.cash_kind = k.code
+        where p.spendable_at_counter or coalesce(p.balance, 0) <> 0`,
     );
     expect(expected.length, 'no cash kinds are registered').toBeGreaterThan(0);
 
