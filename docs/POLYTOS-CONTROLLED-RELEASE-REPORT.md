@@ -1,16 +1,23 @@
 # The controlled release of the loan-correction work: where it stands
 
 **Branch** `claude/cool-newton-iehrad` · **Merge base** `origin/main` at `47e1122`
-**Production project** `lbmgfummtfqivjrjdcbx` · **Date** 13 December 2026
+**Production project** `lbmgfummtfqivjrjdcbx` · **Dated** 13 December 2026,
+**revised** 14 December 2026
 
-This records the release rehearsal asked for: the route-map defect, the sync with
-main, the bundle budget, the mandatory checks, the migration rehearsal against
-the live schema, and the recovery position.
+This records the release preparation: the route-map defect, the sync with main,
+the bundle budget, the mandatory checks, the money arithmetic findings, the
+migration rehearsal against the live schema, the two pull requests' version
+collision, and the recovery position.
 
-**It stops short of applying the migrations and merging into main.** Two
-mandatory items are failing, and the instruction was to stop if one did. Both
-are set out below, each with what it would take to clear it. Nothing has been
-written to production; nothing has been merged.
+**It stops short of applying the migrations and merging into main**, on one
+requirement: no stored backup of the production database exists, because the
+three backup secrets are not configured and cannot be set from here. The backup
+pipeline itself is now verified end to end against live production data. Every
+other requirement is met.
+
+Nothing has been written to production. Nothing has been merged. No customer
+record has been changed, no client identity merged, no historical transaction
+posted, and the agreed-total tolerance is still zero.
 
 ---
 
@@ -239,68 +246,131 @@ Setting them and dispatching once gives a real, verified recovery point; the
 Supabase free plan provides neither automated backup nor PITR, so this workflow
 is the whole of it.
 
-## 7. The money audit (R4) — **FAILING**
+## 7. The money audit (R4) — resolved
 
-`npm run audit:money` reports ten findings, all in two of the six migrations.
-None of the ten computes an amount: four are a month count and three rates in
-`20261213000500`, and six are pg_trgm name-similarity scores in
-`20261213000600`.
+`npm run audit:money` reported ten findings, all in two of the six migrations,
+and none of the ten computed an amount. They are now recorded as acknowledged
+exceptions, one entry each with its reason, in the register in
+`scripts/audit-financial-arithmetic.mjs`. That register is a reviewed-exception
+list rather than a bypass: an entry clears a finding only while the offending
+*line* still contains the recorded snippet, and a snippet that goes stale fails
+the audit. Nothing was removed from it and no pattern was loosened.
 
-The gate's designed way to record that is an entry in its `ACKNOWLEDGED`
-register, which clears a finding only when the offending *line* contains the
-recorded snippet, and which fails the audit if a snippet goes stale. Two of the
-four snippets in `20261213000500` are **already in that register**, against the
-predecessor migration whose logic it restates; the register keys on the file
-path, so the new file needs its own entries.
+Finding out whether the ten were safe turned up an eleventh the audit could
+never have reported. The comment filter skipped any line beginning with `*`, on
+the assumption that it was a JSDoc continuation; a multi-line SQL expression
+continued onto its own multiplication operator looks exactly the same. So in
 
-I have not made that edit. It is a change to a financial safety gate, this
-session's own permission guard refused it when I tried, and it is the owner's
-call rather than mine. The ten entries I would add, with the reason for each,
-are written out in full at
-`/tmp/claude-0/s/067754941958/scratchpad/proposed-money-audit-exemptions.md`.
+```sql
+v_ceiling_interest := pg_catalog.round(
+  p_principal::numeric * v_product.max_interest_rate_bps::numeric
+    * v_ceiling_days::numeric / 300000::numeric
+)::bigint;
+```
 
-Two things I deliberately did not do. I did not write `cast(0.45 as real)`,
-which the gate's pattern does not match — that is routing around a control
-rather than recording an exception. And I did not convert the interest ceiling
-to integer arithmetic: at the top of the permitted range the product of a
-shilling figure and a basis-point figure overflows a `bigint`, which is the
-reason the `numeric` cast is there in the first place.
+the first line was read and the second skipped — a numeric cast and a
+decimal-literal division, in the interest ceiling of all places. The filter now
+tracks whether it is inside a `/* ... */` block. Measured across the whole
+repository, four lines had been hidden by the old rule: three genuine prose
+inside `/** ... */`, and that one. Confirmed by injecting
+`1000::numeric * 0.15` as a star-continuation line and watching both halves get
+reported, then removing it.
 
-## 8. Not done, and why
+So the eleven entries are: in `20261213000500`, a count of months, the agreed
+flat charge expressed as a rate, that rate per month, and the interest ceiling
+on its two lines; in `20261213000600`, six pg_trgm similarity scores that only
+order the duplicate candidates a counter is shown. The first two of the
+`20261213000500` entries are word for word the ones the register already holds
+against `20261209000400`, whose logic this migration restates — the register
+keys on file path, so a restated file cannot inherit them.
+
+The ceiling is the only amount among the eleven, and its casts are there
+*because* it is one: a shilling principal times a basis-point rate times a day
+count overflows a `bigint` well inside `MAX_UGX_AMOUNT`, and `numeric` is the
+only exact type wide enough. There is one division, last, and the result is
+rounded straight back to `bigint`. Integer arithmetic would be exact for
+ordinary figures and would wrap at the top of the permitted range, and a ceiling
+that wraps admits a price it should refuse.
+
+Two things deliberately not done. `cast(0.45 as real)` would pass the gate's
+regex unread; that is evading a control, not recording an exception. And the
+interest ceiling was not rewritten in integer arithmetic, for the overflow
+reason above.
+
+The audit now reports: **321 financial files scanned, no hazard found; all five
+engines reach only integer/BigInt money helpers; 23 acknowledged non-money
+exemptions, each verified present; scanner verified against a positive
+control.**
+
+## 8. The pull-request collision (R2, revisited)
+
+`origin/main` is still `47e1122` and still the merge base, so there remains
+nothing to synchronise. The two open pull requests are a different matter, and
+they are now investigated rather than merely flagged:
+`POLYTOS-PR47-PR48-MIGRATION-COMPATIBILITY.md` holds the proof of the version
+collision, the exact rename each file needs, a four-way rehearsal of both pull
+requests' migrations on top of this release's six, and the finding that #48's
+migration is functionally a subset of #47's first one. Neither was merged,
+changed or pushed.
+
+## 9. Where it stands
 
 | Asked for | Status |
 |---|---|
 | Fix and test the route-map defect | done |
-| Sync with main, coordinate migration versions | done; the PR 47/48 collision is §2 |
+| Resolve the money arithmetic findings | done — §7 |
+| Minor code, testing, security and performance defects | done — §7, §10 |
+| Investigate the PR 47/48 collision, prepare corrections | done — §8 |
+| Sync with main, verify against concurrent Codex work | done; main unmoved, both PRs rehearsed |
 | Document the bundle raise, verify no regression | done |
-| Run all mandatory CI checks | 15 of 16 pass; `audit:money` fails |
-| Rehearse the six against the production schema | done, exact fingerprint match |
-| Confirm migration compatibility | confirmed |
-| Confirm database recovery readiness | **fails: the pipeline is now proven, but nothing is stored** |
-| Apply the migrations, merge into main | **not done — two mandatory gates are red** |
-| Verify production, reconcile the book | not reached |
+| Backup and recovery preparation | pipeline verified; **nothing stored — needs three secrets** |
+| Run all mandatory CI checks | all pass locally; CI pending the push |
+| Final migration rehearsal | done — identical fingerprints, §5 |
+| Apply the migrations, merge, deploy | **not done — no stored backup exists** |
 
-The four live loans are uncorrected, the two duplicate client files are
-unmerged, no historical transaction has been posted, and the agreed-total
-tolerance is still zero. Nothing in this release changes any of that; the
-workflows for them exist and sit unused until they are authorised separately.
+The four live loans are uncorrected, the two duplicate client files unmerged, no
+historical transaction posted, and the agreed-total tolerance still zero.
 
-## 9. What would clear the two
+## 10. Three checks that had never actually run
 
-1. **Recovery.** Set `POLYTOS_BACKUP_PASSPHRASE`, `POLYTOS_BACKUP_REPO` and
-   `POLYTOS_BACKUP_REPO_TOKEN` in the repository's Actions secrets, then dispatch
-   the backup workflow once. The restore test now passes, so that one run gives a
-   verified recovery point before anything is applied. Uncommenting the two
-   schedule lines keeps it under 24 hours from then on.
-2. **The money audit.** Approve the ten register entries in the file named in
-   §7, or say which of the ten you would rather see rewritten in integer
-   arithmetic instead.
+Found while rehearsing the release machinery, and worth separating from the
+release itself, because each was a check reporting success without performing
+its work.
 
-With both cleared, applying the six and merging is the sequence already
-rehearsed: back up, apply with `confirm_project_ref=lbmgfummtfqivjrjdcbx`,
-compare the staff digest and the row counts, then merge — which is what triggers
-the client's automatic Vercel deployment, so the database must lead the code by
-design and not by accident.
+* **P4 counted `public.capital_contributions`**, which is not the name of
+  anything — the capital register is `capital_fundings`. The loop printed
+  "_no such relation_" and carried on, so the one table holding the owners'
+  money was the one table the check never counted. P6 did the same with
+  `agency_providers`, which is `agency_service_providers`.
+* **P4's double-entry check was guarded by `to_regclass('public.unbalanced_entries')`.**
+  No such view exists on production or in any migration, so the guard always
+  failed and the section fell through to "does not exist" every time. The check
+  that asks whether the book balances before anybody migrates it had never once
+  been performed. `PRODUCTION-PREFLIGHT.md` noticed the same thing about its own
+  copy on 8 December and corrected it; the workflow was left behind. It now runs
+  that corrected query.
+* **The stopping conditions only wrote `::error::`.** An annotation colours a
+  line in the log; it does not fail a job, and that step runs without `-e`. A
+  preflight that found the book out of balance, or a constraint that would
+  abort, still reported success. There is now a verdict step that exits
+  non-zero on either.
 
-**GO/NO-GO: NO-GO**, on recovery readiness and on the money audit. Everything
-else is ready and rehearsed.
+Read against the live catalogue before changing anything, and the answer the
+dead check should have been giving all along: **98 journal entries, none
+unbalanced, no entry without lines, debits and credits both 17,725,323.**
+Production's book balances.
+
+## 11. What is still required from the business
+
+1. **The three backup secrets** — `POLYTOS_BACKUP_PASSPHRASE`,
+   `POLYTOS_BACKUP_REPO`, `POLYTOS_BACKUP_REPO_TOKEN`. Setup instructions are in
+   `POLYTOS-DISASTER-RECOVERY.md`; they were already correct and are unchanged.
+   One dispatch after that produces a verified recovery point, and the release
+   can proceed.
+2. **Which of PR #47 and PR #48 to keep**, per §8. Not needed for this release.
+3. **The funding question**, unchanged and still open: whether the four December
+   payouts left a till this system tracks or came from pre-system float, worth
+   roughly UGX 1.16m. Both paths are implemented and neither is applied.
+
+**GO/NO-GO: NO-GO**, on the stored backup alone. Every other requirement is
+met. The branch is otherwise ready to release.
