@@ -578,7 +578,8 @@ test.describe('supporting documents on a loan application', () => {
   const loanId = fixtures.loans.draft;
 
   test('files a supporting document and records its metadata', async ({ page }) => {
-    await page.goto(`/loans/${loanId}/application`);
+    const application = `/loans/${loanId}/application`;
+    await page.goto(application);
     await expectNoErrorBoundary(page);
 
     const before = await storedUnder(`loans/${loanId}/`);
@@ -601,7 +602,22 @@ test.describe('supporting documents on a loan application', () => {
     await page
       .locator('#loan-document-file')
       .setInputFiles(upload('support.pdf', 'application/pdf', syntheticPdf()));
-    await page.getByRole('button', { name: /File this document/i }).click();
+
+    // The Storage upload and the workbench refresh run through a streaming
+    // server action. Start the UI assertion once that response has completed.
+    const [filed] = await Promise.all([
+      page.waitForResponse((response) => {
+        const request = response.request();
+        return (
+          new URL(response.url()).pathname === application &&
+          request.method() === 'POST' &&
+          request.headers()['next-action'] !== undefined
+        );
+      }),
+      page.getByRole('button', { name: /File this document/i }).click(),
+    ]);
+    expect(filed.ok(), 'the filing server action must return successfully').toBe(true);
+    expect(await filed.finished(), 'the filing response must finish').toBeNull();
 
     await expect(page.getByText(description)).toBeVisible();
 
