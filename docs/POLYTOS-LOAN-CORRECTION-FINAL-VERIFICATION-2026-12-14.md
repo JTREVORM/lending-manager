@@ -12,7 +12,7 @@ in the evidence is invented.
 | | |
 |---|---|
 | Branch | `claude/peaceful-ride-eue2ak` |
-| Head | `7143bab` |
+| Head | `e6b9602` |
 | Baseline | `main` at `4ac7099` — already contained in this branch; nothing to merge |
 | Production schema | `20261213000600`, identical to `main`; this release's migration is not applied |
 | New migration | `20261214000100_a_withdrawn_record_is_not_the_live_one.sql` |
@@ -108,6 +108,24 @@ as any test knew** — `94fb06e`. The database refuses a Manager each act. No
 test asserted the other half. Three routes are now followed as a Manager and
 as a Secretary/Treasurer and must land on `/no-access`, and the loan screen is
 read for correction controls that should not be there.
+
+**My own regression test corrupted the seed for every suite after it** —
+`e6b9602`, found by GitHub CI and not by any local run. The new
+`draft-recovery.write.spec.ts` set the seeded draft borrower's status itself
+and put it back afterwards as `active` — but the seed makes that borrower
+**blacklisted** on purpose, which is why the refusal was reachable at all. So
+the file raced every spec that reads the same draft in a parallel worker, and
+left the seed permanently wrong for each project that ran after it. CI showed
+12 failures: the application workbench failed identically on desktop, tablet
+and mobile because the borrower it needs to be flagged was no longer flagged,
+and the desktop write chain failed behind a 60-second timeout of its own.
+
+The condition is in the seed, so the file now reads it instead of creating it,
+and states the precondition explicitly so it cannot go quietly vacuous if the
+seed ever changes. Its only write is the draft's own notes, through the form
+under test. Nothing in the product was wrong; the test was. This is also the
+case for running the whole suite in one pass rather than a project at a time:
+only the full run, in CI's order, exposed it.
 
 **My own weak assertion, caught before it was trusted.** The "offered no way
 in" test passed against a 404 — which offers nobody a correction link either.
@@ -234,10 +252,23 @@ full financial fixed point on runs 2 and 3.
 | `npm run test:db` | see below |
 | `node scripts/verify-membership-upgrade.mjs` | verified |
 | `bash scripts/certify-financial-book.sh` | 47 identities, 0 fail |
-| Browser — desktop | 925 passed, 60 skipped, 0 failed |
+| Browser — desktop, on the final tree | 933 passed, 60 skipped, 0 failed (25.8 min) |
 | Browser — tablet + mobile | 706 passed, 30 skipped, 0 failed |
 
 ### GitHub CI
+
+Run `49357643855`, on `e6b9602` — every mandatory job green:
+
+| Job | Result |
+|---|---|
+| checks, unit/integration, build | success |
+| database (real PostgreSQL) | success |
+| browser E2E (production build, fresh seed) — desktop, tablet and mobile in one pass | success |
+| security release rehearsal (PostgreSQL 17, real Auth) | success |
+
+The run before it, on `8caeca7`, had the same three jobs green and the browser
+job red on the seed corruption described in §4. That is the only browser
+failure this release produced, and it is fixed.
 
 The one gate that cannot run in this container is
 `scripts/rehearse-security-release.mjs`, which asserts PostgreSQL 17; this
@@ -272,6 +303,8 @@ that job is the evidence — it is the same job the branch requires.
 | `8c81c83` | A till kind keeps its zero, an agency kind holding nothing does not |
 | `94fb06e` | A Manager is not offered the four acts either |
 | `7143bab` | The draft defect is fixed, and the book says so in 47 identities |
+| `8caeca7` | The consolidated final verification, and a GO on four conditions |
+| `e6b9602` | The draft-recovery test reads the seed instead of rewriting it |
 
 Earlier in the release: `b6ede51` (the reconciliation report), `4c47ced` (the
 migration, the four workflows and the screens that withdraw a record).
