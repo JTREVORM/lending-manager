@@ -107,7 +107,7 @@ describeBundle('the browser bundle', () => {
     ).toBeLessThanOrEqual(120);
   });
 
-  it('keeps every chunk the application has under 850 KB gzipped in total', () => {
+  it('keeps every chunk the application has under 880 KB gzipped in total', () => {
     // The sum of every chunk, which is the ceiling on what the application
     // could *ever* ask a phone to download across a whole session. It was
     // 410 KB over forty chunks when this was written, and 506 KB over
@@ -699,11 +699,47 @@ describeBundle('the browser bundle', () => {
     //     unchanged. A total raised without the screen that grew measured
     //     under a per-page budget would be a total raised on trust.
     //
-    // Raised, not removed. 850 is 6 KB of headroom over what this branch
+    // ## 850 → 880, for the four Owner-only correction workflows
+    //
+    // Measured the way the raise above was, on one tree, by building twice:
+    // the three new route folders moved aside, then put back.
+    //
+    //     without `/loans/existing`, `/loans/{id}/correct`,
+    //     `/clients/duplicates`   846 KB over 132 chunks
+    //     with them               874 KB over 135 chunks
+    //
+    // Twenty-eight kilobytes for three screens, and the same arguments:
+    //
+    //   - **No new dependency.** `package.json` and `package-lock.json` are
+    //     byte-for-byte `origin/main`'s, and the largest chunk is 71.5 KB
+    //     against the 120 KB ceiling above — the same figure the previous
+    //     raise recorded, to a tenth of a kilobyte. That assertion is what
+    //     catches a library arriving, and it has not moved.
+    //   - **One component, two routes.** `components/corrections/agreement-form.tsx`
+    //     is the weight: a controlled money form, a repeating collections
+    //     editor and a live schedule preview. Registering an existing
+    //     agreement and correcting a misstated one are the same act with a
+    //     predecessor attached, so they share it rather than carrying two
+    //     copies of the same arithmetic.
+    //   - **The rest of the work ships nothing.** The restatement, the
+    //     take-on and the merge are database functions behind Server
+    //     Actions. The withdrawal banners, the correction history, the
+    //     registered-agreement list and every read path this phase changed
+    //     are Server Components. The reporting fix — the larger half of the
+    //     change — is a migration and adds no byte to the browser.
+    //   - **The new route is budgeted.** `/loans/existing` joins the
+    //     per-page ceilings in `tests/e2e/specs/performance.spec.ts`. It
+    //     carries the form that is the whole of this raise, so it is where
+    //     the raise is measured rather than taken on trust.
+    //
+    // The headroom left is 6 KB, which is for the next small thing and not
+    // for the next phase.
+    //
+    // Raised, not removed. 880 is 6 KB of headroom over what this branch
     // measures, so the next careless import still fails here.
     const total = chunks.reduce((sum, path) => sum + gzippedSize(path), 0);
 
-    expect(Math.round(total / 1024)).toBeLessThanOrEqual(850);
+    expect(Math.round(total / 1024)).toBeLessThanOrEqual(880);
   });
 
   it('emits no source map for the browser', () => {

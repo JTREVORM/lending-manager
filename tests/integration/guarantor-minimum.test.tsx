@@ -77,6 +77,7 @@ describe('the borrower picker', () => {
     label: 'CL26001 — Nakato Beatrice',
     hasActiveLoan: false,
     profileIncomplete: false,
+    status: null,
   };
 
   it('leaves a borrower who can take a loan unmarked', () => {
@@ -101,5 +102,20 @@ describe('the borrower picker', () => {
     expect(
       clientPickerLabel({ ...CLIENT, hasActiveLoan: true, profileIncomplete: true }),
     ).toBe('CL26001 — Nakato Beatrice — has an active loan, profile incomplete');
+  });
+
+  it('says a borrower is not active, and says it first', () => {
+    // A draft's own borrower is carried into the picker whatever their
+    // status, because a picker with nothing selected submits nothing and the
+    // draft could then not be saved at all. The status leads the line: it is
+    // the reason the application will go no further, and the other two
+    // markers are secondary to it.
+    expect(clientPickerLabel({ ...CLIENT, status: 'blacklisted' })).toBe(
+      'CL26001 — Nakato Beatrice — blacklisted',
+    );
+
+    expect(
+      clientPickerLabel({ ...CLIENT, status: 'suspended', hasActiveLoan: true }),
+    ).toBe('CL26001 — Nakato Beatrice — suspended, has an active loan');
   });
 });

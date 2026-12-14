@@ -197,8 +197,20 @@ export const agreedTotalRepaymentSchema = z
  * other route, which is a backstop rather than a path this form uses.
  */
 export const createLoanSchema = z.object({
-  clientId: uuidSchema,
-  loanProductId: uuidSchema,
+  // Not the bare `uuidSchema`: a `select` with nothing selected submits no
+  // entry at all, so `formData.get('clientId')` is null rather than '', and
+  // `z.string()` then answers "Invalid input: expected string, received
+  // null" — a sentence that names no field and tells a loan officer nothing.
+  // A draft whose borrower had since been blacklisted hit exactly that and
+  // could not be saved. The picker now always carries the loan's own
+  // borrower (`LoanFormDataOptions`), and this says something a person can
+  // act on if a control ever goes missing again.
+  clientId: z
+    .string({ error: 'Choose the borrower.' })
+    .uuid('Must be a valid identifier.'),
+  loanProductId: z
+    .string({ error: 'Choose the loan product.' })
+    .uuid('Must be a valid identifier.'),
   principalAmount: loanPrincipalSchema,
   loanTermMonths: loanTermSchema,
   repaymentFrequency: repaymentFrequencySchema,

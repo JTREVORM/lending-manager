@@ -37,7 +37,12 @@ export default async function EditLoanPage({
     redirect(`${ROUTES.loans}/${loanId}`);
   }
 
-  const data = await loadLoanFormData();
+  // The draft's own borrower is named, so the picker carries them whatever
+  // their status. Without this a draft whose borrower was later deactivated,
+  // suspended or blacklisted could not be saved at all: the picker had
+  // nothing selected, the browser submitted no borrower, and the action
+  // refused with "Invalid input: expected string, received null".
+  const data = await loadLoanFormData({ includeClientId: loan.clientId });
 
   return (
     <div className="min-w-0 space-y-6">

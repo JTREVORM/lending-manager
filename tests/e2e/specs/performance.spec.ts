@@ -156,6 +156,18 @@ const PAGES = [
   // existing route and ships no JavaScript, so budgeting that route would be
   // measuring the shell.
   '/clients/new',
+  // The December 2026 correction workflows, for the same reason as every
+  // entry above: this round raised the bundle-total ceiling from 850 to 880,
+  // and a total raised without the screen that grew measured under a
+  // per-page budget would be a total raised on trust.
+  //
+  // `/loans/existing` carries `AgreementForm`, which is the whole of that
+  // raise: a controlled money form, a repeating collections editor and a
+  // live schedule preview. `/loans/{id}/correct` renders the same component
+  // with a predecessor attached, so budgeting it as well would weigh the
+  // same bytes twice; `/clients/duplicates` is a Server Component register
+  // with one small client worklist on top.
+  '/loans/existing',
 ] as const;
 
 interface PageCost {

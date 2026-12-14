@@ -63,13 +63,38 @@ const FALLBACK_SETTINGS: LoanFormSettings = {
   agreedTotalToleranceUgx: 0,
 };
 
-export async function loadLoanFormData(): Promise<LoanFormData> {
+/**
+ * Who else must appear in the borrower picker, whatever their status.
+ *
+ * The picker lists active clients, because only an active client may take a
+ * *new* loan. An existing draft is a different question: its borrower was
+ * chosen when the draft was started and may since have been deactivated,
+ * suspended or blacklisted. Leaving them out does not prevent anything — the
+ * eligibility rules are enforced at submission, approval and disbursement —
+ * it only makes the draft unsavable, because a `select` with nothing selected
+ * submits no value at all and the action then refuses an absent borrower.
+ *
+ * That was a real defect: the seeded draft belongs to a blacklisted borrower,
+ * and pressing **Save draft** on it answered "Invalid input: expected string,
+ * received null". An officer could neither correct the draft nor cancel it
+ * from the form. So an edit screen names the loan's own client here, and the
+ * picker carries them with their status shown.
+ */
+export interface LoanFormDataOptions {
+  /** The client this form is already about, if it is editing a draft. */
+  readonly includeClientId?: string;
+}
+
+export async function loadLoanFormData(
+  options: LoanFormDataOptions = {},
+): Promise<LoanFormData> {
   const supabase = await createSupabaseServerClient();
 
   const [
     settingsResult,
     frequenciesResult,
     clientsResult,
+    currentClientResult,
     activeLoansResult,
     productsResult,
   ] = await Promise.all([
@@ -93,6 +118,15 @@ export async function loadLoanFormData(): Promise<LoanFormData> {
       .eq('status', 'active')
       .order('full_name', { ascending: true })
       .limit(500),
+    // The loan's own borrower, read whatever their status and whether or not
+    // the 500 above reached them. One row, by id. See `LoanFormDataOptions`.
+    options.includeClientId === undefined
+      ? Promise.resolve({ data: null, error: null })
+      : supabase
+          .from('clients')
+          .select('id, full_name, client_number, profile_incomplete, status')
+          .eq('id', options.includeClientId)
+          .maybeSingle(),
     supabase.from('loans').select('client_id').eq('status', 'active'),
     supabase
       .from('loan_product_catalogue')
@@ -130,6 +164,14 @@ export async function loadLoanFormData(): Promise<LoanFormData> {
   const withActiveLoan = new Set(
     (activeLoansResult.data ?? []).map((loan) => loan.client_id),
   );
+
+  if (currentClientResult.error !== null) {
+    logger.warn('The loan’s own borrower could not be read for the form.', {
+      code: currentClientResult.error.code,
+    });
+  }
+
+  const currentClient = currentClientResult.data;
 
   if (productsResult.error !== null) {
     logger.error('The loan products could not be read for the loan form.', {
@@ -170,14 +212,49 @@ export async function loadLoanFormData(): Promise<LoanFormData> {
       cadenceKind: frequency.cadence_kind,
       monthAnchor: frequency.month_anchor,
     })),
-    clients: (clientsResult.data ?? []).map((client) => ({
-      id: client.id,
-      label: `${client.full_name} (${client.client_number})`,
-      // Flagged rather than filtered out, so a staff member looking for
-      // somebody is told why they cannot be chosen instead of finding them
-      // mysteriously absent.
-      hasActiveLoan: withActiveLoan.has(client.id),
-      profileIncomplete: client.profile_incomplete === true,
-    })),
+    clients: toClientOptions(clientsResult.data ?? [], currentClient, withActiveLoan),
   };
+}
+
+interface ClientRow {
+  readonly id: string;
+  readonly full_name: string;
+  readonly client_number: string;
+  readonly profile_incomplete: boolean | null;
+  readonly status?: string | null;
+}
+
+/**
+ * The picker's options, with the loan's own borrower guaranteed present.
+ *
+ * `current` is appended rather than merged in place when it is missing, and
+ * the list is re-sorted by name so it does not arrive at the bottom. A client
+ * who is already in the list is left exactly as they were: the status suffix
+ * is for the borrower who would otherwise not be offered at all.
+ */
+function toClientOptions(
+  rows: readonly ClientRow[],
+  current: ClientRow | null,
+  withActiveLoan: ReadonlySet<string>,
+): readonly ClientOption[] {
+  const all =
+    current === null || rows.some((row) => row.id === current.id)
+      ? rows
+      : [...rows, current].sort((left, right) =>
+          left.full_name.localeCompare(right.full_name),
+        );
+
+  return all.map((client) => ({
+    id: client.id,
+    label: `${client.full_name} (${client.client_number})`,
+    // Flagged rather than filtered out, so a staff member looking for
+    // somebody is told why they cannot be chosen instead of finding them
+    // mysteriously absent.
+    hasActiveLoan: withActiveLoan.has(client.id),
+    profileIncomplete: client.profile_incomplete === true,
+    status:
+      client.status === undefined || client.status === null || client.status === 'active'
+        ? null
+        : client.status,
+  }));
 }

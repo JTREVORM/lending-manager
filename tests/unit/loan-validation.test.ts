@@ -170,6 +170,39 @@ describe('starting a loan', () => {
     expect(parsed.success, field).toBe(false);
   });
 
+  it.each([
+    ['clientId', 'Choose the borrower.'],
+    ['loanProductId', 'Choose the loan product.'],
+  ])('says what is missing when the %s control submits nothing', (field, message) => {
+    // A `select` with no option selected submits no entry at all, so
+    // `formData.get(...)` is null rather than ''. Under a bare `z.string()`
+    // that answered "Invalid input: expected string, received null", which
+    // names no field and tells a loan officer nothing — and it was not
+    // hypothetical: a draft whose borrower had since been blacklisted fell
+    // out of the active-clients picker, so nothing was selected and the
+    // draft could not be saved or cancelled from the form at all.
+    const parsed = createLoanSchema.safeParse({ ...VALID_LOAN, [field]: null });
+
+    expect(parsed.success, field).toBe(false);
+    if (!parsed.success) {
+      const issues = parsed.error.issues.map((issue) => issue.message);
+      expect(issues, field).toContain(message);
+      expect(issues.join(' '), field).not.toMatch(/expected string, received/i);
+    }
+  });
+
+  it('says the same when the control is absent entirely', () => {
+    const { clientId: _omitted, ...withoutBorrower } = VALID_LOAN;
+    const parsed = createLoanSchema.safeParse(withoutBorrower);
+
+    expect(parsed.success).toBe(false);
+    if (!parsed.success) {
+      expect(parsed.error.issues.map((issue) => issue.message)).toContain(
+        'Choose the borrower.',
+      );
+    }
+  });
+
   it('treats the proposed rate as optional, meaning the product\u2019s own', () => {
     // Blank is not "zero per cent": it is "whatever this product charges",
     // which `approve_loan` resolves from the product at the moment of the

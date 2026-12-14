@@ -91,6 +91,7 @@ export function effectiveMinGuarantors(
  */
 export function clientPickerLabel(client: ClientOption): string {
   const reasons = [
+    client.status ?? '',
     client.hasActiveLoan ? 'has an active loan' : '',
     client.profileIncomplete ? 'profile incomplete' : '',
   ].filter((reason) => reason !== '');
@@ -157,6 +158,19 @@ export interface ClientOption {
    * they cannot be chosen, not to find them mysteriously absent.
    */
   readonly profileIncomplete: boolean;
+  /**
+   * The borrower's own status, where it is not `active`.
+   *
+   * Only an active client may take a *new* loan, so the picker lists active
+   * clients and this is null for every one of them. An existing draft is a
+   * different question: its borrower was chosen when the draft was started
+   * and may since have been deactivated, suspended or blacklisted. That
+   * borrower is carried into the picker anyway — see `LoanFormDataOptions` —
+   * because a `select` with nothing selected submits no value, which made
+   * the draft unsavable and unrecoverable. The status is shown beside the
+   * name so the officer knows why the application will not go further.
+   */
+  readonly status: string | null;
 }
 
 export interface FrequencyOption {
