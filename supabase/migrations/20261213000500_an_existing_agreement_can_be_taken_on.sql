@@ -791,15 +791,17 @@ begin
   -- business's own margin on a new loan, which this is not.
   v_monthly_bps := pg_catalog.round(v_rate_bps::numeric / v_term::numeric)::integer;
 
-  -- The comparison is on the money, for the reason the header gives: a flat
-  -- charge turned into a monthly rate carries rounding, and the control must
-  -- not be defeated by it in either direction.
-  -- The collection span in months, never less than the product's minimum
-  -- term of one. See the header: the integer term is a step, and a step is
-  -- not a control.
-  -- The collection span, floored at the product's minimum term of one month.
+  -- The comparison is on the money, not on the monthly rate: a flat charge
+  -- turned into a rate carries rounding, and the control must not be defeated
+  -- by it in either direction.
+  --
+  -- The span is in collection days, floored at the thirty that make the
+  -- product's minimum term of one month. Months would be a step, and a step is
+  -- not a control: at thirty-one collections an integer month count doubles the
+  -- interest the ceiling permits.
+  --
   -- `greatest` is a syntactic construct rather than a schema-qualified
-  -- function, so it takes no `pg_catalog.` prefix, and is safe under
+  -- function, so it takes no `pg_catalog.` prefix and is safe under
   -- `search_path = ''` for the same reason.
   v_ceiling_days := greatest(30, v_count);
 
