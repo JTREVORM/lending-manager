@@ -269,6 +269,18 @@ export async function deleteTestUsers(): Promise<void> {
       table: 'membership_terms_acceptances',
       trigger: 'membership_terms_acceptances_no_delete',
     },
+    // Direct membership registration. The carried-over fee record is
+    // append-only and holds its membership, client and branch with RESTRICT,
+    // for the reason the legacy register does: it is evidence. The same
+    // owner-level exemption clears it for a teardown.
+    {
+      table: 'membership_fee_carryovers',
+      trigger: 'membership_fee_carryovers_no_delete',
+    },
+    {
+      table: 'membership_fee_carryovers',
+      trigger: 'audit_membership_fee_carryover',
+    },
     { table: 'memberships', trigger: 'memberships_no_delete' },
     { table: 'memberships', trigger: 'memberships_guard_transition' },
     { table: 'memberships', trigger: 'audit_membership_change' },
@@ -516,6 +528,7 @@ export async function deleteTestUsers(): Promise<void> {
     // Polytos Phase 2. A verified acceptance names the challenge that proved
     // it, so the challenge outlives the acceptance and goes after it.
     await query(`delete from public.membership_consent_challenges`);
+    await query(`delete from public.membership_fee_carryovers`);
     await query(`delete from public.memberships`);
 
     // Phase 3 rows, innermost first. `client_remarks.created_by` is

@@ -6,6 +6,7 @@ import { notFound } from 'next/navigation';
 import { MembershipBenefitsPanel } from '@/components/benefits/membership-benefits-panel';
 import { MemberLoanEligibilityPanel } from '@/components/member-loans/eligibility-panel';
 import { MembershipCardPanel } from '@/components/membership/membership-card-panel';
+import { MembershipCarryOverPanel } from '@/components/membership/carry-over-panel';
 import { MembershipHistory } from '@/components/membership/membership-history';
 import { MembershipMoneyPanel } from '@/components/membership/membership-money-panel';
 import { MembershipPolicyPanel } from '@/components/membership/membership-policy-panel';
@@ -16,6 +17,7 @@ import { DateValue, PhoneValue } from '@/components/ui/data-value';
 import { PageHeader } from '@/components/ui/page-header';
 import { SectionTabs } from '@/components/ui/section-tabs';
 import { ROUTES } from '@/config/app';
+import { mintRegistrationKey } from '@/lib/membership/direct-actions';
 import { contextCan } from '@/lib/auth/context';
 import { guardPermission } from '@/lib/auth/guard';
 import { getPaymentChannels } from '@/lib/data/finance';
@@ -30,6 +32,7 @@ import {
   listMembershipHistory,
 } from '@/lib/data/membership';
 import {
+  getMembershipFeeCarryOver,
   getMembershipFeeReceipt,
   getSavingsAccountForMembership,
   listMembershipCards,
@@ -100,6 +103,7 @@ export default async function MembershipDetailPage({
     history,
     policy,
     receipt,
+    carryOver,
     consent,
     savingsAccount,
     cards,
@@ -115,6 +119,11 @@ export default async function MembershipDetailPage({
     // so an absence on this page is a database decision rather than a
     // conditional written here.
     getMembershipFeeReceipt(membership.id),
+    // Polytos Phase 22. The fee may have been settled in the register that
+    // came before this system, in which case there is no receipt and never
+    // will be. Read beside the receipt, because a screen that looked only for
+    // one would tell an Owner the fee was unpaid when it was paid in 2024.
+    getMembershipFeeCarryOver(membership.id),
     listMembershipConsent(membership.id),
     getSavingsAccountForMembership(membership.id),
     listMembershipCards(membership.id),
@@ -132,6 +141,14 @@ export default async function MembershipDetailPage({
     listClaimsForMembership(membership.id),
     // Phase 7, F17: the register names the method on the fee receipt.
     getPaymentChannels(),
+  ]);
+
+  // Minted here rather than in the panel, for the reason ADR-030 gives: a key
+  // chosen by the browser is a key somebody else's submission can be replayed
+  // under.
+  const [carriedFeeKey, openingBalanceKey] = await Promise.all([
+    mintRegistrationKey(),
+    mintRegistrationKey(),
   ]);
 
   const canSeeClient = contextCan(context, 'clients:view');
@@ -278,6 +295,18 @@ export default async function MembershipDetailPage({
           membershipStatus={membership.status}
           registrationFee={policy?.registrationFee ?? 0}
           methodLabels={paymentMethodLabels(channels)}
+        />
+
+        <MembershipCarryOverPanel
+          membershipId={membership.id}
+          membershipStatus={membership.status}
+          carryOver={carryOver}
+          feeIsPosted={receipt !== null && receipt.status === 'posted'}
+          savingsAccountId={savingsAccount?.id ?? null}
+          savingsAccountNumber={savingsAccount?.accountNumber ?? null}
+          canCarryOver={contextCan(context, 'membership:carry_over')}
+          feeKey={carriedFeeKey}
+          balanceKey={openingBalanceKey}
         />
 
         <MembershipCardPanel

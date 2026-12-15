@@ -95,6 +95,7 @@ const DELIBERATE_NARROWING: Readonly<Record<string, string>> = {
   'finance/transfers/new': 'transfers:create',
   'meetings/new': 'meetings:manage',
   'membership/enrol': 'membership:create',
+  'membership/register': 'membership:create',
   'membership/policies/new': 'membership_policy:manage',
   'settings/products/new': 'products:manage',
   'users/new': 'users:create',

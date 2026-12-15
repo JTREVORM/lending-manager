@@ -300,6 +300,36 @@ shape guessed for them:
 - **Does the profit share pay out in cash, or credit to savings?** Different
   ledger postings follow from each.
 
+### Three decisions direct registration found, and one inconsistency it inherited
+
+Registering a non-borrower and carrying over what a member brought from the
+previous register (`docs/POLYTOS-DIRECT-REGISTRATION.md`) forced four answers
+that the client's documents do not reach. In each case the conservative arm
+shipped, and the question stays open.
+
+- **Do months saved before this system count toward the six qualifying
+  months?** Shipped answer: **no**. `applied_on` and `activated_on` are the
+  business date of the registration and are never backdated, so a member who
+  has been saving since 2024 starts their six months on the day they are
+  registered. Backdating would let a loan be approved on a savings history the
+  books have never seen.
+- **Does a carried-over savings balance secure a loan?** Shipped answer: it
+  buys **no** qualifying month — `member_savings_contributions` counts only
+  deposits — but it **is** inside `eligible_savings`, so once the months are
+  earned the money does support a ceiling. Neither inventing savings history
+  nor confiscating money the member genuinely holds.
+- **Which equity account takes an opening position?** Shipped answer: a new
+  `3100 Opening Balance Equity`, because `3000 Owner Capital` is the capital
+  register that keeps a lender and an owner distinguishable. The legacy loan
+  import already posts its opening position to `3000`. That is an
+  **acknowledged inconsistency between two released features**, and
+  reconciling it is a decision for the client and their accountant, not a
+  quiet migration change.
+- **May a carried-over savings balance be recorded while savings are closed?**
+  Shipped answer: **no**. The account it lands in does not exist until
+  `is_savings_enabled` is true, so it waits on questions 4 and 5. The
+  registration itself does not.
+
 ---
 
 ## 4. The gates: five of them, one per activity

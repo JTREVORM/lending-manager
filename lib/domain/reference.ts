@@ -80,6 +80,11 @@ export const REFERENCE_SCOPES = [
   'savings_transaction',
   'savings_withdrawal',
   'membership_card',
+  // Direct membership registration. What a member brought with them from the
+  // previous register: a registration fee already paid. Four digits like the
+  // receipt it stands in place of, because it appears beside a membership
+  // number on the member's own record.
+  'membership_carryover',
   // Polytos Phase 4. A claim is an internal document like a withdrawal
   // request, so `BC` follows `WD`'s five digits rather than the member-facing
   // four. A beneficiary record takes five for the same reason — a change
@@ -125,6 +130,7 @@ export const REFERENCE_SCOPE_LABELS: Readonly<Record<ReferenceScope, string>> = 
   savings_transaction: 'Savings transactions',
   savings_withdrawal: 'Withdrawal requests',
   membership_card: 'Membership cards',
+  membership_carryover: 'Carried-over fee records',
   benefit_claim: 'Benefit claims',
   beneficiary: 'Beneficiary records',
   benefit_payment: 'Benefit payments',
@@ -186,6 +192,11 @@ export const REFERENCE_FORMAT_DEFAULTS: Readonly<
   },
   savings_withdrawal: { scope: 'savings_withdrawal', prefix: 'WD', padding: 5 },
   membership_card: { scope: 'membership_card', prefix: 'MC', padding: 4 },
+  membership_carryover: {
+    scope: 'membership_carryover',
+    prefix: 'MO',
+    padding: 4,
+  },
   benefit_claim: { scope: 'benefit_claim', prefix: 'BC', padding: 5 },
   beneficiary: { scope: 'beneficiary', prefix: 'BN', padding: 5 },
   benefit_payment: { scope: 'benefit_payment', prefix: 'BP', padding: 5 },

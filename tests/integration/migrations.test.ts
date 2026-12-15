@@ -599,6 +599,14 @@ describe('column type discipline', () => {
       'loan_take_ons',
       // F6. The client merge register, for the same reason.
       'client_merges',
+      // Direct membership registration. The row is the evidence that a member
+      // paid their registration fee before this system existed: an amount, a
+      // date, and where in the previous register it was read from. UPDATE and
+      // DELETE are refused by trigger and neither privilege is granted, so an
+      // `updated_at` would be a column that can never advance — and one
+      // implying the evidence could be edited rather than the membership
+      // withdrawn and recorded again.
+      'membership_fee_carryovers',
     ]);
 
     for (const table of createdTables) {
@@ -888,6 +896,18 @@ describe('types stay in step with the schema', () => {
       'loan_payments_assert_carried_over_total',
       'disburse_loan_legacy_guard',
       'journal_entries_assert_one_opening',
+      // Direct membership registration. Three guards of the same kind, each
+      // enforcing an invariant that spans two tables and so cannot be a
+      // CHECK: a carried-over fee is derived from its membership and refused
+      // where one was already taken at the counter; a counter receipt is
+      // refused where one was carried over; and an opening savings balance is
+      // refused to any writer but `open_member_savings_balance()`. Each fires
+      // as the table owner and is revoked from every exposed role.
+      'membership_fee_carryovers_stamp',
+      'membership_fee_carryovers_append_only',
+      'audit_membership_fee_carryover',
+      'membership_fee_receipts_refuse_after_carryover',
+      'savings_transactions_guard_opening',
       // Phase 4A. Three agency guards, each enforcing an invariant that spans
       // two tables and so cannot be a CHECK: a float till's ledger account
       // really is agency float and really belongs to the branch claiming it; a

@@ -776,6 +776,62 @@ export async function getMembershipFeeReceipt(
   };
 }
 
+/**
+ * A registration fee settled in the register that came before this system.
+ *
+ * Read beside the receipt, never instead of it: the two are mutually
+ * exclusive by database rule, and a screen that showed one without looking
+ * for the other would tell an Owner a fee was unpaid when it was simply paid
+ * before. No journal entry is referenced because there is none — the money
+ * was income in a period that is closed. See
+ * `20261215000100_a_fee_already_paid_is_not_paid_again.sql`.
+ */
+export interface FeeCarryOverSummary {
+  readonly id: string;
+  readonly carryoverNumber: string;
+  readonly membershipId: string;
+  readonly amount: UgxAmount;
+  readonly paidOn: string;
+  readonly evidenceReference: string;
+  readonly recordedByLabel: string;
+  readonly recordedAt: string;
+  readonly notes: string | null;
+}
+
+export async function getMembershipFeeCarryOver(
+  membershipId: string,
+): Promise<FeeCarryOverSummary | null> {
+  const supabase = await createSupabaseServerClient();
+
+  const { data, error } = await supabase
+    .from('membership_fee_carryovers')
+    .select(
+      `id, carryover_number, membership_id, amount, paid_on, evidence_reference,
+       recorded_by_label, created_at, notes`,
+    )
+    .eq('membership_id', membershipId)
+    .maybeSingle();
+
+  if (error !== null) {
+    logger.warn('Could not read a carried-over membership fee.', { code: error.code });
+    throw mapDatabaseError(error, 'membership');
+  }
+
+  if (data === null) return null;
+
+  return {
+    id: data.id,
+    carryoverNumber: data.carryover_number,
+    membershipId: data.membership_id,
+    amount: requiredAmount(data.amount),
+    paidOn: data.paid_on,
+    evidenceReference: data.evidence_reference,
+    recordedByLabel: data.recorded_by_label,
+    recordedAt: data.created_at,
+    notes: data.notes,
+  };
+}
+
 export interface ConsentRecord {
   readonly id: string;
   readonly policyVersion: string;

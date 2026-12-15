@@ -168,6 +168,17 @@ export const ROUTES = {
    * a detail of any one member.
    */
   enrolMember: '/membership/enrol',
+
+  /**
+   * Polytos Phase 22. Registering somebody who was never a borrower.
+   *
+   * A sibling of `/membership/enrol` rather than a mode of it. Enrolment
+   * starts by choosing a client the register already holds, and this starts
+   * with a person who is not in it — so the first screen of each is a
+   * different screen, and a single route would have had to guess which one
+   * the officer wanted.
+   */
+  registerMember: '/membership/register',
   savings: '/savings',
   savingsWithdrawals: '/savings/withdrawals',
 

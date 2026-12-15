@@ -430,6 +430,16 @@ export const NAV_MODULES: readonly NavModule[] = [
         phase: 22,
       },
       {
+        // Beside enrolment, not under it: the officer knows which of the two
+        // they are doing before they reach the rail, because they know
+        // whether the person in front of them is in the register.
+        href: canonicalDestination(ROUTES.registerMember),
+        label: 'Register a Member',
+        permission: 'membership:view',
+        requires: ['membership:create', 'clients:create'],
+        phase: 22,
+      },
+      {
         href: canonicalDestination(`${ROUTES.membership}?status=active`),
         label: 'Active Members',
         permission: 'membership:view',

@@ -230,6 +230,7 @@ docs/          Architecture, database, decisions, security
 | [docs/POLYTOS-PHASE-2-TEST-REPORT.md](docs/POLYTOS-PHASE-2-TEST-REPORT.md) | Phase 2's verification, including the two defects only an authorisation test could find. |
 | [docs/POLYTOS-MEMBER-LOANS.md](docs/POLYTOS-MEMBER-LOANS.md) | Phase 3: member loans, the eligibility engine, the savings pledge that moves no money, the calendar-month cadence, and the four decisions that keep lending closed. |
 | [docs/POLYTOS-PHASE-3-TEST-REPORT.md](docs/POLYTOS-PHASE-3-TEST-REPORT.md) | Phase 3's verification, including the three defects the eligibility tests found in the ceiling. |
+| [docs/POLYTOS-DIRECT-REGISTRATION.md](docs/POLYTOS-DIRECT-REGISTRATION.md) | Registering a member who was never a borrower, and carrying over a fee already paid or a savings balance already held — why one posts no journal and the other posts with no cash leg, and the four decisions that leaves open. |
 
 Five decisions worth knowing before writing any code here:
 

@@ -143,12 +143,18 @@ export const AUDIT_ACTION_LABELS: Readonly<Record<string, string>> = {
   'membership.terms_accepted': 'Recorded a member accepting the terms',
   'membership_card.issued': 'Issued a membership card',
   'membership_fee.recorded': 'Received a membership fee',
+  // Polytos Phase 22. A fee that was paid before this system existed, and a
+  // savings balance that was already held. Neither is a payment taken today,
+  // and both say so in the trail: an Owner reading the log should be able to
+  // tell a shilling that crossed the counter from a figure carried over.
+  'membership_fee.carried_over': 'Carried over a membership fee paid before',
   'membership_policy.published': 'Published membership terms',
   'membership_policy.approved': 'Approved membership terms',
   'membership_policy.status_changed': 'Changed the status of membership terms',
   'membership_policy.updated': 'Changed a draft of the membership terms',
   'savings_account.opened': 'Opened a savings account',
   'savings.deposit': 'Received a savings deposit',
+  'savings.opening_balance': 'Carried over a savings balance already held',
   'savings.deposit_reversal': 'Reversed a savings deposit',
   'savings.withdrawal': 'Paid out savings',
   'savings.withdrawal_reversal': 'Reversed a savings withdrawal',

@@ -418,6 +418,11 @@ describeDb('row level security', () => {
       // first, and `CREATE TABLE` had already handed `authenticated`
       // everything including DELETE and TRUNCATE. This assertion found it.
       'membership_cards:SELECT',
+      // Direct membership registration. SELECT and nothing else: what a
+      // member brought from the previous register is written only by
+      // `record_carried_over_membership_fee`, which is SECURITY DEFINER, so
+      // no session needs — or gets — INSERT.
+      'membership_fee_carryovers:SELECT',
       'membership_fee_receipts:SELECT',
       'membership_meeting_register:SELECT',
       'membership_meetings:SELECT',
@@ -693,6 +698,9 @@ describeDb('row level security', () => {
       // writes these tables directly — the posting functions do, and each
       // writes a journal in the same transaction.
       'membership_cards:SELECT',
+      // One SELECT policy, shaped like the fee receipt's: staff within branch
+      // scope, or the member reading their own.
+      'membership_fee_carryovers:SELECT',
       'membership_fee_receipts:SELECT',
       'membership_meetings:SELECT',
       'membership_meetings:UPDATE',
@@ -1584,6 +1592,7 @@ describeDb('privileged functions', () => {
       'audit_member_loan_pledge',
       'audit_membership_card_change',
       'audit_membership_change',
+      'audit_membership_fee_carryover',
       'audit_membership_fee_change',
       'audit_membership_policy_change',
       'audit_membership_terms_accepted',
@@ -1882,9 +1891,13 @@ describeDb('privileged functions', () => {
       'membership_activity_readiness',
       'membership_cards_assign_number',
       'membership_cards_guard',
+      'membership_fee_carryovers_stamp',
+      'membership_fee_is_carried_over',
       'membership_fee_is_posted',
+      'membership_fee_is_settled',
       'membership_fee_receipts_assign_number',
       'membership_fee_receipts_guard',
+      'membership_fee_receipts_refuse_after_carryover',
       'membership_governing_policy',
       'membership_intake_open',
       'membership_meetings_assign_number',
@@ -1935,6 +1948,7 @@ describeDb('privileged functions', () => {
       'notify_transfer_pending',
       'open_benefit_claim',
       'open_deposit_investigation',
+      'open_member_savings_balance',
       'open_savings_account',
       'payment_channel_cash_kind_guard',
       'payment_reference_matches_channel',
@@ -1985,6 +1999,7 @@ describeDb('privileged functions', () => {
       'record_bank_deposit',
       // Operational task 3. Records capital with its evidence. Posts nothing.
       'record_capital_funding',
+      'record_carried_over_membership_fee',
       'record_commission_settlement',
       'record_death_confirmation',
       'record_draft_policy_timing',
@@ -2004,6 +2019,10 @@ describeDb('privileged functions', () => {
       // they may write a table the Data API is granted select on and nothing
       // more; each refuses a caller without agency:providers first.
       'register_agency_provider_category',
+      // Direct membership registration. Registers a person who was never a
+      // borrower and enrols them in one transaction, which needs to write
+      // `clients` and `memberships` in the same breath; it checks
+      // `clients:create` and `membership:create` itself before either.
       // Phase 7 §5. The three service-registry RPCs. A service is a provider,
       // a direction its category permits, a ceiling and a commission — never
       // a journal formula and never an account mapping, which is what keeps
@@ -2013,6 +2032,7 @@ describeDb('privileged functions', () => {
       'register_agency_transaction_type',
       'register_cash_account_kind',
       'register_member_beneficiary',
+      'register_member_directly',
       'register_payment_channel',
       'register_receipt_restrictions',
       'reject_agency_cash_banking',
@@ -2113,6 +2133,7 @@ describeDb('privileged functions', () => {
       'savings_summary',
       'savings_transactions_assign_number',
       'savings_transactions_guard_availability',
+      'savings_transactions_guard_opening',
       'savings_withdrawable_amount',
       'savings_withdrawable_amount_internal',
       'savings_withdrawal_requests_assign_number',
@@ -2550,6 +2571,10 @@ describeDb('privileged functions', () => {
       'member_savings_position',
       'member_savings_qualification',
       'membership_activity_readiness',
+      // `membership_fee_is_carried_over` and `membership_fee_is_settled` are
+      // deliberately absent, as `membership_fee_is_posted` is: the activation
+      // guard calls them as the table owner, and a screen reads the carry-over
+      // record through its own policy instead.
       'membership_governing_policy',
       'membership_intake_open',
       'membership_policy_allows',
@@ -2565,6 +2590,7 @@ describeDb('privileged functions', () => {
       'nin_conflicts',
       'open_benefit_claim',
       'open_deposit_investigation',
+      'open_member_savings_balance',
       'open_savings_account',
       'payment_business_date',
       // Phase 10. Pure mapping from a payment method to the account it lands in. Immutable, takes no identity and reads nothing, so a signed-in caller may resolve it.
@@ -2607,6 +2633,7 @@ describeDb('privileged functions', () => {
       'record_bank_deposit',
       // Operational task 3. The four capital RPCs. Recording posts nothing; verifying is what writes the journal, and the Owner who recorded it may not be the one who verifies.
       'record_capital_funding',
+      'record_carried_over_membership_fee',
       'record_commission_settlement',
       'record_death_confirmation',
       'record_draft_policy_timing',
@@ -2630,6 +2657,7 @@ describeDb('privileged functions', () => {
       'register_agency_transaction_type',
       'register_cash_account_kind',
       'register_member_beneficiary',
+      'register_member_directly',
       'register_payment_channel',
       // The borrower's own registered guarantors, each with the reasons they
       // may not stand for a loan. SECURITY INVOKER, like `guarantor_candidates`

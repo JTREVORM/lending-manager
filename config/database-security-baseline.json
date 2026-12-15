@@ -801,6 +801,15 @@
         "public_default_acl": false
       }
     },
+    "open_member_savings_balance(p_membership_id uuid, p_amount bigint, p_held_since date, p_evidence_reference text, p_idempotency_key uuid, p_notes text)": {
+      "classification": "A",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501 before touching its arguments \u2014 measured by the Phase 2 behavioural probe. Requires membership:carry_over, which only owner_admin holds, plus branch scope and an open savings gate. Posts Dr 3100 Opening Balance Equity / Cr 2100 Member Savings with no cash leg and no income leg, one per account, and the transaction it writes cannot be reversed. Exercised by tests/db/direct-membership-registration.test.ts.",
+      "surface": {
+        "anon": false,
+        "authenticated": true,
+        "public_default_acl": false
+      }
+    },
     "open_savings_account(p_membership_id uuid)": {
       "classification": "A",
       "reason": "Business RPC. The borrower probe was inconclusive because argument validation fired before any authorization check; its capability check is asserted by the domain security suite for its area.",
@@ -948,6 +957,15 @@
     "record_capital_funding(p_funding_kind text, p_amount bigint, p_destination_account_id uuid, p_capital_account_id uuid, p_funder_name text, p_funded_on date, p_evidence_kind text, p_evidence_reference text, p_idempotency_key uuid, p_interest_rate_bps integer, p_repayment_due_on date, p_description text)": {
       "classification": "A",
       "reason": "Operational task 3 finance RPC. Records that capital has been introduced, with its evidence. Posts nothing: the journal is written by verify_capital_funding(), run by somebody else. Refuses a caller without capital:record with SQLSTATE 42501 through capital_funding_actor(), checks the destination branch against user_can_see_branch() above the idempotent replay return (ADR-056), and refuses an equity contribution carrying repayment terms. capital_funding_accounts_guard() refuses a credit to the wrong half of the balance sheet.",
+      "surface": {
+        "anon": false,
+        "authenticated": true,
+        "public_default_acl": false
+      }
+    },
+    "record_carried_over_membership_fee(p_membership_id uuid, p_amount bigint, p_paid_on date, p_evidence_reference text, p_idempotency_key uuid, p_notes text)": {
+      "classification": "A",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501 before touching its arguments \u2014 measured by the Phase 2 behavioural probe. Requires membership:carry_over, which only owner_admin holds, plus branch scope on the membership. Writes no journal by design: the fee was income in a closed period, so posting it again would recognise the same revenue twice. Exercised by tests/db/direct-membership-registration.test.ts.",
       "surface": {
         "anon": false,
         "authenticated": true,
@@ -1110,6 +1128,15 @@
     "register_member_beneficiary(p_membership_id uuid, p_full_name text, p_relationship text, p_phone text, p_alternative_phone text, p_village_area text, p_district text, p_identity_document_kind text, p_identity_reference text, p_is_primary boolean, p_supersedes_id uuid)": {
       "classification": "A",
       "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501, or an explicit authorization message, before touching its arguments \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body.",
+      "surface": {
+        "anon": false,
+        "authenticated": true,
+        "public_default_acl": false
+      }
+    },
+    "register_member_directly(p_full_name text, p_sex text, p_date_of_birth date, p_phone text, p_occupation text, p_village_area text, p_district text, p_consent_method text, p_signature_name text, p_idempotency_key uuid, p_reviewed_policy_id uuid, p_reviewed_registration_fee bigint, p_fee_mode text, p_payment_method text, p_fee_reference text, p_carried_fee_amount bigint, p_carried_fee_paid_on date, p_carried_fee_evidence text, p_alternative_phone text, p_business_type text, p_nin text, p_client_notes text, p_signature_path text, p_witness_profile_id uuid, p_challenge_id uuid, p_initial_deposit bigint, p_deposit_reference text, p_deposit_idempotency_key uuid, p_opening_balance bigint, p_opening_held_since date, p_opening_evidence text, p_opening_idempotency_key uuid, p_notes text, p_existing_client_id uuid, p_confirm_not_duplicate boolean)": {
+      "classification": "A",
+      "reason": "Business RPC. Refuses a borrower session with SQLSTATE 42501 before any argument is examined \u2014 measured by the Phase 2 behavioural probe (scripts/probe-definer-authorization.mjs), not inferred from its body. Requires clients:create and membership:create together, and membership:carry_over on top whenever a fee or a savings balance is carried over; an existing person must be inside the caller's branch scope. Exercised by tests/db/direct-membership-registration.test.ts.",
       "surface": {
         "anon": false,
         "authenticated": true,

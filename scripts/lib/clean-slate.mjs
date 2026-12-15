@@ -286,6 +286,10 @@ export const TRUNCATE_TABLES = [
   'membership_terms_acceptances',
   'membership_consent_challenges',
   'membership_fee_receipts',
+  // Direct membership registration. Emptied with the memberships it is
+  // evidence for: a demonstration member's carried-over fee is as fictional
+  // as the demonstration member.
+  'membership_fee_carryovers',
   'membership_cards',
   'membership_policy_assignments',
   'membership_policy_transitions',
@@ -437,6 +441,7 @@ export const RESET_SEQUENCES = [
   // membership, savings, benefits, meetings
   'membership',
   'membership_fee',
+  'membership_carryover',
   'membership_card',
   'membership_meeting',
   'membership_policy_transition',

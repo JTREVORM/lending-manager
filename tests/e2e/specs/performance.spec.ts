@@ -168,6 +168,14 @@ const PAGES = [
   // same bytes twice; `/clients/duplicates` is a Server Component register
   // with one small client worklist on top.
   '/loans/existing',
+  // Direct membership registration, for the same reason as every entry above:
+  // this round raised the bundle-total ceiling from 880 to 905, and the
+  // registration form is the whole of that raise — a person, an acceptance, a
+  // fee that may have been paid years ago and two different savings figures,
+  // with the cross-field rules mirrored from the server. The carry-over panel
+  // on the membership record is the only other client component the round
+  // added, and it is two collapsed forms of four fields each.
+  '/membership/register',
 ] as const;
 
 interface PageCost {

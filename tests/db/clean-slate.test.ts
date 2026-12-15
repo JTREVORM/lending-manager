@@ -248,6 +248,8 @@ describeDb('the clean slate', () => {
       capital_voucher: 'capital_fundings',
       membership: 'memberships',
       membership_fee: 'membership_fee_receipts',
+      // Polytos Phase 22. A fee settled in the register that came before.
+      membership_carryover: 'membership_fee_carryovers',
       membership_card: 'membership_cards',
       membership_meeting: 'membership_meetings',
       membership_policy_transition: 'membership_policy_transitions',

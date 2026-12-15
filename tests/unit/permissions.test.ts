@@ -265,6 +265,11 @@ describe('authorization matrix', () => {
     'membership:create': ['secretary_treasurer', 'manager', 'owner_admin'],
     'membership:update': ['manager', 'owner_admin'],
     'membership:manage_status': ['manager', 'owner_admin'],
+    // Direct membership registration. The Owner's alone: carrying a fee over
+    // activates a membership with no money changing hands, and carrying a
+    // savings balance over creates a liability the business did not collect
+    // today.
+    'membership:carry_over': ['owner_admin'],
     'membership:manage_policies': ['owner_admin'],
 
     // --- Polytos Phase 2: savings -------------------------------------------

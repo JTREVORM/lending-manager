@@ -107,7 +107,7 @@ describeBundle('the browser bundle', () => {
     ).toBeLessThanOrEqual(120);
   });
 
-  it('keeps every chunk the application has under 880 KB gzipped in total', () => {
+  it('keeps every chunk the application has under 905 KB gzipped in total', () => {
     // The sum of every chunk, which is the ceiling on what the application
     // could *ever* ask a phone to download across a whole session. It was
     // 410 KB over forty chunks when this was written, and 506 KB over
@@ -732,14 +732,43 @@ describeBundle('the browser bundle', () => {
     //     carries the form that is the whole of this raise, so it is where
     //     the raise is measured rather than taken on trust.
     //
-    // The headroom left is 6 KB, which is for the next small thing and not
-    // for the next phase.
+    // ## 880 → 905, for direct membership registration
     //
-    // Raised, not removed. 880 is 6 KB of headroom over what this branch
+    // Measured the same way again, on one tree, by building twice: the new
+    // route folder moved aside and the panel's two lines removed from the
+    // membership record, then put back.
+    //
+    //     without `/membership/register` and the carry-over panel
+    //                             876 KB over 134 chunks
+    //     with them               901 KB over 137 chunks
+    //
+    // Twenty-five kilobytes for one screen and one panel, and the same
+    // arguments as the two raises above:
+    //
+    //   - **No new dependency.** `package.json` is `origin/main`'s, and the
+    //     largest chunk is 71.5 KB against the 120 KB ceiling above — the
+    //     same figure the previous two raises recorded, to a tenth of a
+    //     kilobyte. That assertion is what catches a library arriving, and it
+    //     has not moved.
+    //   - **The weight is one form, and it is a form.**
+    //     `components/membership/direct-registration-form.tsx` asks for a
+    //     whole person, an acceptance, a fee that may have been paid years
+    //     ago and two different savings figures, with the cross-field rules
+    //     mirrored from the server so a refusal lands under the field that
+    //     caused it. It reuses `FormSection`, `Field`, `SelectField` and
+    //     `OnlineAccountFields` rather than restating them, which is why it
+    //     is twenty kilobytes and not sixty.
+    //   - **The rest of the work ships nothing.** The three new database
+    //     functions, the append-only carry-over table, the new equity
+    //     account, the activation predicate and every rule about what may
+    //     reach the ledger are migrations. The carry-over record on the
+    //     membership page is read by a Server Component.
+    //
+    // Raised, not removed. 905 is 4 KB of headroom over what this branch
     // measures, so the next careless import still fails here.
     const total = chunks.reduce((sum, path) => sum + gzippedSize(path), 0);
 
-    expect(Math.round(total / 1024)).toBeLessThanOrEqual(880);
+    expect(Math.round(total / 1024)).toBeLessThanOrEqual(905);
   });
 
   it('emits no source map for the browser', () => {

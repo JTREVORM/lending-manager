@@ -230,6 +230,22 @@ export const PERMISSIONS = [
   /** Move a membership between pending, active, suspended, withdrawn and deceased. */
   'membership:manage_status',
   /**
+   * Record what a member brought with them from the previous register.
+   *
+   * Two things: a registration fee they had already paid, and a savings
+   * balance they were already holding. Neither moves cash — the fee was
+   * income in a period these books do not cover, and the savings arrived at
+   * meetings before they opened — and the first of them *activates a
+   * membership without any money changing hands*, which is exactly the shape
+   * of the thing a fraud would want.
+   *
+   * So the Owner's alone, for the reason `membership:manage_policies` is. The
+   * counter takes fees, and a Manager supervises the people who do; carrying
+   * one over is the act of deciding that one need not be taken, which is a
+   * judgement about the business's own history rather than front-office work.
+   */
+  'membership:carry_over',
+  /**
    * Publish or approve a version of the membership policy.
    *
    * The Owner's alone, for the reason `settings:update` and
@@ -1378,6 +1394,7 @@ export const ROLE_PERMISSIONS: Readonly<Record<RoleKey, readonly Permission[]>> 
     'membership:create',
     'membership:update',
     'membership:manage_status',
+    'membership:carry_over',
     'membership:manage_policies',
 
     'savings:view',

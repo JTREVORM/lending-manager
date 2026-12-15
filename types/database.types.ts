@@ -4781,6 +4781,65 @@ export type Database = {
         };
         Relationships: [];
       };
+      membership_fee_carryovers: {
+        Row: {
+          id: string;
+          carryover_number: string;
+          membership_id: string;
+          client_id: string;
+          branch_id: string;
+          policy_version_id: string;
+          amount: number;
+          paid_on: string;
+          evidence_reference: string;
+          idempotency_key: string;
+          recorded_by: string | null;
+          recorded_by_label: string;
+          client_name_at_record: string;
+          notes: string | null;
+          created_at: string;
+        };
+        // No INSERT, no UPDATE, no DELETE. Written by
+        // `record_carried_over_membership_fee` only, which is the Owner's and
+        // posts no journal, and append-only thereafter: a carryover entered
+        // in error is answered by withdrawing the membership, which leaves
+        // both records in the trail.
+        Insert: {
+          id?: never;
+          carryover_number?: never;
+          membership_id?: never;
+          client_id?: never;
+          branch_id?: never;
+          policy_version_id?: never;
+          amount?: never;
+          paid_on?: never;
+          evidence_reference?: never;
+          idempotency_key?: never;
+          recorded_by?: never;
+          recorded_by_label?: never;
+          client_name_at_record?: never;
+          notes?: never;
+          created_at?: never;
+        };
+        Update: {
+          id?: never;
+          carryover_number?: never;
+          membership_id?: never;
+          client_id?: never;
+          branch_id?: never;
+          policy_version_id?: never;
+          amount?: never;
+          paid_on?: never;
+          evidence_reference?: never;
+          idempotency_key?: never;
+          recorded_by?: never;
+          recorded_by_label?: never;
+          client_name_at_record?: never;
+          notes?: never;
+          created_at?: never;
+        };
+        Relationships: [];
+      };
       savings_accounts: {
         Row: {
           id: string;
@@ -11939,6 +11998,86 @@ export type Database = {
       };
 
       /**
+       * Register somebody who was never a borrower and enrol them as a
+       * member, in one transaction. The fee is either collected now or
+       * carried over from the previous register, and a carried-over fee posts
+       * no journal at all.
+       */
+      register_member_directly: {
+        Args: {
+          p_full_name: string;
+          p_sex: string;
+          p_date_of_birth: string;
+          p_phone: string;
+          p_occupation: string;
+          p_village_area: string;
+          p_district: string;
+          p_consent_method: string;
+          p_signature_name: string;
+          p_idempotency_key: string;
+          p_reviewed_policy_id?: string | null;
+          p_reviewed_registration_fee?: number | null;
+          p_fee_mode?: string;
+          p_payment_method?: string | null;
+          p_fee_reference?: string | null;
+          p_carried_fee_amount?: number | null;
+          p_carried_fee_paid_on?: string | null;
+          p_carried_fee_evidence?: string | null;
+          p_alternative_phone?: string | null;
+          p_business_type?: string | null;
+          p_nin?: string | null;
+          p_client_notes?: string | null;
+          p_signature_path?: string | null;
+          p_witness_profile_id?: string | null;
+          p_challenge_id?: string | null;
+          p_initial_deposit?: number | null;
+          p_deposit_reference?: string | null;
+          p_deposit_idempotency_key?: string | null;
+          p_opening_balance?: number | null;
+          p_opening_held_since?: string | null;
+          p_opening_evidence?: string | null;
+          p_opening_idempotency_key?: string | null;
+          p_notes?: string | null;
+          p_existing_client_id?: string | null;
+          p_confirm_not_duplicate?: boolean;
+        };
+        Returns: string;
+      };
+
+      /**
+       * Record a registration fee paid before this system existed. Posts no
+       * journal, moves no cash and recognises no income.
+       */
+      record_carried_over_membership_fee: {
+        Args: {
+          p_membership_id: string;
+          p_amount: number;
+          p_paid_on: string;
+          p_evidence_reference: string;
+          p_idempotency_key: string;
+          p_notes?: string | null;
+        };
+        Returns: string;
+      };
+
+      /**
+       * Carry a member's savings balance from the previous register onto
+       * these books: Dr 3100 Opening Balance Equity, Cr 2100 Member Savings.
+       * No cash leg, no income leg, no qualifying month.
+       */
+      open_member_savings_balance: {
+        Args: {
+          p_membership_id: string;
+          p_amount: number;
+          p_held_since: string;
+          p_evidence_reference: string;
+          p_idempotency_key: string;
+          p_notes?: string | null;
+        };
+        Returns: string;
+      };
+
+      /**
        * Collect the registration fee. The amount is checked against the
        * membership's own policy version rather than against a constant, so a
        * member enrolled in March pays March's fee.
@@ -12149,6 +12288,14 @@ export type Database = {
 
       /** The two ADR-050 activation preconditions, each readable on its own. */
       membership_fee_is_posted: {
+        Args: { p_membership_id: string };
+        Returns: boolean;
+      };
+      membership_fee_is_carried_over: {
+        Args: { p_membership_id: string };
+        Returns: boolean;
+      };
+      membership_fee_is_settled: {
         Args: { p_membership_id: string };
         Returns: boolean;
       };
