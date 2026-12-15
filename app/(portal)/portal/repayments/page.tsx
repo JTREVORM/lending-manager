@@ -157,19 +157,30 @@ export default async function PortalRepaymentsPage() {
         </section>
       ) : null}
 
-      {schedules.map(({ position, statement }) =>
-        statement === null ? null : (
-          <PortalRepaymentSchedule
-            key={position.loanId}
-            loanNumber={position.loanNumber}
-            loanId={position.loanId}
-            schedule={statement.schedule}
-            businessDate={position.businessDate}
-          />
-        ),
-      )}
+      {/*
+        One anchor over all the per-loan plans. The dashboard's "Payment
+        Schedule" tile and the "See your full schedule" link both point here,
+        so they land on the plan rather than at the top of a page whose first
+        section is something else. Each loan keeps its own heading inside.
+      */}
+      <div id="payment-schedule" className="min-w-0 scroll-mt-24 space-y-3">
+        {schedules.map(({ position, statement }) =>
+          statement === null ? null : (
+            <PortalRepaymentSchedule
+              key={position.loanId}
+              loanNumber={position.loanNumber}
+              loanId={position.loanId}
+              schedule={statement.schedule}
+              businessDate={position.businessDate}
+            />
+          ),
+        )}
+      </div>
 
-      <section aria-labelledby="repayment-history-heading" className="min-w-0 space-y-3">
+      <section
+        aria-labelledby="repayment-history-heading"
+        className="min-w-0 scroll-mt-24 space-y-3"
+      >
         <h2 id="repayment-history-heading" className="text-base">
           Payments you have made
         </h2>

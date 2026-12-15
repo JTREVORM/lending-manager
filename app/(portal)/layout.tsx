@@ -1,6 +1,7 @@
 import { headers } from 'next/headers';
-import type { ReactNode } from 'react';
+import { Suspense, type ReactNode } from 'react';
 
+import { PasswordChangedBanner } from '@/components/auth/password-changed-banner';
 import { PortalShell } from '@/components/layout/portal-shell';
 import { ROUTES } from '@/config/app';
 import { guardPage } from '@/lib/auth/guard';
@@ -26,5 +27,14 @@ export default async function PortalLayout({
 
   const context = await guardPage(pathname);
 
-  return <PortalShell context={context}>{children}</PortalShell>;
+  return (
+    <PortalShell context={context}>
+      {/* A customer who has just replaced their temporary password lands
+          here. See the banner's note for why it sits in the shell. */}
+      <Suspense fallback={null}>
+        <PasswordChangedBanner />
+      </Suspense>
+      {children}
+    </PortalShell>
+  );
 }
