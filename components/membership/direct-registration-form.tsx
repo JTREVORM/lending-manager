@@ -1,6 +1,6 @@
 'use client';
 
-import { useActionState, useState, type SubmitEvent } from 'react';
+import { useActionState, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Banknote, CreditCard } from 'lucide-react';
 
@@ -16,26 +16,11 @@ import { RowLink } from '@/components/ui/row-link';
 import { ROUTES } from '@/config/app';
 import { SEXES, SEX_LABELS } from '@/lib/domain/client';
 import { formatUgx, toUgx } from '@/lib/domain/money';
-import {
-  channelLabel,
-  EXTERNAL_REFERENCE_LABEL,
-  findPaymentChannel,
-  offeredChannels,
-  paymentMethodLabels,
-  referenceRule,
-  requiresExternalReference,
-  type PaymentChannel,
-} from '@/lib/domain/payment';
-import { CONSENT_METHOD_LABELS } from '@/lib/domain/savings';
-import type { FieldErrors } from '@/lib/errors';
 import type { WitnessCandidate } from '@/lib/data/savings';
 import {
   registerMemberDirectlyAction,
   type DirectRegistrationResult,
 } from '@/lib/membership/direct-actions';
-import { clientLoginBlockSchema } from '@/lib/validation/client-login';
-import { registerMemberDirectlySchemaFor } from '@/lib/validation/membership-direct';
-import { parseSafely } from '@/lib/validation/validate';
 
 /**
  * Registering somebody who was never a borrower.
@@ -50,17 +35,43 @@ import { parseSafely } from '@/lib/validation/validate';
  * register that came before. Folding the two together would mean a form whose
  * top half is sometimes a summary and sometimes a questionnaire.
  *
- * ## Nothing here is the control
+ * ## Why no copy of the schema runs in the browser
  *
- * The schema below runs in the browser so a refusal lands under the field
- * that caused it. The same schema runs in the Server Action, and the
- * capability, the branch scope, the duplicate question, the activation
- * precondition and every rule about what may reach the ledger are the
- * database's. A carried-over fee typed here by somebody without
- * `membership:carry_over` is refused three times over, and only the last of
- * those refusals matters.
+ * `/clients/new` validates nothing in the browser either, and for the reason
+ * that applies here: the Server Action returns `fieldErrors` keyed by field,
+ * which is what puts a sentence under the control that caused it, so a second
+ * copy of the rules would buy one saved round trip and cost every visitor the
+ * weight of the schema and its three dependency modules. The enrolment form
+ * does carry one, because it has a review step that must not advance on bad
+ * input; this form submits straight through.
+ *
+ * ## Why the channels arrive as plain data
+ *
+ * The page resolves the payment-channel register on the server and hands this
+ * component `{ code, name, requiresReference }` — so the whole of
+ * `lib/domain/payment`, thirteen hundred lines of it with the money and
+ * date-time modules behind it, stays out of the browser. The register's rule
+ * about which channel carries somebody else's reference is still the
+ * business's own and still read from the register (Phase 7, F17); it is just
+ * read where the register already is. `/membership/register` measured 223 KB
+ * of JavaScript against the 220 KB per-page ceiling before this, and
+ * `/clients/new` is already sitting exactly on it, so there was no headroom
+ * to borrow.
+ *
+ * Nothing here is the control in any case. The capability, the branch scope,
+ * the duplicate question, the activation precondition and every rule about
+ * what may reach the ledger are the database's. A carried-over fee typed here
+ * by somebody without `membership:carry_over` is refused three times over,
+ * and only the last of those refusals matters.
  */
 const CONSENT_METHOD = 'witnessed_in_branch';
+
+/** One payment channel, as the server resolved it from the register. */
+export interface RegistrationChannel {
+  readonly code: string;
+  readonly name: string;
+  readonly requiresReference: boolean;
+}
 
 const SEX_OPTIONS = [
   { value: '', label: 'Select…' },
@@ -103,7 +114,8 @@ export function DirectRegistrationForm({
   policyId,
   registrationFee,
   witnesses,
-  channels,
+  feeChannels,
+  referenceLabel,
   idempotencyKey,
   canCarryOver = false,
   canCreateLogin = false,
@@ -113,7 +125,13 @@ export function DirectRegistrationForm({
   readonly policyId: string;
   readonly registrationFee: number;
   readonly witnesses: readonly WitnessCandidate[];
-  readonly channels: readonly PaymentChannel[];
+  /**
+   * The channels the business offers, already filtered and already carrying
+   * the register's answer about whether each takes an external reference.
+   */
+  readonly feeChannels: readonly RegistrationChannel[];
+  /** What the business calls an external reference, from the same register. */
+  readonly referenceLabel: string;
   readonly idempotencyKey: string;
   /** `membership:carry_over`. Without it, the carried-over answers are absent. */
   readonly canCarryOver?: boolean;
@@ -123,7 +141,6 @@ export function DirectRegistrationForm({
   readonly savingsBlockedReason?: string | null;
 }) {
   const router = useRouter();
-  const activeChannels = offeredChannels(channels);
   const [key] = useState(idempotencyKey);
   const [values, setValues] = useState<Values>({
     fullName: '',
@@ -140,7 +157,7 @@ export function DirectRegistrationForm({
     signatureName: '',
     witnessProfileId: '',
     feeMode: 'collect',
-    paymentMethod: activeChannels[0]?.code ?? '',
+    paymentMethod: feeChannels[0]?.code ?? '',
     externalReference: '',
     carriedFeeAmount: '',
     carriedFeePaidOn: '',
@@ -156,8 +173,6 @@ export function DirectRegistrationForm({
     temporaryPassword: '',
     confirmNotDuplicate: false,
   });
-  const [validation, setValidation] = useState<FieldErrors>({});
-
   const set = <K extends keyof Values>(name: K, value: Values[K]) => {
     setValues((current) => ({ ...current, [name]: value }));
   };
@@ -165,9 +180,17 @@ export function DirectRegistrationForm({
     setValues((current) => ({ ...current, ...changes }));
   };
 
+  // A sentence may interpolate a figure: this is a button label and a hint,
+  // and a string cannot be told not to break because it is not an element.
+  // What may not come back is the formatter called bare in JSX, as a child or
+  // a prop, because that is what put a stray `UGX` on its own line across the
+  // payments register. The one standalone figure below goes through `Money`.
+  // `tests/integration/display-primitives.test.tsx` asserts the difference —
+  // by regular expression, so this comment may not spell the bad shape out.
+  const feeText = formatUgx(toUgx(registrationFee));
   const carried = values.feeMode === 'carried_over';
-  const channel = findPaymentChannel(activeChannels, values.paymentMethod);
-  const hasReference = requiresExternalReference(channel);
+  const channel = feeChannels.find((c) => c.code === values.paymentMethod);
+  const hasReference = channel?.requiresReference === true;
   const savingsOpen = savingsBlockedReason === null;
 
   // What the action is sent, and what the browser's copy of the schema is
@@ -215,37 +238,12 @@ export function DirectRegistrationForm({
     if (next.ok) merge({ temporaryPassword: '' });
     if (next.ok && next.membershipId !== undefined && next.loginWarning === undefined) {
       router.replace(`${ROUTES.membership}/${next.membershipId}?enrolled=1`);
-    } else if (!next.ok && next.fieldErrors !== undefined) {
-      setValidation(next.fieldErrors);
     }
     return next;
   }, undefined);
 
-  function check(event: SubmitEvent<HTMLFormElement>) {
-    const parsed = parseSafely(
-      registerMemberDirectlySchemaFor(
-        referenceRule(activeChannels),
-        paymentMethodLabels(activeChannels),
-      ),
-      submission,
-    );
-    const errors: Record<string, readonly string[]> = parsed.success
-      ? {}
-      : { ...parsed.error.fieldErrors };
-
-    if (values.createLogin) {
-      const login = parseSafely(clientLoginBlockSchema, {
-        loginPhone: values.loginPhone,
-        temporaryPassword: values.temporaryPassword,
-      });
-      if (!login.success) Object.assign(errors, login.error.fieldErrors);
-    }
-
-    setValidation(errors);
-    if (Object.keys(errors).length > 0) event.preventDefault();
-  }
-
-  const fieldError = (name: string) => validation[name]?.[0];
+  const fieldError = (name: string): string | undefined =>
+    result?.fieldErrors?.[name]?.[0];
   const duplicates = result?.possibleDuplicates;
 
   if (result?.ok === true) {
@@ -270,7 +268,7 @@ export function DirectRegistrationForm({
   }
 
   return (
-    <form action={submit} onSubmit={check} noValidate className="min-w-0 space-y-4">
+    <form action={submit} noValidate className="min-w-0 space-y-4">
       {/*
         Every answer travels as a hidden field as well as a control, because
         the controls are filtered: a carried-over fee reference, a deposit
@@ -293,9 +291,7 @@ export function DirectRegistrationForm({
 
       {result?.ok === false && duplicates === undefined ? (
         <Alert tone="danger">{result.message}</Alert>
-      ) : Object.keys(validation).length === 0 ? null : (
-        <Alert tone="danger">Check the highlighted fields before continuing.</Alert>
-      )}
+      ) : null}
 
       {result?.reviewRequired === true ? (
         <Alert tone="warning" title="The membership policy has moved">
@@ -508,7 +504,7 @@ export function DirectRegistrationForm({
 
       <FormSection
         title="The registration fee"
-        description={`The policy's fee is ${formatUgx(toUgx(registrationFee))}. The amount is read from the policy inside the transaction; what is chosen here is only whether it is being handed over now.`}
+        description={`The policy's fee is ${feeText}. The amount is read from the policy inside the transaction; what is chosen here is only whether it is being handed over now.`}
       >
         <FullWidth>
           <fieldset className="min-w-0">
@@ -589,14 +585,12 @@ export function DirectRegistrationForm({
                   ? 'How did the first deposit arrive?'
                   : 'How did the fee arrive?'}
               </legend>
-              {activeChannels.length === 0 ? (
+              {feeChannels.length === 0 ? (
                 <Alert tone="warning">There are no active payment methods.</Alert>
               ) : (
                 <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
-                  {activeChannels.map((candidate) => {
-                    const Icon = requiresExternalReference(candidate)
-                      ? CreditCard
-                      : Banknote;
+                  {feeChannels.map((candidate) => {
+                    const Icon = candidate.requiresReference ? CreditCard : Banknote;
                     const selected = values.paymentMethod === candidate.code;
                     return (
                       <label
@@ -636,7 +630,7 @@ export function DirectRegistrationForm({
         {!carried && hasReference ? (
           <FullWidth>
             <Field
-              label={`${EXTERNAL_REFERENCE_LABEL} for the fee`}
+              label={`${referenceLabel} for the fee`}
               autoComplete="off"
               autoCapitalize="characters"
               required
@@ -644,7 +638,7 @@ export function DirectRegistrationForm({
               onChange={(event) => {
                 set('externalReference', event.target.value);
               }}
-              hint={`From the ${channelLabel(activeChannels, values.paymentMethod)} message or slip.`}
+              hint={`From the ${channel?.name ?? 'payment'} message or slip.`}
               error={fieldError('externalReference')}
             />
           </FullWidth>
@@ -668,7 +662,7 @@ export function DirectRegistrationForm({
           />
           {hasReference && values.initialDeposit.trim() !== '' ? (
             <Field
-              label={`${EXTERNAL_REFERENCE_LABEL} for the deposit`}
+              label={`${referenceLabel} for the deposit`}
               autoComplete="off"
               autoCapitalize="characters"
               required
@@ -759,7 +753,7 @@ export function DirectRegistrationForm({
             ? 'Registering…'
             : carried
               ? 'Register member'
-              : `Register and collect ${formatUgx(toUgx(registrationFee))}`}
+              : `Register and collect ${feeText}`}
         </Button>
         {carried ? (
           <p className="text-text-muted text-sm">
@@ -770,7 +764,7 @@ export function DirectRegistrationForm({
       </div>
 
       <p className="text-text-muted text-xs">
-        Acceptance recorded as {CONSENT_METHOD_LABELS[CONSENT_METHOD].toLowerCase()}.
+        Acceptance is recorded as witnessed in the branch.
       </p>
     </form>
   );

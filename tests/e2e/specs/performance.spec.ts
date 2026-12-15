@@ -169,10 +169,12 @@ const PAGES = [
   // with one small client worklist on top.
   '/loans/existing',
   // Direct membership registration, for the same reason as every entry above:
-  // this round raised the bundle-total ceiling from 880 to 905, and the
+  // this round raised the bundle-total ceiling from 880 to 895, and the
   // registration form is the whole of that raise — a person, an acceptance, a
-  // fee that may have been paid years ago and two different savings figures,
-  // with the cross-field rules mirrored from the server. The carry-over panel
+  // fee that may have been paid years ago and two different savings figures.
+  // This entry is also the one that caught it: the screen first measured
+  // 223KB of JavaScript here, over the ceiling, which is what moved the
+  // validation and the channel register to the server. The carry-over panel
   // on the membership record is the only other client component the round
   // added, and it is two collapsed forms of four fields each.
   '/membership/register',
@@ -232,9 +234,26 @@ test.describe('what a page costs a phone', () => {
 
       /*
         The two ceilings that measure the code this project writes are
-        unchanged: 220KB of JavaScript and 24KB of CSS. Every page above is
-        comfortably inside both — `/clients`, the heaviest, measures 189KB and
-        20KB — and they are the numbers a careless import moves.
+        unchanged: 220KB of JavaScript and 24KB of CSS. They are the numbers a
+        careless import moves, and they are no longer slack: `/clients/new`
+        measures 220KB of JavaScript, exactly on the ceiling, and
+        `/membership/register` — the other registration-shaped screen, added
+        after it — measures 219KB. One kilobyte, and none at all. **A screen
+        of this shape can no longer be added without taking weight out of the
+        shared chunks first**, and that is the finding, not a number to raise.
+
+        `/membership/register` first measured 223KB, over the ceiling, because
+        it validated with the Zod schema in the browser and resolved the
+        payment-channel register there. Both moved to the server, which took
+        it to 208KB; rendering its one standalone figure through `Money`, as
+        `tests/integration/display-primitives.test.tsx` requires, brought
+        `lib/domain/money` back and cost the 11KB between 208 and 219. Both of
+        those are the budget doing its job.
+
+        A raise here would be the wrong answer twice over: these ceilings are
+        what keeps the bundle total in `tests/integration/bundle.test.ts`
+        honest, and raising both in one round is how a total comes to be
+        raised on trust.
 
         The wire total is raised from 320 to 336. The Lovable redesign gave
         every rail entry its own address: a hundred and one routes where there

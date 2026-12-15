@@ -107,7 +107,7 @@ describeBundle('the browser bundle', () => {
     ).toBeLessThanOrEqual(120);
   });
 
-  it('keeps every chunk the application has under 905 KB gzipped in total', () => {
+  it('keeps every chunk the application has under 895 KB gzipped in total', () => {
     // The sum of every chunk, which is the ceiling on what the application
     // could *ever* ask a phone to download across a whole session. It was
     // 410 KB over forty chunks when this was written, and 506 KB over
@@ -732,18 +732,18 @@ describeBundle('the browser bundle', () => {
     //     carries the form that is the whole of this raise, so it is where
     //     the raise is measured rather than taken on trust.
     //
-    // ## 880 → 905, for direct membership registration
+    // ## 880 → 895, for direct membership registration
     //
     // Measured the same way again, on one tree, by building twice: the new
-    // route folder moved aside and the panel's two lines removed from the
-    // membership record, then put back.
+    // route folder moved aside and the panel removed from the membership
+    // record, then put back.
     //
     //     without `/membership/register` and the carry-over panel
-    //                             876 KB over 134 chunks
-    //     with them               901 KB over 137 chunks
+    //                             873 KB over 135 chunks
+    //     with them               889 KB over 137 chunks
     //
-    // Twenty-five kilobytes for one screen and one panel, and the same
-    // arguments as the two raises above:
+    // Sixteen kilobytes for one screen and one panel, and the same arguments
+    // as the two raises above:
     //
     //   - **No new dependency.** `package.json` is `origin/main`'s, and the
     //     largest chunk is 71.5 KB against the 120 KB ceiling above — the
@@ -753,22 +753,34 @@ describeBundle('the browser bundle', () => {
     //   - **The weight is one form, and it is a form.**
     //     `components/membership/direct-registration-form.tsx` asks for a
     //     whole person, an acceptance, a fee that may have been paid years
-    //     ago and two different savings figures, with the cross-field rules
-    //     mirrored from the server so a refusal lands under the field that
-    //     caused it. It reuses `FormSection`, `Field`, `SelectField` and
-    //     `OnlineAccountFields` rather than restating them, which is why it
-    //     is twenty kilobytes and not sixty.
+    //     ago and two different savings figures. It reuses `FormSection`,
+    //     `Field`, `SelectField` and `OnlineAccountFields` rather than
+    //     restating them.
+    //   - **It carries no copy of the rules.** The first version of this
+    //     screen validated with the Zod schema in the browser and resolved
+    //     the payment-channel register there, and measured 223 KB of
+    //     JavaScript on the route against the 220 KB per-page ceiling in
+    //     `tests/e2e/specs/performance.spec.ts` — which is where that showed
+    //     up, and the reason that per-page budget exists. Both now happen on
+    //     the server: the action returns `fieldErrors` keyed by field, and
+    //     the page hands the form `{ code, name, requiresReference }`. The
+    //     route measures 219 KB — 208 after those two moved, and 11 KB back
+    //     for `lib/domain/money`, because the one standalone figure on the
+    //     screen is rendered through `Money` as
+    //     `tests/integration/display-primitives.test.tsx` requires. One
+    //     kilobyte of headroom, against none at all on `/clients/new`: the
+    //     next screen of this shape has to make room rather than find it.
     //   - **The rest of the work ships nothing.** The three new database
     //     functions, the append-only carry-over table, the new equity
     //     account, the activation predicate and every rule about what may
     //     reach the ledger are migrations. The carry-over record on the
     //     membership page is read by a Server Component.
     //
-    // Raised, not removed. 905 is 4 KB of headroom over what this branch
+    // Raised, not removed. 895 is 6 KB of headroom over what this branch
     // measures, so the next careless import still fails here.
     const total = chunks.reduce((sum, path) => sum + gzippedSize(path), 0);
 
-    expect(Math.round(total / 1024)).toBeLessThanOrEqual(905);
+    expect(Math.round(total / 1024)).toBeLessThanOrEqual(895);
   });
 
   it('emits no source map for the browser', () => {

@@ -11,6 +11,11 @@ import { getActiveMembershipPolicy } from '@/lib/data/membership';
 import { getMembershipAvailability } from '@/lib/data/membership-settings';
 import { listWitnessCandidates } from '@/lib/data/savings';
 import { activityBlockedReason } from '@/lib/domain/membership';
+import {
+  EXTERNAL_REFERENCE_LABEL,
+  offeredChannels,
+  requiresExternalReference,
+} from '@/lib/domain/payment';
 import { mintRegistrationKey } from '@/lib/membership/direct-actions';
 
 export const metadata = { title: 'Register a Member' };
@@ -31,6 +36,11 @@ export const metadata = { title: 'Register a Member' };
  * `membership:carry_over` on top, which belongs to the Owner alone, and the
  * form simply does not offer those answers to anybody else. The database
  * checks all three again.
+ *
+ * The payment-channel register is resolved here and handed down as plain
+ * data, so `lib/domain/payment` stays out of the browser. See the form's own
+ * note: `/clients/new` already sits exactly on the 220 KB per-page JavaScript
+ * ceiling, so a second registration-shaped screen has no headroom to borrow.
  */
 export default async function RegisterMemberPage() {
   const context = await guardPermission(ROUTES.registerMember, 'membership:create');
@@ -111,7 +121,12 @@ export default async function RegisterMemberPage() {
         policyId={policy.id}
         registrationFee={policy.registrationFee}
         witnesses={witnesses}
-        channels={channels}
+        feeChannels={offeredChannels(channels).map((channel) => ({
+          code: channel.code,
+          name: channel.name,
+          requiresReference: requiresExternalReference(channel),
+        }))}
+        referenceLabel={EXTERNAL_REFERENCE_LABEL}
         idempotencyKey={idempotencyKey}
         canCarryOver={contextCan(context, 'membership:carry_over')}
         canCreateLogin={contextCan(context, 'clients:create_login')}
