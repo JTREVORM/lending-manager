@@ -1,8 +1,10 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { ClientMembershipPanel } from '@/components/membership/client-membership-panel';
+import { getEnrolmentDetailContent } from '@/components/membership/enrolment-detail-content';
 import { EnrolmentForm } from '@/components/membership/enrolment-form';
+import { EnrolmentAvatar } from '@/components/membership/enrolment-inputs';
 import { MembershipHistory } from '@/components/membership/membership-history';
 import { MembershipPolicyPanel } from '@/components/membership/membership-policy-panel';
 import { MembershipRegister } from '@/components/membership/membership-register';
@@ -18,6 +20,7 @@ import {
 } from '@/lib/domain/membership';
 import { toUgx } from '@/lib/domain/money';
 import { toBps } from '@/lib/domain/rate';
+import { enrolMemberAction } from '@/lib/membership/actions';
 import type {
   MembershipPage,
   MembershipPolicy,
@@ -480,19 +483,69 @@ describe('membership on the client record', () => {
 });
 
 // ===========================================================================
-describe('the online account at enrolment', () => {
+describe('client photographs in the enrolment picker', () => {
+  it('renders a signed photo and falls back to initials if it cannot be loaded', () => {
+    const photoUrl = 'https://storage.example.test/client-photo?token=fixture';
+    const { container } = render(
+      <EnrolmentAvatar name="Nakato Beatrice" photoUrl={photoUrl} />,
+    );
+    const photo = container.querySelector('img');
+    expect(photo).toHaveAttribute('src', photoUrl);
+    if (photo === null) throw new Error('Expected a signed photograph');
+    fireEvent.error(photo);
+    expect(container.querySelector('img')).toBeNull();
+    expect(screen.getByText('NB')).toBeVisible();
+  });
+});
+
+describe('membership enrolment', () => {
   const PROPS = {
     clientId: '11111111-2222-4333-8444-555555555555',
     clientName: 'Nakato Beatrice',
     clientNumber: 'CL-0001',
     clientPhone: '+256771234567',
     registrationFee: toUgx(20_000),
+    policyId: '2d4cba08-4409-4893-9da3-591ee6b56b51',
     monthlySavingsMinimum: toUgx(10_000),
     witnesses: [{ profileId: 'w1', fullName: 'Opio James' }],
     idempotencyKey: '33333333-2222-4333-8444-555555555555',
+    detailContent: getEnrolmentDetailContent(null),
     /* The channel register, as the page reads it. Phase 7, F17. */
     channels: TEST_CHANNELS,
   };
+
+  it('carries the reviewed policy and fee and requires a reload when they change', async () => {
+    const witness = {
+      profileId: 'a481f095-eb8e-4d03-93ba-99343d9e4c94',
+      fullName: 'Opio James',
+    };
+    const reviewResult: ReturnType<typeof enrolMemberAction> = Promise.resolve({
+      ok: false,
+      reviewRequired: true,
+      message:
+        'Reload the enrolment form and review the updated amounts before confirming.',
+    });
+    vi.mocked(enrolMemberAction).mockReturnValueOnce(reviewResult);
+    render(<EnrolmentForm {...PROPS} witnesses={[witness]} />);
+    fireEvent.change(screen.getByLabelText(/Who witnessed it/), {
+      target: { value: witness.profileId },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Enrol and collect/ }));
+      await reviewResult;
+    });
+
+    expect(screen.getByRole('button', { name: 'Reload current policy' })).toBeVisible();
+    expect(screen.getByRole('alert')).toHaveTextContent(/review the updated amounts/i);
+    expect(
+      screen.queryByRole('button', { name: /Enrol and collect|Continue/ }),
+    ).toBeNull();
+
+    const submitted = vi.mocked(enrolMemberAction).mock.lastCall?.[1];
+    expect(submitted?.get('reviewedPolicyId')).toBe(PROPS.policyId);
+    expect(submitted?.get('reviewedRegistrationFee')).toBe('20000');
+  });
 
   it('offers an account to a client who has none', () => {
     render(<EnrolmentForm {...PROPS} canCreateLogin />);
@@ -505,11 +558,13 @@ describe('the online account at enrolment', () => {
 
   it('offers no second account to a client who already signs in', () => {
     // §4, and the point of the whole section: one person, one online account.
+    const account = { hasAccount: true, hasLogin: true, phone: '+256771234567' };
     render(
       <EnrolmentForm
         {...PROPS}
         canCreateLogin
-        existingAccount={{ hasAccount: true, hasLogin: true, phone: '+256771234567' }}
+        existingAccount={account}
+        detailContent={getEnrolmentDetailContent(account)}
       />,
     );
 
@@ -519,15 +574,19 @@ describe('the online account at enrolment', () => {
     ).toBeTruthy();
     // The membership arrives in the login they already hold, and their
     // password is not touched.
-    expect(screen.getByText(/no second account is created/i)).toBeTruthy();
+    expect(
+      screen.getByText(/membership and savings will appear in that same account/i),
+    ).toBeTruthy();
   });
 
   it('sends a half-finished account to be completed rather than started again', () => {
+    const account = { hasAccount: true, hasLogin: false, phone: '+256771234567' };
     render(
       <EnrolmentForm
         {...PROPS}
         canCreateLogin
-        existingAccount={{ hasAccount: true, hasLogin: false, phone: '+256771234567' }}
+        existingAccount={account}
+        detailContent={getEnrolmentDetailContent(account)}
       />,
     );
 

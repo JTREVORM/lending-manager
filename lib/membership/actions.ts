@@ -43,7 +43,7 @@
  * membership that already exists rather than enrolling twice. See ADR-030.
  */
 
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 import { revalidatePath } from 'next/cache';
 
@@ -69,12 +69,16 @@ import {
   clientLoginRequestedSchema,
 } from '@/lib/validation/client';
 import { parseSafely } from '@/lib/validation/validate';
+import { ugxAmountSchema, uuidSchema } from '@/lib/validation/common';
 import type { ActionResult } from '@/lib/auth/actions';
+import { getClient } from '@/lib/data/clients';
+import { getEnrolmentBranchScope } from '@/lib/data/enrolment';
 import { getPaymentChannels } from '@/lib/data/finance';
 import { paymentMethodLabels, referenceRule } from '@/lib/domain/payment';
 
 export interface MembershipActionResult extends ActionResult {
   readonly membershipId?: string;
+  readonly reviewRequired?: true;
   readonly receiptId?: string;
   readonly cardId?: string;
   /**
@@ -112,10 +116,8 @@ const FIELD_ERROR_MESSAGE = 'Please check the highlighted fields.';
  * Enrol a client as a member.
  *
  * Returns the membership id, so the caller can show the record and offer the
- * card. The fee amount is deliberately not a parameter: it comes from the
- * membership's own effective-dated policy version inside `enrol_member`, so a
- * caller cannot enrol somebody for a shilling and a member who joins in March
- * pays March's fee when the business changes it in June.
+ * card. The amount from the review is an assertion. The transaction compares
+ * it to the current policy and posts the policy's fee.
  */
 export async function enrolMemberAction(
   _previous: MembershipActionResult | undefined,
@@ -162,7 +164,38 @@ export async function enrolMemberAction(
     };
   }
 
+  const reviewedPolicyId = uuidSchema.safeParse(formData.get('reviewedPolicyId'));
+  const reviewedFeeInput = formData.get('reviewedRegistrationFee');
+  const reviewedFee = ugxAmountSchema.safeParse(
+    typeof reviewedFeeInput === 'string' && /^\d+$/.test(reviewedFeeInput)
+      ? Number(reviewedFeeInput)
+      : undefined,
+  );
+  if (!reviewedPolicyId.success || !reviewedFee.success) {
+    return {
+      ok: false,
+      reviewRequired: true,
+      message:
+        'Reload the enrolment form and review the current membership policy and amounts.',
+    };
+  }
+
   const input = parsed.data;
+
+  // Apply the same caller and branch scope as the selection page even if
+  // the client's details changed while the review was open.
+  try {
+    const client = await getClient(input.clientId, await getEnrolmentBranchScope());
+    if (client?.status !== 'active') {
+      return {
+        ok: false,
+        message: 'Choose an active client from your enrolment register.',
+      };
+    }
+  } catch (error) {
+    return { ok: false, message: toPublicError(error).message };
+  }
+
   const supabase = await createSupabaseServerClient();
 
   // --- The optional online account, §4 ------------------------------------
@@ -230,12 +263,14 @@ export async function enrolMemberAction(
     p_challenge_id: input.challengeId ?? null,
     p_initial_deposit: input.initialDeposit ?? null,
     p_deposit_reference: input.depositReference ?? null,
-    // A second key, derived nowhere and minted here, because the deposit is a
-    // second movement inside the same transaction and must not share the
-    // fee's key — two rows cannot carry one idempotency key. Minted only when
-    // there is a deposit to carry it.
-    p_deposit_idempotency_key:
-      (input.initialDeposit ?? null) === null ? null : randomUUID(),
+    // A separate, stable UUID allows the database to verify the same deposit
+    // on retries, including when a retry omits a previously posted deposit.
+    p_deposit_idempotency_key: createHash('sha256')
+      .update(`membership-opening-deposit:${input.idempotencyKey}`)
+      .digest('hex')
+      .slice(0, 32),
+    p_reviewed_policy_id: reviewedPolicyId.data,
+    p_reviewed_registration_fee: reviewedFee.data,
     p_notes: input.notes ?? null,
   });
 
@@ -249,6 +284,10 @@ export async function enrolMemberAction(
       clientId: input.clientId,
       consentMethod: input.consentMethod,
     });
+
+    if (error.code === 'MP001') {
+      return { ok: false, reviewRequired: true, message: error.message };
+    }
 
     return { ok: false, message: mapDatabaseError(error).userMessage };
   }

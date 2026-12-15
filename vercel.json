@@ -3,7 +3,8 @@
   "regions": ["dub1"],
   "git": {
     "deploymentEnabled": {
-      "main": true
+      "main": true,
+      "feature/membership-enrolment-redesign": false
     }
   }
 }

@@ -362,14 +362,16 @@ async function readMergePointer(row: Record<string, unknown>): Promise<{
 }
 
 /** One client, or null when it does not exist or the caller may not see it. */
-export async function getClient(clientId: string): Promise<ClientDetail | null> {
+export async function getClient(
+  clientId: string,
+  branchId: string | null = null,
+): Promise<ClientDetail | null> {
   const supabase = await createSupabaseServerClient();
 
-  const { data, error } = await supabase
-    .from('clients')
-    .select(DETAIL_COLUMNS)
-    .eq('id', clientId)
-    .maybeSingle();
+  const query = supabase.from('clients').select(DETAIL_COLUMNS).eq('id', clientId);
+  const { data, error } = await (
+    branchId === null ? query : query.eq('branch_id', branchId)
+  ).maybeSingle();
 
   if (error !== null) {
     logger.warn('Could not read a client.', { code: error.code });

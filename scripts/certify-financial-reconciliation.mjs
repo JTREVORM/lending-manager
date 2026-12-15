@@ -929,6 +929,40 @@ async function savings() {
 // ===========================================================================
 // 8. Income and expenses against the GL
 // ===========================================================================
+async function otherJournalSources(accountType) {
+  const sources = await many(
+    `with classified as (
+       select case
+                when e.source_type in ('other_income', 'other_income_reversal')
+                  and exists (select 1 from public.meeting_fine_payments f where f.id = e.source_id)
+                then 'meeting_fine_' || e.source_type
+                else e.source_type
+              end as source,
+              case when $1 = 'income' then l.credit - l.debit
+                   else l.debit - l.credit end as amount
+         from public.journal_lines l
+         join public.journal_entries e on e.id = l.entry_id
+         join public.ledger_accounts a on a.id = l.account_id
+        where a.account_type = $1
+     )
+     select source, sum(amount)::text as net from classified
+      where source <> all($2::text[])
+      group by source having sum(amount) <> 0 order by source`,
+    [
+      accountType,
+      accountType === 'income'
+        ? ['other_income', 'other_income_reversal']
+        : ['expense', 'expense_reversal'],
+    ],
+  );
+  const total = sources.reduce((sum, source) => sum + big(source.net), 0n);
+  return (left, right) => {
+    if (right - left !== total) return null;
+    const breakdown = sources.map(({ source, net }) => `${source} ${net} UGX`).join(', ');
+    return `Other journal sources reconcile the difference (${breakdown}).`;
+  };
+}
+
 async function incomeAndExpenses() {
   const g = 'income and expenses';
 
@@ -947,13 +981,7 @@ async function incomeAndExpenses() {
     expenseGl.gl,
     "sum(expenses.amount) where status = 'posted'",
     'sum(GL expense balances)',
-    (l, r, diff) =>
-      diff !== 0n
-        ? 'expense GL accounts also carry benefit payouts and meeting-fine ' +
-          'write-offs, which are not rows in `expenses`. Difference is the ' +
-          'non-expense-document postings; it is a composition difference, not a ' +
-          'discrepancy. Verified below by account type rather than by document.'
-        : null,
+    await otherJournalSources('expense'),
     (await one(`select count(*)::text as n from public.expenses where status = 'posted'`))
       .n,
   );
@@ -973,12 +1001,7 @@ async function incomeAndExpenses() {
     incomeGl.gl,
     "sum(other_income.amount) where status = 'posted'",
     'sum(GL income balances)',
-    (l, r, diff) =>
-      diff !== 0n
-        ? 'income GL accounts also carry loan interest and penalties, which are ' +
-          'not rows in `other_income`. The difference is interest and penalty ' +
-          'income; a composition difference rather than a discrepancy.'
-        : null,
+    await otherJournalSources('income'),
   );
 
   // Every posted financial document must carry a journal entry, which is the

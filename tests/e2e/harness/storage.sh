@@ -131,6 +131,24 @@ prepare() {
     -c "drop database if exists ${PG_DB} with (force)" \
     -c "create database ${PG_DB}" >/dev/null
 
+  # Storage installs its schema before pg-local applies the rest of the test
+  # shim. On a fresh cluster the roles its migrations refer to must exist first.
+  psql_db -v ON_ERROR_STOP=1 -q <<'SQL'
+do $$
+begin
+  if not exists (select 1 from pg_catalog.pg_roles where rolname = 'anon') then
+    create role anon nologin noinherit;
+  end if;
+  if not exists (select 1 from pg_catalog.pg_roles where rolname = 'authenticated') then
+    create role authenticated nologin noinherit;
+  end if;
+  if not exists (select 1 from pg_catalog.pg_roles where rolname = 'service_role') then
+    create role service_role nologin noinherit bypassrls;
+  end if;
+end
+$$;
+SQL
+
   start_service
 
   # The service installs its schema at boot and only then listens, so a
@@ -150,7 +168,7 @@ prepare() {
 # ---------------------------------------------------------------------------
 # The service's own `0002-storage-schema` migration grants these, but only
 # when it is allowed to create the roles as well. Here the roles already
-# exist, cluster-wide, created by `supabase-shim.sql` — so the service runs
+# exist, cluster-wide, before Storage starts — so the service runs
 # with DB_INSTALL_ROLES=false and that whole block is skipped, grants
 # included. They are reproduced here instead.
 #

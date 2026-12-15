@@ -354,6 +354,75 @@ test.describe('an authorized officer files a client document', () => {
     expect((await fetched.body()).byteLength).toBe(syntheticJpeg().byteLength);
 
     await evidenceStorage(page, 'client-photograph-retrieved');
+
+    const client = await queryHarnessOne<{ client_number: string }>(
+      'select client_number from public.clients where id = $1',
+      [clientId],
+    );
+    const filters = new URLSearchParams({ query: client.client_number, status: 'all' });
+    await page.goto(`/membership/enrol?${filters}`);
+    await expectNoErrorBoundary(page);
+    const avatar = page
+      .getByRole('row')
+      .filter({ hasText: client.client_number })
+      .locator('img');
+    await expect(avatar).toHaveAttribute(
+      'src',
+      /\/storage\/v1\/object\/sign\/client-documents\//,
+    );
+    await expect(avatar).toHaveJSProperty('naturalWidth', 12);
+  });
+
+  test('a Manager assigned to another branch cannot see or sign the photograph', async ({
+    page,
+  }) => {
+    const manager = await queryHarnessOne<{ id: string; branch_id: string | null }>(
+      'select id, branch_id from public.profiles where phone = $1',
+      [fixtures.staff.manager],
+    );
+    const branch = await queryHarnessOne<{ id: string }>(
+      `insert into public.branches (branch_code, name, location, opened_on)
+       values ('PHOTO-SCOPE', 'Photograph Scope Test', 'Kampala', public.business_date())
+       returning id`,
+    );
+    try {
+      await queryHarness('update public.profiles set branch_id = $1 where id = $2', [
+        branch.id,
+        manager.id,
+      ]);
+      await page.goto('/membership/enrol');
+      await expect(
+        page.getByRole('heading', { name: 'Eligible Clients (0)' }),
+      ).toBeVisible();
+
+      const stored = at(
+        await storedUnder(`clients/${clientId}/photo/`),
+        -1,
+        'the private photograph',
+      );
+      const api = await storageApi(page);
+      try {
+        const object = await api.get(
+          `/storage/v1/object/authenticated/client-documents/${stored.name}`,
+        );
+        expect(object.status()).toBeGreaterThanOrEqual(400);
+        const signed = await api.post(
+          `/storage/v1/object/sign/client-documents/${stored.name}`,
+          {
+            data: { expiresIn: 60 },
+          },
+        );
+        expect(signed.status()).toBeGreaterThanOrEqual(400);
+      } finally {
+        await api.dispose();
+      }
+    } finally {
+      await queryHarness('update public.profiles set branch_id = $1 where id = $2', [
+        manager.branch_id,
+        manager.id,
+      ]);
+      await queryHarness('delete from public.branches where id = $1', [branch.id]);
+    }
   });
 
   test('refuses an executable that claims to be a photograph', async ({ page }) => {
@@ -509,7 +578,8 @@ test.describe('supporting documents on a loan application', () => {
   const loanId = fixtures.loans.draft;
 
   test('files a supporting document and records its metadata', async ({ page }) => {
-    await page.goto(`/loans/${loanId}/application`);
+    const application = `/loans/${loanId}/application`;
+    await page.goto(application);
     await expectNoErrorBoundary(page);
 
     const before = await storedUnder(`loans/${loanId}/`);
@@ -532,7 +602,37 @@ test.describe('supporting documents on a loan application', () => {
     await page
       .locator('#loan-document-file')
       .setInputFiles(upload('support.pdf', 'application/pdf', syntheticPdf()));
-    await page.getByRole('button', { name: /File this document/i }).click();
+
+    // The workbench streams the action response. The document can be stored
+    // and visible while the rest of the response is still open.
+    const [filed] = await Promise.all([
+      page.waitForResponse((response) => {
+        const request = response.request();
+        return (
+          new URL(response.url()).pathname === application &&
+          request.method() === 'POST' &&
+          request.headers()['next-action'] !== undefined
+        );
+      }),
+      page.getByRole('button', { name: /File this document/i }).click(),
+    ]);
+    expect(filed.ok(), 'the filing server action must return successfully').toBe(true);
+
+    await expect
+      .poll(
+        async () => {
+          const row = await queryHarnessOne<{ matching: number }>(
+            `select count(*)::int as matching from public.loan_documents where loan_id = $1 and label = $2`,
+            [loanId, description],
+          );
+          return row.matching;
+        },
+        {
+          timeout: 25_000,
+          message: 'the filing must record exactly one matching document',
+        },
+      )
+      .toBe(1);
 
     await expect(page.getByText(description)).toBeVisible();
 

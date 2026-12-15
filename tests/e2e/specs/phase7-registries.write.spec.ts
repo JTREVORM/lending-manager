@@ -607,12 +607,30 @@ test.describe('§11.19–22 — revising, renaming and retiring keep history', (
 
     // §11.21 — retired on the screen.
     await signedIn(browser, 'owner', async (page) => {
-      await page.goto('/settings/payments');
       const form = formWithButton(page, /^change the method’s state$/i);
+      const method = form.getByLabel(/^Method\*/i);
+      let releaseScripts: () => void = () => undefined;
+      const scriptsAllowed = new Promise<void>((resolve) => {
+        releaseScripts = resolve;
+      });
+      await page.route('**/_next/static/**/*.js', async (route) => {
+        await scriptsAllowed;
+        await route.continue();
+      });
+      try {
+        await page.goto('/settings/payments', { waitUntil: 'commit' });
+        await expect(method).toBeDisabled();
+      } finally {
+        releaseScripts();
+      }
+      await expect(method).toBeEnabled();
       await choose(form, /^Method\*/i, new RegExp(code));
       await choose(form, /^What to do\*/i, /retire it/i);
       await form.getByLabel(/^Because\*/i).fill('The market season ended.');
+      await expect(method).toHaveValue(code);
       await submit(page, /^change the method’s state$/i, /Payment channel retired/i);
+      const methodRow = page.getByRole('row').filter({ hasText: code });
+      await expect(methodRow.getByText('Retired', { exact: true })).toBeVisible();
       await evidence(page, 'p7-w8-retired', 'phase-7');
     });
 
