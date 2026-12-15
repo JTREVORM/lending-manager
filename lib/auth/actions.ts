@@ -9,14 +9,21 @@
  * the operation is bounded to that one account.
  */
 
-import { redirect } from 'next/navigation';
+import { RedirectType, redirect } from 'next/navigation';
 import { headers } from 'next/headers';
 
 import { ROUTES } from '@/config/app';
 import { getAuthContext } from '@/lib/auth/context';
 import { landingPathFor } from '@/lib/auth/routing';
+import { permissionsFor } from '@/lib/permissions';
 import { IdentityError, authEmailForIdentifier } from '@/lib/auth/identity';
 import { performPasswordChange } from '@/lib/auth/password-change';
+import {
+  modeFor,
+  requiresCurrentPassword,
+  resolvePasswordChangeWorkflow,
+} from '@/lib/auth/password-change-mode';
+import { passwordChangedPath } from '@/lib/auth/password-changed';
 import { safeNextPath } from '@/lib/auth/routing';
 import { logger, maskPhone } from '@/lib/logger';
 import {
@@ -199,10 +206,37 @@ export async function signOutAction(): Promise<never> {
 /**
  * Change one's own password.
  *
- * The current password is verified by re-authenticating with it, because
- * `updateUser` alone does not require it — without this check, anyone who
- * reached an unlocked browser could change the password and take the account
- * over permanently.
+ * ## Two workflows, chosen here and not by the caller
+ *
+ * `resolvePasswordChangeWorkflow` decides, from the database's
+ * `must_change_password` flag and the recency of the account's last real
+ * sign-in, whether this is a mandatory replacement of an issued temporary
+ * password or an ordinary voluntary change. Its module carries the reasoning.
+ *
+ * What matters at this seam is that the decision is made from session state
+ * on the server. The form is rendered from the same resolution, so the two
+ * agree — but nothing in the request is consulted, so a posted form that
+ * omits the current password does not thereby get the weaker path, and one
+ * that supplies a `mode` field is not asked for a mode at all.
+ *
+ * In the voluntary workflow the current password is still verified by
+ * re-authenticating with it, because `updateUser` alone does not require it —
+ * without that check, anyone who reached an unlocked browser could change the
+ * password and take the account over permanently.
+ *
+ * ## It redirects on success, and only on success
+ *
+ * A completed change ends on the dashboard the account is authorised for,
+ * with a confirmation banner, by a **replacing** navigation — so the browser's
+ * back button cannot reopen a form whose work is done, and the fields with the
+ * new password in them are gone from the document rather than merely cleared.
+ *
+ * Every failure, including the narrow one where Supabase accepted the password
+ * but the forced-change flag would not clear, returns a message instead. That
+ * asymmetry is the point: the account is still under a forced change in that
+ * case, so redirecting to a dashboard would bounce straight back here and the
+ * user would watch a loop with no explanation. `performPasswordChange` says
+ * what happened; this function does not paper over it.
  */
 export async function changePasswordAction(
   _previous: ActionResult | undefined,
@@ -216,20 +250,30 @@ export async function changePasswordAction(
 
   const context = result.context;
 
-  // The form asks for the current password, which makes it a guessing oracle
-  // for anyone who reaches an unlocked browser. Five attempts in fifteen
-  // minutes is more than a person who mistyped needs and far fewer than a
-  // script wants.
+  // The voluntary form asks for the current password, which makes it a
+  // guessing oracle for anyone who reaches an unlocked browser. Five attempts
+  // in fifteen minutes is more than a person who mistyped needs and far fewer
+  // than a script wants. The mandatory form asks for no password to guess,
+  // and is budgeted the same way regardless: a user replacing a temporary
+  // password needs one submission, and a script posting new passwords at an
+  // account it has somehow authenticated to gains nothing from the fifth.
   const limit = await checkActorRateLimit('auth.password-change', context.profileId);
   if (!limit.allowed) return { ok: false, message: limit.message };
 
+  const workflow = await resolvePasswordChangeWorkflow(context);
   const supabase = await createSupabaseServerClient();
 
   // The ordering lives in performPasswordChange, which is driven directly by
   // tests/unit/password-change.test.ts. This function supplies the plumbing.
   const outcome = await performPasswordChange(
     {
-      currentPassword: formData.get('currentPassword'),
+      // Sent only when this workflow requires it. Reading the field anyway
+      // would be harmless and misleading: the mandatory schema does not
+      // accept it, and a payload shaped as though it might would invite the
+      // next reader to think the mode came from the form.
+      ...(requiresCurrentPassword(workflow)
+        ? { currentPassword: formData.get('currentPassword') }
+        : {}),
       newPassword: formData.get('newPassword'),
       confirmPassword: formData.get('confirmPassword'),
     },
@@ -294,6 +338,7 @@ export async function changePasswordAction(
         await recordSecurityEvent('auth.password_changed');
       },
     },
+    modeFor(workflow),
   );
 
   if (outcome.auditFailed === true) {
@@ -302,11 +347,42 @@ export async function changePasswordAction(
     });
   }
 
-  return {
-    ok: outcome.ok,
-    message: outcome.message,
-    ...(outcome.fieldErrors === undefined ? {} : { fieldErrors: outcome.fieldErrors }),
-  };
+  if (!outcome.ok) {
+    return {
+      ok: false,
+      message: outcome.message,
+      ...(outcome.fieldErrors === undefined ? {} : { fieldErrors: outcome.fieldErrors }),
+    };
+  }
+
+  // Where they belong now.
+  //
+  // Derived from `context.roles` with the flag taken as cleared, rather than
+  // from `context.permissions`: for a forced account that array is **empty**,
+  // deliberately — `resolveAuthContext` publishes no capability while a
+  // temporary password is in force — so passing the context through as it
+  // stands would land every such user on `/account`, and a customer on a
+  // staff page with no navigation in it.
+  //
+  // The roles themselves are the one fact the flag does not suppress, and
+  // clearing it neither grants nor removes one. So this is the same answer the
+  // next request will reach on its own: the portal for a customer, their own
+  // dashboard for staff, by role.
+  const landing = landingPathFor({
+    mustChangePassword: false,
+    permissions: permissionsFor(context.roles),
+  });
+
+  // `RedirectType.replace`, so the completed form leaves no history entry
+  // behind it. Pressing Back from the dashboard goes to wherever they were
+  // before the form, not to a password screen holding a password that is no
+  // longer current.
+  //
+  // Thrown by Next.js, which is why it is the last statement and why nothing
+  // is returned: the fields, and the component state holding them, go away
+  // with the document. The destination resolves its own authorization from a
+  // fresh session read, as every guarded page does.
+  redirect(passwordChangedPath(landing), RedirectType.replace);
 }
 
 /** Update one's own name and contact email. Never role or status. */

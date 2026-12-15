@@ -1351,15 +1351,22 @@ test.describe('the borrower signs in', () => {
       /\/account\/password/,
     );
 
-    await page.getByLabel(/current password/i).fill(portalPassword);
+    // A mandatory replacement does not ask for the password again: the
+    // account signed in with it a moment ago and an administrator chose it.
+    expect(await page.getByLabel(/^current password/i).count()).toBe(0);
     await page.getByLabel(/^new password/i).fill(chosenPassword);
-    await page.getByLabel(/confirm new password/i).fill(chosenPassword);
-    await page.getByRole('button', { name: /^change password$/i }).click();
+    await page.getByLabel(/^confirm new password/i).fill(chosenPassword);
+    await page.getByRole('button', { name: /set password and continue/i }).click();
 
-    // The screen says so and stays put — it is a settings page, not a step in
-    // a flow — so what is waited on is the fact itself, read from the
-    // database: the account no longer owes a password change.
-    await expect(page.getByText(/Your password has been changed\./)).toBeVisible({
+    // The screen no longer stays put: a completed mandatory change takes the
+    // customer to their own dashboard and says so on arrival. What is waited
+    // on is still the fact itself, read from the database below.
+    await page
+      .waitForURL((u) => !u.pathname.startsWith('/account/password'), {
+        timeout: 30_000,
+      })
+      .catch(() => undefined);
+    await expect(page.getByText(/your new password is set/i)).toBeVisible({
       timeout: 30_000,
     });
 
@@ -1382,9 +1389,9 @@ test.describe('the borrower signs in', () => {
     // --- the portal -------------------------------------------------------
     await page.goto('/portal');
     await expectNoErrorBoundary(page);
-    await expect(
-      page.locator('main').getByRole('heading', { name: /^welcome,/i }),
-    ).toBeVisible();
+    // The dashboard heads the page with the customer's own name under a
+    // "Welcome back" eyebrow.
+    await expect(page.locator('main').getByText(/^Welcome back$/i)).toBeVisible();
 
     const truth = await queryHarnessOne<{
       readonly principal: string;

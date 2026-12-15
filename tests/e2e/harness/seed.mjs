@@ -1036,105 +1036,114 @@ console.log('remarks seeded');
 // how P3-14 proves an ordinary client cannot reach membership-only data, and
 // a member would prove the opposite.
 // ---------------------------------------------------------------------------
-const portalPhase3 = await (async () => {
-  /** A client record, and nothing else. */
-  const registerClient = async (fullName, occupation, village, district, sex) => {
-    const phone = nextClientPhone();
-    const client = await one(
-      `insert into public.clients
-         (full_name, sex, date_of_birth, phone, occupation, business_type,
-          village_area, district, status, registered_at)
-       values ($1, $2, '1988-04-12', $3, $4, 'Retail', $5, $6, 'active',
-               now() - interval '40 days')
-       returning id, client_number`,
-      [fullName, sex, phone, occupation, village, district],
-    );
-    await q(`insert into public.client_identities (client_id, nin) values ($1, $2)`, [
-      client.id,
-      nextNin(sex === 'female' ? 'CF' : 'CM'),
-    ]);
+// ---------------------------------------------------------------------------
+// Registering a customer, and giving them a login
+//
+// Module-level rather than nested inside the Phase 3 block they were written
+// for, because the client-dashboard fixtures further down need exactly the
+// same two steps. Two copies of "insert a client, attach a backer, take the
+// consent" would be two places for an approval precondition to be forgotten,
+// and the symptom is `openLoan` failing inside `approve_loan` with
+// `insufficient_guarantors` rather than opening a loan.
+// ---------------------------------------------------------------------------
+/** A client record, and nothing else. */
+const registerClient = async (fullName, occupation, village, district, sex) => {
+  const phone = nextClientPhone();
+  const client = await one(
+    `insert into public.clients
+       (full_name, sex, date_of_birth, phone, occupation, business_type,
+        village_area, district, status, registered_at)
+     values ($1, $2, '1988-04-12', $3, $4, 'Retail', $5, $6, 'active',
+             now() - interval '40 days')
+     returning id, client_number`,
+    [fullName, sex, phone, occupation, village, district],
+  );
+  await q(`insert into public.client_identities (client_id, nin) values ($1, $2)`, [
+    client.id,
+    nextNin(sex === 'female' ? 'CF' : 'CM'),
+  ]);
 
-    // A backer on the register, complete enough to pass approval.
-    //
-    // `validate_loan_for_approval` refuses an application with fewer signed
-    // undertakings than the product requires, and refuses a guarantor whose
-    // phone, occupation, location or identity record is missing. The main
-    // client loop above gives every client one for that reason; a client
-    // created here needs the same, or `openLoan` fails inside `approve_loan`
-    // with `insufficient_guarantors` rather than opening a loan.
-    const guarantor = await one(
-      `insert into public.guarantors
-         (full_name, sex, date_of_birth, phone, occupation, location, photo_path)
-       values ($1, $2, '1981-07-09', $3, 'Civil servant', $4,
-               'guarantors/' || gen_random_uuid()::text || '/photo/a.jpg')
-       returning id`,
-      [
-        `${fullName.split(' ')[0] ?? 'Mukasa'} Backer`,
-        sex === 'female' ? 'male' : 'female',
-        nextClientPhone(),
-        village,
-      ],
-    );
-    await q(
-      `insert into public.guarantor_identities (guarantor_id, nin) values ($1, $2)`,
-      [guarantor.id, nextNin('CM')],
-    );
-    await q(
-      `insert into public.client_guarantors (client_id, guarantor_id, relationship_to_client)
-       values ($1, $2, 'Business associate')`,
-      [client.id, guarantor.id],
-    );
+  // A backer on the register, complete enough to pass approval.
+  //
+  // `validate_loan_for_approval` refuses an application with fewer signed
+  // undertakings than the product requires, and refuses a guarantor whose
+  // phone, occupation, location or identity record is missing. The main
+  // client loop above gives every client one for that reason; a client
+  // created here needs the same, or `openLoan` fails inside `approve_loan`
+  // with `insufficient_guarantors` rather than opening a loan.
+  const guarantor = await one(
+    `insert into public.guarantors
+       (full_name, sex, date_of_birth, phone, occupation, location, photo_path)
+     values ($1, $2, '1981-07-09', $3, 'Civil servant', $4,
+             'guarantors/' || gen_random_uuid()::text || '/photo/a.jpg')
+     returning id`,
+    [
+      `${fullName.split(' ')[0] ?? 'Mukasa'} Backer`,
+      sex === 'female' ? 'male' : 'female',
+      nextClientPhone(),
+      village,
+    ],
+  );
+  await q(`insert into public.guarantor_identities (guarantor_id, nin) values ($1, $2)`, [
+    guarantor.id,
+    nextNin('CM'),
+  ]);
+  await q(
+    `insert into public.client_guarantors (client_id, guarantor_id, relationship_to_client)
+     values ($1, $2, 'Business associate')`,
+    [client.id, guarantor.id],
+  );
 
-    return { ...client, fullName, phone };
-  };
+  return { ...client, fullName, phone };
+};
 
-  /**
-   * Give a client an online account, the way the application does.
-   *
-   * `link_client_profile` is `service_role`-only — the application reaches it
-   * through the privileged client for exactly that reason — so this switches
-   * into that role rather than pretending to be the Owner, which is what the
-   * portal borrower above does too.
-   */
-  const giveLogin = async (client, { active = true } = {}) => {
-    const authEmail = `${client.phone.slice(1)}@phone.lending.invalid`;
-    const user = await one(
-      `insert into auth.users (email, encrypted_password) values ($1, $2) returning id`,
-      [authEmail, hashPassword(DEMO_PASSWORD)],
-    );
-    // Created active even when the fixture wants it deactivated, because
-    // `link_client_profile` refuses an account that is not active ("That
-    // account is not active.") — and so it should: a link is provisioning,
-    // and provisioning an account somebody has already turned off would be a
-    // defect. The real workflow is the same order: an officer provisions the
-    // account, and a deactivation comes later, as its own decision.
-    const profile = await one(
-      `insert into public.profiles (auth_user_id, full_name, phone, status)
-       values ($1, $2, $3, 'active') returning id`,
-      [user.id, client.fullName, client.phone],
-    );
+/**
+ * Give a client an online account, the way the application does.
+ *
+ * `link_client_profile` is `service_role`-only — the application reaches it
+ * through the privileged client for exactly that reason — so this switches
+ * into that role rather than pretending to be the Owner, which is what the
+ * portal borrower above does too.
+ */
+const giveLogin = async (client, { active = true } = {}) => {
+  const authEmail = `${client.phone.slice(1)}@phone.lending.invalid`;
+  const user = await one(
+    `insert into auth.users (email, encrypted_password) values ($1, $2) returning id`,
+    [authEmail, hashPassword(DEMO_PASSWORD)],
+  );
+  // Created active even when the fixture wants it deactivated, because
+  // `link_client_profile` refuses an account that is not active ("That
+  // account is not active.") — and so it should: a link is provisioning,
+  // and provisioning an account somebody has already turned off would be a
+  // defect. The real workflow is the same order: an officer provisions the
+  // account, and a deactivation comes later, as its own decision.
+  const profile = await one(
+    `insert into public.profiles (auth_user_id, full_name, phone, status)
+     values ($1, $2, $3, 'active') returning id`,
+    [user.id, client.fullName, client.phone],
+  );
+  await q(`insert into public.user_roles (profile_id, role_key) values ($1, 'client')`, [
+    profile.id,
+  ]);
+  await db.query('begin');
+  await db.query('set local role service_role');
+  await db.query(`select public.link_client_profile($1, $2)`, [client.id, profile.id]);
+  await db.query('reset role');
+  await db.query('commit');
+
+  if (!active) {
+    // Exactly what `setUserStatusAction` writes when an administrator
+    // deactivates an account: the status, and `archived_at` cleared.
     await q(
-      `insert into public.user_roles (profile_id, role_key) values ($1, 'client')`,
+      `update public.profiles set status = 'inactive', archived_at = null where id = $1`,
       [profile.id],
     );
-    await db.query('begin');
-    await db.query('set local role service_role');
-    await db.query(`select public.link_client_profile($1, $2)`, [client.id, profile.id]);
-    await db.query('reset role');
-    await db.query('commit');
+  }
 
-    if (!active) {
-      // Exactly what `setUserStatusAction` writes when an administrator
-      // deactivates an account: the status, and `archived_at` cleared.
-      await q(
-        `update public.profiles set status = 'inactive', archived_at = null where id = $1`,
-        [profile.id],
-      );
-    }
+  return profile.id;
+};
 
-    return profile.id;
-  };
-
+const portalPhase3 = await (async () => {
   const noLogin = await registerClient(
     'Ssempijja Robert Kayongo',
     'Boda rider',
@@ -1246,6 +1255,238 @@ const portalPhase3 = await (async () => {
   await db.query('commit');
   console.log('temporary-password account: +256772100104');
 }
+
+// ---------------------------------------------------------------------------
+// Polytos: the client dashboard's scenarios
+//
+// Each of these is a customer with a login of their own, in one of the states
+// the dashboard has to get right — and they are separate people on purpose.
+// A borrower cannot be both up to date and in arrears, and reusing one
+// fixture for two scenarios means the second assertion passes because the
+// first one changed the data.
+//
+// Everything goes through the real functions. `openLoan` runs the actual
+// `approve_loan` and `generate_loan_schedule`; `collect` runs the actual
+// `post_payment`, so the allocations, balances and positions are the ones the
+// application produces. Two clocks are set, as elsewhere in this seed: the
+// disbursement is back-dated so loans sit at different points in their life,
+// and the business clock is set per payment so there is a history.
+//
+// No figure below is written into a balance, a schedule or a position. The
+// only thing stated directly is the `must_change_password` flag, and that is
+// set through `service_role` exactly as `reset_user_password` sets it.
+// ---------------------------------------------------------------------------
+const dashboardFixtures = await (async () => {
+  // --- A customer with a login and no loans at all -------------------------
+  //
+  // The empty dashboard. Distinct from the existing `noLogin` fixture, which
+  // has no login and therefore cannot open the portal at all — that one
+  // exercises provisioning, this one exercises an empty state.
+  const noLoans = await registerClient(
+    'Nakato Sarah Birungi',
+    'Market vendor',
+    'Kawempe',
+    'Kampala',
+    'female',
+  );
+  await giveLogin(noLoans);
+
+  // --- One running loan, with today's collection partly met ----------------
+  //
+  // Two of the dashboard's states in one borrower, which is the common real
+  // shape: the plan is being kept, and today's collection has had something
+  // against it but not all of it. So *Today* reads `partially_paid`, the
+  // tracker has a part-paid amber square for today and green ones behind it,
+  // and the money percentage differs from the collection percentage.
+  const onePartPaid = await registerClient(
+    'Kiprotich Daniel Opio',
+    'Welder',
+    'Ndeeba',
+    'Kampala',
+    'male',
+  );
+  await giveLogin(onePartPaid);
+
+  const onePartPaidLoan = await openLoan({
+    client: onePartPaid,
+    principal: 800_000,
+    termMonths: 1,
+    frequency: 'daily',
+    daysAgo: 10,
+    notes: 'Workshop tools and a welding mask.',
+  });
+  // Every collection up to the day before yesterday, in full.
+  await payOnSchedule(onePartPaidLoan, {
+    frequency: 'daily',
+    throughDaysAgo: 2,
+    method: 'cash',
+    referencePrefix: 'DASH1',
+  });
+
+  // Then one and a half collections, which settles yesterday's and leaves
+  // today's half met.
+  //
+  // It has to be done this way round, and the reason is a business rule worth
+  // recording here: `post_payment` refuses any amount below the remainder of
+  // the earliest unpaid obligation. So a part-paid collection in this ledger
+  // is never an under-payment of the collection itself — it is the *spill* of
+  // an over-payment into the next one. Paying half of today's collection
+  // directly is refused ("the smallest payment accepted now is …"), which is
+  // correct and is why this fixture pays through yesterday and over.
+  //
+  // That is also the only shape the dashboard's part-paid state can take in
+  // production, so it is the shape worth testing.
+  const perCollection = Number(onePartPaidLoan.per_collection);
+  await collect(onePartPaidLoan.loanId, perCollection + Math.trunc(perCollection / 2), {
+    daysAgo: 0,
+    method: 'mtn_mobile_money',
+    reference: 'DASHTODAY1',
+    time: '08:15:00',
+  });
+
+  // --- Two running loans, one of them behind -------------------------------
+  //
+  // `max_active_loans_per_client` is 1 by default and is enforced by a
+  // trigger on the transition to active, so a second live loan needs the
+  // business setting raised. It is raised, the loan is disbursed through the
+  // real path, and it is then put back — which is a thing a lender really
+  // does (Settings → Lending holds this number) and leaves the two loans in
+  // exactly the state a business that has since tightened its policy would
+  // have. Restoring it matters: the member-loan eligibility panels read this
+  // number, and leaving it at 2 would change what those screens say.
+  const twoLoans = await registerClient(
+    'Achieng Mercy Otieno',
+    'Wholesaler',
+    'Nakawa',
+    'Kampala',
+    'female',
+  );
+  await giveLogin(twoLoans);
+
+  await q(`update public.business_settings set max_active_loans_per_client = 2`);
+
+  const twoLoansFirst = await openLoan({
+    client: twoLoans,
+    principal: 1_200_000,
+    termMonths: 2,
+    frequency: 'every_3_days',
+    daysAgo: 36,
+    notes: 'Bulk maize for the wholesale store.',
+  });
+  await payOnSchedule(twoLoansFirst, {
+    frequency: 'every_3_days',
+    throughDaysAgo: 0,
+    method: 'cash',
+    referencePrefix: 'DASH2A',
+  });
+
+  const twoLoansSecond = await openLoan({
+    client: twoLoans,
+    principal: 600_000,
+    termMonths: 1,
+    frequency: 'daily',
+    daysAgo: 14,
+    notes: 'A delivery bicycle.',
+  });
+  // Stops six days back, so this one carries real arrears and the dashboard
+  // has to keep them apart from whatever falls due today.
+  await payOnSchedule(twoLoansSecond, {
+    frequency: 'daily',
+    throughDaysAgo: 6,
+    method: 'cash',
+    referencePrefix: 'DASH2B',
+  });
+
+  await q(`update public.business_settings set max_active_loans_per_client = 1`);
+
+  // --- A loan repaid in full -----------------------------------------------
+  //
+  // Cleared by paying every obligation through the real ledger, so
+  // `loan_delinquency` reports `cleared` because the money is all there —
+  // not because a status was written. The dashboard must show this borrower
+  // no outstanding balance and no debt figures, and must still acknowledge
+  // the loan rather than appearing to have forgotten it.
+  const settled = await registerClient(
+    'Wasswa Emmanuel Kigongo',
+    'Shopkeeper',
+    'Kireka',
+    'Wakiso',
+    'male',
+  );
+  await giveLogin(settled);
+
+  const settledLoan = await openLoan({
+    client: settled,
+    principal: 400_000,
+    termMonths: 1,
+    frequency: 'daily',
+    daysAgo: 45,
+    notes: 'Shop refrigeration, since repaid.',
+  });
+  // Until the ledger says nothing is owed. `collectMinimum` returns null the
+  // moment there is nothing left, so this terminates on the data rather than
+  // on a count somebody guessed.
+  for (let paid = 0; paid < 200; paid += 1) {
+    const receipt = await collectMinimum(settledLoan.loanId, {
+      daysAgo: 2,
+      method: 'cash',
+      time: '10:00:00',
+    });
+    if (receipt === null) break;
+  }
+
+  // --- A customer holding a temporary password -----------------------------
+  //
+  // The client half of the forced-password-change flow. The staff half
+  // already exists above; a customer's path out of it ends somewhere
+  // different — the portal, not a staff dashboard — so it needs its own
+  // account to assert that.
+  const temporaryPassword = await registerClient(
+    'Tumusiime Peace Kansiime',
+    'Hairdresser',
+    'Kyaliwajjala',
+    'Wakiso',
+    'female',
+  );
+  await giveLogin(temporaryPassword);
+
+  await db.query('begin');
+  await db.query('set local role service_role');
+  await db.query(
+    `update public.profiles set must_change_password = true where phone = $1`,
+    [temporaryPassword.phone],
+  );
+  await db.query('reset role');
+  await db.query('commit');
+
+  console.log(
+    `client dashboard fixtures: no-loans ${noLoans.client_number}, ` +
+      `part-paid ${onePartPaid.client_number}, two-loans ${twoLoans.client_number}, ` +
+      `settled ${settled.client_number}, temporary ${temporaryPassword.client_number}`,
+  );
+
+  return {
+    dashboard: {
+      noLoansPhone: noLoans.phone,
+      noLoansClientNumber: noLoans.client_number,
+      partPaidPhone: onePartPaid.phone,
+      partPaidClientId: onePartPaid.id,
+      partPaidClientNumber: onePartPaid.client_number,
+      partPaidLoanId: onePartPaidLoan.loanId,
+      partPaidLoanNumber: onePartPaidLoan.loan_number,
+      twoLoansPhone: twoLoans.phone,
+      twoLoansClientId: twoLoans.id,
+      twoLoansClientNumber: twoLoans.client_number,
+      twoLoansFirstNumber: twoLoansFirst.loan_number,
+      twoLoansSecondNumber: twoLoansSecond.loan_number,
+      settledPhone: settled.phone,
+      settledClientNumber: settled.client_number,
+      settledLoanNumber: settledLoan.loan_number,
+      temporaryPasswordPhone: temporaryPassword.phone,
+      temporaryPasswordClientNumber: temporaryPassword.client_number,
+    },
+  };
+})();
 
 // ---------------------------------------------------------------------------
 // Polytos Phase 2: membership and savings
@@ -3127,6 +3368,10 @@ const agency = agencyPresent.present
     // Polytos Phase 3. The three customers the acceptance suite needs, named
     // by what each one *is*.
     ...portalPhase3,
+    // Polytos. The client dashboard's scenarios, named the same way: a spec
+    // says "the borrower whose collection today is part paid" rather than
+    // pasting a phone number that stops meaning anything next seed.
+    ...dashboardFixtures,
   };
 
   writeFileSync(

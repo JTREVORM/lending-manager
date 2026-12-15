@@ -571,7 +571,9 @@ test.describe('P3-05 and P3-06 — the customer signs in on what they were given
     );
     await expectNoErrorBoundary(page);
     await expect(
-      page.locator('main').getByRole('heading', { name: /change password/i }),
+      page
+        .locator('main')
+        .getByRole('heading', { name: /choose your password|change password/i }),
     ).toBeVisible();
 
     await evidencePhase3(page, 'p3-05-customer-signs-in');
@@ -593,18 +595,17 @@ test.describe('P3-05 and P3-06 — the customer signs in on what they were given
       ).toBe('/account/password');
     }
 
-    // The way back out of this screen belongs to a customer, not to staff.
-    // Before this phase it read "My account" and pointed at `/account`, which
-    // a customer cannot open — and `resolveAuthContext` suppresses every
-    // capability while a temporary password is in force, so a capability test
-    // could not have got this right.
+    // There is no way back out of this screen while the change is mandatory,
+    // and that is the point: `resolveAuthContext` suppresses every capability
+    // while a temporary password is in force, so the profile link this screen
+    // used to offer was refused by the route guard and bounced the customer
+    // straight back here. A link that cannot be followed is worse than none.
+    // The voluntary form, where the capabilities are real, still offers it.
     await page.goto('/account/password');
-    const back = page
-      .locator('main')
-      .getByRole('link', { name: /my profile/i })
-      .first();
-    await expect(back, 'a customer is offered their own profile').toBeVisible();
-    expect(await back.getAttribute('href')).toBe('/portal/profile');
+    await expect(
+      page.locator('main').getByRole('link', { name: /my profile/i }),
+      'no onward link is offered while the change is mandatory',
+    ).toHaveCount(0);
 
     // Nor is this screen a way into the staff shell. It lives in the staff
     // route group, so before this phase its header offered a customer a
@@ -620,14 +621,17 @@ test.describe('P3-05 and P3-06 — the customer signs in on what they were given
     }
 
     // --- Change it ---------------------------------------------------------
-    // The current password too: this is a credential change, not a reset, and
-    // a form that did not ask for it would let anybody at an unlocked handset
-    // take the account over.
-    await page.getByLabel(/current password/i).fill(currentPassword);
+    // Not the current password: this is the replacement of a credential an
+    // administrator issued and therefore already knows, and the server has
+    // just seen the customer sign in with it. Asking again would prove
+    // nothing and teach them to re-enter a secret the lender holds. A
+    // *voluntary* change is a different workflow and does still ask — see
+    // `tests/e2e/specs/forced-password-change.write.spec.ts`.
+    expect(await page.getByLabel(/^current password/i).count()).toBe(0);
     await page.getByLabel(/^new password/i).fill(chosenPassword);
-    await page.getByLabel(/confirm new password/i).fill(chosenPassword);
+    await page.getByLabel(/^confirm new password/i).fill(chosenPassword);
     await page
-      .getByRole('button', { name: /^change password$/i })
+      .getByRole('button', { name: /set password and continue/i })
       .filter({ visible: true })
       .first()
       .click();
@@ -653,7 +657,9 @@ test.describe('P3-05 and P3-06 — the customer signs in on what they were given
     expect(new URL(page.url()).pathname).toBe('/portal');
     await expectNoErrorBoundary(page);
     await expect(
-      page.locator('main').getByRole('heading', { name: /^welcome,/i }),
+      // The dashboard heads the page with the customer's own name under a
+      // "Welcome back" eyebrow.
+      page.locator('main').getByText(/^Welcome back$/i),
     ).toBeVisible();
 
     await evidencePhase3(page, 'p3-06-temporary-password-enforced');

@@ -1,106 +1,175 @@
-import { LayoutDashboard } from 'lucide-react';
-
 import Link from 'next/link';
 
-import { Alert } from '@/components/ui/alert';
 import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/states';
-import { Money, MoneyStat } from '@/components/ui/money';
-import { PageHeader } from '@/components/ui/page-header';
-import { DateValue } from '@/components/ui/data-value';
-import { DelinquencyBadge } from '@/components/delinquency/delinquency-badge';
+import { ActiveLoanCard } from '@/components/portal/dashboard/active-loan-card';
+import { DashboardNotices } from '@/components/portal/dashboard/dashboard-notices';
+import { InstallmentTracker } from '@/components/portal/dashboard/installment-tracker';
+import { ProgressCard } from '@/components/portal/dashboard/progress-card';
+import { QuickNav } from '@/components/portal/dashboard/quick-nav';
+import { ReadOnlyNotice } from '@/components/portal/dashboard/read-only-notice';
+import { RecentRepayments } from '@/components/portal/dashboard/recent-repayments';
+import { SummaryGrid } from '@/components/portal/dashboard/summary-grid';
+import { TodayCard } from '@/components/portal/dashboard/today-card';
+import { Money } from '@/components/ui/money';
+import { WelcomeBanner } from '@/components/portal/dashboard/welcome-banner';
 import { ROUTES } from '@/config/app';
 import { guardPermission } from '@/lib/auth/guard';
+import { getOwnClientRecord } from '@/lib/data/clients';
 import { listClientDelinquency } from '@/lib/data/delinquency';
+import { getPaymentChannels } from '@/lib/data/finance';
+import { listClientPayments } from '@/lib/data/payments';
 import { getPortalFeatures } from '@/lib/data/portal';
+import {
+  getLoanProductNames,
+  getRepaymentFrequencyLabels,
+  listClientInstallments,
+} from '@/lib/data/portal-dashboard';
+import { listClientLoans } from '@/lib/data/reports';
 import { getSavingsAccountForClient } from '@/lib/data/savings';
-import { sumUgx } from '@/lib/domain/money';
+import { UGX_ZERO } from '@/lib/domain/money';
+import { paymentMethodLabels } from '@/lib/domain/payment';
+import {
+  dashboardInstallments,
+  dashboardSummary,
+  loanProgressPercent,
+  repaymentProgress,
+  todayPosition,
+} from '@/lib/domain/portal-dashboard';
+import { loanNotices, orderNotices } from '@/lib/domain/portal-notices';
+import { formatBps } from '@/lib/domain/rate';
+import { toBps } from '@/lib/domain/rate';
 
 export const metadata = { title: 'Dashboard' };
 
+/** How many reminders the dashboard shows before deferring to Notifications. */
+const NOTICES_SHOWN = 3;
+
+/** How many payments the dashboard lists before deferring to the history. */
+const PAYMENTS_SHOWN = 5;
+
 /**
- * The customer portal's dashboard — Polytos Phase 3, §7.
+ * The customer portal's dashboard.
  *
- * ## What it leads with, and why that changed
+ * ## What it answers, and in what order
  *
- * Before this phase `/portal` was one long page that opened with a profile
- * card: the customer's own name, phone and address, which they already know.
- * The authorization's §7 asks for a dashboard, and a dashboard's job is to
- * answer the question the person came with. For a borrower that question is
- * *what do I owe and when*, so the page now opens with the next payment due
- * and the total owed across every loan, and the profile card has moved to My
- * Profile where somebody looking for it would go.
+ * A borrower opens this page with one question — *what do I owe, and when* —
+ * and the sections answer it outwards from there: who they are, what is owed
+ * in total, what is owed **today**, how far through the plan they are, which
+ * collections those are, where else to go, each loan on its own terms, what
+ * has recently been paid. Reminders sit above the figures only when there are
+ * any, because a warning that arrives after the balance has been read is a
+ * warning that arrives late.
  *
- * ## It summarises; it does not duplicate
+ * The previous version of this page opened with the same question and answered
+ * it with three figures. Everything added here is a figure the authorization
+ * names and a borrower was previously having to assemble by navigating — most
+ * of all the separation of *today* from *arrears*, which is the difference
+ * between "pay this at the counter" and "come and talk to us".
  *
- * Each figure here is a headline with a link to the section that explains it.
- * The alternative — repeating each section's content on the dashboard — is
- * what the old single page was, and it is why a customer could not find
- * anything: nine subjects on one page is not navigation.
+ * ## Every figure is authoritative, and none of them is computed here
  *
- * ## The totals across loans go through the money helpers
+ * Five readers, all of them existing, all of them bounded by Row Level
+ * Security to this customer's own records:
  *
- * `listClientDelinquency` returns one authoritative position per loan, each
- * figure derived in the database. The dashboard needs one figure across all of
- * them, so the only arithmetic on this page is `sumUgx` over those positions —
- * the project's own helper, which adds in a checked integer domain and returns
- * the branded `UgxAmount` rather than a bare number.
+ *   - `listClientDelinquency` — one position per loan, each figure derived in
+ *     the database from the immutable schedule, the allocations of posted
+ *     payments and the business date.
+ *   - `listClientLoans` — the contract and the balance split, from
+ *     `loan_balances`.
+ *   - `listClientInstallments` — the stored collections with what has been
+ *     allocated against each, from the same view the statement reads.
+ *   - `listClientPayments` — the receipts.
+ *   - `getPortalFeatures` / `getSavingsAccountForClient` — what this customer
+ *     is eligible for.
  *
- * Nothing is *derived* here: no rate is applied, nothing is multiplied, and no
- * balance is recomputed from a contract. A customer with one loan sees that
- * loan's own figure, unchanged, which is the property that matters — a
- * dashboard total that disagreed with the loan it came from would be worse
- * than no total.
+ * The arranging between them is in `lib/domain/portal-dashboard.ts`, which is
+ * pure, unit-tested, and adds amounts only through `sumUgx`. This page itself
+ * contains no arithmetic on money at all: the one derived quantity on it, the
+ * repayment percentage, is computed in that module in exact integer
+ * arithmetic. A dashboard total that disagreed with the loan it came from
+ * would be worse than no total.
+ *
+ * ## It is financially read-only, by construction
+ *
+ * There is no action on this page, no form, and no control that writes
+ * anything. Every transaction in this system is recorded by authorised staff
+ * against a receipt, and `ReadOnlyNotice` says so in the customer's own
+ * language rather than leaving them to infer it from the absence of a button.
  *
  * ## What a borrower is never shown
  *
  * No staff attribution, no internal remarks, no National Identification
- * Number, no other customer's anything. Those exclusions are the portal's
- * standing rules and are asserted by the regression suite rather than assumed.
+ * Number, no company report, no other customer's anything. Those exclusions
+ * are the portal's standing rules and are asserted by the regression suite
+ * rather than assumed.
  */
 export default async function PortalDashboardPage() {
   const context = await guardPermission(ROUTES.portal, 'portal:view');
   const features = await getPortalFeatures();
-  const firstName = context.fullName.split(' ')[0] ?? context.fullName;
 
-  const [positions, savingsAccount] = await Promise.all([
-    features.clientId === null
-      ? Promise.resolve([])
-      : listClientDelinquency(features.clientId),
-    features.clientId === null || !features.savings
-      ? Promise.resolve(null)
-      : getSavingsAccountForClient(features.clientId),
-  ]);
+  const [client, positions, loans, payments, channels, savingsAccount] =
+    await Promise.all([
+      getOwnClientRecord(context.profileId),
+      features.clientId === null
+        ? Promise.resolve([])
+        : listClientDelinquency(features.clientId),
+      features.clientId === null
+        ? Promise.resolve([])
+        : listClientLoans(features.clientId),
+      features.clientId === null
+        ? Promise.resolve([])
+        : listClientPayments(features.clientId),
+      // The channel register, so a payment reads as the name the business
+      // registered rather than a code. Any signed-in reader may select it.
+      getPaymentChannels(),
+      features.clientId === null || !features.savings
+        ? Promise.resolve(null)
+        : getSavingsAccountForClient(features.clientId),
+    ]);
 
-  const current = positions.filter((position) => position.state !== 'cleared');
+  const running = positions.filter((position) => position.state !== 'cleared');
   const finished = positions.filter((position) => position.state === 'cleared');
 
-  // The aggregate across loans, through the money helper rather than by hand.
-  const totalOwed = sumUgx(current.map((position) => position.totalOutstanding));
-  const dueNow = sumUgx(current.map((position) => position.currentDue));
+  // The collections, for the running loans only. A finished plan belongs on
+  // the loan's own statement: a tracker full of green squares for a loan that
+  // is over would crowd out the plan a borrower is actually paying.
+  const runningLoanIds = running.map((position) => position.loanId);
 
-  // A count of installments, not an amount — plain integer addition is right
-  // here and `sumUgx` would be wrong, because it brands its result as money.
-  const missedCount = current.reduce(
-    (running, position) => running + position.missedInstallmentCount,
-    0,
-  );
+  const [installmentRows, frequencyLabels, productNames] = await Promise.all([
+    listClientInstallments(runningLoanIds),
+    running.length === 0
+      ? Promise.resolve(new Map<string, string>())
+      : getRepaymentFrequencyLabels(),
+    getLoanProductNames(runningLoanIds),
+  ]);
 
-  // The earliest unpaid due date across every running loan — "when is my next
-  // payment". A plain lexicographic minimum, because a business date is an
-  // ISO `YYYY-MM-DD` string and sorts correctly as text.
-  const nextDue = current
-    .map((position) => position.oldestUnpaidDueDate)
-    .filter((date): date is NonNullable<typeof date> => date !== null)
-    .toSorted()[0];
+  const contracts = new Map(loans.map((loan) => [loan.loanId, loan]));
+  const summary = dashboardSummary(positions, loans);
+  const installments = dashboardInstallments(installmentRows, running);
+  const today = todayPosition(positions, installments);
+  const progress = repaymentProgress(summary, installments);
+
+  // The same notices as the Notifications page, from the same pure function,
+  // ordered by severity. The dashboard shows the top few and links on.
+  const notices = orderNotices(running.flatMap((position) => loanNotices(position)));
+
+  // What one collection comes to on each loan, taken from the stored schedule
+  // rather than derived from the contract: the first collection is the regular
+  // one, and a rounded plan's final collection deliberately differs from it.
+  const firstCollection = new Map<string, (typeof installments)[number]>();
+  for (const installment of installments) {
+    if (!firstCollection.has(installment.loanId)) {
+      firstCollection.set(installment.loanId, installment);
+    }
+  }
 
   return (
-    <div className="min-w-0 space-y-5">
-      <PageHeader
-        eyebrow="Dashboard"
-        icon={LayoutDashboard}
-        title={`Welcome, ${firstName}`}
-        description="Where your account stands today."
+    <div className="min-w-0 space-y-4">
+      <WelcomeBanner
+        fullName={client?.fullName ?? context.fullName}
+        clientNumber={client?.clientNumber ?? null}
+        noticeCount={notices.length}
       />
 
       {!features.hasClientRecord ? (
@@ -110,144 +179,100 @@ export default async function PortalDashboardPage() {
         />
       ) : null}
 
-      {features.hasClientRecord && current.length === 0 && finished.length === 0 ? (
+      {features.hasClientRecord && positions.length === 0 ? (
         <EmptyState
           title="You have no loans with us yet"
           description="When a loan is approved and paid out to you, it will appear here with everything you owe on it and when each payment falls due."
         />
       ) : null}
 
-      {current.length > 0 ? (
-        <Card className="min-w-0">
-          <h2 className="text-text text-base font-semibold">What you owe</h2>
-          {/* A grid of figures, not a description list. `MoneyStat` renders its
-              label and amount as paragraphs, and a `<dl>` whose children are
-              paragraphs is a WCAG failure — axe's `definition-list` rule, which
-              the borrower-portal accessibility test runs. Where the markup does
-              carry real `<dt>`/`<dd>` pairs, as the per-loan figures below do,
-              the `<dl>` stays. */}
-          <div className="mt-3 grid min-w-0 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <MoneyStat
-              label="Please pay now"
-              amount={dueNow}
-              note={
-                missedCount > 0
-                  ? 'Includes payments already missed'
-                  : 'Your payment due today'
-              }
-            />
-            <MoneyStat
-              label="Total still owed"
-              amount={totalOwed}
-              note={
-                current.length === 1
-                  ? 'The whole remaining balance, not a settlement offer'
-                  : `Across ${String(current.length)} loans. Not a settlement offer`
-              }
-            />
-            <div className="min-w-0">
-              <p className="text-text-muted text-sm">Next payment date</p>
-              <p className="text-text text-lg font-semibold">
-                {nextDue === undefined ? (
-                  'Nothing outstanding'
-                ) : (
-                  <DateValue value={nextDue} />
-                )}
-              </p>
-              <p className="text-text-muted mt-0.5 text-xs">
-                <Link
-                  href={ROUTES.portalRepayments}
-                  className="text-brand-700 hover:underline"
-                >
-                  See your repayment schedule
-                </Link>
-              </p>
-            </div>
-          </div>
+      {running.length > 0 ? (
+        <>
+          <DashboardNotices
+            notices={notices.slice(0, NOTICES_SHOWN)}
+            total={notices.length}
+          />
 
-          {missedCount > 0 ? (
-            <Alert tone="warning" className="mt-4">
-              <span className="font-medium">
-                {missedCount === 1
-                  ? '1 payment has been missed'
-                  : `${String(missedCount)} payments have been missed`}
-                .
-              </span>{' '}
-              Missed payments are added to what you owe now. They do not add extra
-              interest. Please speak to our staff if you cannot pay on time.
-            </Alert>
-          ) : null}
-        </Card>
+          <TodayCard today={today} />
+
+          <SummaryGrid summary={summary} />
+
+          <ProgressCard progress={progress} />
+
+          <InstallmentTracker installments={installments} />
+        </>
       ) : null}
 
-      {current.length > 0 ? (
+      <QuickNav features={features} />
+
+      {running.length > 0 ? (
         <section aria-labelledby="dashboard-loans-heading" className="min-w-0 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 id="dashboard-loans-heading" className="text-base">
-              Your loans
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 id="dashboard-loans-heading" className="t-card-title text-text">
+              {running.length === 1
+                ? 'Your loan'
+                : `Your ${String(running.length)} loans`}
             </h2>
             <Link
               href={ROUTES.portalLoans}
-              className="text-brand-700 text-sm hover:underline"
+              className="text-brand-700 text-xs font-semibold hover:underline"
             >
               See all your loans
             </Link>
           </div>
 
-          <ul className="min-w-0 space-y-2">
-            {current.map((position) => (
-              <li key={position.loanId}>
-                <Card className="min-w-0">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-text min-w-0 text-sm font-semibold">
-                      Loan <span className="font-mono">{position.loanNumber}</span>
-                    </span>
-                    <DelinquencyBadge state={position.state} />
-                  </div>
-                  <dl className="mt-3 grid min-w-0 gap-3 sm:grid-cols-3">
-                    <div className="min-w-0">
-                      <dt className="text-text-muted text-sm">Still to pay</dt>
-                      <dd className="text-text tabular-nums">
-                        <Money amount={position.totalOutstanding} />
-                      </dd>
-                    </div>
-                    <div className="min-w-0">
-                      <dt className="text-text-muted text-sm">Due now</dt>
-                      <dd className="text-text tabular-nums">
-                        <Money amount={position.currentDue} />
-                      </dd>
-                    </div>
-                    <div className="min-w-0">
-                      <dt className="text-text-muted text-sm">Next payment</dt>
-                      <dd className="text-text">
-                        {position.oldestUnpaidDueDate === null ? (
-                          '—'
-                        ) : (
-                          <DateValue value={position.oldestUnpaidDueDate} />
-                        )}
-                      </dd>
-                    </div>
-                  </dl>
-                  <Link
-                    href={`${ROUTES.portalLoans}/${position.loanId}`}
-                    className="text-brand-700 mt-3 inline-block text-sm hover:underline"
-                  >
-                    See this loan&rsquo;s statement and payment plan
-                  </Link>
-                </Card>
-              </li>
-            ))}
-          </ul>
+          {running.map((position) => {
+            const contract = contracts.get(position.loanId);
+            const collection = firstCollection.get(position.loanId);
+
+            return (
+              <ActiveLoanCard
+                key={position.loanId}
+                loanId={position.loanId}
+                loanNumber={position.loanNumber}
+                productName={productNames.get(position.loanId) ?? null}
+                principalAmount={contract?.principalAmount ?? UGX_ZERO}
+                interestRateText={
+                  contract === undefined
+                    ? '—'
+                    : formatBps(toBps(contract.interestRateBps))
+                }
+                frequencyLabel={
+                  contract === undefined
+                    ? '—'
+                    : (frequencyLabels.get(contract.repaymentFrequency) ??
+                      contract.repaymentFrequency)
+                }
+                repaymentAmount={collection?.scheduledAmount ?? null}
+                disbursedAt={contract?.disbursedAt ?? null}
+                maturityDate={position.scheduledCompletionDate}
+                totalOutstanding={position.totalOutstanding}
+                loanStatus={position.loanStatus}
+                state={position.state}
+                progressPercent={
+                  contract === undefined ? 0 : loanProgressPercent(contract)
+                }
+              />
+            );
+          })}
         </section>
+      ) : null}
+
+      {positions.length > 0 ? (
+        <RecentRepayments
+          payments={payments.slice(0, PAYMENTS_SHOWN)}
+          methodLabels={paymentMethodLabels(channels)}
+        />
       ) : null}
 
       {finished.length > 0 ? (
         <Card className="min-w-0">
-          <h2 className="text-text text-base font-semibold">Loans you have finished</h2>
-          <p className="text-text-muted mt-1 text-sm">
+          <h2 className="t-card-title text-text">Loans you have finished</h2>
+          <p className="text-text-muted mt-1 text-xs leading-relaxed">
             {finished.length === 1
               ? 'You have fully repaid 1 loan with us. Thank you.'
               : `You have fully repaid ${String(finished.length)} loans with us. Thank you.`}{' '}
+            They are not counted in the balances above.{' '}
             <Link href={ROUTES.portalLoans} className="text-brand-700 underline">
               See them under My Loans
             </Link>
@@ -261,43 +286,51 @@ export default async function PortalDashboardPage() {
           nothing here rather than an empty savings card. */}
       {savingsAccount !== null ? (
         <Card className="min-w-0">
-          <h2 className="text-text text-base font-semibold">Your savings</h2>
-          <div className="mt-3 grid min-w-0 gap-4 sm:grid-cols-2">
-            <MoneyStat
-              label="Savings balance"
-              amount={savingsAccount.balance}
-              note="What you have saved with us"
-            />
+          <h2 className="t-card-title text-text">Your savings</h2>
+          <dl className="mt-3 grid min-w-0 grid-cols-2 gap-x-4 gap-y-3">
             <div className="min-w-0">
-              <p className="text-text-muted text-sm">Savings account</p>
-              <p className="text-text font-mono text-sm">
+              <dt className="text-text-muted text-xs">Savings balance</dt>
+              <dd className="t-metric-sm text-text mt-0.5">
+                <Money amount={savingsAccount.balance} />
+              </dd>
+              <dd className="text-text-muted mt-0.5 text-[11px]">
+                What you have saved with us. Kept separate from what you owe
+              </dd>
+            </div>
+            <div className="min-w-0">
+              <dt className="text-text-muted text-xs">Savings account</dt>
+              <dd className="text-text mt-0.5 font-mono text-sm font-semibold">
                 {savingsAccount.accountNumber}
-              </p>
-              <p className="text-text-muted mt-0.5 text-xs">
+              </dd>
+              <dd className="mt-0.5 text-[11px]">
                 <Link
                   href={ROUTES.portalSavings}
                   className="text-brand-700 hover:underline"
                 >
                   See your deposits and withdrawals
                 </Link>
-              </p>
+              </dd>
             </div>
-          </div>
+          </dl>
         </Card>
       ) : null}
 
-      <Card className="min-w-0">
-        <h2 className="text-text text-base font-semibold">If something looks wrong</h2>
-        <p className="text-text-muted mt-1 text-sm">
-          These figures are what our records show today. If anything does not look right,
-          please speak to our staff — bring your receipts and we will check it with you.
-          You can find every receipt under{' '}
-          <Link href={ROUTES.portalStatements} className="text-brand-700 underline">
-            Statements and Receipts
-          </Link>
-          .
-        </p>
-      </Card>
+      {features.hasClientRecord ? <ReadOnlyNotice /> : null}
+
+      {positions.length > 0 ? (
+        <Card className="min-w-0">
+          <h2 className="t-card-title text-text">If something looks wrong</h2>
+          <p className="text-text-muted mt-1 text-xs leading-relaxed">
+            These figures are what our records show today. If anything does not look
+            right, please speak to our staff — bring your receipts and we will check it
+            with you. You can find every receipt under{' '}
+            <Link href={ROUTES.portalStatements} className="text-brand-700 underline">
+              Statements and Receipts
+            </Link>
+            .
+          </p>
+        </Card>
+      ) : null}
     </div>
   );
 }

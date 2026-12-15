@@ -115,7 +115,11 @@ test.describe('a temporary password must be changed before anything else', () =>
     await page.getByRole('button', { name: /sign in/i }).click();
 
     await page.waitForURL(/\/account\/password/, { timeout: 20_000 });
-    await expect(page.getByRole('heading', { name: /change password/i })).toBeVisible();
+    // The mandatory form is headed "Choose your password": it asks the person
+    // to pick one, and it does not ask for the one the administrator set.
+    await expect(
+      page.getByRole('heading', { name: /choose your password|change password/i }),
+    ).toBeVisible();
 
     // And it cannot be walked around by typing another address.
     for (const path of ['/', '/clients', '/payments/new', '/reports']) {

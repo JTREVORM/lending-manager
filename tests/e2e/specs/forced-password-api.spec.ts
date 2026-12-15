@@ -195,11 +195,23 @@ test('forced account can change its password, regain business access and log out
   await expect(page).toHaveURL(/account\/password/);
   await page.goto('/loans');
   await expect(page).toHaveURL(/account\/password/);
-  await page.locator('input[name="currentPassword"]').fill(password);
+  // A mandatory replacement does not ask for the password again: the account
+  // signed in with it moments ago, and an administrator chose it, so the
+  // field would prove nothing. The freshness of that sign-in is checked on
+  // the server, not inferred from the address or from anything the browser
+  // holds. See `lib/auth/password-change-mode.ts`.
+  expect(await page.locator('input[name="currentPassword"]').count()).toBe(0);
   await page.locator('input[name="newPassword"]').fill('Changed-Only-In-Harness-76!');
   await page.locator('input[name="confirmPassword"]').fill('Changed-Only-In-Harness-76!');
-  await page.getByRole('button', { name: 'Change password', exact: true }).click();
-  await expect(page.getByText(/password has been changed/i)).toBeVisible();
+  await page.getByRole('button', { name: /set password and continue/i }).click();
+
+  // The change redirects to the dashboard the account is entitled to rather
+  // than leaving the completed form on screen, and says so on arrival.
+  await page
+    .waitForURL((u) => !u.pathname.startsWith('/account/password'), { timeout: 25_000 })
+    .catch(() => undefined);
+  await expect(page.getByText(/your new password is set/i)).toBeVisible();
+
   await page.goto('/loans');
   await expect(page).toHaveURL(/\/loans$/);
   await expectNoErrorBoundary(page);

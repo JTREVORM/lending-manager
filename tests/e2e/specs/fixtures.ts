@@ -301,6 +301,41 @@ export interface Fixtures {
     readonly deactivatedPhone: string;
     readonly deactivatedProfileId: string;
   };
+  /**
+   * Polytos Phase 11. The five customers the redesigned portal dashboard is
+   * checked against, each named by the state it exercises rather than by a
+   * uuid.
+   *
+   *   noLoans           linked, with nothing borrowed yet.
+   *   partPaid          one daily loan whose collection today is half met.
+   *                     That state is only reachable as the spill of an
+   *                     overpayment, because `post_payment` refuses anything
+   *                     below the remainder of the earliest unpaid
+   *                     obligation — see the seed for the working.
+   *   twoLoans          two running loans, the second carrying arrears.
+   *   settled           a loan paid off in full.
+   *   temporaryPassword a customer holding an administrator-issued password,
+   *                     so `must_change_password` is raised.
+   */
+  readonly dashboard: {
+    readonly noLoansPhone: string;
+    readonly noLoansClientNumber: string;
+    readonly partPaidPhone: string;
+    readonly partPaidClientId: string;
+    readonly partPaidClientNumber: string;
+    readonly partPaidLoanId: string;
+    readonly partPaidLoanNumber: string;
+    readonly twoLoansPhone: string;
+    readonly twoLoansClientId: string;
+    readonly twoLoansClientNumber: string;
+    readonly twoLoansFirstNumber: string;
+    readonly twoLoansSecondNumber: string;
+    readonly settledPhone: string;
+    readonly settledClientNumber: string;
+    readonly settledLoanNumber: string;
+    readonly temporaryPasswordPhone: string;
+    readonly temporaryPasswordClientNumber: string;
+  };
   readonly memberLending: {
     readonly multiplierBps: number;
     readonly interestBasis: string;

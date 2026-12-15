@@ -315,4 +315,115 @@ describe('performPasswordChange', () => {
       expect(outcome.auditFailed).toBeUndefined();
     });
   });
+  // -------------------------------------------------------------------------
+  /**
+   * The mandatory workflow: replacing an administrator-issued temporary
+   * password, where the proof of identity was the password sign-in the server
+   * has already confirmed is recent.
+   *
+   * The assertion that matters is the negative one — `verify` must not be
+   * called — and it is made against the recorded call list rather than
+   * inferred from a return value. Everything after the proof must be
+   * identical to the voluntary path, because the ordering the database cannot
+   * enforce is the same ordering either way.
+   */
+  describe('the mandatory workflow', () => {
+    const REPLACEMENT = {
+      newPassword: 'a-properly-long-new-password-2!',
+      confirmPassword: 'a-properly-long-new-password-2!',
+    };
+
+    it('never asks for the current password, and still updates, confirms and audits in order', async () => {
+      const { calls, steps } = recordingSteps();
+
+      const outcome = await performPasswordChange(REPLACEMENT, steps, 'mandatory');
+
+      expect(outcome.ok).toBe(true);
+      expect(calls).toEqual([
+        `update(len=${String(REPLACEMENT.newPassword.length)})`,
+        'confirm',
+        'record',
+      ]);
+      expect(calls.some((call) => call.startsWith('verify'))).toBe(false);
+    });
+
+    it('ignores a current password posted anyway', async () => {
+      const { calls, steps } = recordingSteps({ verify: false });
+
+      // A crafted form cannot opt into the verification path either: the mode
+      // is the server's, and the schema this mode parses has no field for it.
+      // A `verify` that would have refused is never reached.
+      const outcome = await performPasswordChange(
+        { ...REPLACEMENT, currentPassword: 'whatever-was-typed-9!' },
+        steps,
+        'mandatory',
+      );
+
+      expect(outcome.ok).toBe(true);
+      expect(calls.some((call) => call.startsWith('verify'))).toBe(false);
+    });
+
+    it('still enforces the password policy', async () => {
+      const { calls, steps } = recordingSteps();
+
+      // Six characters but no digit and no special character. Dropping the
+      // current-password box must not drop the rules on the new one.
+      const outcome = await performPasswordChange(
+        { newPassword: 'abcdef', confirmPassword: 'abcdef' },
+        steps,
+        'mandatory',
+      );
+
+      expect(outcome.ok).toBe(false);
+      expect(outcome.fieldErrors?.newPassword).toBeDefined();
+      expect(calls).toEqual([]);
+    });
+
+    it('still enforces the confirmation', async () => {
+      const { calls, steps } = recordingSteps();
+
+      const outcome = await performPasswordChange(
+        { newPassword: 'a-good-one-1!', confirmPassword: 'a-different-one-1!' },
+        steps,
+        'mandatory',
+      );
+
+      expect(outcome.ok).toBe(false);
+      expect(outcome.fieldErrors?.confirmPassword).toBeDefined();
+      expect(calls).toEqual([]);
+    });
+
+    it('does not clear the flag when Supabase refuses the new password', async () => {
+      const { calls, steps } = recordingSteps({ update: false });
+
+      const outcome = await performPasswordChange(REPLACEMENT, steps, 'mandatory');
+
+      expect(outcome.ok).toBe(false);
+      expect(calls).not.toContain('confirm');
+    });
+
+    it('reports a failure, not a success, when the flag will not clear', async () => {
+      const { steps } = recordingSteps({ confirm: false });
+
+      const outcome = await performPasswordChange(REPLACEMENT, steps, 'mandatory');
+
+      // The password HAS changed. Saying so as a success would send the user
+      // to a dashboard the guard bounces them straight back out of — a
+      // redirect loop with no explanation. They are told instead.
+      expect(outcome.ok).toBe(false);
+      expect(outcome.message).toMatch(/could not record/i);
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  describe('the default mode', () => {
+    it('is voluntary, so an omitted mode never skips the proof', async () => {
+      const { calls, steps } = recordingSteps({ verify: false });
+
+      const outcome = await performPasswordChange(VALID, steps);
+
+      expect(outcome.ok).toBe(false);
+      expect(calls).toEqual([`verify(len=${String(VALID.currentPassword.length)})`]);
+    });
+  });
 });
