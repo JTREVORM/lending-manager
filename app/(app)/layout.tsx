@@ -1,6 +1,7 @@
 import { headers } from 'next/headers';
-import type { ReactNode } from 'react';
+import { Suspense, type ReactNode } from 'react';
 
+import { PasswordChangedBanner } from '@/components/auth/password-changed-banner';
 import { AppShell } from '@/components/layout/app-shell';
 import { ROUTES } from '@/config/app';
 import { guardPage } from '@/lib/auth/guard';
@@ -31,5 +32,17 @@ export default async function AppLayout({ children }: { readonly children: React
 
   const context = await guardPage(pathname);
 
-  return <AppShell context={context}>{children}</AppShell>;
+  return (
+    <AppShell context={context}>
+      {/* The confirmation a completed password change lands with. In the
+          shell rather than on each dashboard, so every destination the
+          redirect can choose is covered by one component — see the banner's
+          own note. Suspended because it reads the query string, which is a
+          dynamic input even on a `force-dynamic` route. */}
+      <Suspense fallback={null}>
+        <PasswordChangedBanner />
+      </Suspense>
+      {children}
+    </AppShell>
+  );
 }

@@ -1478,7 +1478,12 @@ export const PORTAL_NAV_ITEMS: readonly NavItem[] = [
   {
     href: canonicalDestination(ROUTES.portalRepayments),
     label: 'Repayments',
-    shortLabel: 'Repay',
+    // Polytos. "Repay" read as an instruction to pay, on a portal that is
+    // financially read-only and has no way to take a payment — so the one
+    // control a borrower most needed (their schedule) looked like the one
+    // thing the portal cannot do. The destination is a schedule and a
+    // history; the label now says so.
+    shortLabel: 'Schedule',
     icon: CalendarDays,
     permission: 'portal:view',
     phase: 3,

@@ -1352,12 +1352,25 @@ test.describe('the borrower signs in', () => {
       /\/account\/password/,
     );
 
-    await page.getByLabel(/current password/i).fill(portalPassword);
+    // A mandatory replacement does not ask for the password again: the
+    // account signed in with it a moment ago and an administrator chose it.
+    expect(await page.getByLabel(/^current password/i).count()).toBe(0);
     await page.getByLabel(/^new password/i).fill(chosenPassword);
-    await page.getByLabel(/confirm new password/i).fill(chosenPassword);
-    await page.getByRole('button', { name: /^change password$/i }).click();
+    await page.getByLabel(/^confirm new password/i).fill(chosenPassword);
+    await page.getByRole('button', { name: /set password and continue/i }).click();
 
-    // A forced password change takes the borrower to their dashboard.
+    // A completed mandatory change takes the borrower to their own
+    // dashboard and says so on arrival, rather than leaving the form filled
+    // in. The fact itself is still read from the database below.
+    // The query carrying the notice is cleared by the banner itself a moment
+    // after it is read, so the arrival is waited for with the marker still
+    // allowed, the notice asserted while it is up, and the clean address
+    // asserted afterwards. Asserting the bare path first would only pass
+    // once the notice had already gone.
+    await page.waitForURL(/\/portal(?:\?|$)/, { timeout: 30_000 });
+    await expect(page.getByText(/your new password is set/i)).toBeVisible({
+      timeout: 30_000,
+    });
     await expect(page).toHaveURL(/\/portal$/, { timeout: 30_000 });
 
     await expect
@@ -1379,9 +1392,9 @@ test.describe('the borrower signs in', () => {
     // --- the portal -------------------------------------------------------
     await page.goto('/portal');
     await expectNoErrorBoundary(page);
-    await expect(
-      page.locator('main').getByRole('heading', { name: /^welcome,/i }),
-    ).toBeVisible();
+    // The dashboard heads the page with the customer's own name under a
+    // "Welcome back" eyebrow.
+    await expect(page.locator('main').getByText(/^Welcome back$/i)).toBeVisible();
 
     const truth = await queryHarnessOne<{
       readonly principal: string;

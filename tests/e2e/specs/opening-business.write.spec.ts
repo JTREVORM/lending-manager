@@ -231,10 +231,13 @@ test.describe('the Owner signs in for the first time', () => {
     await expectNoErrorBoundary(page);
     await evidenceOpening(page, '01-owner-must-change-password');
 
-    await page.getByLabel(/^Current password/).fill(BOOTSTRAP_PASSWORD);
+    // The bootstrap password is not asked for again: the operator set it,
+    // so they know it, and the Owner signed in with it a moment ago. The
+    // form only takes the password the Owner is choosing.
+    expect(await page.getByLabel(/^Current password/).count()).toBe(0);
     await page.getByLabel(/^New password/).fill(OWNER_PASSWORD);
     await page.getByLabel(/^Confirm new password/).fill(OWNER_PASSWORD);
-    await page.getByRole('button', { name: /^Change password$/ }).click();
+    await page.getByRole('button', { name: /set password and continue/i }).click();
 
     await expect
       .poll(
@@ -727,10 +730,12 @@ test.describe('the Secretary registers the first member', () => {
     const landed = await signInAs(page, SECRETARY.phone, STAFF_PASSWORD);
     expect(landed).toBe('/account/password');
 
-    await page.getByLabel(/^Current password/).fill(STAFF_PASSWORD);
+    // Not the current password: an administrator issued this one, so
+    // they know it, and the server has just seen it used to sign in.
+    expect(await page.getByLabel(/^Current password/).count()).toBe(0);
     await page.getByLabel(/^New password/).fill(SECRETARY_PASSWORD);
     await page.getByLabel(/^Confirm new password/).fill(SECRETARY_PASSWORD);
-    await page.getByRole('button', { name: /^Change password$/ }).click();
+    await page.getByRole('button', { name: /set password and continue/i }).click();
 
     await expect
       .poll(
@@ -899,10 +904,12 @@ test.describe('the member signs in to the portal', () => {
     const landed = await signInAs(page, MEMBER.phone, MEMBER_PASSWORD);
     expect(landed).toBe('/account/password');
 
-    await page.getByLabel(/^Current password/).fill(MEMBER_PASSWORD);
+    // Not the current password: an administrator issued this one, so
+    // they know it, and the server has just seen it used to sign in.
+    expect(await page.getByLabel(/^Current password/).count()).toBe(0);
     await page.getByLabel(/^New password/).fill(MEMBER_CHOSEN_PASSWORD);
     await page.getByLabel(/^Confirm new password/).fill(MEMBER_CHOSEN_PASSWORD);
-    await page.getByRole('button', { name: /^Change password$/ }).click();
+    await page.getByRole('button', { name: /set password and continue/i }).click();
 
     await page
       .waitForURL((url) => !url.pathname.startsWith('/account/password'), {

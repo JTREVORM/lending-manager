@@ -166,11 +166,15 @@ test('real Auth: administrator reset, forced recovery, logout and refresh invali
   await expect(page).toHaveURL(/account\/password/);
   await page.goto('/loans');
   await expect(page).toHaveURL(/account\/password/);
-  await page.locator('input[name="currentPassword"]').fill('Temporary-Recovery-Only-63!');
+  // An administrator-issued password is replaced without being retyped.
+  expect(await page.locator('input[name="currentPassword"]').count()).toBe(0);
   await page.locator('input[name="newPassword"]').fill('Recovered-User-Only-91!');
   await page.locator('input[name="confirmPassword"]').fill('Recovered-User-Only-91!');
-  await page.getByRole('button', { name: 'Change password', exact: true }).click();
-  await expect(page.getByText(/password has been changed/i)).toBeVisible();
+  await page.getByRole('button', { name: /set password and continue/i }).click();
+  await page
+    .waitForURL((u) => !u.pathname.startsWith('/account/password'), { timeout: 30_000 })
+    .catch(() => undefined);
+  await expect(page.getByText(/your new password is set/i)).toBeVisible();
   await page.goto('/loans');
   await expect(page).toHaveURL(/\/loans$/);
   await expectNoErrorBoundary(page);

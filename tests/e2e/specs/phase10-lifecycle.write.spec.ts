@@ -392,10 +392,13 @@ test.describe('Scenario A — the business sets itself up', () => {
     await expectNoErrorBoundary(page);
     await evidencePhase10(page, 'a', '01-owner-must-change-password');
 
-    await page.getByLabel(/^Current password/).fill(BOOTSTRAP_PASSWORD);
+    // The bootstrap password is not asked for again: the operator set it,
+    // so they know it, and the Owner signed in with it a moment ago. The
+    // form only takes the password the Owner is choosing.
+    expect(await page.getByLabel(/^Current password/).count()).toBe(0);
     await page.getByLabel(/^New password/).fill(OWNER_PASSWORD);
     await page.getByLabel(/^Confirm new password/).fill(OWNER_PASSWORD);
-    await page.getByRole('button', { name: /^Change password$/ }).click();
+    await page.getByRole('button', { name: /set password and continue/i }).click();
 
     await expect
       .poll(
@@ -655,10 +658,12 @@ test.describe('Scenario B — the books open with real capital', () => {
     const landed = await signInAs(page, MANAGER.phone, STAFF_PASSWORD);
     expect(landed).toBe('/account/password');
 
-    await page.getByLabel(/^Current password/).fill(STAFF_PASSWORD);
+    // Not the current password: an administrator issued this one, so
+    // they know it, and the server has just seen it used to sign in.
+    expect(await page.getByLabel(/^Current password/).count()).toBe(0);
     await page.getByLabel(/^New password/).fill(MANAGER_PASSWORD);
     await page.getByLabel(/^Confirm new password/).fill(MANAGER_PASSWORD);
-    await page.getByRole('button', { name: /^Change password$/ }).click();
+    await page.getByRole('button', { name: /set password and continue/i }).click();
 
     await expect
       .poll(
@@ -1087,10 +1092,12 @@ test.describe('Scenario C — the first customer', () => {
     const landed = await signInAs(page, SECRETARY.phone, STAFF_PASSWORD);
     expect(landed).toBe('/account/password');
 
-    await page.getByLabel(/^Current password/).fill(STAFF_PASSWORD);
+    // Not the current password: an administrator issued this one, so
+    // they know it, and the server has just seen it used to sign in.
+    expect(await page.getByLabel(/^Current password/).count()).toBe(0);
     await page.getByLabel(/^New password/).fill(SECRETARY_PASSWORD);
     await page.getByLabel(/^Confirm new password/).fill(SECRETARY_PASSWORD);
-    await page.getByRole('button', { name: /^Change password$/ }).click();
+    await page.getByRole('button', { name: /set password and continue/i }).click();
 
     await expect
       .poll(
@@ -1226,10 +1233,12 @@ test.describe('Scenario C — the first customer', () => {
       const landed = await signInAs(page, CLIENT.phone, CUSTOMER_TEMP_PASSWORD);
       expect(landed).toBe('/account/password');
 
-      await page.getByLabel(/^Current password/).fill(CUSTOMER_TEMP_PASSWORD);
+      // Not the current password: an administrator issued this one, so
+      // they know it, and the server has just seen it used to sign in.
+      expect(await page.getByLabel(/^Current password/).count()).toBe(0);
       await page.getByLabel(/^New password/).fill(CUSTOMER_PASSWORD);
       await page.getByLabel(/^Confirm new password/).fill(CUSTOMER_PASSWORD);
-      await page.getByRole('button', { name: /^Change password$/ }).click();
+      await page.getByRole('button', { name: /set password and continue/i }).click();
 
       // Leaving the forced-change screen is waited for tolerantly and then the
       // portal is opened explicitly. The change-password action does not
@@ -2081,10 +2090,12 @@ test.describe('Scenario E — the first member', () => {
     const landed = await signInAs(page, MEMBER.phone, MEMBER_TEMP_PASSWORD);
     expect(landed).toBe('/account/password');
 
-    await page.getByLabel(/^Current password/).fill(MEMBER_TEMP_PASSWORD);
+    // Not the current password: an administrator issued this one, so
+    // they know it, and the server has just seen it used to sign in.
+    expect(await page.getByLabel(/^Current password/).count()).toBe(0);
     await page.getByLabel(/^New password/).fill(MEMBER_PASSWORD);
     await page.getByLabel(/^Confirm new password/).fill(MEMBER_PASSWORD);
-    await page.getByRole('button', { name: /^Change password$/ }).click();
+    await page.getByRole('button', { name: /set password and continue/i }).click();
 
     await page
       .waitForURL((url) => !url.pathname.startsWith('/account/password'), {

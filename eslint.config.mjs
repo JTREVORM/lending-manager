@@ -124,6 +124,13 @@ export default tseslint.config(
       'lib/clients/portal-accounts.ts',
       'lib/auth/context.ts',
       'lib/auth/guard.ts',
+      // Polytos. The password-change freshness check reads one timestamp —
+      // `last_sign_in_at` on the caller's own profile — and an account under a
+      // forced password change holds no `current_profile_id()`, so it cannot
+      // read its own row. It is the same privileged client, and the same
+      // trust, that clearing the forced-change flag already requires on this
+      // very path; the module states its reason and reads nothing else.
+      'lib/auth/password-change-mode.ts',
       // Phase 9. The rate limiter reaches the privileged client for exactly
       // one case — a caller who has no session yet, at sign-in. The counter
       // function is not granted to `anon` on purpose: if an anonymous browser

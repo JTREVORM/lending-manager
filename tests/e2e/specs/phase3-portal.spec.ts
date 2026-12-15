@@ -168,9 +168,14 @@ test.describe('P3-07, P3-08, P3-10, P3-13 — the member’s own portal', () => 
     await expectPortalPage(page, '/portal');
 
     const main = page.locator('main');
-    await expect(main.getByRole('heading', { name: /^welcome,/i })).toBeVisible();
+    // The redesigned dashboard heads the page with the customer's own name
+    // under a "Welcome back" eyebrow — the name is the heading, because that
+    // is what tells them whose figures these are — and names the next
+    // collection on the Today card rather than as a bare "next payment date".
+    await expect(main.getByText(/^Welcome back$/i)).toBeVisible();
+    await expect(main.getByRole('heading', { level: 1 })).toBeVisible();
     await expect(main.getByRole('heading', { name: /what you owe/i })).toBeVisible();
-    await expect(main.getByText(/next payment date/i).first()).toBeVisible();
+    await expect(main.getByText(/next collection date/i).first()).toBeVisible();
 
     // Their own money, through the shared primitive rather than as bare text.
     expect(await main.locator('[data-money]').count()).toBeGreaterThan(0);

@@ -82,6 +82,52 @@ export const changePasswordSchema = z
 export type ChangePasswordInput = z.input<typeof changePasswordSchema>;
 
 /**
+ * Replacing an administrator-issued temporary password.
+ *
+ * The same two new-password fields and the same `passwordSchema` as the
+ * voluntary change above, with the current password deliberately absent.
+ *
+ * ## Why the field is absent rather than optional
+ *
+ * A user who has just signed in with a temporary password has already proved
+ * they know it — that sign-in *was* the proof, moments ago, and the server
+ * re-checks how recently it happened before it accepts this shape at all (see
+ * `lib/auth/password-change-mode.ts`). Asking for it a second time on the
+ * screen they were forced onto is not a second check; it is the same check,
+ * re-run against a password the interface is about to invalidate.
+ *
+ * Making it optional on one schema would have been the smaller diff and the
+ * worse design: a single schema that sometimes requires the current password
+ * can be satisfied without it by anybody who can post a form, and the
+ * decision about which rule applies would move from the server to the shape
+ * of the request. Two schemas means the server chooses which one to parse,
+ * and a request cannot choose for it.
+ *
+ * The "different from your current password" rule is not restated here, for
+ * the same reason: this workflow never receives the current password, so it
+ * has nothing to compare against. Supabase Auth refuses an unchanged password
+ * itself, and that refusal is reported through the normal update failure.
+ */
+export const replaceTemporaryPasswordSchema = z
+  .object({
+    newPassword: passwordSchema,
+    confirmPassword: z.string({ error: 'Confirm your new password.' }).min(1),
+  })
+  .superRefine((value, ctx) => {
+    if (value.newPassword !== value.confirmPassword) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['confirmPassword'],
+        message: 'The two passwords do not match.',
+      });
+    }
+  });
+
+export type ReplaceTemporaryPasswordInput = z.input<
+  typeof replaceTemporaryPasswordSchema
+>;
+
+/**
  * Creating a staff account.
  *
  * `roleKey` is validated as one of the known roles here; whether the acting

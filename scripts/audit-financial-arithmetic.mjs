@@ -92,6 +92,22 @@ const FINANCIAL_FILES = [
   'components/dashboard/upcoming-collections.tsx',
   'components/dashboard/loan-activity.tsx',
   'components/portal/portal-loan-card.tsx',
+  // Polytos. The redesigned client dashboard. The domain module arranges
+  // authoritative figures and computes the one quantity on the page that is
+  // not read from a row — the repayment percentage — in exact BigInt integer
+  // arithmetic; the reader below it converts database values and derives
+  // nothing; and the panels format. All of them are scanned for the reason
+  // every borrower-facing surface is: this is the screen a customer trusts
+  // for what they owe, and a figure computed here would look authoritative
+  // while being free to disagree with the ledger it reports.
+  'lib/domain/portal-dashboard.ts',
+  'lib/data/portal-dashboard.ts',
+  'components/portal/dashboard/summary-grid.tsx',
+  'components/portal/dashboard/today-card.tsx',
+  'components/portal/dashboard/progress-card.tsx',
+  'components/portal/dashboard/installment-tracker.tsx',
+  'components/portal/dashboard/active-loan-card.tsx',
+  'components/portal/dashboard/recent-repayments.tsx',
   'components/clients/client-loan-summary.tsx',
   // Phase 9. Every sum in the application now passes through this one
   // component on its way to a screen. It formats and never computes, which
