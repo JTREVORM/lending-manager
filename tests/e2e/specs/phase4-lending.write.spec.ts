@@ -1362,10 +1362,16 @@ test.describe('the borrower signs in', () => {
     // A completed mandatory change takes the borrower to their own
     // dashboard and says so on arrival, rather than leaving the form filled
     // in. The fact itself is still read from the database below.
-    await expect(page).toHaveURL(/\/portal$/, { timeout: 30_000 });
+    // The query carrying the notice is cleared by the banner itself a moment
+    // after it is read, so the arrival is waited for with the marker still
+    // allowed, the notice asserted while it is up, and the clean address
+    // asserted afterwards. Asserting the bare path first would only pass
+    // once the notice had already gone.
+    await page.waitForURL(/\/portal(?:\?|$)/, { timeout: 30_000 });
     await expect(page.getByText(/your new password is set/i)).toBeVisible({
       timeout: 30_000,
     });
+    await expect(page).toHaveURL(/\/portal$/, { timeout: 30_000 });
 
     await expect
       .poll(
