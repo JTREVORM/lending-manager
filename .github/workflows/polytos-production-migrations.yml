@@ -243,14 +243,30 @@ jobs:
           fi
 
           if [ -z "$host" ]; then
+            # Probe, do not merely resolve. Supavisor's regional hostnames are
+            # shared, so `getent hosts` answers for every tenant alive and says
+            # nothing about which pooler carries THIS project. On 16 December
+            # the preflight proved the difference: aws-1 resolves and refuses
+            # the tenant, aws-0 is where this project actually lives. Taking
+            # the first name that resolved would connect to neither.
+            pw_probe="$(jq -rn --arg p "$DB_PASSWORD" '$p|@uri')"
             for candidate in \
               aws-1-eu-central-1.pooler.supabase.com \
               aws-0-eu-central-1.pooler.supabase.com; do
-              if getent hosts "$candidate" >/dev/null 2>&1; then
+              getent hosts "$candidate" >/dev/null 2>&1 || continue
+              probe_url="postgresql://postgres.$POLYTOS_PROJECT_REF:$pw_probe@$candidate:$POOLER_PORT/postgres"
+              echo "::add-mask::$probe_url"
+              # `psql` is not installed by this workflow, so the probe falls
+              # back to the CLI's own read-only history listing, which every
+              # step below already depends on.
+              if { command -v psql >/dev/null 2>&1 \
+                     && psql "$probe_url" -At -c 'select 1' >/dev/null 2>&1; } \
+                 || supabase migration list --db-url "$probe_url" >/dev/null 2>&1; then
                 host="$candidate"
-                echo "Pooler host by region convention (resolved): $candidate"
+                echo "Pooler host by region convention (answered select 1): $candidate"
                 break
               fi
+              echo "Candidate $candidate resolved but did not authenticate; trying the next."
             done
           fi
 
