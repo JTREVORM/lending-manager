@@ -77,8 +77,8 @@ env:
   # 20261213051529. The four pending are
   # 20261214000100_a_withdrawn_record_is_not_the_live_one (already on main and
   # never applied - this release carries it) and the three this release adds.
-  EXPECTED_BASELINE: '275'
-  EXPECTED_PENDING: '4'
+  EXPECTED_BASELINE: '276'
+  EXPECTED_PENDING: '3'
 
 jobs:
   preflight:
@@ -164,14 +164,26 @@ jobs:
           # READ-ONLY sheet from running at all, which is how the 16 December
           # run died: `Invalid access token`, 401, and no host.
           if [ -z "$host" ]; then
+            # Probe, do not merely resolve. Supavisor's regional hostnames are
+            # shared, so `getent hosts` answers for every tenant alive and
+            # proves nothing about which pooler carries THIS project. The
+            # first attempt here took the first name that resolved, got
+            # aws-1, and psql exited 2 at P1 with no host actually tested.
+            # A connection that returns 1 is the only proof that counts.
+            pw_probe="$(jq -rn --arg p "$DB_PASSWORD" '$p|@uri')"
             for candidate in \
               aws-1-eu-central-1.pooler.supabase.com \
               aws-0-eu-central-1.pooler.supabase.com; do
-              if getent hosts "$candidate" >/dev/null 2>&1; then
+              getent hosts "$candidate" >/dev/null 2>&1 || continue
+              probe_url="postgresql://postgres.$POLYTOS_PROJECT_REF:$pw_probe@$candidate:$POOLER_PORT/postgres"
+              echo "::add-mask::$probe_url"
+              if psql "$probe_url" --set=default_transaction_read_only=on \
+                   -At -c 'select 1' >/dev/null 2>&1; then
                 host="$candidate"
-                echo "Pooler host by region convention (resolved): $candidate"
+                echo "Pooler host by region convention (answered select 1): $candidate"
                 break
               fi
+              echo "Candidate $candidate resolved but did not authenticate; trying the next."
             done
           fi
           [ -n "$host" ] || { echo "::error::Could not determine the pooler hostname."; exit 1; }
@@ -207,11 +219,12 @@ jobs:
           Q() { psql "$DB_URL" --set=default_transaction_read_only=on -At -c "$1" 2>&1; }
           say() { printf '%s\n' "$1" | tee -a "$R"; }
           # `before` and `after` are the two sides of the release being run.
-          # Moved from 273/2 and 275/0, which were the previous membership
-          # release's figures, to the direct-registration release's: production
-          # reported 275 applied on 14 December, and the repository holds 279.
+          # 276/3 and 279/0. Production was asked directly on 16 December and
+          # answered 276 applied, latest `20261214000100`. A previous revision
+          # said 275/4, read off the 14 December preflight, which predates the
+          # application of that migration.
           case "$MEMBERSHIP_RELEASE_PHASE" in
-            before) EXPECTED_BASELINE=275; EXPECTED_PENDING=4 ;;
+            before) EXPECTED_BASELINE=276; EXPECTED_PENDING=3 ;;
             after) EXPECTED_BASELINE=279; EXPECTED_PENDING=0 ;;
           esac
 

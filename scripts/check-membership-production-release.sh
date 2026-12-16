@@ -1,14 +1,17 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# The two sides of the release being run. Moved from 273/275, the previous
-# membership release's figures, to 275/279 for direct membership registration:
-# production reported 275 applied on 14 December 2026 (latest 20261213051529),
-# and the repository holds 279. The four pending are
-# 20261214000100_a_withdrawn_record_is_not_the_live_one, which is on main and
-# was never applied, and the three this release adds.
+# The two sides of the release being run: 276 before, 279 after.
+#
+# Read from production itself on 16 December 2026, not from a preflight
+# report: `select count(*) from supabase_migrations.schema_migrations`
+# answered 276, latest `20261214000100`. An earlier revision of this file
+# said 275/4 on the strength of the 14 December preflight, which was taken
+# before `20261214000100_a_withdrawn_record_is_not_the_live_one` was applied.
+# It has since been applied, so this release carries three migrations and
+# not four: 20261215000100, 20261215000200, 20261215000300.
 case "${MEMBERSHIP_RELEASE_PHASE:-}" in
-  before) expected=275 ;;
+  before) expected=276 ;;
   after) expected=279 ;;
   *) echo 'Choose the before or after membership release check.'; exit 1 ;;
 esac
@@ -35,10 +38,10 @@ test "${#disk[@]}" -eq 279
 printf '%s\n' "${disk[@]}" | sed 's|.*/||; s|_.*||' > "$tmp/repo-versions"
 head -n "$expected" "$tmp/repo-versions" > "$tmp/expected-versions"
 diff -u "$tmp/expected-versions" "$tmp/live-versions"
-if [ "$expected" -eq 275 ]; then
-  printf '%s\n' 20261214000100 20261215000100 20261215000200 20261215000300 \
+if [ "$expected" -eq 276 ]; then
+  printf '%s\n' 20261215000100 20261215000200 20261215000300 \
     > "$tmp/expected-pending"
-  tail -n 4 "$tmp/repo-versions" | diff -u "$tmp/expected-pending" -
+  tail -n 3 "$tmp/repo-versions" | diff -u "$tmp/expected-pending" -
 fi
 echo "Production migration history matches the expected $expected versions."
 
