@@ -139,7 +139,9 @@ jobs:
           DB_PASSWORD: ${{ secrets.POLYTOS_SUPABASE_DB_PASSWORD }}
         run: |
           set -euo pipefail
-          [ -n "${SUPABASE_ACCESS_TOKEN:-}" ] || { echo "::error::POLYTOS_SUPABASE_ACCESS_TOKEN is not set."; exit 1; }
+          # Not fatal: it only shortens the search for the hostname below.
+          [ -n "${SUPABASE_ACCESS_TOKEN:-}" ] || \
+            echo "::warning::POLYTOS_SUPABASE_ACCESS_TOKEN is not set; resolving the pooler hostname without it."
           [ -n "${DB_PASSWORD:-}" ] || { echo "::error::POLYTOS_SUPABASE_DB_PASSWORD is not set."; exit 1; }
 
           supabase link --project-ref "$POLYTOS_PROJECT_REF" --yes || \
@@ -154,6 +156,23 @@ jobs:
                     -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
                     "https://api.supabase.com/v1/projects/$POLYTOS_PROJECT_REF/config/database/pooler" || true)"
             host="$(printf '%s' "$api" | grep -oE '[a-z0-9-]+\.pooler\.supabase\.com' | head -1 || true)"
+          fi
+          # Third, the documented Supavisor hostnames for this project's region,
+          # exactly as polytos-production-migrations.yml resolves them. P1-P9
+          # need only the database password; the access token buys nothing but
+          # the hostname. Without this fallback an expired token stops a
+          # READ-ONLY sheet from running at all, which is how the 16 December
+          # run died: `Invalid access token`, 401, and no host.
+          if [ -z "$host" ]; then
+            for candidate in \
+              aws-1-eu-central-1.pooler.supabase.com \
+              aws-0-eu-central-1.pooler.supabase.com; do
+              if getent hosts "$candidate" >/dev/null 2>&1; then
+                host="$candidate"
+                echo "Pooler host by region convention (resolved): $candidate"
+                break
+              fi
+            done
           fi
           [ -n "$host" ] || { echo "::error::Could not determine the pooler hostname."; exit 1; }
 
@@ -528,6 +547,7 @@ jobs:
       - name: The verdict
         if: always()
         env:
+          CHECKS: ${{ steps.checks.outcome }}
           P4: ${{ steps.checks.outputs.p4fail }}
           P8: ${{ steps.checks.outputs.p8fail }}
         run: |
@@ -539,6 +559,15 @@ jobs:
           # still reported success. A check whose failure looks like a pass is
           # worse than no check.
           stop=0
+          # P1-P9 skipped or failed is not a pass. On 16 December the connection
+          # step failed, P1-P9 never ran, both outputs came back empty, and this
+          # step printed "P1-P9 read production and wrote nothing" - of a
+          # production database it had not read at all. The job failed on the
+          # earlier step, so the gate held; the sentence did not.
+          case "${CHECKS:-}" in
+            success) ;;
+            *) echo "P1-P9 did not run to completion (outcome: ${CHECKS:-none}). Nothing was verified."; stop=1 ;;
+          esac
           [ "${P4:-0}" = "1" ] && { echo "P4: the production book does not balance."; stop=1; }
           [ "${P8:-0}" = "1" ] && { echo "P8: a re-added CHECK constraint would abort on existing rows."; stop=1; }
           if [ "$stop" = "1" ]; then
