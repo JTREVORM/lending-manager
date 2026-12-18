@@ -282,3 +282,36 @@ staff — not by this session, and not by anybody on her behalf.
 | Merge to `main` | `935f5f7`, fast-forward |
 | Migrations applied | 282 applied, none pending |
 | Production after the release | 49 clients, 50 loans, 130 payments, debits = credits = 20,156,874 — every figure as the preflight found it |
+
+---
+
+## 12. The hosted deployment, which this release did not break
+
+The release was merged to `main` and the migrations applied. The hosted
+application was then checked, and it is **not serving**:
+
+```
+GET https://lending-manager-ten.vercel.app/login
+HTTP/2 404 · server: Vercel · x-vercel-error: DEPLOYMENT_NOT_FOUND
+```
+
+The request reaches Vercel and Vercel answers that no deployment is attached to
+that alias. This predates the release by six weeks and has nothing to do with
+it:
+
+* the last **Production** deployment GitHub recorded for this repository is
+  `64ea09c`, on **4 November 2026**;
+* the last deployment of any kind, Preview included, is **13 November 2026**;
+* nothing has deployed since, through several releases that merged to `main`.
+
+So the repository has not been deploying for some time, and the alias the
+certification script probes now points at nothing. Fixing that needs the Vercel
+project itself — reconnecting the Git integration, or promoting a deployment —
+which is outside what a cloud session holds. **The database is current and the
+books are intact either way:** the release's substance is in the schema, and
+§11 records it applied and reconciled.
+
+Until the deployment is restored, staff are working against whatever build is
+live for them, and the two screens this release adds — the guarantor
+identification field and `/guarantors/duplicates` — will appear only once the
+application is deployed again.
