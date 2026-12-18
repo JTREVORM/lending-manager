@@ -61,6 +61,7 @@ import { createSupabaseServerClient } from '@/lib/supabase/server';
 import {
   correctLoanAgreementSchema,
   mergeClientRecordsSchema,
+  mergeGuarantorRecordsSchema,
   registerExistingLoanSchema,
   withdrawLoanRecordSchema,
 } from '@/lib/validation/correction';
@@ -71,6 +72,8 @@ export interface CorrectionActionResult extends ActionResult {
   /** The loan the act produced or acted on, for the redirect after success. */
   readonly loanId?: string;
   readonly clientId?: string;
+  /** The guarantor record the act kept, for the links shown after success. */
+  readonly guarantorId?: string;
 }
 
 /**
@@ -401,5 +404,92 @@ export async function mergeClientRecordsAction(
     message:
       'The records are now one. Every loan, payment, document and remark is on the record you kept; the other is archived and still readable.',
     clientId: keepClientId,
+  };
+}
+
+// ===========================================================================
+// Merge two records of one guarantor
+//
+// The same act as the borrower merge above, on the register next to it, and
+// here rather than in `lib/guarantors/actions.ts` for that reason: a merge is
+// a correction, it writes its own register row, and it is read back on the
+// corrections screens.
+//
+// What makes it necessary is in the production audit trail. A guarantor was
+// registered, a detail could not be recorded on that record, and a second
+// record of the same person was made instead — and the loan kept naming the
+// first one. Until the two are one record, the loan is refused approval for a
+// fact the business holds twice over.
+// ===========================================================================
+
+export async function mergeGuarantorRecordsAction(
+  _previous: CorrectionActionResult | undefined,
+  formData: FormData,
+): Promise<CorrectionActionResult> {
+  let actor;
+  try {
+    actor = await requirePermission('guarantors:merge');
+  } catch (error) {
+    return { ok: false, message: toPublicError(error).message };
+  }
+
+  const limit = await checkActorRateLimit('guarantors.merge', actor.profileId);
+  if (!limit.allowed) return { ok: false, message: limit.message };
+
+  const parsed = parseSafely(mergeGuarantorRecordsSchema, {
+    keepGuarantorId: formData.get('keepGuarantorId'),
+    mergeGuarantorId: formData.get('mergeGuarantorId'),
+    reason: formData.get('reason'),
+  });
+
+  if (!parsed.success) {
+    return {
+      ok: false,
+      message: describeFieldErrors(parsed.error.fieldErrors),
+      fieldErrors: parsed.error.fieldErrors,
+    };
+  }
+
+  const { keepGuarantorId, mergeGuarantorId, reason } = parsed.data;
+  const supabase = await createSupabaseServerClient();
+
+  const { error } = await supabase.rpc('merge_guarantor_records', {
+    p_keep_guarantor_id: keepGuarantorId,
+    p_merge_guarantor_id: mergeGuarantorId,
+    p_reason: reason,
+  });
+
+  if (error !== null) {
+    logger.warn('Two guarantor records could not be merged.', {
+      code: error.code,
+      keepGuarantorId,
+      mergeGuarantorId,
+      reason: error.message,
+    });
+    return {
+      ok: false,
+      message: mapDatabaseError(error, 'guarantor', REFUSAL).userMessage,
+    };
+  }
+
+  // Every screen that names a guarantor, plus the loans whose blockers the
+  // merge may have just cleared. The loan pages are not revalidated by id —
+  // which loans moved is the database's answer, not this layer's — so the
+  // register and the dashboard are refreshed and a loan page re-reads its own
+  // blockers when it is next opened.
+  revalidatePath(ROUTES.guarantors);
+  revalidatePath(`${ROUTES.guarantors}/${keepGuarantorId}`);
+  revalidatePath(`${ROUTES.guarantors}/${mergeGuarantorId}`);
+  revalidatePath(ROUTES.guarantorDuplicates);
+  revalidatePath(ROUTES.guarantorRegister);
+  revalidatePath(ROUTES.loans);
+  revalidatePath(ROUTES.clients);
+  revalidatePath(ROUTES.dashboard);
+
+  return {
+    ok: true,
+    message:
+      'The records are now one. Every loan undertaking, client association, identification number and photograph is on the record you kept; the other is archived and still readable.',
+    guarantorId: keepGuarantorId,
   };
 }

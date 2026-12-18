@@ -116,6 +116,7 @@ describeDb('tables', () => {
     // at words.
     'guarantor_consent_terms',
     'guarantor_identities',
+    'guarantor_merges',
     'guarantors',
     // Phase 10: the double-entry ledger. The header carries the branch, the
     // date and what caused the posting; the lines carry the two sides.
@@ -679,7 +680,12 @@ describeDb('foreign keys', () => {
       'finance_settings.updated_by -> profiles (n)',
       'guarantor_consent_terms.created_by -> profiles (n)',
       'guarantor_identities.guarantor_id -> guarantors (c)',
+      'guarantor_merges.kept_guarantor_id -> guarantors (r)',
+      'guarantor_merges.merged_by -> profiles (n)',
+      'guarantor_merges.merged_guarantor_id -> guarantors (r)',
       'guarantors.created_by -> profiles (n)',
+      'guarantors.merged_by -> profiles (n)',
+      'guarantors.merged_into_guarantor_id -> guarantors (r)',
       'journal_entries.branch_id -> branches (r)',
       'journal_entries.client_id -> clients (r)',
       'journal_entries.created_by -> profiles (n)',

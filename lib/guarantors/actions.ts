@@ -38,6 +38,9 @@ import { describeFieldErrors, parseSafely } from '@/lib/validation/validate';
 import type { ActionResult } from '@/lib/auth/actions';
 import type { AuthContext } from '@/lib/auth/context';
 
+/** A well-formed identifier, so a stray form field cannot become a cache key. */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /** A guarantor the register may already hold, as the counter is shown it. */
 export interface PossibleDuplicateGuarantor {
   readonly guarantorId: string;
@@ -204,8 +207,8 @@ export async function createGuarantorAction(
     if (error !== null) {
       warnings.push(
         error.code === '23505'
-          ? 'That National Identification Number is already recorded against another guarantor, so it was not saved. The same person may already be on record.'
-          : 'The National Identification Number could not be saved.',
+          ? 'That National Identification Number is already recorded against another guarantor, so it was not saved — which means this person is now on record twice. Find the other record in the directory and merge the two.'
+          : 'The National Identification Number could not be saved, so no loan this person guarantees can be approved yet. Open their record and record it again.',
       );
     }
   }
@@ -443,39 +446,72 @@ export async function updateGuarantorAction(
     return { ok: false, message: friendlyError(error) };
   }
 
-  // The identity number is a separate table with its own policy, so writing it
-  // needs the capability to read it too.
+  /*
+    The identification number, written under `guarantors:update`.
+
+    It used to need `guarantors:view_nin` as well — the capability to *read*
+    one — and that is the defect LN260050 records. `guarantors:view_nin` is a
+    Manager capability and the counter is a Secretary/Treasurer, so an officer
+    who tried to supply a missing number was told "The details were saved. You
+    do not have permission to change the identity number." — reported as a
+    success, with the number dropped. They registered the person again fifty
+    minutes later, and the loan they had already submitted has been refused for
+    `guarantor_incomplete` ever since, that being the absence of this very row.
+
+    So: recorded with the capability that may correct the rest of the record,
+    which is what the policy asks for as of 20261218000200. Reading one back is
+    still `guarantors:view_nin` and is not asked for here. A blank field leaves
+    what is on file alone — `input.nin` is null then, and an officer who cannot
+    read the number must not erase it by saving the form.
+
+    A refusal is now reported as a refusal. A number that did not go in is the
+    difference between an approvable loan and one that is stuck, so it may not
+    be mentioned in passing at the end of a success.
+  */
   if (input.nin !== null) {
-    try {
-      await requirePermission('guarantors:view_nin');
+    // Through the function rather than the table. PostgreSQL applies the
+    // SELECT policy to an update that names a row, and reading a number is
+    // still `guarantors:view_nin` — so an upsert from the counter is refused
+    // outright, silently in the one direction that matters. The function
+    // asks for `guarantors:update`, writes the number and returns nothing.
+    const { error: ninError } = await supabase.rpc('record_guarantor_identification', {
+      p_guarantor_id: input.guarantorId,
+      p_nin: input.nin,
+    });
 
-      const { error: ninError } = await supabase
-        .from('guarantor_identities')
-        .upsert(
-          { guarantor_id: input.guarantorId, nin: input.nin },
-          { onConflict: 'guarantor_id' },
-        );
+    if (ninError !== null) {
+      logger.warn('Could not record a guarantor identification number.', {
+        code: ninError.code,
+      });
 
-      if (ninError !== null) {
-        return {
-          ok: true,
-          message:
-            ninError.code === '23505'
-              ? 'The details were saved, but that National Identification Number is already recorded against another guarantor.'
-              : 'The details were saved, but the identity number could not be updated.',
-        };
-      }
-    } catch {
       return {
-        ok: true,
+        ok: false,
         message:
-          'The details were saved. You do not have permission to change the identity number.',
+          ninError.code === '23505'
+            ? 'The rest of the details were saved, but that National Identification Number is already recorded against another guarantor — so this may be the same person twice. Open the guarantor directory, find the other record, and merge the two rather than holding the number on both.'
+            : 'The rest of the details were saved, but the National Identification Number was not. Try it again — a guarantor with no number on file cannot be accepted on a loan.',
       };
     }
   }
 
   revalidatePath(`${ROUTES.guarantors}/${input.guarantorId}`);
   revalidatePath(ROUTES.guarantors);
+
+  /*
+    And the application this was corrected from, where it was.
+
+    The guarantor card on a loan application posts this action so that a
+    missing occupation or identification number can be supplied without
+    leaving the screen. Without this the officer saves the record, the page
+    re-renders from cache, and the blocker they just cleared is still printed
+    on it — which reads as the save having failed.
+  */
+  const loanId = formData.get('loanId');
+
+  if (typeof loanId === 'string' && UUID.test(loanId)) {
+    revalidatePath(`${ROUTES.loans}/${loanId}/application`);
+    revalidatePath(`${ROUTES.loans}/${loanId}`);
+  }
 
   return { ok: true, message: 'The guarantor record has been updated.' };
 }

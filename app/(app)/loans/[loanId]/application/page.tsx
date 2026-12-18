@@ -118,6 +118,18 @@ export default async function LoanApplicationPage({
   const guarantorSearch = typeof search.g === 'string' ? search.g.trim() : '';
 
   const editable = termsAreEditable(loan.status);
+
+  /*
+    No decision has been taken yet.
+
+    Broader than `editable`, deliberately. The terms and *which people* stand
+    behind an application freeze at submission — that is what the approver
+    decides on. A guarantor's own file and an undertaking nobody has signed
+    yet do not, in the schema or in the business, and treating them as frozen
+    is what left LN260050 refused for `guarantor_incomplete` with no control on
+    the screen that could clear it.
+  */
+  const awaitingDecision = loan.status === 'draft' || loan.status === 'pending_approval';
   const canLink = contextCan(context, 'guarantors:link');
   const canCreateGuarantor = contextCan(context, 'guarantors:create');
   const canUpload = contextCan(context, 'loans:documents');
@@ -130,9 +142,7 @@ export default async function LoanApplicationPage({
       getLoanDocuments(loanId),
       getCurrentConsentTerms(),
       getLoanProduct(loan.productId),
-      loan.status === 'draft' || loan.status === 'pending_approval'
-        ? loanApprovalFailures(loanId)
-        : Promise.resolve([]),
+      awaitingDecision ? loanApprovalFailures(loanId) : Promise.resolve([]),
       getLoanPeriods(loanId),
     ]);
 
@@ -272,7 +282,7 @@ export default async function LoanApplicationPage({
       />
 
       {/* --- 2. What is outstanding, with the action for each -------------- */}
-      {loan.status === 'draft' || loan.status === 'pending_approval' ? (
+      {awaitingDecision ? (
         <LoanApplicationBlockers
           failures={failures}
           destinations={destinations}
@@ -371,9 +381,7 @@ export default async function LoanApplicationPage({
           reader actually has: whoever submitted it can take it back
           themselves, and everybody else still asks an approver.
         */}
-        {!editable &&
-        (loan.status === 'pending_approval' || loan.status === 'draft') &&
-        guarantors.length < requiredGuarantors ? (
+        {!editable && awaitingDecision && guarantors.length < requiredGuarantors ? (
           <Alert tone="danger">
             This application has{' '}
             {guarantors.length === 0
@@ -421,8 +429,10 @@ export default async function LoanApplicationPage({
           searchTerm={guarantorSearch}
           terms={terms}
           editable={editable}
+          awaitingDecision={awaitingDecision}
           canLink={canLink}
           canCreate={canCreateGuarantor && canLink}
+          canUpdateGuarantor={contextCan(context, 'guarantors:update')}
           requiredCount={requiredGuarantors}
         />
 

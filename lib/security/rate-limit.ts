@@ -111,7 +111,8 @@ export type RateLimitedAction =
   // long, as it is for a reversal.
   | 'loans.take_on'
   | 'loans.restate'
-  | 'clients.merge';
+  | 'clients.merge'
+  | 'guarantors.merge';
 
 export interface RateLimitRule {
   /** Requests permitted inside one window. */
@@ -228,6 +229,12 @@ export const LIMITS: Readonly<Record<RateLimitedAction, RateLimitRule>> = {
     windowSeconds: 3600,
     onStoreFailure: 'closed',
     message: 'Too many record merges in the last hour. Try again shortly.',
+  },
+  'guarantors.merge': {
+    limit: 20,
+    windowSeconds: 3600,
+    onStoreFailure: 'closed',
+    message: 'Too many guarantor merges in the last hour. Try again shortly.',
   },
   // Phase 14. Recording the chase is ordinary work; letting a guarantor out or
   // selling an item is a decision.

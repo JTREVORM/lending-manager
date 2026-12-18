@@ -110,6 +110,7 @@ const GUARDED = [
   'confirm_physical_cash_return',
   'decide_savings_withdrawal',
   'merge_client_records',
+  'merge_guarantor_records',
   'reject_agency_cash_banking',
   'reject_capital_funding',
   'restate_loan_agreement',

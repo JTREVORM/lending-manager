@@ -35,6 +35,16 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
+/*
+  The guarantor register's own action, posted by the card's record-completion
+  form. Mocked for the same reason as the application's actions: the module is
+  `'use server'` and reaches `server-only` through the storage helpers, which
+  a client component under test cannot import.
+*/
+vi.mock('@/lib/guarantors/actions', () => ({
+  updateGuarantorAction: vi.fn(),
+}));
+
 vi.mock('@/lib/loans/application-actions', () => ({
   saveSalaryDetailsAction: vi.fn(),
   saveBusinessDetailsAction: vi.fn(),
@@ -134,6 +144,8 @@ describe('guarantors on an application', () => {
         searchTerm=""
         terms={TERMS}
         editable
+        awaitingDecision
+        canUpdateGuarantor
         canLink
         canCreate
         requiredCount={2}
@@ -153,6 +165,8 @@ describe('guarantors on an application', () => {
         searchTerm=""
         terms={TERMS}
         editable
+        awaitingDecision
+        canUpdateGuarantor
         canLink
         canCreate
         requiredCount={1}
@@ -181,6 +195,8 @@ describe('guarantors on an application', () => {
         searchTerm=""
         terms={TERMS}
         editable
+        awaitingDecision
+        canUpdateGuarantor
         canLink
         canCreate
         requiredCount={1}
@@ -211,6 +227,8 @@ describe('guarantors on an application', () => {
         searchTerm=""
         terms={TERMS}
         editable
+        awaitingDecision
+        canUpdateGuarantor
         canLink
         canCreate
         requiredCount={1}
@@ -231,6 +249,8 @@ describe('guarantors on an application', () => {
         searchTerm=""
         terms={TERMS}
         editable
+        awaitingDecision
+        canUpdateGuarantor
         canLink
         canCreate
         requiredCount={1}
@@ -250,6 +270,8 @@ describe('guarantors on an application', () => {
         searchTerm=""
         terms={TERMS}
         editable={false}
+        awaitingDecision={false}
+        canUpdateGuarantor
         canLink
         canCreate
         requiredCount={1}
@@ -258,6 +280,44 @@ describe('guarantors on an application', () => {
 
     expect(screen.queryByText('Add a guarantor')).toBeNull();
     expect(screen.queryByText('Take the undertaking')).toBeNull();
+  });
+
+  /*
+    The other half of the same rule, and the one LN260050 turned on. *Which*
+    people stand behind an application freezes at submission; an unsigned
+    undertaking and the guarantor's own file do not, because the first is a
+    signature nobody has taken yet and the second describes the person rather
+    than the agreement. The screen used to freeze all three together, which is
+    how an application refused for `guarantor_incomplete` came to have no
+    control on it that could clear the refusal.
+  */
+  it('still takes the undertaking and completes the record while awaiting a decision', () => {
+    render(
+      <LoanGuarantorSection
+        loanId={LOAN_ID}
+        guarantors={[guarantor({ consentSigned: false, hasIdentification: false })]}
+        candidates={[]}
+        registered={[]}
+        searchTerm=""
+        terms={TERMS}
+        editable={false}
+        awaitingDecision
+        canUpdateGuarantor
+        canLink
+        canCreate
+        requiredCount={1}
+      />,
+    );
+
+    // The people cannot be changed.
+    expect(screen.queryByText('Add a guarantor')).toBeNull();
+
+    // What is outstanding is named, not counted.
+    expect(screen.getByText('a National Identification Number on file')).toBeTruthy();
+
+    // And both remedies are on the screen.
+    expect(screen.getByText('Take the undertaking')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Complete .*’s record/ })).toBeTruthy();
   });
 
   it('offers both routes to adding one', () => {
@@ -270,6 +330,8 @@ describe('guarantors on an application', () => {
         searchTerm=""
         terms={TERMS}
         editable
+        awaitingDecision
+        canUpdateGuarantor
         canLink
         canCreate
         requiredCount={1}
@@ -295,6 +357,8 @@ describe('guarantors on an application', () => {
         searchTerm=""
         terms={TERMS}
         editable
+        awaitingDecision
+        canUpdateGuarantor
         canLink
         canCreate={false}
         requiredCount={1}
@@ -316,6 +380,8 @@ describe('guarantors on an application', () => {
         searchTerm=""
         terms={null}
         editable
+        awaitingDecision
+        canUpdateGuarantor
         canLink
         canCreate
         requiredCount={1}
@@ -341,6 +407,8 @@ describe('choosing an existing client as guarantor', () => {
         searchTerm="Okello"
         terms={TERMS}
         editable
+        awaitingDecision
+        canUpdateGuarantor
         canLink
         canCreate
         requiredCount={1}
@@ -404,6 +472,8 @@ describe('choosing an existing client as guarantor', () => {
         searchTerm=""
         terms={TERMS}
         editable
+        awaitingDecision
+        canUpdateGuarantor
         canLink
         canCreate
         requiredCount={1}
@@ -461,6 +531,8 @@ describe("choosing a guarantor from the borrower's own register", () => {
         searchTerm=""
         terms={TERMS}
         editable
+        awaitingDecision
+        canUpdateGuarantor
         canLink
         canCreate
         requiredCount={1}
@@ -867,6 +939,8 @@ describe('capturing a guarantor who may already be on record', () => {
         searchTerm=""
         terms={TERMS}
         editable
+        awaitingDecision
+        canUpdateGuarantor
         canLink
         canCreate
         requiredCount={1}

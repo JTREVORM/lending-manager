@@ -74,13 +74,34 @@ export function GuarantorForm({
   guarantor,
   nin,
   canRecordNin,
+  ninOnFile = false,
   canUploadPhoto = false,
   attachToClientId,
 }: {
   readonly guarantor?: GuarantorDetail;
   /** The existing number, shown only when the viewer may read it. */
   readonly nin?: string | null;
+  /**
+   * Whether this caller may *record* a National Identification Number.
+   *
+   * Recording one and reading one back are different capabilities, and
+   * conflating them is what left LN260050 unapprovable. `guarantors:view_nin`
+   * is a Manager capability; the counter holds `guarantors:create` and
+   * `guarantors:update` and takes the applications. Gating the field on the
+   * reading capability meant the officer at the counter was never shown it —
+   * on registration or on edit — while every approval they took was refused
+   * for `guarantor_incomplete`, which is the absence of exactly this number.
+   * The policies on `guarantor_identities` say the same thing as of
+   * 20261218000200: written with create or update, read with view_nin.
+   */
   readonly canRecordNin: boolean;
+  /**
+   * Whether a number is already on file, for a caller who may not read it.
+   *
+   * "There is one, and you cannot see it" and "there is none" are different
+   * sentences, and the second is the one that gets a person registered twice.
+   */
+  readonly ninOnFile?: boolean;
   /**
    * Whether this caller holds `guarantors:documents`.
    *
@@ -276,7 +297,7 @@ export function GuarantorForm({
       {canRecordNin ? (
         <FormSection
           title="Identification"
-          description="Stored separately from the rest of the record and visible only to authorised staff."
+          description="Stored separately from the rest of the record and visible only to authorised staff. A loan this person guarantees cannot be approved until a number is on file."
         >
           <FullWidth>
             <Field
@@ -286,7 +307,13 @@ export function GuarantorForm({
               spellCheck={false}
               value={values.nin}
               onChange={(event) => set('nin', event.target.value)}
-              hint="Optional. 14 characters, beginning CM or CF."
+              hint={
+                nin === undefined || nin === null
+                  ? editing && ninOnFile
+                    ? 'A number is already on file. Your role may record one but not read one back, so this field is blank — leave it blank to keep what is there, or type a number to replace it. 14 characters, beginning CM or CF.'
+                    : 'Copy it from the card. 14 characters, beginning CM or CF. Without it, approval of any loan this person guarantees is refused.'
+                  : '14 characters, beginning CM or CF. Without it, approval of any loan this person guarantees is refused.'
+              }
               error={fieldError('nin')}
             />
           </FullWidth>

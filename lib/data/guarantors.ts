@@ -241,6 +241,35 @@ export async function getGuarantorNin(guarantorId: string): Promise<string | nul
 }
 
 /**
+ * Whether a guarantor has a National Identification Number on file.
+ *
+ * Asked of the database rather than read, because the caller who most needs
+ * the answer is exactly the one who may not select the row: a
+ * Secretary/Treasurer may record a number and may not read one back. A blank
+ * field on the edit form reads as "there is none", and "there is none" is what
+ * sent an officer to register the same guarantor a second time in December.
+ *
+ * `false` on a failed read, which is the safe direction here: the form then
+ * invites a number rather than claiming one is already held.
+ */
+export async function guarantorHasIdentification(guarantorId: string): Promise<boolean> {
+  const supabase = await createSupabaseServerClient();
+
+  const { data, error } = await supabase.rpc('guarantor_has_identification', {
+    p_guarantor_id: guarantorId,
+  });
+
+  if (error !== null) {
+    logger.warn('Could not read whether a guarantor has identification.', {
+      code: error.code,
+    });
+    return false;
+  }
+
+  return data === true;
+}
+
+/**
  * The guarantors standing for a client.
  *
  * Includes detached associations, flagged as such, because "who used to

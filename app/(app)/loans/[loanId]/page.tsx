@@ -32,6 +32,7 @@ import {
   getLoanIdentitySnapshots,
   getLoanPeriods,
   loanApprovalFailures,
+  previewLoanBreakdown,
 } from '@/lib/data/loans';
 import {
   getLoanApplicationProfile,
@@ -49,6 +50,7 @@ import {
   LOAN_STATUS_DESCRIPTIONS,
   assertLoanInvariants,
   calculationFromPeriods,
+  describeLoanInterestMethod,
   termsAreEditable,
 } from '@/lib/domain/loan';
 import { LOAN_DOCUMENT_LABELS } from '@/lib/validation/loan-application';
@@ -74,7 +76,7 @@ import {
   formatRecordedDate,
   maskNin,
 } from '@/lib/domain/client';
-import { toUgx } from '@/lib/domain/money';
+import { sumUgx, toUgx } from '@/lib/domain/money';
 import { formatBps, toBps } from '@/lib/domain/rate';
 import { PhoneValue } from '@/components/ui/data-value';
 import { ActionLink, PageHeader } from '@/components/ui/page-header';
@@ -158,6 +160,34 @@ export default async function LoanDetailPage({
     getLoanGuarantors(loanId),
     getLoanDocuments(loanId),
   ]);
+
+  /*
+    The figures while a decision is outstanding.
+
+    An application that has left draft carries `total_interest` and
+    `total_expected_repayment` of **zero**: `approve_loan` is what computes
+    them, and until it runs the columns hold nothing. This page printed those
+    columns verbatim, so the approver deciding LN260050 was shown "Total
+    interest UGX 0" and "Total repayable UGX 0" above a principal of 434,790 —
+    which is not a cautious blank, it is a wrong number, and it is the figure
+    somebody could have read out to the borrower.
+
+    So while the loan is a draft or awaiting approval the figures are computed,
+    by `public.calculate_loan_breakdown` — the same function `approve_loan`
+    will use — and labelled as the calculation rather than as the contract. On
+    approval the stored columns take over and nothing here is consulted again.
+  */
+  const awaitingDecision = loan.status === 'draft' || loan.status === 'pending_approval';
+
+  const calculated = awaitingDecision
+    ? await previewLoanBreakdown(
+        loan.principalAmount,
+        loan.loanTermMonths,
+        loan.proposedInterestRateBps ?? loan.interestRateBps,
+      )
+    : [];
+
+  const calculatedInterest = sumUgx(calculated.map((period) => period.interest));
 
   // Phase 6. A balance exists only once there is a schedule to owe against, so
   // a draft or an approved loan has none — which is a different thing from
@@ -519,13 +549,47 @@ export default async function LoanDetailPage({
               {String(loan.loanTermMonths)}{' '}
               {loan.loanTermMonths === 1 ? 'month' : 'months'}
             </Detail>
-            <Detail label="Interest method">Reducing balance, monthly</Detail>
+            {/*
+              The loan's own method, not a constant. Every product the business
+              offers charges on a reducing balance, and this line said so
+              whatever the loan said — including on the loans carried over at
+              cutover, which record a flat rate charged once over the loan.
+              Those are the only rows where the two differ, and they are
+              exactly the rows a reader is most likely to be checking against a
+              paper agreement.
+            */}
+            <Detail label="Interest method">
+              {describeLoanInterestMethod(loan.interestMethod, loan.interestBasis)}
+            </Detail>
             <Detail label="Repayment frequency">{loan.repaymentFrequency}</Detail>
             <Detail label="Intended disbursement">
               {formatCalendarDate(loan.proposedDisbursementDate)}
             </Detail>
 
-            {loan.status !== 'draft' ? (
+            {awaitingDecision ? (
+              calculated.length > 0 ? (
+                <>
+                  <Detail label="Total interest (calculated)">
+                    <span className="tabular-nums">
+                      <Money amount={calculatedInterest} />
+                    </span>
+                  </Detail>
+                  <Detail label="Total repayable (calculated)">
+                    <span className="font-semibold tabular-nums">
+                      <Money amount={toUgx(loan.principalAmount) + calculatedInterest} />
+                    </span>
+                  </Detail>
+                  <div className="min-w-0 sm:col-span-2">
+                    <p className="text-text-muted text-sm">
+                      Worked out from the principal, the rate and the period by the same
+                      calculation the approval will use. It becomes the contractual figure
+                      at approval, and until then it is an estimate — not a figure the
+                      business has agreed to.
+                    </p>
+                  </div>
+                </>
+              ) : null
+            ) : (
               <>
                 <Detail label="Total interest">
                   <span className="tabular-nums">
@@ -538,7 +602,7 @@ export default async function LoanDetailPage({
                   </span>
                 </Detail>
               </>
-            ) : null}
+            )}
 
             {loan.submittedAt !== null ? (
               <Detail label="Submitted">{formatRecordedDate(loan.submittedAt)}</Detail>
@@ -576,11 +640,27 @@ export default async function LoanDetailPage({
           Monthly breakdown
         </h2>
 
+        {/*
+          The calculation, before there is a contract to read.
+
+          `periods` is written by `approve_loan`, so until the decision is taken
+          there are none and this section said "No breakdown has been
+          calculated. It is created when the loan is approved." — to the
+          approver, on the screen where the decision is made. The figures are
+          not unknown at that point; they are simply not yet binding, which is
+          what `provisional` says and what the table's own heading then
+          repeats.
+        */}
         <LoanBreakdownTable
-          periods={periods}
+          periods={awaitingDecision ? calculated : periods}
           principal={loan.principalAmount}
-          totalInterest={loan.totalInterest}
-          totalExpected={loan.totalExpectedRepayment}
+          totalInterest={awaitingDecision ? calculatedInterest : loan.totalInterest}
+          totalExpected={
+            awaitingDecision
+              ? toUgx(loan.principalAmount) + calculatedInterest
+              : loan.totalExpectedRepayment
+          }
+          provisional={awaitingDecision}
         />
 
         {periods.length > 0 ? (

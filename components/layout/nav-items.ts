@@ -1010,6 +1010,17 @@ export const NAV_MODULES: readonly NavModule[] = [
         phase: 3,
       },
       {
+        // Where the directory may hold two records of one guarantor. Behind
+        // `guarantors:merge` rather than `guarantors:view`: a counter role
+        // that registered the second record can see both, and deciding they
+        // are one person — and which record every loan names afterwards — is
+        // the Owner's or the Manager's.
+        href: canonicalDestination(ROUTES.guarantorDuplicates),
+        label: 'Possible Duplicates',
+        permission: 'guarantors:merge',
+        phase: 3,
+      },
+      {
         href: canonicalDestination(`${ROUTES.reports}/guarantors`),
         label: 'Guarantor Exposure',
         permission: 'reports:view_operational',

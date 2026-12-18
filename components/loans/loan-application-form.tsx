@@ -1122,7 +1122,7 @@ function GuarantorBlock({
             answers={answers}
             label="National Identification Number"
             name={`${prefix}nin`}
-            hint="Optional. Fourteen letters and digits."
+            hint="Fourteen letters and digits, from the card. Approval is refused without one on file."
           />
         </>
       )}

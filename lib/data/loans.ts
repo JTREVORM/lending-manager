@@ -80,6 +80,16 @@ export interface LoanDetail extends LoanSummary {
   readonly branchId: string | null;
   readonly proposedInterestRateBps: number | null;
   readonly interestMethod: string;
+  /**
+   * Whether the rate is charged each month or once over the loan.
+   *
+   * Null on every loan this system wrote: the products it offers all charge on
+   * a monthly reducing balance, and the column exists for the member-policy
+   * engine and for the loans carried over at cutover, which record a flat rate
+   * charged once. Read because the screens were stating a method from a
+   * constant and so described those rows wrongly.
+   */
+  readonly interestBasis: string | null;
   readonly totalInterest: number;
   readonly currencyCode: string;
   readonly minLoanAmountApplied: number;
@@ -207,7 +217,7 @@ const REGISTER_COLUMNS =
 const SUMMARY_COLUMNS =
   'id, loan_number, client_id, principal_amount, interest_rate_bps, loan_term_months, repayment_frequency, total_expected_repayment, status, closure_kind, created_at, proposed_disbursement_date, disbursed_at, loan_product_id, loan_products!inner(product_code, name), clients!inner(full_name, client_number, profile_incomplete)';
 
-const DETAIL_COLUMNS = `${SUMMARY_COLUMNS}, branch_id, proposed_interest_rate_bps, interest_method, total_interest, currency_code, min_loan_amount_applied, max_loan_amount_applied, grace_period_days_applied, penalty_rate_bps_applied, agreed_total_repayment, agreed_total_variance_approved_by, agreed_total_variance_approved_at, agreed_total_variance_justification, agreed_total_variance_agreed, agreed_total_variance_calculated, submitted_at, submitted_by, approved_at, cancelled_at, cancellation_reason, review_note, notes, updated_at`;
+const DETAIL_COLUMNS = `${SUMMARY_COLUMNS}, branch_id, proposed_interest_rate_bps, interest_method, interest_basis, total_interest, currency_code, min_loan_amount_applied, max_loan_amount_applied, grace_period_days_applied, penalty_rate_bps_applied, agreed_total_repayment, agreed_total_variance_approved_by, agreed_total_variance_approved_at, agreed_total_variance_justification, agreed_total_variance_agreed, agreed_total_variance_calculated, submitted_at, submitted_by, approved_at, cancelled_at, cancellation_reason, review_note, notes, updated_at`;
 
 /** Pull a string out of a loosely-typed embedded relation. See lib/data/guarantors.ts. */
 function textField(fields: Record<string, unknown>, key: string): string {
@@ -410,6 +420,7 @@ export async function getLoan(loanId: string): Promise<LoanDetail | null> {
     branchId: nullableText(row, 'branch_id'),
     proposedInterestRateBps: nullableNumber(row, 'proposed_interest_rate_bps'),
     interestMethod: String(row.interest_method),
+    interestBasis: nullableText(row, 'interest_basis'),
     totalInterest: Number(row.total_interest),
     currencyCode: String(row.currency_code),
     minLoanAmountApplied: Number(row.min_loan_amount_applied),

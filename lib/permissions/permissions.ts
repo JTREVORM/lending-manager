@@ -473,6 +473,17 @@ export const PERMISSIONS = [
   /** Attach a guarantor to a client, or detach one. */
   'guarantors:link',
   /**
+   * Declare two guarantor records to be the same person.
+   *
+   * Moves the duplicate's loan undertakings, client associations,
+   * identification number and photograph onto the surviving record and
+   * retains the duplicate pointing at it. Confers no power to edit a signed
+   * undertaking, a snapshot taken at approval or any figure on a loan: those
+   * stay as they were written and keep naming the record they were written
+   * against.
+   */
+  'guarantors:merge',
+  /**
    * Let a guarantor out of a live loan.
    *
    * Phase 14. Separate from `guarantors:link`, which is clerical work on an
@@ -1192,6 +1203,10 @@ export const ROLE_PERMISSIONS: Readonly<Record<RoleKey, readonly Permission[]>> 
     'guarantors:view_nin',
     'guarantors:link',
     'guarantors:release',
+    // The counter registers a guarantor twice when a detail cannot be put
+    // right on the first record; putting the two back together is the
+    // Manager's, as merging two borrower files is the Owner's.
+    'guarantors:merge',
 
     // Polytos Phase 1. The Manager runs membership operations as they run
     // lending operations. Not `membership:manage_policies`: see above.
@@ -1389,6 +1404,7 @@ export const ROLE_PERMISSIONS: Readonly<Record<RoleKey, readonly Permission[]>> 
     'guarantors:view_nin',
     'guarantors:link',
     'guarantors:release',
+    'guarantors:merge',
 
     'membership:view',
     'membership:create',

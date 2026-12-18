@@ -138,6 +138,12 @@ const ROUTE_PERMISSIONS: readonly {
   // policy refuses again.
   { prefix: ROUTES.newMemberLoan, permission: 'member_loans:create' },
   { prefix: ROUTES.memberLoans, permission: 'member_loans:view_eligibility' },
+  // The guarantor merge worklist, above `/guarantors` so the narrower
+  // capability wins, for the reason the client one sits above `/clients`:
+  // reading the directory is ordinary counter work, and deciding that two
+  // records are one person — and which of them every loan will name from then
+  // on — is not.
+  { prefix: ROUTES.guarantorDuplicates, permission: 'guarantors:merge' },
   { prefix: ROUTES.guarantors, permission: 'guarantors:view' },
   // Registering an agreement made outside this system, above `/loans` for the
   // reason the merge worklist sits above `/clients`: it puts a receivable and

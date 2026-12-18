@@ -467,6 +467,12 @@ export const ROUTES = {
   registerExistingLoan: '/loans/existing',
   clientDuplicates: '/clients/duplicates',
 
+  /**
+   * The same thing for guarantors, and above `/guarantors` in the prefix map
+   * so `guarantors:merge` guards it rather than `guarantors:view`.
+   */
+  guarantorDuplicates: '/guarantors/duplicates',
+
   users: '/users',
   audit: '/audit',
   guarantors: '/guarantors',

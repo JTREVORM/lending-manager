@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useActionState, useState } from 'react';
 
 import { Alert } from '@/components/ui/alert';
@@ -13,6 +14,8 @@ import { Label } from '@/components/ui/label';
 import { PhoneValue } from '@/components/ui/data-value';
 import { FormSection, FullWidth } from '@/components/clients/form-section';
 import { SelectField } from '@/components/clients/select-field';
+import { ROUTES } from '@/config/app';
+import { updateGuarantorAction } from '@/lib/guarantors/actions';
 import {
   attachClientGuarantorAction,
   attachExternalGuarantorAction,
@@ -23,6 +26,9 @@ import {
 import {
   COMMON_GUARANTOR_RELATIONSHIPS,
   describeGuarantorIneligibility,
+  describeGuarantorRequirement,
+  guarantorRequirementLivesOn,
+  missingGuarantorRequirements,
 } from '@/lib/domain/guarantor';
 import { formatRecordedDate } from '@/lib/domain/client';
 import type {
@@ -77,8 +83,10 @@ export function LoanGuarantorSection({
   searchTerm,
   terms,
   editable,
+  awaitingDecision,
   canLink,
   canCreate,
+  canUpdateGuarantor,
   requiredCount,
 }: {
   readonly loanId: string;
@@ -88,9 +96,28 @@ export function LoanGuarantorSection({
   readonly registered: readonly RegisteredGuarantorCandidate[];
   readonly searchTerm: string;
   readonly terms: GuarantorConsentTerms | null;
+  /** Still a draft: the people on the application can be changed. */
   readonly editable: boolean;
+  /**
+   * No decision has been taken yet — a draft, or awaiting approval.
+   *
+   * The distinction `editable` could not make, and the one LN260050 turned on.
+   * *Which people* stand behind an application freezes at submission, and so
+   * it should: that is what the approver decides on. What does not freeze, in
+   * the schema or in the business, is a guarantor's own file and an
+   * undertaking nobody has signed yet — `loan_guarantors_check_eligibility`
+   * fires only on the three columns naming the person, and
+   * `loan_guarantors_guard_snapshot` protects a signature only once there is
+   * one. The screen refused both anyway, so an application refused for
+   * `guarantor_incomplete` had no route back short of an Owner returning it to
+   * draft, and the route staff took instead was to register the guarantor a
+   * second time.
+   */
+  readonly awaitingDecision: boolean;
   readonly canLink: boolean;
   readonly canCreate: boolean;
+  /** Whether this caller may correct a guarantor's own record. */
+  readonly canUpdateGuarantor: boolean;
   readonly requiredCount: number;
 }) {
   const signed = guarantors.filter((guarantor) => guarantor.consentSigned).length;
@@ -132,7 +159,9 @@ export function LoanGuarantorSection({
                 guarantor={guarantor}
                 terms={terms}
                 editable={editable}
+                awaitingDecision={awaitingDecision}
                 canLink={canLink}
+                canUpdateGuarantor={canUpdateGuarantor}
               />
             </li>
           ))}
@@ -162,14 +191,31 @@ function GuarantorCard({
   guarantor,
   terms,
   editable,
+  awaitingDecision,
   canLink,
+  canUpdateGuarantor,
 }: {
   readonly loanId: string;
   readonly guarantor: LoanGuarantor;
   readonly terms: GuarantorConsentTerms | null;
   readonly editable: boolean;
+  readonly awaitingDecision: boolean;
   readonly canLink: boolean;
+  readonly canUpdateGuarantor: boolean;
 }) {
+  /*
+    Exactly what `validate_loan_for_approval` will refuse this guarantor for.
+
+    The validator answers with a count — `guarantor_incomplete: 1` — and a
+    count is not something anybody can act on. On LN260050 it sent an officer
+    looking at a record that reads as complete on this very card for a defect
+    nobody had named, and what they did next was register the guarantor again.
+  */
+  const missing = missingGuarantorRequirements(guarantor);
+  const onTheirRecord = missing.filter(
+    (requirement) => guarantorRequirementLivesOn(requirement) === 'record',
+  );
+
   return (
     <Card className="min-w-0 space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -212,6 +258,49 @@ function GuarantorCard({
         <Detail label="Documents filed">{String(guarantor.documentCount)}</Detail>
       </dl>
 
+      {missing.length > 0 && awaitingDecision ? (
+        <Alert
+          tone="warning"
+          title={`An approval will be refused while ${guarantor.fullName} is missing ${missing.length === 1 ? 'this' : 'these'}`}
+        >
+          <ul className="list-disc space-y-0.5 pl-5 text-sm">
+            {missing.map((requirement) => (
+              <li key={requirement}>{describeGuarantorRequirement(requirement)}</li>
+            ))}
+          </ul>
+        </Alert>
+      ) : null}
+
+      {/*
+        The guarantor's own file, correctable from here.
+
+        Their telephone number, occupation, location and identification
+        describe the person, not the agreement — so unlike *which* people
+        stand behind the application, they are not evidence of what was
+        decided and they do not freeze at submission. The database never froze
+        them; only this screen did, and the cost was an application nobody
+        could finish. A borrower standing as guarantor keeps their details on
+        their own client record, which is why that case is a link rather than a
+        form.
+      */}
+      {onTheirRecord.length > 0 && awaitingDecision && canUpdateGuarantor ? (
+        guarantor.subjectKind === 'external' && guarantor.guarantorId !== null ? (
+          <CompleteGuarantorRecordForm loanId={loanId} guarantor={guarantor} />
+        ) : guarantor.guarantorClientId === null ? null : (
+          <p className="text-text-muted text-sm">
+            This guarantor is a borrower in their own right, so these details live on
+            their client record.{' '}
+            <Link
+              href={`${ROUTES.clients}/${guarantor.guarantorClientId}`}
+              className="text-accent underline underline-offset-2"
+            >
+              Open {guarantor.fullName}&rsquo;s record
+            </Link>{' '}
+            to complete them.
+          </p>
+        )
+      ) : null}
+
       {guarantor.consentSigned ? (
         <div className="border-border bg-surface-sunken min-w-0 rounded-lg border p-3">
           <p className="text-text text-sm font-medium">
@@ -235,18 +324,36 @@ function GuarantorCard({
             new version does not change what this guarantor agreed to.
           </p>
         </div>
-      ) : editable && canLink ? (
+      ) : awaitingDecision && canLink ? (
+        /*
+          Taken while the application is still awaiting a decision, not only
+          while it is a draft. An undertaking is signed by a person who has to
+          be present; waiting on a signature is the ordinary reason an
+          application sits unapproved, and the database has always allowed one
+          to be recorded — `loan_guarantors_guard_snapshot` protects a
+          signature once it exists and says nothing about taking the first.
+        */
         <ConsentForm loanId={loanId} guarantor={guarantor} terms={terms} />
       ) : (
         <Alert tone="warning">
           This guarantor has not signed the undertaking.
-          {editable
+          {awaitingDecision
             ? ''
-            : ' The application has left draft, so it can no longer be taken here.'}
+            : ' The application has been decided, so it can no longer be taken here.'}
         </Alert>
       )}
 
-      {editable && canLink && !guarantor.consentSigned ? (
+      {/*
+        Removable while the application is a draft, signed undertaking or not.
+
+        `loan_guarantors_guard_removal` has always allowed exactly this and the
+        screen hid the control once a consent was recorded, so the wrong person
+        — a duplicate record of the right person, in December — could be
+        captured, signed for, and then neither completed nor taken off.
+        Removing the row removes the undertaking recorded on it, which is why
+        it says so.
+      */}
+      {editable && canLink ? (
         <RemoveGuarantorForm loanId={loanId} guarantor={guarantor} />
       ) : null}
     </Card>
@@ -466,6 +573,191 @@ function RemoveGuarantorForm({
       >
         {pending ? 'Removing…' : `Remove ${guarantor.fullName} from this application`}
       </button>
+
+      {guarantor.consentSigned ? (
+        <p className="text-text-muted mt-1 text-sm">
+          The undertaking recorded against {guarantor.fullName} is removed with them. It
+          stays in the audit trail, and a fresh one is taken from whoever stands in their
+          place.
+        </p>
+      ) : null}
+    </form>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Completing a guarantor's own record, from the application
+// ---------------------------------------------------------------------------
+
+/**
+ * The four facts an approval refuses a guarantor for, supplied where the
+ * officer already is.
+ *
+ * ## Why this form exists
+ *
+ * `guarantor_incomplete` was, until this, a sentence with no control under it.
+ * The remedy the blocker panel printed — "Open the guarantor below and fill in
+ * what is missing. The guarantor's own record is editable from there." — was
+ * describing something that did not exist: the card displayed the fields and
+ * offered no way to change any of them, and the guarantor register's own edit
+ * form hid the identification field from the Secretary/Treasurer who takes the
+ * applications. So the sentence was true about where the problem was and false
+ * about there being an answer, and the answer staff found was a second
+ * registration.
+ *
+ * It posts `updateGuarantorAction`, which is the register's own action with
+ * the register's own capability — nothing here is a second way to write a
+ * guarantor. Every field is pre-filled from the record so that supplying one
+ * missing fact does not mean retyping the other five, and the identification
+ * number is write-only for a caller who may not read one: left blank, it
+ * leaves what is on file alone.
+ */
+function CompleteGuarantorRecordForm({
+  loanId,
+  guarantor,
+}: {
+  readonly loanId: string;
+  readonly guarantor: LoanGuarantor;
+}) {
+  const [state, formAction, pending] = useActionState<ActionResult | undefined, FormData>(
+    updateGuarantorAction,
+    undefined,
+  );
+
+  const [open, setOpen] = useState(false);
+
+  const { values, set, formRef } = useFormValues(
+    {
+      phone: guarantor.phone,
+      alternativePhone: guarantor.alternativePhone ?? '',
+      occupation: guarantor.occupation ?? '',
+      location: guarantor.location ?? '',
+      district: guarantor.district ?? '',
+      nin: '',
+    },
+    state,
+  );
+
+  if (!open) {
+    return (
+      <div className="min-w-0 space-y-2">
+        {state?.message !== undefined ? (
+          <Alert tone={state.ok ? 'success' : 'danger'}>{state.message}</Alert>
+        ) : null}
+        <Button
+          type="button"
+          variant="secondary"
+          onClick={() => {
+            setOpen(true);
+          }}
+          className="sm:w-auto"
+        >
+          Complete {guarantor.fullName}&rsquo;s record
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <form ref={formRef} action={formAction} className="min-w-0 space-y-3" noValidate>
+      <input type="hidden" name="guarantorId" value={guarantor.guarantorId ?? ''} />
+      <input type="hidden" name="loanId" value={loanId} />
+      {/*
+        Unchanged, and sent because the action writes the whole record. A
+        guarantor's name, sex and date of birth are not what an approval is
+        refusing, so they are not asked for again — but omitting them from the
+        submission would blank them.
+      */}
+      <input type="hidden" name="fullName" value={guarantor.fullName} />
+      <input type="hidden" name="sex" value={guarantor.sex ?? ''} />
+      <input type="hidden" name="dateOfBirth" value={guarantor.dateOfBirth ?? ''} />
+
+      {state?.message !== undefined ? (
+        <Alert tone={state.ok ? 'success' : 'danger'}>{state.message}</Alert>
+      ) : null}
+
+      <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+        <Field
+          label="Phone"
+          name="phone"
+          inputMode="tel"
+          required
+          error={state?.fieldErrors?.phone?.[0]}
+          value={values.phone}
+          onChange={(event) => {
+            set('phone', event.target.value);
+          }}
+        />
+        <Field
+          label="Alternative phone"
+          name="alternativePhone"
+          inputMode="tel"
+          hint="Optional."
+          error={state?.fieldErrors?.alternativePhone?.[0]}
+          value={values.alternativePhone}
+          onChange={(event) => {
+            set('alternativePhone', event.target.value);
+          }}
+        />
+        <Field
+          label="Occupation"
+          name="occupation"
+          required
+          error={state?.fieldErrors?.occupation?.[0]}
+          value={values.occupation}
+          onChange={(event) => {
+            set('occupation', event.target.value);
+          }}
+        />
+        <Field
+          label="Home or business location"
+          name="location"
+          required
+          error={state?.fieldErrors?.location?.[0]}
+          value={values.location}
+          onChange={(event) => {
+            set('location', event.target.value);
+          }}
+        />
+        <Field
+          label="District"
+          name="district"
+          hint="Optional."
+          error={state?.fieldErrors?.district?.[0]}
+          value={values.district}
+          onChange={(event) => {
+            set('district', event.target.value);
+          }}
+        />
+        <Field
+          label="National Identification Number"
+          name="nin"
+          autoCapitalize="characters"
+          spellCheck={false}
+          hint="14 characters, beginning CM or CF. Leave it blank to keep whatever is on file."
+          error={state?.fieldErrors?.nin?.[0]}
+          value={values.nin}
+          onChange={(event) => {
+            set('nin', event.target.value);
+          }}
+        />
+      </div>
+
+      <div className="flex flex-wrap gap-3">
+        <Button type="submit" disabled={pending} className="sm:w-auto">
+          {pending ? 'Saving…' : 'Save these details'}
+        </Button>
+        <Button
+          type="button"
+          variant="secondary"
+          onClick={() => {
+            setOpen(false);
+          }}
+          className="sm:w-auto"
+        >
+          Cancel
+        </Button>
+      </div>
     </form>
   );
 }

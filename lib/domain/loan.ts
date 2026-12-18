@@ -795,7 +795,7 @@ export function resolveLoanApprovalFailure(
       return of(
         'application_guarantors',
         true,
-        "Open the guarantor below and fill in what is missing. The guarantor's own record is editable from there.",
+        "The guarantor's card below names exactly what is missing — a telephone number, an occupation, a location, the relationship, or a National Identification Number — and carries the form that supplies it. Their own record can be corrected from there whether or not the application has been submitted, because it describes the person rather than the agreement.",
       );
 
     case 'salary_details_missing':
@@ -816,7 +816,7 @@ export function resolveLoanApprovalFailure(
       return of(
         'application_guarantors',
         true,
-        'Record the undertaking for each guarantor below. A guarantor who has not signed cannot be counted.',
+        'Record the undertaking for each guarantor below, with the guarantor present. A guarantor who has not signed cannot be counted, and a signature may still be taken while the application is awaiting a decision — waiting on one is the ordinary reason an application sits here.',
       );
 
     case 'guarantor_ineligible':
@@ -1047,4 +1047,38 @@ export function agreedTotalDifference({
   const difference = agreedTotal - calculatedTotal;
 
   return { difference, withinTolerance: Math.abs(difference) <= toleranceUgx };
+}
+
+/**
+ * How a loan's interest is charged, in words.
+ *
+ * ## Why this is read off the loan rather than stated
+ *
+ * Every product the business offers charges on a monthly reducing balance, so
+ * the loan page stated exactly that, as a constant, on every loan. The loans
+ * carried over at cutover disagree: they record `flat` with a basis of
+ * `per_loan` — a rate applied once to the original principal — which is what
+ * the paper agreements behind them say. Those are the only rows where the
+ * screen and the record differed, and they are the rows most likely to be read
+ * against the paper.
+ *
+ * Unknown combinations are returned as they are stored rather than guessed at.
+ * A method this function does not recognise is a method whose arithmetic it
+ * cannot describe, and inventing a sentence for it would be the same mistake
+ * one level down.
+ */
+export function describeLoanInterestMethod(method: string, basis: string | null): string {
+  if (method === 'reducing_balance_monthly') {
+    return basis === 'per_loan'
+      ? 'Reducing balance, charged once over the loan'
+      : 'Reducing balance, monthly';
+  }
+
+  if (method === 'flat') {
+    return basis === 'per_loan'
+      ? 'Flat, charged once on the original principal'
+      : 'Flat, charged monthly on the original principal';
+  }
+
+  return basis === null ? method : `${method}, ${basis}`;
 }

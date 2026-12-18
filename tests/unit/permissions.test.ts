@@ -393,6 +393,10 @@ describe('authorization matrix', () => {
     // Phase 14. Discharging a liability on money already lent, so it sits with
     // the roles that decide rather than the one that files.
     'guarantors:release': ['manager', 'owner_admin'],
+    // Declaring two guarantor records to be one person. The counter registers
+    // the duplicate; putting the two back together is a decision, so it sits
+    // with the same roles as a release.
+    'guarantors:merge': ['manager', 'owner_admin'],
 
     // --- Phase 4: loans -----------------------------------------------------
     'loans:view': ['secretary_treasurer', 'manager', 'owner_admin'],

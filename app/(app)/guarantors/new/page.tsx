@@ -74,7 +74,15 @@ export default async function NewGuarantorPage({
       ) : null}
 
       <GuarantorForm
-        canRecordNin={contextCan(context, 'guarantors:view_nin')}
+        /*
+          Recording a number, not reading one. This page already guards
+          `guarantors:create`, which is what the insert policy on
+          `guarantor_identities` asks for — so everybody who reaches this form
+          may record an identification number, and gating the field on
+          `guarantors:view_nin` only hid it from the counter that takes the
+          applications. See 20261218000200.
+        */
+        canRecordNin
         canUploadPhoto={contextCan(context, 'guarantors:documents')}
         attachToClientId={canLink ? attachTo : undefined}
       />

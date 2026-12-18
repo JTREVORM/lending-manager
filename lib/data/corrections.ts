@@ -521,3 +521,137 @@ export async function listClientMerges(options?: {
     };
   });
 }
+
+// ===========================================================================
+// Two records, one guarantor
+//
+// The same shape as the borrower worklist above, and here for the same
+// reason: the matching is `guarantor_duplicate_candidates()`, in the
+// database, and the merge it feeds is `merge_guarantor_records()`. A second
+// matcher written in TypeScript would eventually offer a pair the merge then
+// refused.
+//
+// A guarantor has no reference number — nobody issues one, because a
+// guarantor is not a customer — so a pair is identified by name, telephone
+// and the date each was registered. That is what the screen has to show
+// somebody choosing which of the two survives.
+// ===========================================================================
+
+/** Two live guarantor records that may be one person. */
+export interface GuarantorDuplicateCandidate {
+  readonly leftGuarantorId: string;
+  readonly leftFullName: string;
+  readonly leftPhone: string;
+  readonly leftRegisteredAt: string;
+  readonly rightGuarantorId: string;
+  readonly rightFullName: string;
+  readonly rightPhone: string;
+  readonly rightRegisteredAt: string;
+  readonly sharesNin: boolean;
+  readonly sharesPhone: boolean;
+  readonly nameSimilarity: number;
+  readonly score: number;
+}
+
+/**
+ * The guarantor merge worklist.
+ *
+ * `guarantor_duplicate_candidates()` requires `guarantors:view` of its caller
+ * and returns nothing to a session holding none, so an empty list here means
+ * "none to show you" rather than "none exist" — the same thing from the
+ * reader's side. The route itself is behind `guarantors:merge`.
+ */
+export async function listGuarantorDuplicateCandidates(): Promise<
+  readonly GuarantorDuplicateCandidate[]
+> {
+  const supabase = await createSupabaseServerClient();
+
+  const { data, error } = await supabase.rpc('guarantor_duplicate_candidates');
+
+  if (error !== null) {
+    logger.warn('The duplicate-guarantor worklist could not be read.', {
+      code: error.code,
+    });
+    return [];
+  }
+
+  return (data ?? []).map((item) => {
+    const row = item as Raw;
+    return {
+      leftGuarantorId: text(row.left_guarantor_id),
+      leftFullName: text(row.left_full_name),
+      leftPhone: text(row.left_phone),
+      leftRegisteredAt: text(row.left_registered_at),
+      rightGuarantorId: text(row.right_guarantor_id),
+      rightFullName: text(row.right_full_name),
+      rightPhone: text(row.right_phone),
+      rightRegisteredAt: text(row.right_registered_at),
+      sharesNin: row.shares_nin === true,
+      sharesPhone: row.shares_phone === true,
+      nameSimilarity: Number(row.name_similarity ?? 0),
+      score: Number(row.score ?? 0),
+    };
+  });
+}
+
+/** One guarantor merge, with what each record stood behind on either side. */
+export interface GuarantorMergeRecord {
+  readonly id: string;
+  readonly keptGuarantorId: string;
+  readonly keptFullName: string;
+  readonly mergedGuarantorId: string;
+  readonly mergedFullName: string;
+  readonly reason: string;
+  readonly keptLoansBefore: number;
+  readonly mergedLoansBefore: number;
+  readonly keptLoansAfter: number;
+  readonly loanLinksMoved: number;
+  readonly clientLinksMoved: number;
+  readonly identityMoved: boolean;
+  readonly photographMoved: boolean;
+  readonly mergedAt: string;
+  readonly mergedByLabel: string;
+}
+
+export async function listGuarantorMerges(options?: {
+  readonly limit?: number;
+}): Promise<readonly GuarantorMergeRecord[]> {
+  const supabase = await createSupabaseServerClient();
+
+  const { data, error } = await supabase
+    .from('guarantor_merges')
+    .select(
+      `id, kept_guarantor_id, kept_full_name, merged_guarantor_id, merged_full_name,
+       reason, kept_loans_before, merged_loans_before, kept_loans_after,
+       loan_links_moved, client_links_moved, identity_moved, photograph_moved,
+       merged_at, merged_by_label`,
+    )
+    .order('merged_at', { ascending: false })
+    .limit(Math.min(200, Math.max(1, options?.limit ?? 25)));
+
+  if (error !== null) {
+    logger.warn('The guarantor merges could not be read.', { code: error.code });
+    return [];
+  }
+
+  return (data ?? []).map((item) => {
+    const row = item as Raw;
+    return {
+      id: text(row.id),
+      keptGuarantorId: text(row.kept_guarantor_id),
+      keptFullName: text(row.kept_full_name),
+      mergedGuarantorId: text(row.merged_guarantor_id),
+      mergedFullName: text(row.merged_full_name),
+      reason: text(row.reason),
+      keptLoansBefore: Number(row.kept_loans_before ?? 0),
+      mergedLoansBefore: Number(row.merged_loans_before ?? 0),
+      keptLoansAfter: Number(row.kept_loans_after ?? 0),
+      loanLinksMoved: Number(row.loan_links_moved ?? 0),
+      clientLinksMoved: Number(row.client_links_moved ?? 0),
+      identityMoved: row.identity_moved === true,
+      photographMoved: row.photograph_moved === true,
+      mergedAt: text(row.merged_at),
+      mergedByLabel: text(row.merged_by_label),
+    };
+  });
+}

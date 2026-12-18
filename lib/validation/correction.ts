@@ -295,3 +295,29 @@ export const mergeClientRecordsSchema = z
   });
 
 export type MergeClientRecordsInput = z.infer<typeof mergeClientRecordsSchema>;
+
+/**
+ * Merging two records of one guarantor.
+ *
+ * The same decision as the borrower merge above, and explicit for the same
+ * reason: the surviving record is the one every loan this person stands
+ * behind will name from then on, and the one whose identification and
+ * photograph the approval rule is read against.
+ */
+export const mergeGuarantorRecordsSchema = z
+  .object({
+    keepGuarantorId: uuidSchema,
+    mergeGuarantorId: uuidSchema,
+    reason: correctionReasonSchema,
+  })
+  .superRefine((value, ctx) => {
+    if (value.keepGuarantorId === value.mergeGuarantorId) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['mergeGuarantorId'],
+        message: 'Choose two different records. A record cannot be merged into itself.',
+      });
+    }
+  });
+
+export type MergeGuarantorRecordsInput = z.infer<typeof mergeGuarantorRecordsSchema>;

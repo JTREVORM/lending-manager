@@ -2227,6 +2227,31 @@ export type Database = {
         };
         Relationships: [];
       };
+      guarantor_merges: {
+        Row: {
+          id: string;
+          kept_guarantor_id: string;
+          kept_full_name: string;
+          merged_guarantor_id: string;
+          merged_full_name: string;
+          reason: string;
+          kept_loans_before: number;
+          merged_loans_before: number;
+          kept_loans_after: number;
+          loan_links_moved: number;
+          client_links_moved: number;
+          identity_moved: boolean;
+          photograph_moved: boolean;
+          merged_at: string;
+          merged_by: string | null;
+          merged_by_label: string;
+        };
+        /** Written only by merge_guarantor_records; no role holds INSERT. */
+        Insert: never;
+        /** Append-only: a trigger refuses UPDATE and DELETE behind the missing privilege. */
+        Update: never;
+        Relationships: [];
+      };
       guarantors: {
         Row: {
           id: string;
@@ -2244,6 +2269,11 @@ export type Database = {
           updated_at: string;
           archived_at: string | null;
           employer_name: string | null;
+          /** Set only by merge_guarantor_records; editing the guarantor to set it is refused. */
+          merged_into_guarantor_id: string | null;
+          merged_at: string | null;
+          merged_by: string | null;
+          merge_reason: string | null;
         };
         Insert: {
           id?: string;
@@ -11649,6 +11679,10 @@ export type Database = {
           score: number;
         }[];
       };
+      guarantor_has_identification: {
+        Args: { p_guarantor_id: string };
+        Returns: boolean;
+      };
       guarantor_duplicate_candidates: {
         Args: Record<string, never>;
         Returns: {
@@ -11680,6 +11714,21 @@ export type Database = {
           name_similarity: number;
           score: number;
         }[];
+      };
+      record_guarantor_identification: {
+        Args: {
+          p_guarantor_id: string;
+          p_nin: string;
+        };
+        Returns: undefined;
+      };
+      merge_guarantor_records: {
+        Args: {
+          p_keep_guarantor_id: string;
+          p_merge_guarantor_id: string;
+          p_reason: string;
+        };
+        Returns: string;
       };
       merge_client_records: {
         Args: {

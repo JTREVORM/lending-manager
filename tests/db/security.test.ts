@@ -252,6 +252,9 @@ describeDb('row level security', () => {
       'guarantor_identities:INSERT',
       'guarantor_identities:SELECT',
       'guarantor_identities:UPDATE',
+      // The guarantor merge register, SELECT only: written by
+      // merge_guarantor_records and never by a role.
+      'guarantor_merges:SELECT',
       'guarantors:INSERT',
       'guarantors:SELECT',
       'guarantors:UPDATE',
@@ -599,6 +602,9 @@ describeDb('row level security', () => {
       'guarantor_identities:INSERT',
       'guarantor_identities:SELECT',
       'guarantor_identities:UPDATE',
+      // The guarantor merge register, SELECT only: written by
+      // merge_guarantor_records and never by a role.
+      'guarantor_merges:SELECT',
       'guarantors:INSERT',
       'guarantors:SELECT',
       'guarantors:UPDATE',
@@ -1723,6 +1729,9 @@ describeDb('privileged functions', () => {
       'generate_loan_schedule',
       'guarantor_consent_terms_guard',
       'guarantor_duplicate_candidates',
+      // Whether a number is on file, answered without disclosing it, for the
+      // officer who may record one and may not read one.
+      'guarantor_has_identification',
       'guarantors_guard_privileged_columns',
       'guarantors_stamp_provenance',
       // The cutover's one write function: one source row, one loan, one
@@ -1933,6 +1942,7 @@ describeDb('privileged functions', () => {
       'memberships_record_status',
       'memberships_stamp_provenance',
       'merge_client_records',
+      'merge_guarantor_records',
       'mirror_low_balance_settings',
       'next_membership_policy_version',
       'next_reference',
@@ -2012,6 +2022,7 @@ describeDb('privileged functions', () => {
       'record_death_confirmation',
       'record_draft_policy_timing',
       'record_expense',
+      'record_guarantor_identification',
       'record_meeting_absence_notice',
       'record_meeting_minutes',
       'record_membership_fee',
@@ -2516,6 +2527,9 @@ describeDb('privileged functions', () => {
       'find_possible_duplicate_guarantors',
       'guarantor_candidates',
       'guarantor_duplicate_candidates',
+      // Whether a number is on file, answered without disclosing it, for the
+      // officer who may record one and may not read one.
+      'guarantor_has_identification',
       // Phase 6. SECURITY INVOKER, so a session reading a balance sees only
       // what Row Level Security allows it to.
       // Phase 11. One account's balance, for the finance screens. A read
@@ -2596,6 +2610,7 @@ describeDb('privileged functions', () => {
       // for the same reason: pure, immutable, and the one place the rule is
       // stated, so the preview and the generator cannot disagree about it.
       'merge_client_records',
+      'merge_guarantor_records',
       'monthly_collection_date',
       'nin_conflicts',
       'open_benefit_claim',
@@ -2648,6 +2663,7 @@ describeDb('privileged functions', () => {
       'record_death_confirmation',
       'record_draft_policy_timing',
       'record_expense',
+      'record_guarantor_identification',
       'record_meeting_absence_notice',
       'record_meeting_minutes',
       'record_membership_fee',
