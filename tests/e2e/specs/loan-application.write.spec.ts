@@ -116,29 +116,36 @@ test.describe('the loan register', () => {
 test.describe('the application behind a loan', () => {
   test.use({ storageState: stateFile('owner') });
 
-  test('opens from the loan, and reads back what was collected', async ({ page }) => {
+  test('reaches the parties and the file from the loan\u2019s own tabs', async ({
+    page,
+  }) => {
     await page.goto(`/loans/${fixtures.loans.current}`);
     await expectNoErrorBoundary(page);
 
-    await page.getByRole('link', { name: 'Application', exact: true }).click();
-    await page.waitForURL(/\/application$/, { timeout: 20_000 });
+    await page.getByRole('link', { name: /^Guarantors/ }).click();
+    await page.waitForURL(/\/guarantors$/, { timeout: 20_000 });
+    await expectNoErrorBoundary(page);
+
+    await page.getByRole('link', { name: /^Documents/ }).click();
+    await page.waitForURL(/\/documents$/, { timeout: 20_000 });
     await expectNoErrorBoundary(page);
 
     await expect(
-      page.getByRole('heading', { name: 'Guarantors and security' }),
+      page.getByRole('heading', { name: 'Filed with this application' }),
     ).toBeVisible();
-    await expect(
-      page.getByRole('heading', { name: 'Supporting documents' }),
-    ).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Identity on file' })).toBeVisible();
   });
 
-  test('is read-only once the loan has left draft', async ({ page }) => {
+  test('the old application address still lands on the loan', async ({ page }) => {
     await page.goto(`/loans/${fixtures.loans.current}/application`);
     await expectNoErrorBoundary(page);
 
-    await expect(
-      page.getByText(/What is recorded here is what the decision was made on/i),
-    ).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`/loans/${fixtures.loans.current}$`));
+  });
+
+  test('is read-only once the loan has left draft', async ({ page }) => {
+    await page.goto(`/loans/${fixtures.loans.current}/guarantors`);
+    await expectNoErrorBoundary(page);
 
     // No capture, no consent, no upload. The guards in the database refuse
     // all three; offering them would be offering a form that submits into a
@@ -147,6 +154,9 @@ test.describe('the application behind a loan', () => {
     await expect(page.getByRole('button', { name: /take the undertaking/i })).toHaveCount(
       0,
     );
+
+    await page.goto(`/loans/${fixtures.loans.current}/documents`);
+    await expectNoErrorBoundary(page);
     await expect(page.getByRole('button', { name: /file this document/i })).toHaveCount(
       0,
     );
@@ -155,7 +165,7 @@ test.describe('the application behind a loan', () => {
   test('searches the client register and says why somebody cannot back a loan', async ({
     page,
   }) => {
-    await page.goto(`/loans/${fixtures.loans.draft}/application`);
+    await page.goto(`/loans/${fixtures.loans.draft}/guarantors`);
     await expectNoErrorBoundary(page);
 
     await page.getByRole('button', { name: /search existing clients/i }).click();

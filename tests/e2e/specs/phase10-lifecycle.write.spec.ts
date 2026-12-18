@@ -299,7 +299,7 @@ async function expectSaved(
  * The loan id in a URL, wherever in it the loan is.
  *
  * `new URL(page.url()).pathname.split('/').pop()` is what this replaces, and
- * it is wrong the moment the application lands on `/loans/<id>/application`
+ * it is wrong the moment the application lands on `/loans/<id>`
  * rather than `/loans/<id>` — which is where "Start application" actually
  * goes. The first run of Scenario D took `"application"` for the loan id and
  * the failure surfaced as `invalid input syntax for type uuid`, three lines
@@ -1441,14 +1441,12 @@ test.describe('Scenario D — one ordinary loan, from draft to closed', () => {
     });
 
     test('[D-04] a guarantor is attached and the undertaking taken', async ({ page }) => {
-      await page.goto(`${loanPath}/application`);
+      await page.goto(`${loanPath}/guarantors`);
       await expectNoErrorBoundary(page);
 
       await expect(
-        page.getByRole('heading', { name: 'Guarantors and security' }),
-      ).toBeVisible();
-      await expect(
-        page.getByRole('heading', { name: 'Supporting documents' }),
+        page.getByRole('link', { name: /^Documents/ }),
+        'the file is one tab away from the people',
       ).toBeVisible();
 
       // Captured on the application, which is the path the screen itself
@@ -1986,7 +1984,7 @@ test.describe('Scenario E — the first member', () => {
     });
 
     test('[E-06] a guarantor backs it, and it is submitted', async ({ page }) => {
-      await page.goto(`${memberLoanPath}/application`);
+      await page.goto(`${memberLoanPath}/guarantors`);
       await expectNoErrorBoundary(page);
 
       // A pledge against the member's own savings secures a member loan but

@@ -334,7 +334,12 @@ async function captureGuarantor(
   fullName: string,
   contact: string,
 ): Promise<void> {
-  await page.goto(applicationHref);
+  // The parties are captured on the loan's own Guarantors tab.
+  await page.goto(
+    applicationHref.endsWith('/guarantors')
+      ? applicationHref
+      : `${applicationHref}/guarantors`,
+  );
   await expectNoErrorBoundary(page);
 
   await page.getByRole('button', { name: /capture a new guarantor/i }).click();
@@ -390,18 +395,26 @@ test.describe('the counter prepares an ordinary loan', () => {
     });
 
     // The whole of defect F8's placement half, asserted in one line: the
-    // person who pressed "Start application" is now on the application.
-    await page.waitForURL(/\/loans\/[0-9a-f-]{36}\/application$/, { timeout: 30_000 });
+    // person who pressed "Start application" is now on the loan, whose
+    // Overview carries the terms they just entered and the controls for what
+    // is still outstanding.
+    await page.waitForURL(/\/loans\/[0-9a-f-]{36}$/, { timeout: 30_000 });
     await expectNoErrorBoundary(page);
 
     applicationUrl = page.url();
-    loanUrl = applicationUrl.replace(/\/application$/, '');
+    loanUrl = applicationUrl;
     loanId = loanUrl.split('/').pop() ?? '';
 
     expect(loanId, 'a loan was created').toMatch(/^[0-9a-f-]{36}$/);
 
-    // The actions are the first thing on the page, above the requirements.
-    await expect(page.getByRole('heading', { name: /what to do next/i })).toBeVisible();
+    // The terms and the readiness checklist are both on the Overview, which
+    // is where the decision is read and taken.
+    await expect(
+      page.getByRole('heading', { name: /proposed loan terms/i }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: /approval readiness/i }),
+    ).toBeVisible();
 
     // And it is a draft, which commits nobody.
     const row = await loanRow(loanId);
@@ -437,12 +450,6 @@ test.describe('the counter prepares an ordinary loan', () => {
     await row.first().click();
     await page.waitForURL(new RegExp(`/loans/${loanId}$`), { timeout: 30_000 });
 
-    // From the loan to the application, through the control the page offers.
-    await page
-      .getByRole('link', { name: /^application$/i })
-      .first()
-      .click();
-    await page.waitForURL(/\/application$/, { timeout: 30_000 });
     await expectNoErrorBoundary(page);
 
     // The figures typed in P4-01 are still the application's figures.
@@ -457,7 +464,10 @@ test.describe('the counter prepares an ordinary loan', () => {
     await page.goto(applicationUrl);
     await expectNoErrorBoundary(page);
 
-    await page.getByRole('link', { name: /^edit application$/i }).click();
+    await page
+      .getByRole('link', { name: /^edit terms$/i })
+      .first()
+      .click();
     await page.waitForURL(/\/edit$/, { timeout: 30_000 });
     await expectNoErrorBoundary(page);
 
@@ -497,7 +507,7 @@ test.describe('the counter prepares an ordinary loan', () => {
     await expectNoErrorBoundary(page);
 
     await expect(
-      page.getByRole('heading', { name: /outstanding requirements/i }),
+      page.getByRole('heading', { name: /approval readiness/i }),
     ).toBeVisible();
 
     // What the database says is outstanding. The screen is then held to it,
@@ -513,46 +523,36 @@ test.describe('the counter prepares an ordinary loan', () => {
       'a salary application with no guarantor and no employment details is incomplete',
     ).toBeGreaterThan(0);
 
-    const links = page.locator('[data-blocker]');
-
-    // Every blocker that can be acted on carries a real link. The codes that
-    // wait on somebody else deliberately do not, and the page says so.
+    // Every refusal the database returned is named on the screen, carrying
+    // its own code, and the ones a person at this screen can settle carry a
+    // link to the tab that settles them.
     for (const failure of failures) {
-      const card = page.locator(`[data-blocker="${failure.code}"]`);
-      const actionable = (await card.count()) > 0;
-
-      if (actionable) {
-        await expect(card.first()).toBeVisible();
-        const href = await card.first().getAttribute('href');
-        expect(href, `${failure.code} links somewhere`).not.toBeNull();
-      }
+      const entry = page.locator(`[data-blocker="${failure.code}"]`).first();
+      await expect(entry, `${failure.code} is named on the screen`).toBeVisible();
     }
 
+    const actionable = page.locator('a[data-blocker]');
+
     expect(
-      await links.count(),
+      await actionable.count(),
       'at least one requirement can be resolved from this screen',
     ).toBeGreaterThan(0);
 
-    // Not a disabled button. The submission is absent and the reason is on
-    // the screen in its place.
-    // An Alert's title, not a heading: the component renders it as emphasised
-    // text inside a `role="status"` region.
-    await expect(page.getByText(/Not ready to submit/i).first()).toBeVisible();
-    await expect(page.getByRole('button', { name: /submit for approval/i })).toHaveCount(
-      0,
-    );
-
-    // "Continue application" knows where to go: the first thing this person
-    // can actually settle.
-    const continueLink = page.getByRole('link', { name: /continue application/i });
-    await expect(continueLink).toBeVisible();
+    const first = actionable.first();
+    const href = await first.getAttribute('href');
+    expect(href, 'an actionable requirement links somewhere').not.toBeNull();
+    // Underlined, not coloured. F-P3-5 was two links told apart by colour
+    // alone, and the correction applies here too.
+    await expect(first).toHaveClass(/underline/);
 
     await evidencePhase4(page, 'p4-06-actionable-blockers');
 
-    // Following it lands on the section that resolves it, on this same page.
-    await continueLink.click();
-    await expect(page).toHaveURL(/#|\/edit$/);
+    // Following it lands on the tab that resolves it.
+    await first.click();
     await expectNoErrorBoundary(page);
+    await expect(page).toHaveURL(
+      /\/loans\/[0-9a-f-]{36}(\/(guarantors|documents|security|edit))?$/,
+    );
   });
 
   /**
@@ -599,7 +599,12 @@ test.describe('the counter prepares an ordinary loan', () => {
     await page.getByLabel('Salary payment day').fill('28');
     await page.getByRole('button', { name: /save employment details/i }).click();
 
-    await expect(page.getByText(/saved/i).first()).toBeVisible({ timeout: 30_000 });
+    // The action's own confirmation, not any sentence that happens to contain
+    // the word: a looser match found explanatory copy on the page and let the
+    // test read the database while the save was still in flight.
+    await expect(
+      page.getByText('The employment details have been saved.').first(),
+    ).toBeVisible({ timeout: 30_000 });
 
     const saved = await queryHarnessOne<{ employer_name: string; pay_day: string }>(
       `select employer_name, salary_pay_day::text as pay_day
@@ -614,7 +619,7 @@ test.describe('the counter prepares an ordinary loan', () => {
   test('P4-04 — the Secretary adds the required guarantors', async ({ page }) => {
     guarantorName = `Ssentongo Backer ${STAMP}`;
 
-    await page.goto(applicationUrl);
+    await page.goto(`${applicationUrl}/guarantors`);
     await expectNoErrorBoundary(page);
 
     await page.getByRole('button', { name: /capture a new guarantor/i }).click();
@@ -684,26 +689,28 @@ test.describe('the counter prepares an ordinary loan', () => {
    * in the Phase 4 handover rather than claimed here.
    */
   test('P4-05 — the Secretary can attach supporting documents', async ({ page }) => {
+    // The loan's own Documents tab, reached from the loan rather than from a
+    // second screen: this is the half of F8 this corrects.
     await page.goto(applicationUrl);
     await expectNoErrorBoundary(page);
 
-    // Offered in the action panel, which is the half of F8 this corrects.
-    await expect(
-      page.getByRole('link', { name: /attach supporting documents/i }),
-    ).toBeVisible();
+    await page.getByRole('link', { name: 'Documents', exact: true }).first().click();
+    await page.waitForURL(/\/documents$/, { timeout: 30_000 });
+    await expectNoErrorBoundary(page);
 
     await expect(
-      page.getByRole('heading', { name: /supporting documents/i }),
+      page.getByRole('heading', { name: /filed with this application/i }),
     ).toBeVisible();
+
+    // The identity the business registered: the photographs and the ID
+    // records, which is what a reviewer checks the attachments against.
+    await expect(page.getByRole('heading', { name: /identity on file/i })).toBeVisible();
 
     // The filing form, available to the Secretary's own capability.
     await expect(page.getByRole('heading', { name: /file a document/i })).toBeVisible();
     await expect(page.getByLabel('What is it')).toBeVisible();
     await expect(page.locator('#loan-document-file')).toBeVisible();
     await expect(page.getByRole('button', { name: /file this document/i })).toBeVisible();
-
-    // And the review says what the product asks for.
-    await expect(page.getByText(/supporting documents/i).first()).toBeVisible();
 
     await evidencePhase4(page, 'p4-05-documents-section');
   });
@@ -724,7 +731,12 @@ test.describe('the counter prepares an ordinary loan', () => {
       'nothing outstanding',
     ).toEqual([]);
 
-    await expect(page.getByText(/Nothing is outstanding/i).first()).toBeVisible();
+    // And the screen agrees: every readiness check is satisfied, so it names
+    // no refusal code at all.
+    await expect(
+      page.getByRole('heading', { name: /approval readiness/i }),
+    ).toBeVisible();
+    await expect(page.locator('[data-blocker]')).toHaveCount(0);
 
     await evidencePhase4(page, 'p4-08-ready-to-submit');
 
@@ -749,11 +761,11 @@ test.describe('the counter prepares an ordinary loan', () => {
       when: await businessDate(),
     });
 
-    await page.waitForURL(/\/loans\/[0-9a-f-]{36}\/application$/, { timeout: 30_000 });
+    await page.waitForURL(/\/loans\/[0-9a-f-]{36}$/, { timeout: 30_000 });
     const abandonedId =
       page
         .url()
-        .replace(/\/application$/, '')
+
         .split('/')
         .pop() ?? '';
 
@@ -949,10 +961,12 @@ test.describe('the approver decides', () => {
 
     await page.goto(applicationUrl);
     await expectNoErrorBoundary(page);
+    // A decided loan states the terms it was decided on, and offers no way
+    // back into them.
     await expect(
-      page.getByRole('heading', { name: /this application has been decided/i }),
+      page.getByRole('heading', { name: 'Agreed loan terms', exact: true }),
     ).toBeVisible();
-    await expect(page.getByRole('link', { name: /^edit application$/i })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: /^edit terms$/i })).toHaveCount(0);
 
     const after = await loanRow(loanId);
     expect(after.principal_amount).toBe(before.principal_amount);
@@ -1142,13 +1156,9 @@ test.describe('the approver decides', () => {
       when: await businessDate(),
     });
 
-    await page.waitForURL(/\/loans\/[0-9a-f-]{36}\/application$/, { timeout: 30_000 });
+    await page.waitForURL(/\/loans\/[0-9a-f-]{36}$/, { timeout: 30_000 });
     const refusedUrl = page.url();
-    const refusedId =
-      refusedUrl
-        .replace(/\/application$/, '')
-        .split('/')
-        .pop() ?? '';
+    const refusedId = refusedUrl.split('/').pop() ?? '';
 
     await captureGuarantor(page, refusedUrl, `Nambi Backer ${STAMP}`, phone(5));
 
@@ -1285,7 +1295,8 @@ test.describe('the counter collects', () => {
   test('P4-19 — schedules and outstanding balances update correctly', async ({
     page,
   }) => {
-    await page.goto(loanUrl);
+    // The collections and the balance are the Payments tab's business.
+    await page.goto(`${loanUrl}/payments`);
     await expectNoErrorBoundary(page);
 
     // Disbursement generated the collection schedule.

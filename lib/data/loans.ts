@@ -1,5 +1,7 @@
 import 'server-only';
 
+import { cache } from 'react';
+
 import { mapDatabaseError } from '@/lib/db-errors';
 import { logger } from '@/lib/logger';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
@@ -396,8 +398,15 @@ export async function listLoans(filter: LoanSearchInput): Promise<LoanPage> {
   };
 }
 
-/** One loan, or null when it does not exist or the caller may not see it. */
-export async function getLoan(loanId: string): Promise<LoanDetail | null> {
+/**
+ * One loan, or null when it does not exist or the caller may not see it.
+ *
+ * Memoised per request with React's `cache`. The loan screen is a layout and a
+ * subpage, and both need the loan: without this, opening Payments costs two
+ * identical reads of the same row. The memo is request-scoped and never
+ * shared between callers, so the policies still decide what comes back.
+ */
+export const getLoan = cache(async (loanId: string): Promise<LoanDetail | null> => {
   const supabase = await createSupabaseServerClient();
 
   const { data, error } = await supabase
@@ -456,7 +465,7 @@ export async function getLoan(loanId: string): Promise<LoanDetail | null> {
     notes: nullableText(row, 'notes'),
     updatedAt: String(row.updated_at),
   };
-}
+});
 
 /**
  * An agreed contractual total, with everything needed to judge it.
@@ -549,31 +558,33 @@ export async function getLoanAgreedTotal(
  * Read, never recomputed. What the borrower was told is what the system
  * reports, so a later change to the engine cannot restate an existing loan.
  */
-export async function getLoanPeriods(loanId: string): Promise<readonly LoanPeriod[]> {
-  const supabase = await createSupabaseServerClient();
+export const getLoanPeriods = cache(
+  async (loanId: string): Promise<readonly LoanPeriod[]> => {
+    const supabase = await createSupabaseServerClient();
 
-  const { data, error } = await supabase
-    .from('loan_periods')
-    .select(
-      'period_number, opening_principal, principal_portion, interest, total_obligation, closing_principal',
-    )
-    .eq('loan_id', loanId)
-    .order('period_number', { ascending: true });
+    const { data, error } = await supabase
+      .from('loan_periods')
+      .select(
+        'period_number, opening_principal, principal_portion, interest, total_obligation, closing_principal',
+      )
+      .eq('loan_id', loanId)
+      .order('period_number', { ascending: true });
 
-  if (error !== null) {
-    logger.warn('Could not read a loan breakdown.', { code: error.code });
-    return [];
-  }
+    if (error !== null) {
+      logger.warn('Could not read a loan breakdown.', { code: error.code });
+      return [];
+    }
 
-  return (data ?? []).map((row) => ({
-    periodNumber: Number(row.period_number),
-    openingPrincipal: toUgx(Number(row.opening_principal)),
-    principalPortion: toUgx(Number(row.principal_portion)),
-    interest: toUgx(Number(row.interest)),
-    totalObligation: toUgx(Number(row.total_obligation)),
-    closingPrincipal: toUgx(Number(row.closing_principal)),
-  }));
-}
+    return (data ?? []).map((row) => ({
+      periodNumber: Number(row.period_number),
+      openingPrincipal: toUgx(Number(row.opening_principal)),
+      principalPortion: toUgx(Number(row.principal_portion)),
+      interest: toUgx(Number(row.interest)),
+      totalObligation: toUgx(Number(row.total_obligation)),
+      closingPrincipal: toUgx(Number(row.closing_principal)),
+    }));
+  },
+);
 
 /**
  * The authoritative breakdown for figures not yet stored.
@@ -617,28 +628,30 @@ export async function previewLoanBreakdown(
  * Asks the database, which is the same function `approve_loan` calls — so the
  * approval screen cannot show a green light that approval then refuses.
  */
-export async function loanApprovalFailures(
-  loanId: string,
-): Promise<readonly { code: LoanApprovalFailure; detail: string | null }[]> {
-  const supabase = await createSupabaseServerClient();
+export const loanApprovalFailures = cache(
+  async (
+    loanId: string,
+  ): Promise<readonly { code: LoanApprovalFailure; detail: string | null }[]> => {
+    const supabase = await createSupabaseServerClient();
 
-  const { data, error } = await supabase.rpc('validate_loan_for_approval', {
-    p_loan_id: loanId,
-  });
+    const { data, error } = await supabase.rpc('validate_loan_for_approval', {
+      p_loan_id: loanId,
+    });
 
-  if (error !== null) {
-    logger.warn('Could not validate a loan for approval.', { code: error.code });
-    // Fail closed: an unreadable validation is reported as a blocker rather
-    // than as "nothing wrong".
-    return [{ code: 'settings_unavailable', detail: null }];
-  }
+    if (error !== null) {
+      logger.warn('Could not validate a loan for approval.', { code: error.code });
+      // Fail closed: an unreadable validation is reported as a blocker rather
+      // than as "nothing wrong".
+      return [{ code: 'settings_unavailable', detail: null }];
+    }
 
-  return (data ?? []).flatMap((row) => {
-    const code = row.failure_code;
-    if (!isLoanApprovalFailure(code)) return [];
-    return [{ code, detail: row.detail === null ? null : String(row.detail) }];
-  });
-}
+    return (data ?? []).flatMap((row) => {
+      const code = row.failure_code;
+      if (!isLoanApprovalFailure(code)) return [];
+      return [{ code, detail: row.detail === null ? null : String(row.detail) }];
+    });
+  },
+);
 
 export async function getLoanClientSnapshot(
   loanId: string,

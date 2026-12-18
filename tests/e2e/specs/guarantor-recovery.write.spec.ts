@@ -287,15 +287,15 @@ test.describe("a guarantor already on the borrower's profile", () => {
 
     // --- saved as a draft, and reopened ------------------------------------
     await page.getByRole('button', { name: /start application/i }).click();
-    await page.waitForURL(/\/loans\/[0-9a-f-]{36}\/application$/, { timeout: 30_000 });
+    await page.waitForURL(/\/loans\/[0-9a-f-]{36}$/, { timeout: 30_000 });
     await expectNoErrorBoundary(page);
 
-    const loanUrl = page.url().replace(/\/application$/, '');
+    const loanUrl = page.url();
     const loanId = loanUrl.split('/').pop() ?? '';
 
     // Reopened from scratch — a fresh navigation, not a client-side render —
     // which is the "refreshing and reopening" the brief asks for.
-    await page.goto(`${loanUrl}/application`);
+    await page.goto(`${loanUrl}/guarantors`);
     await expectNoErrorBoundary(page);
 
     // Both guarantors are on the loan, and still there after the reload.
@@ -336,7 +336,7 @@ test.describe("a guarantor already on the borrower's profile", () => {
       await expect(page.getByText('Undertaking signed').first()).toBeVisible({
         timeout: 20_000,
       });
-      await page.goto(`${loanUrl}/application`);
+      await page.goto(`${loanUrl}/guarantors`);
     }
 
     // Both signed, counted in the database rather than off the screen.
@@ -364,15 +364,22 @@ test.describe("a guarantor already on the borrower's profile", () => {
     });
 
     // --- the approval screen reads the guarantors back ---------------------
-    await page.goto(loanUrl);
+    // The parties live on the loan's own Guarantors tab now; the Overview
+    // carries the terms and the decision.
+    await page.goto(`${loanUrl}/guarantors`);
     await expectNoErrorBoundary(page);
 
     await expect(page.getByRole('heading', { name: /^Guarantors$/ })).toBeVisible();
     await expect(page.getByText(registeredName).first()).toBeVisible();
     await expect(page.getByText(capturedName).first()).toBeVisible();
-    await expect(page.getByText(/undertaking signed \(version/i).first()).toBeVisible();
+    // The badge says it is signed; the record beneath it says against which
+    // version.
+    await expect(page.getByText('Undertaking signed').first()).toBeVisible();
+    await expect(page.getByText(/undertaking version/i).first()).toBeVisible();
 
     // --- approved ----------------------------------------------------------
+    await page.goto(loanUrl);
+    await expectNoErrorBoundary(page);
     await page.getByRole('button', { name: /^approve/i }).click();
     await page.getByRole('button', { name: /yes, approve this loan/i }).click();
     await expect(
@@ -380,7 +387,9 @@ test.describe("a guarantor already on the borrower's profile", () => {
     ).toBeVisible({ timeout: 30_000 });
 
     // The contractual breakdown the approval computed, and the guarantors
-    // frozen onto it.
+    // frozen onto it — the frozen evidence sits with the parties.
+    await page.goto(`${loanUrl}/guarantors`);
+    await expectNoErrorBoundary(page);
     await expect(
       page.getByRole('heading', { name: /guarantors, as recorded at approval/i }),
     ).toBeVisible();
@@ -399,7 +408,11 @@ test.describe("a guarantor already on the borrower's profile", () => {
       page.getByText('Disbursed. The borrower owes the contractual total.'),
     ).toBeVisible({ timeout: 30_000 });
 
-    // The repayment schedule disbursement generated.
+    // The repayment schedule disbursement generated, on the tab a teller
+    // collects from.
+    await page.goto(`${loanUrl}/payments`);
+    await expectNoErrorBoundary(page);
+
     const schedule = page
       .getByRole('table')
       .filter({ hasText: /Repayment collection schedule/i })
@@ -594,13 +607,16 @@ test.describe('the counter and the approver', () => {
       await page.getByLabel('Witness name').fill('Nabirye Sarah');
 
       await page.getByRole('button', { name: /start application/i }).click();
-      await page.waitForURL(/\/loans\/[0-9a-f-]{36}\/application$/, {
+      await page.waitForURL(/\/loans\/[0-9a-f-]{36}$/, {
         timeout: 60_000,
       });
 
-      const loanUrl = page.url().replace(/\/application$/, '');
+      const loanUrl = page.url();
       const loanId = loanUrl.split('/').pop() ?? '';
 
+      // The parties and their consent are on the loan's Guarantors tab.
+      await page.goto(`${loanUrl}/guarantors`);
+      await expectNoErrorBoundary(page);
       await expect(page.getByText(registeredName).first()).toBeVisible();
       await expect(page.getByText('Undertaking signed').first()).toBeVisible();
 
@@ -616,19 +632,20 @@ test.describe('the counter and the approver', () => {
 
       // --- the Manager decides --------------------------------------------
       const managerPage = await approver.newPage();
-      await managerPage.goto(loanUrl);
+      await managerPage.goto(`${loanUrl}/guarantors`);
       await expectNoErrorBoundary(managerPage);
 
-      // The guarantors, and their consent, on the screen the decision is made
-      // from. This is §2.6 of the brief, asserted for the role that acts on it.
+      // The guarantors, and their consent, one tab from the screen the
+      // decision is made on. This is §2.6 of the brief, asserted for the role
+      // that acts on it.
       await expect(
         managerPage.getByRole('heading', { name: /^Guarantors$/ }),
       ).toBeVisible();
       await expect(managerPage.getByText(registeredName).first()).toBeVisible();
-      await expect(
-        managerPage.getByText(/undertaking signed \(version/i).first(),
-      ).toBeVisible();
+      await expect(managerPage.getByText(/undertaking version/i).first()).toBeVisible();
 
+      await managerPage.goto(loanUrl);
+      await expectNoErrorBoundary(managerPage);
       await managerPage.getByRole('button', { name: /^approve/i }).click();
       await managerPage.getByRole('button', { name: /yes, approve this loan/i }).click();
       await expect(

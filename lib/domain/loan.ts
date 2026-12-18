@@ -1082,3 +1082,139 @@ export function describeLoanInterestMethod(method: string, basis: string | null)
 
   return basis === null ? method : `${method}, ${basis}`;
 }
+
+// ---------------------------------------------------------------------------
+// Approval readiness
+// ---------------------------------------------------------------------------
+
+/**
+ * The four questions an approver actually asks, in the order they ask them.
+ *
+ * `validate_loan_for_approval` answers in seventeen codes, which is the right
+ * shape for a rule engine and the wrong shape for a decision: an approver
+ * reading a list of seventeen possible refusals has to reconstruct the three
+ * things they care about. These are those three, plus security — which is not
+ * a refusal at all and belongs on the screen for exactly that reason.
+ *
+ * Nothing here adds a rule or removes one. Every item is decided from the
+ * codes the database returned, and an item is ready precisely when no code
+ * that belongs to it came back.
+ */
+export const LOAN_READINESS_ITEMS = [
+  'application',
+  'guarantors',
+  'consent',
+  'security',
+] as const;
+
+export type LoanReadinessItem = (typeof LOAN_READINESS_ITEMS)[number];
+
+/** Which readiness item each refusal code belongs to. */
+const READINESS_OF: Readonly<Record<LoanApprovalFailure, LoanReadinessItem>> = {
+  loan_not_found: 'application',
+  settings_unavailable: 'application',
+  client_not_found: 'application',
+  client_not_active: 'application',
+  active_loan_exists: 'application',
+  below_minimum: 'application',
+  above_maximum: 'application',
+  term_not_permitted: 'application',
+  term_requires_higher_amount: 'application',
+  frequency_not_permitted: 'application',
+  salary_details_missing: 'application',
+  business_details_missing: 'application',
+  insufficient_guarantors: 'guarantors',
+  guarantor_incomplete: 'guarantors',
+  guarantor_ineligible: 'guarantors',
+  guarantor_consent_missing: 'consent',
+};
+
+export interface LoanReadinessCheck {
+  readonly item: LoanReadinessItem;
+  readonly label: string;
+  /**
+   * `satisfied` — nothing stands in the way.
+   * `outstanding` — one or more rules refuse it, each named in `reasons`.
+   * `optional` — not a rule at all; stated so the approver is not left
+   * wondering whether a blank line is a blank rule.
+   */
+  readonly state: 'satisfied' | 'outstanding' | 'optional';
+  readonly summary: string;
+  readonly reasons: readonly LoanBlockerResolution[];
+  /** The tab that resolves it, relative to the loan's own address. */
+  readonly segment: string;
+}
+
+/**
+ * Read the approval rules back as a readiness checklist.
+ *
+ * `securityProvided` and `securityRequired` come from the loan's own
+ * collateral, not from the validator: collateral is a product decision the
+ * approval does not test, and saying "optional" where it is optional is the
+ * difference between an approver pausing and an approver proceeding.
+ */
+export function loanApprovalReadiness(
+  failures: readonly {
+    readonly code: LoanApprovalFailure;
+    readonly detail: string | null;
+  }[],
+  security: {
+    readonly required: boolean;
+    readonly provided: boolean;
+  },
+): readonly LoanReadinessCheck[] {
+  const reasonsFor = (item: LoanReadinessItem): readonly LoanBlockerResolution[] =>
+    failures
+      .filter((failure) => READINESS_OF[failure.code] === item)
+      .map((failure) => resolveLoanApprovalFailure(failure.code, failure.detail));
+
+  const check = (
+    item: LoanReadinessItem,
+    label: string,
+    segment: string,
+    satisfiedSummary: string,
+  ): LoanReadinessCheck => {
+    const reasons = reasonsFor(item);
+    return {
+      item,
+      label,
+      segment,
+      state: reasons.length === 0 ? 'satisfied' : 'outstanding',
+      summary: reasons.length === 0 ? satisfiedSummary : (reasons[0]?.explanation ?? ''),
+      reasons,
+    };
+  };
+
+  return [
+    check(
+      'application',
+      'Application complete',
+      '',
+      'The terms, the borrower and the product’s own questions are all in order.',
+    ),
+    check(
+      'guarantors',
+      'Guarantor verified',
+      'guarantors',
+      'Every guarantor is registered, identified and eligible.',
+    ),
+    check(
+      'consent',
+      'Consent recorded',
+      'guarantors',
+      'Each guarantor has signed the undertaking.',
+    ),
+    {
+      item: 'security',
+      label: 'Security',
+      segment: 'security',
+      state: security.required && !security.provided ? 'outstanding' : 'optional',
+      summary: security.provided
+        ? 'Recorded against this loan.'
+        : security.required
+          ? 'This product asks for security and none is recorded.'
+          : 'Not provided (optional).',
+      reasons: [],
+    },
+  ];
+}

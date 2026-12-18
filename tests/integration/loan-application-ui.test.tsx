@@ -342,7 +342,7 @@ describe('guarantors on an application', () => {
     expect(screen.getByText('Capture a new guarantor')).toBeTruthy();
     expect(
       screen.getByText(
-        /appears in the guarantor register and on the borrower’s profile straight away/i,
+        /appears in the guarantor register straight away/i,
       ),
     ).toBeTruthy();
   });

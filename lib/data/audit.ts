@@ -161,3 +161,39 @@ export async function listAuditPage(
 
   return takePage((data ?? []).map(toEntry), request);
 }
+
+/**
+ * One loan's own audit trail.
+ *
+ * Narrow by construction: `entity_type = 'loan'` and this loan's id, newest
+ * first. The audit viewer is a report over everything and belongs to the
+ * Owner; this answers the much smaller question a person has with a loan open
+ * — *what has been done to this one, and by whom* — and it is asked on the
+ * loan's own History tab.
+ *
+ * Behind the same policy as every other audit read, so a caller without
+ * `audit:view` gets an empty list rather than an error: the rows are not
+ * theirs to know about, including whether any exist. The History tab says so
+ * rather than rendering an empty list as "nothing has happened".
+ */
+export async function listLoanAuditTrail(
+  loanId: string,
+  limit = 50,
+): Promise<readonly AuditEntry[]> {
+  const supabase = await createSupabaseServerClient();
+
+  const { data, error } = await supabase
+    .from('audit_log')
+    .select(AUDIT_COLUMNS)
+    .eq('entity_type', 'loan')
+    .eq('entity_id', loanId)
+    .order('occurred_at', { ascending: false })
+    .limit(limit);
+
+  if (error !== null) {
+    logger.debug('Loan audit trail not readable by this caller.', { code: error.code });
+    return [];
+  }
+
+  return (data ?? []).map(toEntry);
+}

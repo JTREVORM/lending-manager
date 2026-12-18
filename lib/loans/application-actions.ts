@@ -92,7 +92,8 @@ function friendly(error: { code?: string; message?: string }): string {
 
 function revalidateLoan(loanId: string): void {
   revalidatePath(`${ROUTES.loans}/${loanId}`);
-  revalidatePath(`${ROUTES.loans}/${loanId}/application`);
+  revalidatePath(`${ROUTES.loans}/${loanId}/guarantors`);
+  revalidatePath(`${ROUTES.loans}/${loanId}/documents`);
   revalidatePath(ROUTES.loans);
 }
 

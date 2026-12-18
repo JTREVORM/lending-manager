@@ -802,9 +802,8 @@ function AddGuarantor({
         <h3 className="text-text font-medium">Add a guarantor</h3>
         <p className="text-text-muted text-sm">
           Somebody already registered against this borrower, another client standing for
-          them, or somebody new. A new guarantor is captured here and appears in the
-          guarantor register and on the borrower&rsquo;s profile straight away — there is
-          no need to register them first.
+          them, or somebody new. A new guarantor is registered here and appears in the
+          guarantor register straight away.
         </p>
 
         {canLink && attachable.length > 0 ? (

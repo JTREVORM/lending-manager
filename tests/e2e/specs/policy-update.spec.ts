@@ -67,7 +67,9 @@ test.describe('policy implementation screens', () => {
   });
 
   test('keeps contractual dates visible beside collection periods', async ({ page }) => {
-    await page.goto('/loans/' + fixtures.memberLoans.active);
+    // The carry-forward report sits with the collections, which are the
+    // Payments tab since the loan screen became six pages.
+    await page.goto('/loans/' + fixtures.memberLoans.active + '/payments');
     await expectNoErrorBoundary(page);
     await expect(
       page.getByRole('heading', { name: 'Installment carry-forward report' }),

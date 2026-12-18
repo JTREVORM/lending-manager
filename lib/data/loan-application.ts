@@ -1,5 +1,7 @@
 import 'server-only';
 
+import { cache } from 'react';
+
 /**
  * Reading everything a loan application holds beyond its core terms: the
  * product's own answers, the guarantors on it, the undertaking each signed,
@@ -188,56 +190,61 @@ export interface LoanGuarantor {
   readonly createdAt: string;
 }
 
-/** The guarantors on one application, external and client alike. */
-export async function getLoanGuarantors(
-  loanId: string,
-): Promise<readonly LoanGuarantor[]> {
-  const supabase = await createSupabaseServerClient();
+/**
+ * The guarantors on one application, external and client alike.
+ *
+ * Memoised per request: the loan shell counts them for the tab bar and the
+ * Guarantors page lists them, and that is one read, not two.
+ */
+export const getLoanGuarantors = cache(
+  async (loanId: string): Promise<readonly LoanGuarantor[]> => {
+    const supabase = await createSupabaseServerClient();
 
-  const { data, error } = await supabase
-    .from('loan_guarantor_register')
-    .select('*')
-    .eq('loan_id', loanId)
-    .order('created_at', { ascending: true });
+    const { data, error } = await supabase
+      .from('loan_guarantor_register')
+      .select('*')
+      .eq('loan_id', loanId)
+      .order('created_at', { ascending: true });
 
-  if (error !== null) {
-    logger.debug('Loan guarantors not readable by this caller.', { code: error.code });
-    return [];
-  }
+    if (error !== null) {
+      logger.debug('Loan guarantors not readable by this caller.', { code: error.code });
+      return [];
+    }
 
-  return (data ?? []).map((row) => ({
-    id: String(row.id),
-    loanId: String(row.loan_id),
-    subjectKind: row.subject_kind === 'client' ? 'client' : 'external',
-    guarantorId: row.guarantor_id,
-    guarantorClientId: row.guarantor_client_id,
-    clientNumber: row.client_number,
-    fullName: String(row.full_name ?? ''),
-    phone: String(row.phone ?? ''),
-    alternativePhone: row.alternative_phone,
-    sex: row.sex,
-    dateOfBirth: row.date_of_birth,
-    occupation: row.occupation,
-    employerName: row.employer_name,
-    location: row.location,
-    district: row.district,
-    relationshipToClient: String(row.relationship_to_client ?? ''),
-    consentTermsId: row.consent_terms_id,
-    consentVersion: row.consent_version,
-    consentedAt: row.consented_at,
-    signatureName: row.signature_name,
-    witnessName: row.witness_name,
-    witnessPhone: row.witness_phone,
-    consentPlace: row.consent_place,
-    consentSigned: row.consent_signed === true,
-    hasIdentification: row.has_identification === true,
-    hasSignatureImage: row.has_signature_image === true,
-    hasPhotograph: row.has_photograph === true,
-    evidenceFrozen: row.evidence_frozen === true,
-    documentCount: Number(row.document_count ?? 0),
-    createdAt: String(row.created_at),
-  }));
-}
+    return (data ?? []).map((row) => ({
+      id: String(row.id),
+      loanId: String(row.loan_id),
+      subjectKind: row.subject_kind === 'client' ? 'client' : 'external',
+      guarantorId: row.guarantor_id,
+      guarantorClientId: row.guarantor_client_id,
+      clientNumber: row.client_number,
+      fullName: String(row.full_name ?? ''),
+      phone: String(row.phone ?? ''),
+      alternativePhone: row.alternative_phone,
+      sex: row.sex,
+      dateOfBirth: row.date_of_birth,
+      occupation: row.occupation,
+      employerName: row.employer_name,
+      location: row.location,
+      district: row.district,
+      relationshipToClient: String(row.relationship_to_client ?? ''),
+      consentTermsId: row.consent_terms_id,
+      consentVersion: row.consent_version,
+      consentedAt: row.consented_at,
+      signatureName: row.signature_name,
+      witnessName: row.witness_name,
+      witnessPhone: row.witness_phone,
+      consentPlace: row.consent_place,
+      consentSigned: row.consent_signed === true,
+      hasIdentification: row.has_identification === true,
+      hasSignatureImage: row.has_signature_image === true,
+      hasPhotograph: row.has_photograph === true,
+      evidenceFrozen: row.evidence_frozen === true,
+      documentCount: Number(row.document_count ?? 0),
+      createdAt: String(row.created_at),
+    }));
+  },
+);
 
 export interface GuarantorEvidence {
   readonly loanId: string;
@@ -541,34 +548,36 @@ export interface LoanDocument {
 }
 
 /** What was filed with an application. The paths, never a URL. */
-export async function getLoanDocuments(loanId: string): Promise<readonly LoanDocument[]> {
-  const supabase = await createSupabaseServerClient();
+export const getLoanDocuments = cache(
+  async (loanId: string): Promise<readonly LoanDocument[]> => {
+    const supabase = await createSupabaseServerClient();
 
-  const { data, error } = await supabase
-    .from('loan_documents')
-    .select(
-      'id, loan_id, loan_guarantor_id, kind, storage_path, label, content_type, byte_size, created_at',
-    )
-    .eq('loan_id', loanId)
-    .order('created_at', { ascending: true });
+    const { data, error } = await supabase
+      .from('loan_documents')
+      .select(
+        'id, loan_id, loan_guarantor_id, kind, storage_path, label, content_type, byte_size, created_at',
+      )
+      .eq('loan_id', loanId)
+      .order('created_at', { ascending: true });
 
-  if (error !== null) {
-    logger.debug('Loan documents not readable by this caller.', { code: error.code });
-    return [];
-  }
+    if (error !== null) {
+      logger.debug('Loan documents not readable by this caller.', { code: error.code });
+      return [];
+    }
 
-  return (data ?? []).map((row) => ({
-    id: row.id,
-    loanId: row.loan_id,
-    loanGuarantorId: row.loan_guarantor_id,
-    kind: row.kind as LoanDocumentKind,
-    storagePath: row.storage_path,
-    label: row.label,
-    contentType: row.content_type,
-    byteSize: row.byte_size,
-    createdAt: row.created_at,
-  }));
-}
+    return (data ?? []).map((row) => ({
+      id: row.id,
+      loanId: row.loan_id,
+      loanGuarantorId: row.loan_guarantor_id,
+      kind: row.kind as LoanDocumentKind,
+      storagePath: row.storage_path,
+      label: row.label,
+      contentType: row.content_type,
+      byteSize: row.byte_size,
+      createdAt: row.created_at,
+    }));
+  },
+);
 
 // ---------------------------------------------------------------------------
 // Portfolio by product

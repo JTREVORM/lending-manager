@@ -442,10 +442,10 @@ describe('the lifecycle panel', () => {
     expect(screen.queryByRole('button', { name: /^Disburse/ })).toBeNull();
   });
 
-  it('warns that a submitted draft can no longer be edited', () => {
+  it('warns that the terms freeze on submission', () => {
     render(<LoanLifecyclePanel {...BASE} status="draft" capabilities={ALL} />);
 
-    expect(screen.getByText(/can no longer be edited once submitted/)).toBeTruthy();
+    expect(screen.getByText(/terms freeze on submission/)).toBeTruthy();
   });
 
   it('offers approval on a submitted loan, behind a confirmation', () => {
@@ -617,7 +617,9 @@ describe('the lifecycle panel', () => {
   it('requires a reason to cancel, marked as required', () => {
     render(<LoanLifecyclePanel {...BASE} status="draft" capabilities={ALL} />);
 
-    const open = screen.getByRole('button', { name: /Cancel this loan/ });
+    // A draft names the act for what it is — abandoning your own typing —
+    // which is decision D1 stated in the control's own words.
+    const open = screen.getByRole('button', { name: /Cancel this draft application/ });
     open.click();
 
     // Rendered after the click in a real browser; here we assert the control

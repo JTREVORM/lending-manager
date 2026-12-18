@@ -116,7 +116,7 @@ export function LoanApplicationForm({
   const destination =
     state?.ok === true && state.loanId !== undefined
       ? state.status === 'draft'
-        ? `${ROUTES.loans}/${state.loanId}/application`
+        ? `${ROUTES.loans}/${state.loanId}`
         : `${ROUTES.loans}/${state.loanId}`
       : null;
 
@@ -333,10 +333,10 @@ export function LoanApplicationForm({
 
       {state?.loanId !== undefined ? (
         <Link
-          href={`${ROUTES.loans}/${state.loanId}/application`}
+          href={`${ROUTES.loans}/${state.loanId}`}
           className="text-accent inline-block font-semibold underline"
         >
-          Open the saved application
+          Open the saved loan
         </Link>
       ) : null}
 

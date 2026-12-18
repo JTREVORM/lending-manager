@@ -299,7 +299,7 @@ async function ActiveLoan({
       <div className="flex flex-wrap gap-2 [&_a]:min-h-11 sm:[&_a]:min-h-10">
         <ActionLink href={href}>View Loan Details</ActionLink>
         {canSeeSchedule ? (
-          <ActionLink href={`${href}#schedule-heading`} variant="secondary">
+          <ActionLink href={`${href}/payments`} variant="secondary">
             View Repayment Schedule
           </ActionLink>
         ) : null}

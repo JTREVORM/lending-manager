@@ -73,13 +73,17 @@ function visibleInMain(page: Page, text: string | RegExp) {
 /**
  * Reveal the cancellation form.
  *
- * The reason box is not on the page until the person asks for it — "Cancel this
- * loan" is a disclosure, not a submit — so a test that went straight for
+ * The reason box is not on the page until the person asks for it — the cancel
+ * control is a disclosure, not a submit — so a test that went straight for
  * `#cancel-reason` would report the control missing when it is merely closed.
+ *
+ * The wording depends on the act: a draft offers "Cancel this draft
+ * application", because abandoning your own typing is not withdrawing a loan
+ * the business has acted on (decision D1).
  */
 async function openCancelForm(page: Page): Promise<void> {
   await page
-    .getByRole('button', { name: /^cancel this loan$/i })
+    .getByRole('button', { name: /^cancel this (loan|draft application)$/i })
     .filter({ visible: true })
     .first()
     .click();
@@ -724,12 +728,17 @@ test.describe('P2-07 — preparing a loan application', () => {
 
     // The row can commit while the browser is still reading the streamed
     // action result that opens the workbench.
-    await expect(page).toHaveURL(
-      (url) => url.pathname === `/loans/${draftId}/application`,
-      { timeout: 25_000 },
-    );
+    await expect(page).toHaveURL((url) => url.pathname === `/loans/${draftId}`, {
+      timeout: 25_000,
+    });
+    // The draft opens on its own Overview, which states the terms the counter
+    // typed. The old screen called this section "Application"; the loan now
+    // carries the terms under their own heading, with the six tabs above it.
     await expect(
-      page.getByRole('heading', { name: 'Application', exact: true }),
+      page.getByRole('heading', { name: 'Proposed loan terms', exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('link', { name: 'Guarantors', exact: true }),
     ).toBeVisible();
     await expectNoErrorBoundary(page);
     await evidence(page, 'p2-07-draft-prepared');
@@ -743,7 +752,9 @@ test.describe('P2-07 — preparing a loan application', () => {
     await page.goto(`/loans/${draftId}`);
 
     await expect(
-      page.getByRole('button', { name: /^cancel this loan$/i }).filter({ visible: true }),
+      page
+        .getByRole('button', { name: /^cancel this (loan|draft application)$/i })
+        .filter({ visible: true }),
       'decision D1: the counter must be offered a way to abandon its own draft',
     ).toHaveCount(1);
 

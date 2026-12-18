@@ -51,7 +51,7 @@ test.describe('an undertaking submitted on a session that has ended', () => {
     page,
   }) => {
     // --- a guarantor on the seeded draft --------------------------------
-    await page.goto(`/loans/${fixtures.loans.draft}/application`);
+    await page.goto(`/loans/${fixtures.loans.draft}/guarantors`);
     await expectNoErrorBoundary(page);
 
     await page.getByRole('button', { name: /capture a new guarantor/i }).click();

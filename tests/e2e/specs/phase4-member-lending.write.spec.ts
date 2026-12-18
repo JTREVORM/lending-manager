@@ -112,7 +112,12 @@ async function openEligibility(page: Page, membershipId: string): Promise<void> 
  * other, and this is where that is proved.
  */
 async function captureGuarantor(page: Page, applicationHref: string): Promise<void> {
-  await page.goto(applicationHref);
+  // The parties are captured on the loan's own Guarantors tab.
+  await page.goto(
+    applicationHref.endsWith('/guarantors')
+      ? applicationHref
+      : `${applicationHref}/guarantors`,
+  );
   await expectNoErrorBoundary(page);
 
   await page.getByRole('button', { name: /capture a new guarantor/i }).click();
@@ -378,13 +383,15 @@ test.describe('a member loan runs its course', () => {
     // workbench refuses the submission until it is there — which is the
     // Phase 4 correction working on a member loan: the requirement is stated
     // with the action beside it.
-    await page.goto(`${memberLoanUrl}/application`);
-    await expect(page.getByText(/Not ready to submit/i).first()).toBeVisible();
+    // Stated on the loan's own Overview, in the readiness panel, carrying the
+    // database's refusal code on the control that resolves it.
+    await expect(page.locator('[data-blocker]').first()).toBeVisible();
 
-    await captureGuarantor(page, `${memberLoanUrl}/application`);
+    await captureGuarantor(page, memberLoanUrl);
 
-    await page.goto(`${memberLoanUrl}/application`);
-    await expect(page.getByText(/Nothing is outstanding/i).first()).toBeVisible();
+    await page.goto(memberLoanUrl);
+    await expectNoErrorBoundary(page);
+    await expect(page.locator('[data-blocker]')).toHaveCount(0);
     await page.getByRole('button', { name: /submit for approval/i }).click();
     await expect(page.getByText(/awaiting approval/i).first()).toBeVisible({
       timeout: 30_000,

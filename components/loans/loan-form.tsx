@@ -739,8 +739,7 @@ export function LoanForm({
         {!editing ? (
           <p className="text-text-muted text-sm">
             Saving the draft issues a loan number. The guarantors, the documents and any
-            further questions this product asks are entered on the application page that
-            follows.
+            further questions this product asks are entered on the loan that follows.
           </p>
         ) : null}
       </form>

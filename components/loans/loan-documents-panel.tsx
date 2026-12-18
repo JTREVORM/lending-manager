@@ -1,8 +1,10 @@
 'use client';
 
+import { ExternalLink } from 'lucide-react';
 import { useActionState, useState } from 'react';
 
 import { Alert } from '@/components/ui/alert';
+import { ROUTES } from '@/config/app';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -165,9 +167,33 @@ function DocumentRow({
           </p>
         </div>
 
-        <Badge tone="neutral">
-          {doc.contentType === 'application/pdf' ? 'PDF' : 'Image'}
-        </Badge>
+        <div className="flex shrink-0 items-center gap-2">
+          <Badge tone="neutral">
+            {doc.contentType === 'application/pdf' ? 'PDF' : 'Image'}
+          </Badge>
+          {/*
+            An ordinary application address, not the signed storage URL. The
+            route mints a sixty-second credential per request and redirects to
+            it, so nothing durable is ever written into this page. `noopener`
+            and `noreferrer` keep the opened tab from reaching back into this
+            one and from carrying this address with it.
+          */}
+          <a
+            href={`${ROUTES.loans}/${loanId}/attachment/${doc.id}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="border-border text-text focus-visible:outline-accent inline-flex min-h-11 items-center gap-1.5 rounded-lg border px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2"
+          >
+            <ExternalLink className="size-4" aria-hidden />
+            Open
+            {/* Names the kind so a list of "Open" links is distinguishable,
+                without repeating the description beside it — which would read
+                twice to a screen reader and once to everybody else. */}
+            <span className="sr-only">
+              {LOAN_DOCUMENT_LABELS[doc.kind]}, in a new tab
+            </span>
+          </a>
+        </div>
       </div>
 
       {state?.message !== undefined ? (

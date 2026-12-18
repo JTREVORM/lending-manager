@@ -107,7 +107,7 @@ describeBundle('the browser bundle', () => {
     ).toBeLessThanOrEqual(120);
   });
 
-  it('keeps every chunk the application has under 895 KB gzipped in total', () => {
+  it('keeps every chunk the application has under 925 KB gzipped in total', () => {
     // The sum of every chunk, which is the ceiling on what the application
     // could *ever* ask a phone to download across a whole session. It was
     // 410 KB over forty chunks when this was written, and 506 KB over
@@ -806,11 +806,49 @@ describeBundle('the browser bundle', () => {
     //     out of `tests/e2e/specs/performance.spec.ts` when it was added, and
     //     this one is too.
     //
-    // Raised, not removed. 905 is 5 KB of headroom over what this branch
+    // ## 905 → 925, for the loan screen's six tabs
+    //
+    // The loan screen was one route carrying eleven sections. It is now a
+    // layout and six pages — Overview, Payments, Guarantors, Documents,
+    // Security, History — and `/loans/<id>/application`, which was the second
+    // half of the duplication, is a redirect.
+    //
+    // Measured the same way, by building twice on one tree: the five subpage
+    // folders moved aside, then put back.
+    //
+    //     origin/main, one loan route      900 KB over 139 chunks
+    //     this branch, six loan routes     914 KB over 142 chunks
+    //
+    // Fourteen kilobytes and three chunks, and the reasoning differs from
+    // every raise above, because this one buys a *reduction* where it counts:
+    //
+    //   - **No new dependency.** `package.json` is `origin/main`'s, and the
+    //     largest chunk is 71.5 KB against the 120 KB ceiling above — the
+    //     same figure the last four raises recorded, to a tenth of a
+    //     kilobyte. That assertion is what catches a library arriving.
+    //   - **The total grew because the code was split, not added.** One route
+    //     chunk held the collateral panel, the recovery panel, the payment
+    //     register, the delinquency panel and the guarantee panel together;
+    //     six route chunks hold them apart, and what they share is counted in
+    //     more than one of them. The figure this ceiling guards is the sum
+    //     over every chunk, which is the one measure that a split makes
+    //     worse — and `tests/e2e/specs/performance.spec.ts`, which measures
+    //     what a *page* actually downloads, is the one it makes better.
+    //   - **Three of the new components ship nothing.** `ApprovalReadiness`,
+    //     `LoanTermsCard` and the identity gallery on the Documents tab are
+    //     Server Components. The two that do are `LoanTabs`, six links and a
+    //     `usePathname`, and `RepaymentPreview`, a month picker over the
+    //     shared `DataTable`.
+    //   - **Three components were deleted.** `loan-application-actions`,
+    //     `loan-application-blockers` and `loan-application-review` were the
+    //     second screen's half of the duplication and are gone, which is
+    //     counted in the 914 above.
+    //
+    // Raised, not removed. 925 is 11 KB of headroom over what this branch
     // measures, so the next careless import still fails here.
     const total = chunks.reduce((sum, path) => sum + gzippedSize(path), 0);
 
-    expect(Math.round(total / 1024)).toBeLessThanOrEqual(905);
+    expect(Math.round(total / 1024)).toBeLessThanOrEqual(925);
   });
 
   it('emits no source map for the browser', () => {

@@ -427,7 +427,7 @@ test.describe('as a Manager', () => {
     await expectNoErrorBoundary(page);
 
     await expect(
-      page.getByRole('button', { name: /^cancel this loan$/i }),
+      page.getByRole('button', { name: /^cancel this (loan|draft application)$/i }),
       'loans:cancel is the Owner’s, and Phase 2 did not move it',
     ).toHaveCount(0);
   });
@@ -442,7 +442,9 @@ test.describe('as a Manager', () => {
     // the whole of decision D1: one capability for abandoning your own typing,
     // another for reversing a decision somebody has acted on.
     await expect(
-      page.getByRole('button', { name: /^cancel this loan$/i }).filter({ visible: true }),
+      page
+        .getByRole('button', { name: /^cancel this (loan|draft application)$/i })
+        .filter({ visible: true }),
     ).toHaveCount(1);
   });
 });
@@ -745,14 +747,11 @@ async function aPendingApplication(page: Page): Promise<string> {
 
   // The database commit precedes the streamed action result that tells the
   // browser to open the workbench. Preserve the exact redirect assertion.
-  await expect(page).toHaveURL(
-    (url) => url.pathname === `/loans/${draftId}/application`,
-    {
-      timeout: 25_000,
-    },
-  );
+  await expect(page).toHaveURL((url) => url.pathname === `/loans/${draftId}`, {
+    timeout: 25_000,
+  });
   await expect(
-    page.getByRole('heading', { name: 'Application', exact: true }),
+    page.getByRole('heading', { name: 'Proposed loan terms', exact: true }),
   ).toBeVisible();
 
   // What the counter does on the application screen before it presses

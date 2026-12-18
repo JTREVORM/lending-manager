@@ -130,10 +130,7 @@ export function LoanLifecyclePanel({
       ) : null}
 
       {status === 'pending_approval' && !blocked ? (
-        <Alert tone="success">
-          Every lending rule is satisfied. The figures below are the ones that will be
-          recorded.
-        </Alert>
+        <Alert tone="success">Every lending rule is satisfied.</Alert>
       ) : null}
 
       {status === 'draft' && capabilities.canSubmit ? (
@@ -201,7 +198,13 @@ export function LoanLifecyclePanel({
         abandon it and had to ask an Owner to remove it.
       */}
       {status === 'draft' && (capabilities.canCancel || capabilities.canCancelDraft) ? (
-        <LoanCancelForm loanId={loanId} status={status} />
+        // Named for what it is: abandoning your own typing, not withdrawing a
+        // loan the business has acted on.
+        <LoanCancelForm
+          loanId={loanId}
+          status={status}
+          label="Cancel this draft application"
+        />
       ) : null}
 
       {(status === 'pending_approval' || status === 'approved') &&
@@ -240,8 +243,7 @@ export function LoanSubmitForm({ loanId }: { readonly loanId: string }) {
         <div>
           <h3 className="text-text font-medium">Submit for approval</h3>
           <p className="text-text-muted mt-1 text-sm">
-            The loan can no longer be edited once submitted. A reviewer can return it if
-            something needs changing.
+            The terms freeze on submission. A reviewer can return it for correction.
           </p>
         </div>
 
@@ -273,9 +275,8 @@ function ApproveForm({
       <div>
         <h3 className="text-text font-medium">Approve this loan</h3>
         <p className="text-text-muted mt-1 text-sm">
-          Approving records the terms permanently and captures the client and guarantor
-          details as they are now. The amounts are recalculated by the system at this
-          point.
+          The terms and the parties are recorded permanently, and the amounts are computed
+          at this point.
         </p>
       </div>
 
@@ -304,8 +305,7 @@ function ApproveForm({
           <input type="hidden" name="loanId" value={loanId} />
 
           <Alert tone="info">
-            Confirm that you have checked the client, the guarantors and the figures
-            below.
+            Confirm you have checked the borrower, the guarantors and the figures.
           </Alert>
 
           <div className="flex flex-wrap gap-2">

@@ -9,111 +9,100 @@ import {
 } from './fixtures';
 
 /**
- * Polytos Phase 4, Track A. The application workbench at three widths.
+ * The loan screen at three widths.
  *
  * ## Why a second, read-only file
  *
  * `phase4-lending.write.spec.ts` proves the workflow, and it runs on the
  * desktop project alone — a write run at three viewports would take the same
  * money out of the drawer three times. But §11 ends *"test desktop, tablet
- * and mobile viewports"*, and the screen Phase 4 rebuilt is the one that most
- * needs it: the action panel, the outstanding requirements and the review all
- * have to be reachable and readable on the phone a field officer carries.
+ * and mobile viewports"*, and this is the screen that most needs it: the
+ * terms, the readiness checklist and the decision controls all have to be
+ * reachable and readable on the phone a field officer carries.
  *
  * So this file reads. It asserts nothing about money and writes nothing, and
- * `playwright.config.ts` runs it on all three projects — which is also why
- * `phase4-lending` was added to the tablet project's `testMatch`, beside the
- * entries Phase 2 and Phase 3 added for the same reason.
+ * `playwright.config.ts` runs it on all three projects.
  *
- * It reads the *seeded* draft, whose borrower is blacklisted. That is not a
+ * ## What it reads
+ *
+ * The *seeded* draft, whose borrower is blacklisted. That is not a
  * convenience: it is the one draft in the book that exhibits both halves of
- * the blocker panel at once — requirements the person at the screen can
- * settle, and a requirement that waits on somebody else's decision — which is
- * exactly the layout the correction introduced.
+ * the readiness panel at once — a line the person at the screen can settle,
+ * and a line that waits on somebody else's decision.
+ *
+ * ## What replaced the workbench
+ *
+ * There were two screens for one loan, `/loans/<id>` and
+ * `/loans/<id>/application`, and each of guarantors, documents and the
+ * product's own questions was built on both. The loan screen is now six
+ * tabs — Overview, Payments, Guarantors, Documents, Security, History —
+ * each of which both reads and collects, and the application address
+ * redirects onto it.
  */
 
 test.use({ storageState: stateFile('secretary') });
 
-const APPLICATION = `/loans/${fixtures.loans.draft}/application`;
+const LOAN = `/loans/${fixtures.loans.draft}`;
 
-test.describe('the application workbench', () => {
-  test('carries the actions, the requirements and the review', async ({ page }) => {
+test.describe('the loan screen', () => {
+  test('carries the terms, the readiness and the way between the tabs', async ({
+    page,
+  }) => {
     const watcher = watchForBrowserErrors(page);
 
-    await page.goto(APPLICATION);
+    await page.goto(LOAN);
     await expectNoErrorBoundary(page);
 
-    // 1. What to do next, first on the page. The whole of F8's placement
-    // half: before Phase 4 the only lifecycle action was at the bottom of the
-    // loan page, under a heading reading "Next step".
-    await expect(page.getByRole('heading', { name: /what to do next/i })).toBeVisible();
-
-    // 2. The outstanding requirements, each with the thing to do about it.
+    // 1. The terms, as figures rather than as a definition list. The total is
+    // the figure a borrower is actually quoted, and on an application it is
+    // computed rather than read off a column that `approve_loan` has not
+    // written yet.
     await expect(
-      page.getByRole('heading', { name: /outstanding requirements/i }),
+      page.getByRole('heading', { name: /proposed loan terms/i }),
+    ).toBeVisible();
+    await expect(page.getByText(/total repayable/i).first()).toBeVisible();
+
+    // 2. The approver's checklist, with the rule that refuses each line.
+    await expect(
+      page.getByRole('heading', { name: /approval readiness/i }),
     ).toBeVisible();
 
-    // The two groups, which is what stops a wall of impossible things.
-    await expect(
-      page.getByRole('heading', { name: /waiting on somebody else/i }),
-      'a blacklisted borrower is not something the counter can clear',
-    ).toBeVisible();
-
-    // 3. The sections, reachable by name rather than by scrolling.
-    for (const name of [/guarantors/i, /documents/i, /review/i]) {
+    // 3. Every tab reachable by name rather than by scrolling.
+    for (const name of [/^Overview/, /^Guarantors/, /^Documents/, /^History/] as const) {
       await expect(
         page.getByRole('link', { name }).first(),
-        `the ${String(name)} section is reachable`,
+        `the ${String(name)} tab is reachable`,
       ).toBeVisible();
     }
 
-    // 4. The review, with the figures §7 names on it.
-    await expect(page.getByRole('heading', { name: /^review$/i })).toBeVisible();
-    await expect(
-      page.getByText(/Total contractual repayment/i).first(),
-      'the one figure a borrower is actually quoted',
-    ).toBeVisible();
-
     expect(watcher.errors, 'no console errors or failed requests').toEqual([]);
 
-    await evidencePhase4(page, 'p4-workbench');
+    await evidencePhase4(page, 'p4-loan-overview');
   });
 
-  test('every outstanding requirement explains itself and offers an action', async ({
-    page,
-  }) => {
-    await page.goto(APPLICATION);
-    await expectNoErrorBoundary(page);
+  test('each tab is its own address and renders on its own', async ({ page }) => {
+    for (const segment of ['guarantors', 'documents', 'history'] as const) {
+      await page.goto(`${LOAN}/${segment}`);
+      await expectNoErrorBoundary(page);
 
-    const cards = page.locator('[data-blocker]');
-    const count = await cards.count();
-
-    expect(count, 'at least one requirement can be acted on').toBeGreaterThan(0);
-
-    for (let index = 0; index < count; index += 1) {
-      const card = cards.nth(index);
-      const code = await card.getAttribute('data-blocker');
-      const href = await card.getAttribute('href');
-
-      expect(href, `${String(code)} links somewhere`).not.toBeNull();
-      // Underlined, not coloured. F-P3-5 in Phase 3 was two links told apart
-      // by colour alone, and the correction applies here before anybody has
-      // to find it a second time.
-      await expect(card).toHaveClass(/underline/);
+      await expect(page).toHaveURL(new RegExp(`/${segment}$`));
+      await expect(
+        page.getByRole('link', { name: /^Overview/ }).first(),
+        'the way back to the Overview is on every tab',
+      ).toBeVisible();
     }
   });
 
   test('fits the viewport, with no horizontal overflow', async ({ page }) => {
-    await page.goto(APPLICATION);
+    await page.goto(LOAN);
     await expectNoErrorBoundary(page);
 
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
-    expect(
-      overflow,
-      `the application overflows by ${String(overflow)}px`,
-    ).toBeLessThanOrEqual(1);
+    expect(overflow, `the loan overflows by ${String(overflow)}px`).toBeLessThanOrEqual(
+      1,
+    );
 
     // And every interactive thing on it is big enough to hit with a thumb.
     // 44px is the floor this project holds itself to; the controls declare it
@@ -132,24 +121,22 @@ test.describe('the application workbench', () => {
       ).toBeGreaterThanOrEqual(24);
     }
 
-    await evidencePhase4(page, 'p4-workbench-fits');
+    await evidencePhase4(page, 'p4-loan-fits');
   });
 });
 
-test.describe('a decided application', () => {
-  test('reads as history, with no action panel and no edit', async ({ page }) => {
-    await page.goto(`/loans/${fixtures.loans.current}/application`);
+test.describe('a decided loan', () => {
+  test('reads as a contract, not as work outstanding', async ({ page }) => {
+    await page.goto(`/loans/${fixtures.loans.current}`);
     await expectNoErrorBoundary(page);
 
+    await expect(page.getByRole('heading', { name: /agreed loan terms/i })).toBeVisible();
     await expect(
-      page.getByRole('heading', { name: /this application has been decided/i }),
-    ).toBeVisible();
-    await expect(page.getByRole('link', { name: /^edit application$/i })).toHaveCount(0);
-    await expect(
-      page.getByRole('heading', { name: /outstanding requirements/i }),
-      'requirements are not presented as work once the loan is running',
+      page.getByRole('heading', { name: /approval readiness/i }),
+      'readiness is a question about an application, not about a running loan',
     ).toHaveCount(0);
+    await expect(page.getByRole('link', { name: /^edit terms$/i })).toHaveCount(0);
 
-    await evidencePhase4(page, 'p4-decided-application');
+    await evidencePhase4(page, 'p4-decided-loan');
   });
 });

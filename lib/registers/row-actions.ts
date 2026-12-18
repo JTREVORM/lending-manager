@@ -75,7 +75,7 @@ export function clientActions(client: ClientRowInput, held: Capabilities): RowAc
     });
   }
   if (held.has('clients:documents')) {
-    actions.push({ label: 'Manage documents', href: `${base}#documents-heading` });
+    actions.push({ label: 'Manage documents', href: `${base}/documents` });
   }
 
   if (held.has('clients:status')) {
@@ -135,16 +135,20 @@ export function loanCanEdit(loan: LoanRowInput, held: Capabilities): boolean {
  */
 export function loanActions(loan: LoanRowInput, held: Capabilities): RowAction[] {
   const base = `/loans/${loan.id}`;
-  const application = `${base}/application`;
-  const lifecycle = `${base}#lifecycle-heading`;
+  // The loan screen is a tab per concern. "Continue" and "disburse" both land
+  // on the Overview, which carries the terms, what is still outstanding and
+  // the controls for whatever the next act is; the collection views have
+  // their own address.
+  const application = base;
+  const lifecycle = base;
 
   const recordPayment = {
     label: 'Record repayment',
     href: `/payments/new?loanId=${loan.id}`,
   };
-  const schedule = { label: 'View repayment schedule', href: `${base}#schedule-heading` };
-  const payments = { label: 'View payment history', href: `${base}#payments-heading` };
-  const balance = { label: 'View outstanding balance', href: `${base}#balance-heading` };
+  const schedule = { label: 'View repayment schedule', href: `${base}/payments` };
+  const payments = { label: 'View payment history', href: `${base}/payments` };
+  const balance = { label: 'View outstanding balance', href: `${base}/payments` };
   const statement = { label: 'Generate loan statement', href: `${base}/statement` };
 
   const canCollect = held.has('payments:create');
@@ -204,7 +208,7 @@ export function loanActions(loan: LoanRowInput, held: Capabilities): RowAction[]
       if (canCollect) actions.push(recordPayment);
       actions.push({
         label: 'View overdue instalments',
-        href: `${base}#schedule-heading`,
+        href: `${base}/payments`,
       });
       actions.push({
         label: 'View arrears details',

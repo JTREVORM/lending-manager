@@ -848,7 +848,7 @@ test.describe('supporting documents on a loan application', () => {
   const loanId = fixtures.loans.draft;
 
   test('files a supporting document and records its metadata', async ({ page }) => {
-    const application = `/loans/${loanId}/application`;
+    const application = `/loans/${loanId}/documents`;
     await page.goto(application);
     await expectNoErrorBoundary(page);
 
@@ -945,7 +945,7 @@ test.describe('supporting documents on a loan application', () => {
   });
 
   test('refuses a disguised executable, and keeps what was typed', async ({ page }) => {
-    await page.goto(`/loans/${loanId}/application`);
+    await page.goto(`/loans/${loanId}/documents`);
 
     const before = await storedUnder(`loans/${loanId}/`);
 

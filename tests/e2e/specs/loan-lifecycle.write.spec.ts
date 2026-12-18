@@ -84,7 +84,7 @@ async function captureGuarantor(page: Page, loanUrl: string): Promise<string> {
     .join('');
   const guarantorName = `Ssentongo Backer ${stamp}`;
 
-  await page.goto(`${loanUrl}/application`);
+  await page.goto(`${loanUrl}/guarantors`);
   await expectNoErrorBoundary(page);
 
   await page.getByRole('button', { name: /capture a new guarantor/i }).click();
@@ -216,8 +216,8 @@ test.describe('a new loan', () => {
     // Polytos Phase 4 §5 landed a new draft on its application page rather
     // than on the loan page: a new draft's one piece of outstanding work is
     // finishing it. The loan's own URL is that address without the suffix.
-    await page.waitForURL(/\/loans\/[0-9a-f-]{36}\/application$/, { timeout: 20_000 });
-    const loanUrl = page.url().replace(/\/application$/, '');
+    await page.waitForURL(/\/loans\/[0-9a-f-]{36}$/, { timeout: 20_000 });
+    const loanUrl = page.url();
     await expectNoErrorBoundary(page);
 
     // --- the guarantor, captured on the application ---------------------
@@ -288,6 +288,11 @@ test.describe('a new loan', () => {
     // The amounts are the engine's. What is asserted here is that
     // disbursement generated a schedule at all, that it has more than one
     // collection, and that each row carries a date and a figure.
+    // The collections live on the loan's Payments tab, which is where a
+    // teller works from once the money is out.
+    await page.goto(`${loanUrl}/payments`);
+    await expectNoErrorBoundary(page);
+
     const schedule = page
       .getByRole('table')
       .filter({ hasText: /Repayment collection schedule/i })
@@ -314,6 +319,8 @@ test.describe('a new loan', () => {
     // The details the business actually relied on, copied onto the loan at
     // approval. Changing the guarantor's own record afterwards does not move
     // them, which is the whole point of freezing them.
+    await page.goto(`${loanUrl}/guarantors`);
+    await expectNoErrorBoundary(page);
     await expect(
       page.getByRole('heading', { name: /guarantors, as recorded at approval/i }),
     ).toBeVisible();

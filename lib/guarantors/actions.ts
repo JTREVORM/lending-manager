@@ -509,7 +509,8 @@ export async function updateGuarantorAction(
   const loanId = formData.get('loanId');
 
   if (typeof loanId === 'string' && UUID.test(loanId)) {
-    revalidatePath(`${ROUTES.loans}/${loanId}/application`);
+    revalidatePath(`${ROUTES.loans}/${loanId}/guarantors`);
+    revalidatePath(`${ROUTES.loans}/${loanId}/documents`);
     revalidatePath(`${ROUTES.loans}/${loanId}`);
   }
 

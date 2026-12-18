@@ -133,7 +133,7 @@ test.describe('security against a loan', () => {
   test('records an item, and shows it on the loan and in the register', async ({
     page,
   }) => {
-    await page.goto(`/loans/${fixtures.loans.arrears}`);
+    await page.goto(`/loans/${fixtures.loans.arrears}/security`);
     await expectNoErrorBoundary(page);
 
     const security = page.locator('section[aria-labelledby="security-heading"]');
@@ -162,7 +162,7 @@ test.describe('security against a loan', () => {
   });
 
   test('says so when a product expects security and none is held', async ({ page }) => {
-    await page.goto(`/loans/${fixtures.loans.draft}`);
+    await page.goto(`/loans/${fixtures.loans.draft}/security`);
     await expectNoErrorBoundary(page);
 
     // Whether the warning shows depends on the product, so this asserts the
@@ -178,7 +178,7 @@ test.describe('working a loan in arrears', () => {
   test.use({ storageState: stateFile('owner') });
 
   test('records a call with an outcome and a follow-up', async ({ page }) => {
-    await page.goto(`/loans/${fixtures.loans.arrears}`);
+    await page.goto(`/loans/${fixtures.loans.arrears}/security`);
     await expectNoErrorBoundary(page);
 
     const recovery = page.locator('section[aria-labelledby="recovery-heading"]');
@@ -204,7 +204,7 @@ test.describe('working a loan in arrears', () => {
   });
 
   test('records a promise, and says it changes nothing contractual', async ({ page }) => {
-    await page.goto(`/loans/${fixtures.loans.arrears}`);
+    await page.goto(`/loans/${fixtures.loans.arrears}/security`);
     await expectNoErrorBoundary(page);
 
     const recovery = page.locator('section[aria-labelledby="recovery-heading"]');
@@ -249,7 +249,7 @@ test.describe('working a loan in arrears', () => {
   test('corrects an entry by appending, leaving the original readable', async ({
     page,
   }) => {
-    await page.goto(`/loans/${fixtures.loans.arrears}`);
+    await page.goto(`/loans/${fixtures.loans.arrears}/security`);
     await expectNoErrorBoundary(page);
 
     const recovery = page.locator('section[aria-labelledby="recovery-heading"]');
@@ -322,12 +322,12 @@ test.describe('who may release a guarantor', () => {
     const context = await browser.newContext({ storageState: stateFile('manager') });
     const page = await context.newPage();
 
-    await page.goto(`/loans/${fixtures.loans.arrears}`);
+    await page.goto(`/loans/${fixtures.loans.arrears}/security`);
     await expectNoErrorBoundary(page);
 
-    const security = page.locator('section[aria-labelledby="security-heading"]');
+    const guarantees = page.locator('section[aria-labelledby="guarantees-heading"]');
     await expect(
-      security.getByRole('button', { name: /Release this guarantor/i }).first(),
+      guarantees.getByRole('button', { name: /Release this guarantor/i }).first(),
     ).toBeVisible();
 
     await context.close();
@@ -337,7 +337,7 @@ test.describe('who may release a guarantor', () => {
     const context = await browser.newContext({ storageState: stateFile('secretary') });
     const page = await context.newPage();
 
-    await page.goto(`/loans/${fixtures.loans.arrears}`);
+    await page.goto(`/loans/${fixtures.loans.arrears}/security`);
     await expectNoErrorBoundary(page);
 
     // Hiding the control is the courtesy; the function's own capability check

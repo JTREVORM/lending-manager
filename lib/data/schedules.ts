@@ -6,6 +6,7 @@ import { toBusinessDate, type BusinessDate } from '@/lib/domain/datetime';
 import { toUgx, type UgxAmount } from '@/lib/domain/money';
 import {
   assertScheduleInvariants,
+  generateRepaymentSchedule,
   ROUNDED_FLAT_GENERATOR_VERSION,
   type ScheduleAllocation,
   isMonthAnchor,
@@ -315,5 +316,94 @@ export async function verifyStoredSchedule(loanId: string): Promise<string | nul
     return null;
   } catch (error) {
     return error instanceof Error ? error.message : 'The stored schedule is invalid.';
+  }
+}
+
+/**
+ * The cadence a loan is to be collected on, read from the register of
+ * frequencies rather than inferred from its key.
+ *
+ * Needed before there is a schedule: `loan_schedules` is written at
+ * disbursement, so an application awaiting approval has no header to read the
+ * step off. The row this returns is the same one `generate_loan_schedule` will
+ * read when the money moves.
+ */
+export interface RepaymentCadenceSpec {
+  readonly key: string;
+  readonly label: string;
+  readonly intervalDays: number | null;
+  readonly cadenceKind: RepaymentCadenceKind;
+  readonly monthAnchor: MonthAnchor | null;
+}
+
+export async function getRepaymentCadence(
+  key: string,
+): Promise<RepaymentCadenceSpec | null> {
+  const supabase = await createSupabaseServerClient();
+
+  const { data, error } = await supabase
+    .from('repayment_frequencies')
+    .select('key, label, interval_days, cadence_kind, month_anchor')
+    .eq('key', key)
+    .maybeSingle();
+
+  if (error !== null || data === null) {
+    if (error !== null) {
+      logger.warn('Could not read a repayment cadence.', { code: error.code });
+    }
+    return null;
+  }
+
+  return {
+    key: String(data.key),
+    label: String(data.label),
+    intervalDays: data.interval_days === null ? null : Number(data.interval_days),
+    cadenceKind: isRepaymentCadenceKind(data.cadence_kind)
+      ? data.cadence_kind
+      : 'fixed_days',
+    monthAnchor: isMonthAnchor(data.month_anchor) ? data.month_anchor : null,
+  };
+}
+
+/**
+ * What the collections would look like, before the money has moved.
+ *
+ * The approver's question — *"what is this borrower actually being asked to
+ * pay, and when?"* — had no answer on the screen: a schedule exists only from
+ * disbursement, so an application awaiting a decision showed its monthly
+ * breakdown and nothing else, and the daily figure the borrower would be
+ * quoted at the counter was worked out on paper.
+ *
+ * This runs the same generator `generate_loan_schedule` mirrors, over the
+ * previewed contractual months and the *proposed* disbursement date. It is
+ * explicitly a projection: the dates move with the disbursement, which is why
+ * every screen that shows it says so. Returns null rather than a guess where
+ * the cadence is unknown or the engine refuses the inputs — a plausible wrong
+ * schedule is worse than none.
+ */
+export function previewRepaymentSchedule(input: {
+  readonly proposedDisbursementDate: string | null;
+  readonly periods: readonly SchedulePeriodInput[];
+  readonly cadence: RepaymentCadenceSpec | null;
+}): RepaymentSchedule | null {
+  const { proposedDisbursementDate, periods, cadence } = input;
+
+  if (proposedDisbursementDate === null || periods.length === 0 || cadence === null) {
+    return null;
+  }
+
+  try {
+    return generateRepaymentSchedule({
+      disbursementDate: toBusinessDate(proposedDisbursementDate),
+      periods,
+      cadenceKind: cadence.cadenceKind,
+      intervalDays: cadence.cadenceKind === 'fixed_days' ? cadence.intervalDays : null,
+      monthAnchor: cadence.cadenceKind === 'calendar_month' ? cadence.monthAnchor : null,
+    });
+  } catch (error) {
+    logger.warn('Could not project a repayment schedule.', {
+      reason: error instanceof Error ? error.message : 'unknown',
+    });
+    return null;
   }
 }
