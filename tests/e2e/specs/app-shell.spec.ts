@@ -71,7 +71,13 @@ const OWNER_SCREENS: readonly Screen[] = [
   {
     name: 'pending approval',
     path: `/loans/${fixtures.loans.pending}`,
-    proves: /Approv/i,
+    // Whatever the write suites have since done to this loan, the screen
+    // states where the decision stands. The `.write` projects run before the
+    // read-only ones against the same database, so by the time the phone
+    // opens it the application may already have been approved, returned or
+    // refused — and a smoke test that insisted on the word "approval" was
+    // really asserting the order the projects happen to run in.
+    proves: /Approv|Rejected|Returned|Cancelled/i,
   },
   { name: 'draft loan', path: `/loans/${fixtures.loans.draft}`, proves: /Draft|Submit/i },
   { name: 'payments', path: '/payments', proves: /Payments/ },

@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-18T16:20:03.999Z",
+  "checkedAt": "2026-12-18T22:03:27.556Z",
   "mode": "certification",
   "certified": true,
   "totals": {
@@ -13,8 +13,8 @@
     {
       "group": "ledger integrity",
       "name": "every journal line, debits vs credits",
-      "left": "28820600",
-      "right": "28820600",
+      "left": "28681100",
+      "right": "28681100",
       "leftLabel": "sum(journal_lines.debit)",
       "rightLabel": "sum(journal_lines.credit)",
       "difference": "0",
@@ -58,8 +58,8 @@
     {
       "group": "ledger integrity",
       "name": "the trial balance foots",
-      "left": "28820600",
-      "right": "28820600",
+      "left": "28681100",
+      "right": "28681100",
       "leftLabel": "sum(trial_balance.total_debit)",
       "rightLabel": "sum(trial_balance.total_credit)",
       "difference": "0",
@@ -70,8 +70,8 @@
     {
       "group": "ledger integrity",
       "name": "the trial balance is the journal",
-      "left": "28820600",
-      "right": "28820600",
+      "left": "28681100",
+      "right": "28681100",
       "leftLabel": "sum(trial_balance.total_debit)",
       "rightLabel": "sum(journal_lines.debit)",
       "difference": "0",
@@ -115,8 +115,8 @@
     {
       "group": "accounting equation",
       "name": "assets = liabilities + equity + income - expense",
-      "left": "8542612",
-      "right": "8542612",
+      "left": "8403112",
+      "right": "8403112",
       "leftLabel": "sum(asset balances)",
       "rightLabel": "liabilities + equity + income - expense",
       "difference": "0",
@@ -127,8 +127,8 @@
     {
       "group": "cash",
       "name": "Cash at hand agrees with the GL (BR2601)",
-      "left": "184500",
-      "right": "184500",
+      "left": "45000",
+      "right": "45000",
       "leftLabel": "branch_cash_position.balance where cash_kind = 'cash_at_hand'",
       "rightLabel": "GL cash_at_hand accounts",
       "difference": "0",
@@ -199,8 +199,8 @@
     {
       "group": "cash",
       "name": "total liquidity is the sum of its parts (BR2601)",
-      "left": "3073500",
-      "right": "3073500",
+      "left": "2934000",
+      "right": "2934000",
       "leftLabel": "sum of every branch_cash_position row",
       "rightLabel": "branch_liquidity.total_liquidity",
       "difference": "0",
@@ -211,8 +211,8 @@
     {
       "group": "cash",
       "name": "total liquidity agrees with every cash GL account (BR2601)",
-      "left": "3073500",
-      "right": "3073500",
+      "left": "2934000",
+      "right": "2934000",
       "leftLabel": "branch_liquidity.total_liquidity",
       "rightLabel": "GL accounts with a cash_kind",
       "difference": "0",
@@ -409,8 +409,8 @@
     {
       "group": "arrears and PAR",
       "name": "arrears on the dashboard is the delinquency view",
-      "left": "1001000",
-      "right": "1001000",
+      "left": "1145000",
+      "right": "1145000",
       "leftLabel": "dashboard_portfolio_summary.arrears_total",
       "rightLabel": "sum(loan_delinquency.arrears_amount)",
       "difference": "0",
@@ -548,7 +548,7 @@
       "name": "the business time zone is Africa/Kampala",
       "subjects": null,
       "status": "PASS",
-      "detail": "business_timezone() = Africa/Kampala, session TimeZone = Etc/UTC, business_date() = 2026-12-18",
+      "detail": "business_timezone() = Africa/Kampala, session TimeZone = Etc/UTC, business_date() = 2026-12-19",
       "left": null,
       "right": null,
       "difference": null,

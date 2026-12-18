@@ -218,8 +218,8 @@ export default async function LoanPaymentsPage({
               showFilters={false}
             />
             <p className="text-text-muted text-xs">
-              A reversed payment stays listed, struck through, and no longer counts
-              toward the balance.
+              A reversed payment stays listed, struck through, and no longer counts toward
+              the balance.
             </p>
           </>
         )}

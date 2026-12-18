@@ -341,9 +341,7 @@ describe('guarantors on an application', () => {
     expect(screen.getByText('Search existing clients')).toBeTruthy();
     expect(screen.getByText('Capture a new guarantor')).toBeTruthy();
     expect(
-      screen.getByText(
-        /appears in the guarantor register straight away/i,
-      ),
+      screen.getByText(/appears in the guarantor register straight away/i),
     ).toBeTruthy();
   });
 
