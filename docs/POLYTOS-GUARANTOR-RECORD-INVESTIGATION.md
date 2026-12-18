@@ -217,3 +217,68 @@ journal entry, snapshot or loan figure is touched by either one.
 * **Engine selection was not restructured.** Every active product is `reducing_balance_monthly`;
   only the inactive migrated products record `flat`/`per_loan`, so the preview uses the engine
   the approval uses and displays the loan's own stored method rather than guessing.
+
+---
+
+## 10. The two applications, and who finishes them
+
+Both are still `pending_approval` after the release, and that is correct: the
+release gave the business the lever, and pulling it is a decision with a named
+officer behind it.
+
+### `LN260050` — one merge, two clicks
+
+The pair is on `/guarantors/duplicates` now. Asked directly after the migrations
+landed, the matcher ranks it at **1.00 name similarity**, and every refusal the
+merge could raise has been checked against the live rows:
+
+| Check | Live answer |
+|---|---|
+| Different identification numbers | No — one record holds a number, the other holds none |
+| Both behind the same application | No — one stands behind `LN260050`, the other behind nothing |
+| Survivor archived or already merged | No — both live |
+| Registered by the officer who would merge | The duplicate was registered at the counter, so a Manager or the Owner may |
+
+So: open `/guarantors/duplicates`, keep the record that carries the
+identification, the photograph and the borrower's association, merge the other
+into it, and say what establishes they are one person. The loan's signed
+undertaking moves with the guarantor, the identification arrives with the
+survivor, and `guarantor_incomplete` clears without the loan being touched at
+all.
+
+**Why this session did not do it.** `merge_guarantor_records` requires
+`public.current_profile_id()`, and refuses a session that resolves to no named
+person — asked on production after the release, this one answers
+`current_profile_id() is null` and `user_has_permission('guarantors:merge')` is
+false. The only way around that would be to set a real officer's session
+subject and merge as them, which would put that officer's name on a decision
+they did not take, in the merge register and in the audit trail. The refusal is
+the control working. It is not a defect to route around.
+
+### `LN260001` — a guarantor who is already on the register
+
+The borrower has a complete registered guarantor on their own register who was
+never attached to the application. Attaching a guarantor is a draft-only act
+(`loan_guarantors_check_eligibility`), so a Manager returns the application to
+draft, chooses her from the borrower's register on the application screen, and
+takes her undertaking with her present. Nothing is invented and nobody is
+re-registered: the person, her identification and her association are all
+already on record.
+
+The undertaking is a signature. It is taken from the guarantor, in front of
+staff — not by this session, and not by anybody on her behalf.
+
+---
+
+## 11. The release, as it was carried out
+
+| Step | Outcome |
+|---|---|
+| `typecheck`, `lint`, `format:check`, unit and integration (3,485), build | pass |
+| Database suites, 24 projects, real PostgreSQL 17 | pass (`guarantor-merge.test.ts`: 20) |
+| Browser end-to-end, every project, real roles and real Auth | pass (`guarantor-identification.write.spec.ts`: 6) |
+| `audit:money`, `audit:gate`, `check:security`, `certify:financial` | pass (47 identities: 45 pass, 2 explained, 0 fail) |
+| Production preflight P1–P9, read-only | pass: 280 applied, 2 pending, 0 unbalanced entries, debits = credits = 20,156,874 |
+| Merge to `main` | `935f5f7`, fast-forward |
+| Migrations applied | 282 applied, none pending |
+| Production after the release | 49 clients, 50 loans, 130 payments, debits = credits = 20,156,874 — every figure as the preflight found it |
