@@ -904,7 +904,16 @@ test.describe('supporting documents on a loan application', () => {
       )
       .toBe(1);
 
-    await expect(page.getByText(description)).toBeVisible();
+    // 30 seconds, like every other wait in this file, rather than the default
+    // ten. The list is re-rendered by the server from `revalidatePath`, and
+    // the action's response streams: the document can be in the database and
+    // in the object store while the part of the response that paints it is
+    // still open — which the step above has already waited up to 25 seconds
+    // for. On a loaded runner the remainder of the default ten was not enough
+    // and this assertion failed with the row present and the bytes stored,
+    // twice, while the same commit passed on a quieter one. The assertion is
+    // unchanged; only the patience is.
+    await expect(page.getByText(description)).toBeVisible({ timeout: 30_000 });
 
     const after = await storedUnder(`loans/${loanId}/`);
     expect(after.length).toBe(before.length + 1);
