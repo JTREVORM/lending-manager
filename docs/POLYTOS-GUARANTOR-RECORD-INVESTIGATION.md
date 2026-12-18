@@ -222,6 +222,9 @@ journal entry, snapshot or loan figure is touched by either one.
 
 ## 10. The two applications, and who finishes them
 
+The step-by-step note for the officer who does this is
+`POLYTOS-TWO-APPLICATIONS-TO-FINISH.md`, beside this file.
+
 Both are still `pending_approval` after the release, and that is correct: the
 release gave the business the lever, and pulling it is a decision with a named
 officer behind it.
