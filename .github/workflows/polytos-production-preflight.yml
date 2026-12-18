@@ -90,8 +90,14 @@ env:
   # 20261218000100, both new functions present, five guarantors unchanged. The
   # `before` case below is kept so a run can still be read against the state
   # this release started from.
+  #
+  # Moved to 280/2 for the guarantor identification and merge release. 280 is
+  # what production reported on 18 December after 20261218000100 was applied.
+  # The two pending are
+  # 20261218000200_a_guarantors_identification_can_be_recorded and
+  # 20261218000300_two_records_one_guarantor.
   EXPECTED_BASELINE: '280'
-  EXPECTED_PENDING: '0'
+  EXPECTED_PENDING: '2'
 
 jobs:
   preflight:
