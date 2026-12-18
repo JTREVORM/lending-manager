@@ -881,6 +881,38 @@ export async function submitGuarantorRegistration(page: Page): Promise<void> {
 }
 
 /**
+ * Press "Add this guarantor" on a loan application's capture form, and answer
+ * the duplicate question if it is asked.
+ *
+ * ADR-076. The capture form is the second route into `public.guarantors`, so
+ * it asks the same question as the registration screen — and the fixtures hit
+ * it for the same reason as `submitGuarantorRegistration`: several specs
+ * capture `Ssentongo Backer <stamp>` and `Ssentongo Counter <stamp>` against
+ * one database, and two stamps of one fixed prefix are far past the 0.45
+ * threshold. On a fresh seed as much as on a kept one, because it is the
+ * specs in a single run that collide, not the runs.
+ *
+ * The specs answer it the way the officer does. A spec that is *about* the
+ * question asserts on it directly and does not use this.
+ */
+export async function submitExternalGuarantorCapture(page: Page): Promise<void> {
+  await page.getByRole('button', { name: /add this guarantor/i }).click();
+
+  const confirm = page.getByLabel(/different person/i);
+
+  // `waitFor`, not `isVisible`: see `submitClientRegistration` above.
+  const asked = await confirm
+    .waitFor({ state: 'visible', timeout: 5_000 })
+    .then(() => true)
+    .catch(() => false);
+
+  if (asked) {
+    await confirm.check();
+    await page.getByRole('button', { name: /add this guarantor/i }).click();
+  }
+}
+
+/**
  * Put the borrower's registered guarantors on a draft loan.
  *
  * F5 (`20261213000200`). A submission is refused unless the application

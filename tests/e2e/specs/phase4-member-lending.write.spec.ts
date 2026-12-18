@@ -9,6 +9,7 @@ import {
   queryHarnessOne,
   stateFile,
   test,
+  submitExternalGuarantorCapture,
 } from './fixtures';
 
 /**
@@ -131,7 +132,7 @@ async function captureGuarantor(page: Page, applicationHref: string): Promise<vo
     .fill(`CM${String(Date.now()).slice(-8)}MNOP`.slice(0, 14));
   await page.getByLabel(/Relationship to the borrower/).fill('Fellow member');
 
-  await page.getByRole('button', { name: /add this guarantor/i }).click();
+  await submitExternalGuarantorCapture(page);
   await expect(page.getByText(/added to this application/i).first()).toBeVisible({
     timeout: 30_000,
   });
