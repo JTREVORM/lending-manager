@@ -10,13 +10,13 @@ Treasurer cannot, and should not be asked to.
 **How long:** about five minutes for the first, and one visit from a guarantor
 for the second.
 
-> **Before you start.** The two screens this note uses — the identification
-> field on a guarantor's record, and **Guarantors → Possible Duplicates** — only
-> appear once the application has been deployed again. The database is ready
-> now; the hosted site has not been redeploying since November (see
-> `POLYTOS-GUARANTOR-RECORD-INVESTIGATION.md` §12). If you cannot see "Possible
-> Duplicates" in the Guarantors section of the menu, the deployment is what is
-> missing, not your permissions.
+> **Before you start.** Both screens this note uses — the identification field
+> on a guarantor's record, and **Guarantors → Possible Duplicates** — are
+> deployed: Vercel reported the release live at 17:14 UTC on 18 December. Open
+> the site the way you normally do. If you cannot see "Possible Duplicates" in
+> the Guarantors section of the menu, sign out and in again first; if it is
+> still missing, your role may not hold the capability — it is the Manager's
+> and the Owner's — and the Owner can check that on the Users screen.
 
 ---
 

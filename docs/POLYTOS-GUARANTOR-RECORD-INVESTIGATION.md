@@ -288,33 +288,47 @@ staff — not by this session, and not by anybody on her behalf.
 
 ---
 
-## 12. The hosted deployment, which this release did not break
+## 12. The hosted deployment: the release is deployed, the old alias is not
 
-The release was merged to `main` and the migrations applied. The hosted
-application was then checked, and it is **not serving**:
+The release was merged to `main`, the migrations applied, and **the application
+was deployed**. Two Vercel projects build this repository, and both reported
+the release commit `935f5f7` deployed on 18 December at 17:14 UTC, as commit
+statuses on the commit itself:
+
+| Project | Status on `935f5f7` |
+|---|---|
+| `polytos / lending-manager` (`prj_wSqbiBlLbuZQNq8wGtKI7ubAkki2`) | Deployment has completed |
+| `mwesigwatrevorjoseph-9675s-projects / polytos` | Deployment has completed |
+
+The two doc commits after it deployed the same way, at 17:22 and 17:27.
+
+### What is actually broken: the address this repository checks
 
 ```
 GET https://lending-manager-ten.vercel.app/login
 HTTP/2 404 · server: Vercel · x-vercel-error: DEPLOYMENT_NOT_FOUND
 ```
 
-The request reaches Vercel and Vercel answers that no deployment is attached to
-that alias. This predates the release by six weeks and has nothing to do with
-it:
+That alias belonged to a **different project**. The configuration recorded in
+`POLYTOS-CONNECTIVITY-REMEDIATION.md` names `prj_1qpwIN5eEEDrsmcJzWJ9Cq5owwal`
+under team `team_eFoHugEYsyJpUwYM5SwAmrHp`; the project deploying this
+repository now is `prj_wSqbiBlLbuZQNq8wGtKI7ubAkki2` under the `polytos` team,
+and its preview deployments are served at
+`lending-manager-git-<branch>-polytos.vercel.app`. The old alias points at
+nothing, which is exactly what Vercel is saying.
 
-* the last **Production** deployment GitHub recorded for this repository is
-  `64ea09c`, on **4 November 2026**;
-* the last deployment of any kind, Preview included, is **13 November 2026**;
-* nothing has deployed since, through several releases that merged to `main`.
+So `scripts/certify-production-readonly.mjs` has been probing a dead address,
+and every "Public GET probe failed" it reports is that, not an outage. **The
+origin in that script has to be replaced with the project's current production
+domain**, which has to come from the Vercel dashboard — a cloud session holds
+no Vercel credential and must not go guessing at hostnames.
 
-So the repository has not been deploying for some time, and the alias the
-certification script probes now points at nothing. Fixing that needs the Vercel
-project itself — reconnecting the Git integration, or promoting a deployment —
-which is outside what a cloud session holds. **The database is current and the
-books are intact either way:** the release's substance is in the schema, and
-§11 records it applied and reconciled.
+### A correction, recorded rather than quietly fixed
 
-Until the deployment is restored, staff are working against whatever build is
-live for them, and the two screens this release adds — the guarantor
-identification field and `/guarantors/duplicates` — will appear only once the
-application is deployed again.
+An earlier revision of this section concluded that the repository had not
+deployed since November. That was read off GitHub's Deployments API, whose last
+entry for this repository is 13 November — and the reason there are no newer
+entries is that this Vercel integration reports through **commit statuses**
+instead, which is where the evidence above comes from. The deployments were
+there the whole time; the place being looked at was wrong, the same way the
+address being probed was wrong.
