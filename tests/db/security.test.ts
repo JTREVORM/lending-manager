@@ -1712,9 +1712,17 @@ describeDb('privileged functions', () => {
       'ensure_branch_transit_account',
       'ensure_penalty_applied',
       'finalise_meeting_minutes',
+      // The guarantor counterpart of find_possible_duplicate_clients, added
+      // after the 17 December duplicate. DEFINER for one reason: it reads
+      // `guarantor_identities` so that a Secretary/Treasurer, who may not see a
+      // National Identification Number, is still warned off registering its
+      // owner a second time. It returns the record and never the number, and
+      // both functions answer nothing without `guarantors:view`.
       'find_possible_duplicate_clients',
+      'find_possible_duplicate_guarantors',
       'generate_loan_schedule',
       'guarantor_consent_terms_guard',
+      'guarantor_duplicate_candidates',
       'guarantors_guard_privileged_columns',
       'guarantors_stamp_provenance',
       // The cutover's one write function: one source row, one loan, one
@@ -2505,7 +2513,9 @@ describeDb('privileged functions', () => {
       'ensure_branch_cash_account',
       'finalise_meeting_minutes',
       'find_possible_duplicate_clients',
+      'find_possible_duplicate_guarantors',
       'guarantor_candidates',
+      'guarantor_duplicate_candidates',
       // Phase 6. SECURITY INVOKER, so a session reading a balance sees only
       // what Row Level Security allows it to.
       // Phase 11. One account's balance, for the finance screens. A read

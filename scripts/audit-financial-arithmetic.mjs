@@ -405,6 +405,69 @@ const ACKNOWLEDGED = [
     snippet: 'when shares_phone then 0.9::real',
     reason: 'the same, for a shared telephone number.',
   },
+
+  // --- The same question asked about guarantors, migration 20261218000100.
+  //
+  // Seven lines, and every one of them is the guarantor counterpart of a line
+  // already acknowledged against 20261213000600 above: the same two functions,
+  // the same ranking, the same trigram score. The register keys on the file
+  // path, so the guarantor file needs its own entries and cannot inherit them.
+  //
+  // The casts are `::numeric` where F6's are `::real` because
+  // `tests/integration/migrations.test.ts` refuses a floating-point type
+  // anywhere in a migration — a rule written so that money can never be stored
+  // in one. Nothing here is money. A similarity score is a number between zero
+  // and one that decides which possible duplicate the counter is shown first;
+  // no amount is computed, stored, compared or quoted anywhere in the file,
+  // which reads `guarantors` and `guarantor_identities` and writes nothing.
+  {
+    path: 'supabase/migrations/20261218000100_guarantor_registration_asks_first.sql',
+    snippet: "case when a.name = '' then 0::numeric",
+    reason:
+      'an empty name scores zero rather than comparing it against every ' +
+      'record in the register. A score, not an amount.',
+  },
+  {
+    path: 'supabase/migrations/20261218000100_guarantor_registration_asks_first.sql',
+    snippet: 'else extensions.similarity(pg_catalog.lower(g.full_name), a.name)::numeric',
+    reason:
+      'the trigram similarity between the name being registered and a name ' +
+      'already on record, flagged at 0.45. A score, not an amount.',
+  },
+  {
+    path: 'supabase/migrations/20261218000100_guarantor_registration_asks_first.sql',
+    snippet: 'case when nin_match then 1.0::numeric',
+    reason:
+      'a shared National Identification Number ranks above every trigram ' +
+      'score, so the counter sees the certain match first. A rank, not an ' +
+      'amount.',
+  },
+  {
+    path: 'supabase/migrations/20261218000100_guarantor_registration_asks_first.sql',
+    snippet: 'when phone_match then 0.9::numeric',
+    reason:
+      'a shared telephone number ranks just below a shared NIN, because a ' +
+      'household shares a handset. A rank, not an amount.',
+  },
+  {
+    path: 'supabase/migrations/20261218000100_guarantor_registration_asks_first.sql',
+    snippet: ')::numeric as name_similarity',
+    reason:
+      'the same trigram similarity, between the two names of a pair, in the ' +
+      'register-wide worklist rather than a match against one asked-for ' +
+      'person.',
+  },
+  {
+    path: 'supabase/migrations/20261218000100_guarantor_registration_asks_first.sql',
+    snippet: 'case when shares_nin then 1.0::numeric',
+    reason:
+      'the same ranking, in that register-wide worklist. A rank, not an ' + 'amount.',
+  },
+  {
+    path: 'supabase/migrations/20261218000100_guarantor_registration_asks_first.sql',
+    snippet: 'when shares_phone then 0.9::numeric',
+    reason: 'the same, for a shared telephone number.',
+  },
 ];
 
 const findings = [];

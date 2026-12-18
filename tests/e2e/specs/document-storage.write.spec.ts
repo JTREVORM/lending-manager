@@ -12,6 +12,7 @@ import {
   stateFile,
   test,
   submitClientRegistration,
+  submitGuarantorRegistration,
 } from './fixtures';
 
 /**
@@ -569,6 +570,275 @@ test.describe('an authorized officer files a client document', () => {
 });
 
 // ===========================================================================
+// 1b. A guarantor's photograph — the 17 December failure, walked
+//
+// A Secretary/Treasurer registered a guarantor with a photograph attached and
+// was told "… is registered, but: That file could not be saved. Please try
+// again." Fifty-one minutes later the same person was registered again.
+//
+// Three things had to be true for that to happen, and none of them is a
+// storage fault: the form offered a file input to a role that holds
+// `guarantors:create` and not `guarantors:documents`; there was no way to
+// attach a photograph to a guarantor who already existed, so "try again" could
+// only mean "submit the form again"; and nothing asked whether that person was
+// already on record.
+//
+// Only a browser against a real object store can show that all three are
+// closed, which is why this sits here rather than in the database suite. The
+// capability boundary itself is asserted at both database layers in
+// tests/db/guarantor-duplicate-registration.test.ts.
+// ===========================================================================
+
+/** A stamp of letters: a person's name may hold no digits. */
+const GUARANTOR_STAMP = String(Date.now())
+  .slice(-6)
+  .split('')
+  .map((digit) => 'abcdefghij'[Number(digit)] ?? 'x')
+  .join('');
+
+/** Four digits, so the number is unique to this run and nine digits long. */
+const GUARANTOR_PHONE_SUFFIX = String(Date.now()).slice(-4);
+
+const COUNTER_GUARANTOR = `Ssekandi Photostamp ${GUARANTOR_STAMP}`;
+
+/** The guarantor the counter registers, for the Manager block to finish. */
+let counterGuarantorId = '';
+
+async function guarantorIdByName(name: string): Promise<string> {
+  const row = await queryHarnessOne<{ id: string }>(
+    `select id::text as id from public.guarantors where full_name = $1`,
+    [name],
+  );
+  return row.id;
+}
+
+async function guarantorPhotoPath(guarantorId: string): Promise<string | null> {
+  const row = await queryHarnessOne<{ photo_path: string | null }>(
+    `select photo_path from public.guarantors where id = $1`,
+    [guarantorId],
+  );
+  return row.photo_path;
+}
+
+test.describe('the counter registers a guarantor it may not photograph', () => {
+  test.use({ storageState: stateFile('secretary') });
+
+  test('is offered no photograph field at all', async ({ page }) => {
+    await page.goto('/guarantors/new');
+    await expectNoErrorBoundary(page);
+
+    // Absent, not disabled and not hidden. A field that cannot be used is a
+    // field that must not be offered: the storage policy refuses the object
+    // and the `photo_path` column guard refuses the row, so anything submitted
+    // here could only ever produce the message that started this.
+    await expect(page.getByLabel('Photograph')).toHaveCount(0);
+    await expect(page.locator('input[name="photo"]')).toHaveCount(0);
+
+    // The rest of the registration is untouched — this role may still take a
+    // guarantor on, which is the whole point of 20261203000100.
+    await expect(page.getByLabel('Full name')).toBeVisible();
+
+    await evidenceStorage(page, 'counter-guarantor-no-photograph-field');
+  });
+
+  test('registers the guarantor, and is told nothing about a file', async ({ page }) => {
+    await page.goto('/guarantors/new');
+
+    await page.getByLabel('Full name').fill(COUNTER_GUARANTOR);
+    await page.getByLabel('Sex').selectOption('male');
+    await page.getByLabel('Date of birth').fill('1981-04-04');
+    await page.getByLabel(/^Phone number/).fill(`+25677214${GUARANTOR_PHONE_SUFFIX}`);
+    await page.getByLabel('Occupation').fill('Shopkeeper');
+    await page
+      .getByLabel(/location|village|area/i)
+      .first()
+      .fill('Ntinda');
+
+    // Through the shared helper, because an earlier *run* of this file leaves
+    // a namesake behind — the e2e database is not torn down between runs — and
+    // the question this fix introduces would otherwise refuse the very
+    // registration the rest of the section is about.
+    await submitGuarantorRegistration(page);
+
+    await expect
+      .poll(
+        async () => {
+          const rows = await queryHarness<{ count: string }>(
+            `select pg_catalog.count(*)::text as count
+               from public.guarantors where full_name = $1`,
+            [COUNTER_GUARANTOR],
+          );
+          return rows[0]?.count ?? '0';
+        },
+        { timeout: 20_000, message: 'the guarantor was never written' },
+      )
+      .toBe('1');
+
+    // The sentence that sent an operator back to the form.
+    await expect(page.getByText(/could not be saved/i)).toHaveCount(0);
+    await expectNoErrorBoundary(page);
+
+    counterGuarantorId = await guarantorIdByName(COUNTER_GUARANTOR);
+    expect(await guarantorPhotoPath(counterGuarantorId)).toBeNull();
+  });
+
+  test('is asked before registering that person a second time', async ({ page }) => {
+    await page.goto('/guarantors/new');
+
+    // The same details again, which is what "try again" meant on 17 December.
+    await page.getByLabel('Full name').fill(COUNTER_GUARANTOR);
+    await page.getByLabel('Sex').selectOption('male');
+    await page.getByLabel('Date of birth').fill('1981-04-04');
+    // A different number on purpose: the match is on the name, which is what a
+    // re-typed registration repeats even when the operator reaches for another
+    // handset — exactly the pair production collected.
+    await page.getByLabel(/^Phone number/).fill('+256772149999');
+    await page.getByLabel('Occupation').fill('Shopkeeper');
+    await page
+      .getByLabel(/location|village|area/i)
+      .first()
+      .fill('Ntinda');
+
+    await page.getByRole('button', { name: /register guarantor/i }).click();
+
+    await expect(page.getByText(/may be this person/i).first()).toBeVisible({
+      timeout: 20_000,
+    });
+    // Either reason is correct: the name always matches, and the number may
+    // too if this run's stamp happens to land on it. Which of the two is named
+    // is asserted exactly in phase2-secretary-registration.write.spec.ts,
+    // where both numbers are chosen.
+    await expect(
+      page.getByText(/very similar name|same telephone number/i).first(),
+    ).toBeVisible();
+    await expectNoErrorBoundary(page);
+
+    // Refused, and nothing written. A question, not a wall: the tick is there,
+    // and this test does not press it, because the point here is that the
+    // second copy is not made by accident.
+    await expect(page.getByLabel(/different person/i)).toBeVisible();
+
+    const rows = await queryHarness<{ count: string }>(
+      `select pg_catalog.count(*)::text as count
+         from public.guarantors where full_name = $1`,
+      [COUNTER_GUARANTOR],
+    );
+    expect(rows[0]?.count).toBe('1');
+
+    await evidenceStorage(page, 'counter-guarantor-duplicate-questioned');
+  });
+
+  test('sees no photograph panel on the guarantor it registered', async ({ page }) => {
+    await page.goto(`/guarantors/${counterGuarantorId}`);
+    await expectNoErrorBoundary(page);
+
+    await expect(
+      page.getByRole('button', { name: /(upload|replace) photograph/i }),
+    ).toHaveCount(0);
+  });
+});
+
+test.describe('a Manager finishes what the counter could not', () => {
+  test.use({ storageState: stateFile('manager') });
+
+  test('adds the photograph to the record that already exists', async ({ page }) => {
+    expect(
+      counterGuarantorId,
+      'the counter block must have registered a guarantor first',
+    ).not.toBe('');
+
+    await page.goto(`/guarantors/${counterGuarantorId}`);
+    await expectNoErrorBoundary(page);
+
+    const before = await storedUnder(`guarantors/${counterGuarantorId}/photo/`);
+
+    // The control that did not exist. Before this, the only thing in the
+    // application that mentioned a guarantor photograph was the registration
+    // form.
+    await page
+      .getByLabel('Choose file')
+      .setInputFiles(upload('surety.jpg', 'image/jpeg', syntheticJpeg()));
+    await page.getByRole('button', { name: /upload photograph/i }).click();
+
+    await expect(page.getByText(/photograph has been saved/i)).toBeVisible({
+      timeout: 20_000,
+    });
+
+    // The object store, not the screen.
+    const after = await storedUnder(`guarantors/${counterGuarantorId}/photo/`);
+    expect(after.length).toBe(before.length + 1);
+
+    const stored = at(after, after.length - 1, 'the stored guarantor photograph');
+    expect(stored.bucket_id).toBe('guarantor-documents');
+    expect(stored.mimetype).toBe('image/jpeg');
+    expect(Number(stored.size ?? '0')).toBeGreaterThan(0);
+
+    // And the record names it, which is the half that the column guard
+    // refuses to the counter.
+    await expect
+      .poll(async () => guarantorPhotoPath(counterGuarantorId), { timeout: 20_000 })
+      .toBe(stored.name);
+
+    // No second guarantor was created to carry it.
+    const rows = await queryHarness<{ count: string }>(
+      `select pg_catalog.count(*)::text as count
+         from public.guarantors where full_name = $1`,
+      [COUNTER_GUARANTOR],
+    );
+    expect(rows[0]?.count).toBe('1');
+
+    await evidenceStorage(page, 'manager-guarantor-photograph-added');
+  });
+
+  test('shows it back through a signed URL and can replace it', async ({ page }) => {
+    await page.goto(`/guarantors/${counterGuarantorId}`);
+    await expectNoErrorBoundary(page);
+
+    const portrait = page.getByAltText('Guarantor photograph');
+    await expect(portrait).toBeVisible();
+    expect(await portrait.getAttribute('src')).toMatch(/token=|\/object\/sign\//);
+
+    const first = await guarantorPhotoPath(counterGuarantorId);
+
+    await page
+      .getByLabel('Choose file')
+      .setInputFiles(upload('surety-2.jpg', 'image/jpeg', syntheticJpeg()));
+    await page.getByRole('button', { name: /replace photograph/i }).click();
+
+    await expect(page.getByText(/photograph has been saved/i)).toBeVisible({
+      timeout: 20_000,
+    });
+
+    // A new object at a new path, and the previous one still in the store —
+    // the same no-hard-delete position client documents take.
+    await expect
+      .poll(async () => guarantorPhotoPath(counterGuarantorId), { timeout: 20_000 })
+      .not.toBe(first);
+
+    const remaining = await storedUnder(`guarantors/${counterGuarantorId}/photo/`);
+    expect(remaining.some((object) => object.name === first)).toBe(true);
+  });
+
+  test('refuses a file that is not the type it claims to be', async ({ page }) => {
+    await page.goto(`/guarantors/${counterGuarantorId}`);
+
+    const before = await storedUnder(`guarantors/${counterGuarantorId}/photo/`);
+
+    await page
+      .getByLabel('Choose file')
+      .setInputFiles(upload('surety.jpg', 'image/jpeg', executableDisguisedAsJpeg()));
+    await page.getByRole('button', { name: /replace photograph/i }).click();
+
+    await expect(page.getByText(/not the type it claims to be/i)).toBeVisible({
+      timeout: 20_000,
+    });
+
+    const after = await storedUnder(`guarantors/${counterGuarantorId}/photo/`);
+    expect(after.length).toBe(before.length);
+  });
+});
+
+// ===========================================================================
 // 2. The supporting documents filed with a loan application — Phase 4's L-1
 // ===========================================================================
 
@@ -634,7 +904,16 @@ test.describe('supporting documents on a loan application', () => {
       )
       .toBe(1);
 
-    await expect(page.getByText(description)).toBeVisible();
+    // 30 seconds, like every other wait in this file, rather than the default
+    // ten. The list is re-rendered by the server from `revalidatePath`, and
+    // the action's response streams: the document can be in the database and
+    // in the object store while the part of the response that paints it is
+    // still open — which the step above has already waited up to 25 seconds
+    // for. On a loaded runner the remainder of the default ten was not enough
+    // and this assertion failed with the row present and the bytes stored,
+    // twice, while the same commit passed on a quieter one. The assertion is
+    // unchanged; only the patience is.
+    await expect(page.getByText(description)).toBeVisible({ timeout: 30_000 });
 
     const after = await storedUnder(`loans/${loanId}/`);
     expect(after.length).toBe(before.length + 1);

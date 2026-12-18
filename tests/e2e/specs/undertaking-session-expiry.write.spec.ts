@@ -5,6 +5,7 @@ import {
   signIn,
   stateFile,
   test,
+  submitExternalGuarantorCapture,
 } from './fixtures';
 
 /**
@@ -68,7 +69,7 @@ test.describe('an undertaking submitted on a session that has ended', () => {
       .fill(`CF${stamp}00WXYZ`.slice(0, 14));
     await page.getByLabel(/Relationship to the borrower/).fill('Business associate');
 
-    await page.getByRole('button', { name: /add this guarantor/i }).click();
+    await submitExternalGuarantorCapture(page);
     await expect(page.getByText(/added to this application/i).first()).toBeVisible({
       timeout: 20_000,
     });

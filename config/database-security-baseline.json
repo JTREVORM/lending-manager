@@ -576,6 +576,24 @@
         "public_default_acl": false
       }
     },
+    "find_possible_duplicate_guarantors(p_full_name text, p_phone text, p_nin text, p_exclude_guarantor_id uuid)": {
+      "classification": "A",
+      "reason": "Read-only report. Whether the register already holds the guarantor being registered, by National Identification Number, telephone number or a close name \u2014 the guarantor counterpart of find_possible_duplicate_clients, added after a guarantor was registered twice in production on 17 December because the first attempt reported a photograph failure and nothing said the record was already there. Definer for one reason: it reads guarantor_identities so that a Secretary/Treasurer, who holds guarantors:view and not guarantors:view_nin, is still warned off duplicating that number's owner. It returns the guarantor's id, name and telephone number \u2014 what the directory already shows a holder of guarantors:view \u2014 and never a NIN; gated on guarantors:view inside the query, so a borrower session is answered with nothing. Reports only: it refuses no registration and touches no record. Driven as real roles in tests/db/guarantor-duplicate-registration.test.ts.",
+      "surface": {
+        "anon": false,
+        "authenticated": true,
+        "public_default_acl": false
+      }
+    },
+    "guarantor_duplicate_candidates()": {
+      "classification": "A",
+      "reason": "Read-only report. Every pair of live guarantor records the same comparison would flag, listed once \u2014 the worklist for the duplicates already on record, including the pair of 17 December. Definer on the same ground as the registration check and client_duplicate_candidates: it reads guarantor_identities to say whether a pair shares a number, and returns the booleans rather than the numbers. Gated on guarantors:view inside the query. Reports only; the resolution of a pair is a decision nobody automates. Driven as real roles in tests/db/guarantor-duplicate-registration.test.ts.",
+      "surface": {
+        "anon": false,
+        "authenticated": true,
+        "public_default_acl": false
+      }
+    },
     "find_possible_duplicate_clients(p_full_name text, p_phone text, p_nin text, p_exclude_client_id uuid)": {
       "classification": "A",
       "reason": "Read-only report (F6). Whether the register already holds the person being registered, by National Identification Number, telephone number or a close name. Definer because it reads client_identities across clients; gated on clients:view inside the query, so a borrower's own portal login is answered with nothing. It returns client numbers, names and statuses -- what the counter screen already shows a staff member with clients:view -- and never a NIN. Reports only: it refuses no registration and touches no record. Driven as real roles in tests/db/client-merge.test.ts.",

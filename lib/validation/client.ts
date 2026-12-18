@@ -518,6 +518,17 @@ export const detachGuarantorSchema = z.object({
   reason: optionalText('Reason', 300),
 });
 
+/**
+ * Replacing a guarantor's photograph after the fact.
+ *
+ * The file itself is validated by `uploadDocument`, which is the only place
+ * that can read its first bytes; all this asks is that the record named is a
+ * record.
+ */
+export const replaceGuarantorPhotoSchema = z.object({
+  guarantorId: uuidSchema,
+});
+
 export const guarantorSearchSchema = z.object({
   query: z
     .union([z.string().trim().max(120), z.literal('')])

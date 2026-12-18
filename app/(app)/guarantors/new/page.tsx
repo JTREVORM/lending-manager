@@ -75,6 +75,7 @@ export default async function NewGuarantorPage({
 
       <GuarantorForm
         canRecordNin={contextCan(context, 'guarantors:view_nin')}
+        canUploadPhoto={contextCan(context, 'guarantors:documents')}
         attachToClientId={canLink ? attachTo : undefined}
       />
     </div>

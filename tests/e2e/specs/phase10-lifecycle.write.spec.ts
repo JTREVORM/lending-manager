@@ -10,6 +10,7 @@ import {
   test,
   waitForHydration,
   submitClientRegistration,
+  submitExternalGuarantorCapture,
 } from './fixtures';
 
 /**
@@ -136,6 +137,29 @@ const GUARANTOR = {
   district: 'Kampala',
   occupation: 'Teacher',
   employer: 'Luzira Secondary School',
+  relationship: 'Business associate',
+};
+/**
+ * Scenario D's own guarantor, and why she is not Scenario C's.
+ *
+ * D-04 used to capture `GUARANTOR` a second time with another telephone
+ * number — the same person, entered twice, which is precisely the pair
+ * production collected on 17 December and what ADR-076 closes. Guarantor
+ * registration now asks before it does that, so the step sat on the question
+ * and the scenario stopped. Capturing a *different* person keeps the capture
+ * path covered and stops the lifecycle from manufacturing the duplicate it is
+ * meant to prove the system resists. Scenario C's guarantor stays attached to
+ * Scenario C's borrower, where she was registered.
+ */
+const GUARANTOR_D = {
+  name: 'Wasswa Ronald Kigozi',
+  phone: '0772400513',
+  nin: 'CF0772400513AB',
+  dateOfBirth: '1976-02-17',
+  location: 'Kireka',
+  district: 'Wakiso',
+  occupation: 'Carpenter',
+  employer: 'Kireka Joinery Works',
   relationship: 'Business associate',
 };
 const MEMBER = {
@@ -1440,29 +1464,31 @@ test.describe('Scenario D — one ordinary loan, from draft to closed', () => {
       // `loan-application.write.spec.ts`, and Scenario C already proved the
       // standalone guarantor register works.
       //
-      // A different phone number from Scenario C's guarantor, because the
-      // register refuses a duplicate — which is the behaviour wanted.
+      // A different person from Scenario C's guarantor, not the same person
+      // with another telephone number. See GUARANTOR_D.
       await page.getByRole('button', { name: /capture a new guarantor/i }).click();
-      await page.getByLabel('Full name').fill(GUARANTOR.name);
-      await page.getByLabel('Sex').selectOption('female');
-      await page.getByLabel('Date of birth').fill(GUARANTOR.dateOfBirth);
+      await page.getByLabel('Full name').fill(GUARANTOR_D.name);
+      await page.getByLabel('Sex').selectOption('male');
+      await page.getByLabel('Date of birth').fill(GUARANTOR_D.dateOfBirth);
 
       // Approval needs the guarantor's identification. Without a NIN the
       // guarantor is *"missing required information"* and
       // `validate_loan_for_approval` refuses the loan — which D-07's first run
       // demonstrated, and which is correct: a guarantor the business cannot
       // identify is not a guarantor it can enforce against.
-      await page.getByLabel('National Identification Number').fill('CF0772400513AB');
+      await page.getByLabel('National Identification Number').fill(GUARANTOR_D.nin);
       await page
         .getByLabel(/^Phone/)
         .first()
-        .fill('0772400513');
-      await page.getByLabel('Location').fill(GUARANTOR.location);
-      await page.getByLabel('District').fill(GUARANTOR.district);
-      await page.getByLabel('Occupation').fill(GUARANTOR.occupation);
-      await page.getByLabel('Employer or business').fill(GUARANTOR.employer);
-      await page.getByLabel(/Relationship to the borrower/).fill(GUARANTOR.relationship);
-      await page.getByRole('button', { name: /add this guarantor/i }).click();
+        .fill(GUARANTOR_D.phone);
+      await page.getByLabel('Location').fill(GUARANTOR_D.location);
+      await page.getByLabel('District').fill(GUARANTOR_D.district);
+      await page.getByLabel('Occupation').fill(GUARANTOR_D.occupation);
+      await page.getByLabel('Employer or business').fill(GUARANTOR_D.employer);
+      await page
+        .getByLabel(/Relationship to the borrower/)
+        .fill(GUARANTOR_D.relationship);
+      await submitExternalGuarantorCapture(page);
 
       await expect(page.getByText(/added to this application/i).first()).toBeVisible({
         timeout: 20_000,
@@ -1479,7 +1505,7 @@ test.describe('Scenario D — one ordinary loan, from draft to closed', () => {
       // terms nobody accepted would be evidence of something that did not
       // happen, so the refusal is the control working.
       await page.getByRole('checkbox').first().check();
-      await page.getByLabel('Signed as').fill(GUARANTOR.name);
+      await page.getByLabel('Signed as').fill(GUARANTOR_D.name);
       await page.getByLabel('Witness name').fill(SECRETARY.name);
       await page.getByRole('button', { name: /record the undertaking/i }).click();
 
@@ -1981,7 +2007,7 @@ test.describe('Scenario E — the first member', () => {
       await page.getByLabel('Occupation').fill('Shopkeeper');
       await page.getByLabel('Employer or business').fill('Nakawa Market');
       await page.getByLabel(/Relationship to the borrower/).fill('Fellow member');
-      await page.getByRole('button', { name: /add this guarantor/i }).click();
+      await submitExternalGuarantorCapture(page);
       await expect(page.getByText(/added to this application/i).first()).toBeVisible({
         timeout: 20_000,
       });

@@ -3533,3 +3533,84 @@ every run and records the platform's refusal, so the day the plan changes the
 evidence is already there. Rate limiting, the forced change of an
 administrator-issued temporary password, and every other control around
 authentication are unchanged.
+
+---
+
+## ADR-076 — A control is offered only where the capability reaches, and every upload has a retry
+
+**Decision.** The guarantor registration form renders its photograph field only
+for a caller holding `guarantors:documents`; a photograph can be added to a
+guarantor who already exists, from that guarantor's own page; and a
+registration that matches somebody already on record is questioned before it is
+written, by the mechanism F6 already built for clients.
+
+**What happened.** On 17 December a Secretary/Treasurer registered a guarantor
+with a photograph attached and was answered:
+
+> … is registered, but: That file could not be saved. Please try again.
+
+Fifty-one minutes later the same person was registered a second time, under a
+second telephone number. Both records are still in the register.
+
+Nothing was wrong with storage. The bucket is configured, private and
+accepting: client documents were uploaded successfully on the same day, before
+and after. `guarantors:documents` is a Manager capability, held by Manager and
+Owner, withheld from the counter in `20261003000100` and withheld again,
+explicitly and in writing, by `20261203000100` when that role gained
+`guarantors:create`. The storage policy `guarantor_documents_insert` and the
+`photo_path` branch of `guarantors_guard_privileged_columns` both enforce it.
+Both did exactly what they were written to do. Confirmed against production by
+running the insert as that operator's own identity: `42501`, row-level
+security.
+
+So there were three defects, none of them in the database:
+
+1. **The form offered a control the caller could not use.** The photograph
+   section was gated on `!editing` and on nothing else, so every holder of
+   `guarantors:create` was shown a file input, and for the counter it could
+   only ever end in that message.
+2. **There was no retry.** The only place in the entire application that
+   mentioned a guarantor photograph was the registration form. The edit form
+   rendered no file input; the guarantor's page offered no upload. "Please try
+   again" could therefore only mean "submit the registration form again".
+3. **Registration asked nothing.** Client registration has asked since
+   `20261213000600`, which exists because the client register had collected two
+   duplicate pairs for exactly this reason — a registration that could not be
+   completed on the existing file, and a second one made instead. Guarantor
+   registration was the one counter flow that never asked.
+
+**Alternatives.**
+
+| Option | Why not |
+| --- | --- |
+| Grant the Secretary/Treasurer `guarantors:documents` | The one change that makes the message go away and the only one that gives something away. `20261203000100` widened five capabilities and listed, line by line, the ones it was deliberately not widening; `guarantors:documents` and `guarantors:view_nin` are on that list. A photograph of a person who has stood surety is their data, and who may file it is a decision this release has no standing to reverse. The migration asserts the grant is still absent, so a later release cannot make it quietly. |
+| Keep the field and improve the message | The record would still be written without the photograph the operator was told to supply, the operator would still have no way to supply it, and "try again" would still be a lie. A better sentence about a control that cannot work is worse than no control. |
+| Disable the field, or hide it with CSS, for a caller who lacks the capability | A disabled input is still in the form, and a stale page is still a form. The field is absent, and the server action refuses a photograph from a caller without the capability by naming it as a permission matter rather than attempting an upload the database will refuse and reporting it as a storage failure. |
+| Make the retry an edit-form field | The edit form is reached from a button marked Edit, which is where somebody goes to correct a typed detail. After being told a photograph did not save, people look at the record. The panel is on the guarantor's page, next to the photograph it concerns, and it is rendered only where the capability reaches — so what is on screen and what the database will accept are the same thing. |
+| A unique index on the guarantor's name and telephone number | A wall, and the wrong one. Two brothers of the same name sharing one handset is ordinary in this market; `clients` records the same position by deliberately not making a telephone number unique. The second of two namesakes would be refused with no way past, which is how a counter ends up inventing a number. |
+| Detect duplicates in the application, by an exact name match | Cheaper, and blind to the pair it was written for: the two production records differ in telephone number and would both have passed any check the counter could not see the first record through. `find_possible_duplicate_guarantors()` is the clients' function with the table changed — same 0.45 trigram threshold, same NIN/phone/name ranking — so there is one calibration to reason about rather than two. |
+| Report the NIN match only to callers who may read a NIN | It would withhold the warning from precisely the role that produced the incident. The function is `security definer` so that a Secretary/Treasurer is told *that* a guarantor already holds the number they typed, and it returns the record rather than the number. Asserted both ways in `tests/db/guarantor-duplicate-registration.test.ts`. |
+
+**Consequences.** A Secretary/Treasurer registers guarantors exactly as before
+and is no longer shown a photograph field. A Manager or Owner is shown it, and
+can also add or replace a photograph afterwards from the guarantor's page —
+upload first, repoint the row second, previous object retained, which is the
+order and the no-hard-delete position `replaceClientDocumentAction` already
+takes. A registration matching somebody on record is refused once, naming the
+records and the reason, with a tick to say these are different people; the
+second submission goes through with or without the tick's agreement being
+anybody else's business, exactly as the client form behaves.
+
+**No existing record is touched.** The migration creates two read-only
+functions and nothing else: no row is read, written, archived or merged, and
+the pair already in the register stays as it is.
+`guarantor_duplicate_candidates()` is what names that pair, so somebody with
+the standing to decide can decide; resolving it is not this release's to
+automate, and guarantors have no merge path of the kind `merge_client_records`
+gives borrowers.
+
+**What this does not fix.** A guarantor registered twice still has to be
+reconciled by hand, and the worklist function is a list rather than a remedy.
+`client_guarantors` and the `loan_guarantors` snapshots both name a guarantor
+by id, so joining two guarantor records is a larger piece of work than joining
+two client records was, and it is not attempted here.

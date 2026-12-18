@@ -10,6 +10,7 @@ import {
   stateFile,
   test,
   submitClientRegistration,
+  submitGuarantorRegistration,
 } from './fixtures';
 
 /**
@@ -136,7 +137,7 @@ async function registerGuarantorOnProfile(page: Page, clientId: string): Promise
   // guarantor is a wife to one client and a business partner to another.
   await page.getByLabel(/Relationship to the client/).fill('Wife');
 
-  await page.getByRole('button', { name: /register guarantor/i }).click();
+  await submitGuarantorRegistration(page);
 
   await expect(page.getByText(`${name} is registered as a guarantor`)).toBeVisible({
     timeout: 20_000,

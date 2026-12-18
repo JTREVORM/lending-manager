@@ -11,6 +11,7 @@ import {
   stateFile,
   test,
   submitClientRegistration,
+  submitExternalGuarantorCapture,
 } from './fixtures';
 
 /**
@@ -351,7 +352,7 @@ async function captureGuarantor(
     .fill(`CF${String(Date.now()).slice(-8)}ABCD`.slice(0, 14));
   await page.getByLabel(/Relationship to the borrower/).fill('Neighbour');
 
-  await page.getByRole('button', { name: /add this guarantor/i }).click();
+  await submitExternalGuarantorCapture(page);
   await expect(page.getByText(/added to this application/i).first()).toBeVisible({
     timeout: 30_000,
   });
@@ -631,7 +632,7 @@ test.describe('the counter prepares an ordinary loan', () => {
       .fill(`CF${String(Date.now()).slice(-8)}WXYZ`.slice(0, 14));
     await page.getByLabel(/Relationship to the borrower/).fill('Business associate');
 
-    await page.getByRole('button', { name: /add this guarantor/i }).click();
+    await submitExternalGuarantorCapture(page);
     await expect(page.getByText(/added to this application/i).first()).toBeVisible({
       timeout: 30_000,
     });

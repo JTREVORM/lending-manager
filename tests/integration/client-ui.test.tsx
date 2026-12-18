@@ -7,6 +7,8 @@ import { OnlineAccountPanel } from '@/components/clients/online-account-panel';
 import { ClientRemarks } from '@/components/clients/client-remarks';
 import { ClientStatusBadge } from '@/components/clients/client-status-badge';
 import { GuarantorDirectory } from '@/components/guarantors/guarantor-directory';
+import { GuarantorForm } from '@/components/guarantors/guarantor-form';
+import { GuarantorPhotoPanel } from '@/components/guarantors/guarantor-photo-panel';
 import { CLIENT_STATUSES } from '@/lib/domain/client';
 import type { ClientDetail, ClientPage } from '@/lib/data/clients';
 import type { ClientRemark } from '@/lib/data/clients';
@@ -70,6 +72,7 @@ vi.mock('@/lib/guarantors/actions', () => ({
   updateGuarantorAction: vi.fn(),
   linkGuarantorAction: vi.fn(),
   detachGuarantorAction: vi.fn(),
+  replaceGuarantorPhotoAction: vi.fn(),
 }));
 
 const CLIENT_PAGE: ClientPage = {
@@ -832,6 +835,130 @@ describe('the guarantor directory', () => {
     );
 
     expect(screen.getByText(/registered from a client/)).toBeTruthy();
+  });
+});
+
+/**
+ * The registration screen, and the one control that broke production.
+ *
+ * On 17 December the counter was offered a photograph field it had no
+ * capability to use: the storage policy refused the object, the record was
+ * written without it, and the screen said "… is registered, but: That file
+ * could not be saved. Please try again." The operator tried again, and the
+ * register gained a second copy of the same person. The field is the defect,
+ * so the field is what is asserted here.
+ */
+describe('the guarantor registration form', () => {
+  it('offers no photograph field to somebody who may not upload one', () => {
+    render(<GuarantorForm canRecordNin={false} canUploadPhoto={false} />);
+
+    // Not merely hidden: absent, so nothing is submitted and no message about
+    // a file is ever produced.
+    expect(screen.queryByLabelText('Photograph')).toBeNull();
+    expect(document.querySelector('input[name="photo"]')).toBeNull();
+    expect(screen.queryByText(/Up to 5 MB/)).toBeNull();
+  });
+
+  it('offers it to somebody who may', () => {
+    render(<GuarantorForm canRecordNin={false} canUploadPhoto />);
+
+    expect(screen.getByLabelText('Photograph')).toBeTruthy();
+    expect(document.querySelector('input[name="photo"]')).toBeTruthy();
+  });
+
+  it('defaults to withholding it, so a caller that forgets the prop is safe', () => {
+    render(<GuarantorForm canRecordNin={false} />);
+
+    expect(document.querySelector('input[name="photo"]')).toBeNull();
+  });
+
+  it('withholds the identification field on the same principle', () => {
+    render(<GuarantorForm canRecordNin={false} canUploadPhoto />);
+
+    expect(screen.queryByLabelText(/National Identification Number/)).toBeNull();
+  });
+
+  it('still collects everything a registration needs without either', () => {
+    render(<GuarantorForm canRecordNin={false} canUploadPhoto={false} />);
+
+    // A guarantor registered without a photograph is a complete record. If
+    // this ever stops being true, the message the counter saw becomes correct
+    // and the fix becomes wrong.
+    for (const label of [
+      'Full name',
+      'Sex',
+      'Date of birth',
+      'Phone number',
+      'Occupation',
+      'Location',
+    ]) {
+      expect(screen.getByLabelText(new RegExp(`^${label}`)), label).toBeTruthy();
+    }
+  });
+});
+
+/**
+ * The retry path, which is the half of the failure nobody could work around:
+ * there was no control anywhere that attached a photograph to a guarantor who
+ * already existed.
+ */
+describe('the guarantor photograph panel', () => {
+  const GUARANTOR_ID = 'dddddddd-4444-4444-8444-444444444444';
+
+  it('offers an upload against the existing record', () => {
+    render(
+      <GuarantorPhotoPanel
+        guarantorId={GUARANTOR_ID}
+        guarantorName="Okello John"
+        hasPhoto={false}
+      />,
+    );
+
+    expect(screen.getByLabelText('Choose file')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /upload photograph/i })).toBeTruthy();
+
+    // The record is named in the submission, so the upload lands on the
+    // guarantor who already exists rather than making a new one.
+    const hidden = document.querySelector('input[name="guarantorId"]');
+    expect(hidden?.getAttribute('value')).toBe(GUARANTOR_ID);
+  });
+
+  it('says a record without a photograph is not a failed one', () => {
+    render(
+      <GuarantorPhotoPanel
+        guarantorId={GUARANTOR_ID}
+        guarantorName="Okello John"
+        hasPhoto={false}
+      />,
+    );
+
+    expect(screen.getByText(/complete record, not a failed one/)).toBeTruthy();
+  });
+
+  it('offers a replacement when one is already on file', () => {
+    render(
+      <GuarantorPhotoPanel
+        guarantorId={GUARANTOR_ID}
+        guarantorName="Okello John"
+        hasPhoto
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: /replace photograph/i })).toBeTruthy();
+    expect(screen.getByText(/retained for audit purposes/)).toBeTruthy();
+  });
+
+  it('renders a guarantor name as text', () => {
+    const { container } = render(
+      <GuarantorPhotoPanel
+        guarantorId={GUARANTOR_ID}
+        guarantorName={'<img src=x onerror="alert(1)">'}
+        hasPhoto={false}
+      />,
+    );
+
+    expect(container.querySelector('img')).toBeNull();
+    expect(container.textContent).toContain('<img src=x onerror="alert(1)">');
   });
 });
 

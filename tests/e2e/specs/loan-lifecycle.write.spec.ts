@@ -9,6 +9,7 @@ import {
   stateFile,
   test,
   submitClientRegistration,
+  submitExternalGuarantorCapture,
 } from './fixtures';
 
 /**
@@ -106,7 +107,7 @@ async function captureGuarantor(page: Page, loanUrl: string): Promise<string> {
 
   await page.getByLabel(/Relationship to the borrower/).fill('Business associate');
 
-  await page.getByRole('button', { name: /add this guarantor/i }).click();
+  await submitExternalGuarantorCapture(page);
 
   await expect(page.getByText(/added to this application/i).first()).toBeVisible({
     timeout: 20_000,
