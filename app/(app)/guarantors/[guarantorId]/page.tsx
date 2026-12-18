@@ -5,6 +5,7 @@ import { notFound } from 'next/navigation';
 
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { GuarantorPhotoPanel } from '@/components/guarantors/guarantor-photo-panel';
 import { ROUTES } from '@/config/app';
 import { contextCan } from '@/lib/auth/context';
 import { guardPermission } from '@/lib/auth/guard';
@@ -31,6 +32,12 @@ export const metadata = { title: 'Guarantor' };
  * The client list is the point of this page: it answers "how much is this
  * person already on the hook for", which is invisible if the same individual
  * has been entered three times under three client records.
+ *
+ * The photograph panel is the retry path for an upload that failed during
+ * registration, and it is here rather than on the edit form because this is
+ * where somebody looks after being told a photograph could not be saved. It is
+ * rendered only for a holder of `guarantors:documents`, which is the capability
+ * the storage policy and the `photo_path` column guard both enforce.
  *
  * No loan-related exposure is shown, because loans do not exist yet. When they
  * do, Phase 4 must snapshot the guarantor details it relied on rather than
@@ -142,6 +149,20 @@ export default async function GuarantorDetailPage({
           </div>
         </Card>
       </section>
+
+      {contextCan(context, 'guarantors:documents') ? (
+        <section aria-labelledby="guarantor-photograph" className="min-w-0 space-y-3">
+          <h2 id="guarantor-photograph" className="text-text text-lg font-semibold">
+            Photograph
+          </h2>
+
+          <GuarantorPhotoPanel
+            guarantorId={guarantor.id}
+            guarantorName={guarantor.fullName}
+            hasPhoto={guarantor.photoPath !== null}
+          />
+        </section>
+      ) : null}
 
       <section aria-labelledby="guarantor-clients" className="min-w-0 space-y-3">
         <h2 id="guarantor-clients" className="text-text text-lg font-semibold">

@@ -8,6 +8,7 @@ import {
   stateFile,
   test,
   submitClientRegistration,
+  submitGuarantorRegistration,
 } from './fixtures';
 import { evidence } from './evidence';
 
@@ -265,6 +266,17 @@ test.describe('P2-03 — registering a guarantor', () => {
     await page.waitForURL(/\/guarantors\/new/, { timeout: 20_000 });
     await expectNoErrorBoundary(page);
 
+    // No photograph field, because this role holds `guarantors:create` and not
+    // `guarantors:documents`. It was offered one until 18 December, and on
+    // 17 December production collected the consequence: the storage policy
+    // refused the object, the record was written without it, and the screen
+    // said "… is registered, but: That file could not be saved. Please try
+    // again." Asserted here rather than only in the storage suite, because
+    // that suite steps aside on a stack with no object store and this one
+    // needs none to see that the control is absent.
+    await expect(page.getByLabel('Photograph')).toHaveCount(0);
+    await expect(page.locator('input[name="photo"]')).toHaveCount(0);
+
     await page.getByLabel('Full name').fill(GUARANTOR);
     await page.getByLabel('Sex').selectOption('male');
     await page.getByLabel('Date of birth').fill('1979-03-03');
@@ -275,7 +287,7 @@ test.describe('P2-03 — registering a guarantor', () => {
       .first()
       .fill('Ntinda');
 
-    await page.getByRole('button', { name: /register guarantor/i }).click();
+    await submitGuarantorRegistration(page);
 
     // `createGuarantorAction` answers in place rather than redirecting — a
     // guarantor is often registered mid-application, and bouncing the operator
@@ -348,6 +360,71 @@ test.describe('P2-03 — registering a guarantor', () => {
       .toBe('Hardware dealer');
   });
 
+  test('is asked before registering the same guarantor twice', async ({ page }) => {
+    // The other half of the 17 December pair. The first attempt reported a
+    // problem with the photograph, the operator read that as a failed
+    // registration, and fifty-one minutes later the same person was entered
+    // again under a second number. Client registration has asked this question
+    // since 20261213000600; guarantor registration was the one counter flow
+    // that never did.
+    //
+    // Depends on the registration above, which this file runs in order.
+    await page.goto('/guarantors/new');
+    await expectNoErrorBoundary(page);
+
+    await page.getByLabel('Full name').fill(GUARANTOR);
+    await page.getByLabel('Sex').selectOption('male');
+    await page.getByLabel('Date of birth').fill('1979-03-03');
+    // A second handset, as in production, and one no other test in this file
+    // uses: the match under test is the name, which is what a re-typed
+    // registration repeats, and a shared number would prove the wrong thing.
+    await page.getByLabel(/^Phone number/).fill(`+25677219${PHONE_SUFFIX}`);
+    await page.getByLabel('Occupation').fill('Shopkeeper');
+    await page
+      .getByLabel(/location|village|area/i)
+      .first()
+      .fill('Ntinda');
+
+    await page.getByRole('button', { name: /register guarantor/i }).click();
+
+    // Refused once, naming the record it is worried about and why.
+    await expect(page.getByText(/may be this person/i).first()).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(page.getByText(/very similar name/i).first()).toBeVisible();
+    await expectNoErrorBoundary(page);
+
+    // Nothing written, and nothing typed lost.
+    await expect(page.getByLabel('Full name')).toHaveValue(GUARANTOR);
+    const rows = await queryHarness<{ count: string }>(
+      `select pg_catalog.count(*)::text as count
+         from public.guarantors where full_name = $1`,
+      [GUARANTOR],
+    );
+    expect(rows[0]?.count).toBe('1');
+
+    // A question, not a wall: the counter says they are different people and
+    // the registration goes through, exactly as the client form behaves.
+    await page.getByLabel(/different person/i).check();
+    await page.getByRole('button', { name: /register guarantor/i }).click();
+
+    await expect
+      .poll(
+        async () => {
+          const after = await queryHarness<{ count: string }>(
+            `select pg_catalog.count(*)::text as count
+               from public.guarantors where full_name = $1`,
+            [GUARANTOR],
+          );
+          return after[0]?.count ?? '0';
+        },
+        { timeout: 20_000, message: 'the confirmed registration never went through' },
+      )
+      .toBe('2');
+
+    await expectNoErrorBoundary(page);
+  });
+
   test('attaches a guarantor to the borrower they came in with', async ({ page }) => {
     // §2.2 item 5: "Associate guarantors with borrowers where appropriate."
     const client = await queryHarnessOne<{ id: string }>(
@@ -383,7 +460,7 @@ test.describe('P2-03 — registering a guarantor', () => {
     const relationship = page.getByLabel(/relationship/i).filter({ visible: true });
     if ((await relationship.count()) > 0) await relationship.first().fill('Neighbour');
 
-    await page.getByRole('button', { name: /register guarantor/i }).click();
+    await submitGuarantorRegistration(page);
 
     await expect
       .poll(

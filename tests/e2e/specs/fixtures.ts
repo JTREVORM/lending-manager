@@ -843,6 +843,44 @@ export async function submitClientRegistration(page: Page): Promise<void> {
 }
 
 /**
+ * Press "Register guarantor", and answer the duplicate question if it is asked.
+ *
+ * ADR-076 (`20261218000100`). The guarantor register now asks the same
+ * question as the client register, for the same reason: two "Mugabi Topher"
+ * rows reached production on 17 December, captured fifty-one minutes apart by
+ * the same counter, and nothing had asked.
+ *
+ * Fixture guarantor names share a long fixed prefix (`Tendo Register AB`),
+ * so from the second registration onwards the trigram match is well past the
+ * 0.45 threshold and every spec that registers one would sit on the form
+ * waiting for an answer nobody gave. The e2e database is not torn down
+ * between runs, so that includes the second *run* of a spec that registers
+ * only one.
+ *
+ * The specs answer it the way the counter does. What this helper must not do
+ * is hide the question: `phase2-secretary-registration.write.spec.ts` and
+ * `document-storage.write.spec.ts` assert on it directly, with the record it
+ * named and the reason it gave, and do not use this.
+ */
+export async function submitGuarantorRegistration(page: Page): Promise<void> {
+  await page.getByRole('button', { name: /register guarantor/i }).click();
+
+  const confirm = page.getByLabel(/different person/i);
+
+  // `waitFor`, not `isVisible`: see `submitClientRegistration` above, where
+  // the same shortcut made the same helper do nothing at all.
+  const asked = await confirm
+    .waitFor({ state: 'visible', timeout: 5_000 })
+    .then(() => true)
+    .catch(() => false);
+
+  if (asked) {
+    await confirm.check();
+    await page.getByRole('button', { name: /register guarantor/i }).click();
+  }
+}
+
+/**
  * Put the borrower's registered guarantors on a draft loan.
  *
  * F5 (`20261213000200`). A submission is refused unless the application

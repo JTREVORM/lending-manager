@@ -275,6 +275,23 @@ describeDb('client and guarantor document storage', () => {
 
       expect(result.ok).toBe(false);
     });
+
+    it('cannot upload a guarantor photograph either', async () => {
+      const result = await asUser(
+        secretary,
+        `insert into storage.objects (bucket_id, name)
+         values ('guarantor-documents', $1)`,
+        [`guarantors/${guarantorId}/photo/secretary.jpg`],
+      );
+
+      // This case was missing from this suite, and its absence is how the
+      // registration form came to offer the counter a file input the database
+      // was always going to refuse. `guarantors:documents` is a Manager
+      // capability; see tests/db/guarantor-duplicate-registration.test.ts for
+      // what that cost in production on 17 December.
+      expect(result.ok).toBe(false);
+      expect(result.code).toBe('42501');
+    });
   });
 
   // -------------------------------------------------------------------------

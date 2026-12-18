@@ -54,6 +54,18 @@ import {
 } from '@/lib/validation/loan-application';
 import { parseSafely } from '@/lib/validation/validate';
 import type { ActionResult } from '@/lib/auth/actions';
+import type { PossibleDuplicateGuarantor } from '@/lib/guarantors/actions';
+
+/**
+ * The capture form's answer.
+ *
+ * Carries the same `possibleDuplicates` as `createGuarantorAction`, because
+ * this form is the second route into `public.guarantors` and a duplicate made
+ * here is the same duplicate. See ADR-076.
+ */
+export interface ExternalGuarantorResult extends ActionResult {
+  readonly possibleDuplicates?: readonly PossibleDuplicateGuarantor[];
+}
 
 /**
  * Turn a database error into something a person can act on.
@@ -391,11 +403,18 @@ export async function attachRegisteredGuarantorAction(
  * The guarantor appears in the Guarantors Register from the moment the first
  * write commits, which is the point: staff should not have to pre-register
  * somebody before they can be captured on an application.
+ *
+ * Which is also why this asks the duplicate question before it writes. This
+ * screen already offers the borrower's own register first, and this form is
+ * what somebody reaches for when the person in front of them is not in it —
+ * so the one thing it must not do quietly is put them in it twice. Same
+ * function, same threshold and same tick as the registration screen; see
+ * ADR-076.
  */
 export async function attachExternalGuarantorAction(
-  _previous: ActionResult | undefined,
+  _previous: ExternalGuarantorResult | undefined,
   formData: FormData,
-): Promise<ActionResult> {
+): Promise<ExternalGuarantorResult> {
   try {
     // Two writes, two capabilities: registering the person, and attaching
     // them to this application. Checking both here turns a policy refusal
@@ -431,6 +450,39 @@ export async function attachExternalGuarantorAction(
 
   const input = parsed.data;
   const supabase = await createSupabaseServerClient();
+
+  if (formData.get('confirmNotDuplicate') !== 'yes') {
+    const { data: matches, error: duplicateError } = await supabase.rpc(
+      'find_possible_duplicate_guarantors',
+      {
+        p_full_name: input.fullName,
+        p_phone: input.phone,
+        p_nin: input.nin ?? null,
+      },
+    );
+
+    // A failed check never blocks the application. The officer is mid-way
+    // through a loan, and a question that cannot be asked must not become a
+    // refusal.
+    if (duplicateError === null && matches !== null && matches.length > 0) {
+      return {
+        ok: false,
+        message:
+          matches.length === 1
+            ? 'One guarantor already on record may be this person. Check it before capturing them again — if it is the same person, attach them from the register above instead.'
+            : `${String(matches.length)} guarantors already on record may be this person. Check them before capturing another.`,
+        possibleDuplicates: matches.map((row) => ({
+          guarantorId: row.guarantor_id,
+          fullName: row.full_name,
+          phone: row.phone,
+          matchReason:
+            row.match_reason === 'nin' || row.match_reason === 'phone'
+              ? row.match_reason
+              : 'name',
+        })),
+      };
+    }
+  }
 
   const { data: created, error: createError } = await supabase
     .from('guarantors')

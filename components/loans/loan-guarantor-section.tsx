@@ -32,6 +32,17 @@ import type {
   RegisteredGuarantorCandidate,
 } from '@/lib/data/loan-application';
 import type { ActionResult } from '@/lib/auth/actions';
+import type { ExternalGuarantorResult } from '@/lib/loans/application-actions';
+import type { PossibleDuplicateGuarantor } from '@/lib/guarantors/actions';
+
+/** Why the register thinks it may already hold this person. See ADR-076. */
+const GUARANTOR_DUPLICATE_REASONS: Readonly<
+  Record<PossibleDuplicateGuarantor['matchReason'], string>
+> = {
+  nin: 'Holds the same National Identification Number.',
+  phone: 'Holds the same telephone number.',
+  name: 'Has a very similar name.',
+};
 
 /**
  * Guarantors, captured on the application they guarantee.
@@ -865,10 +876,21 @@ function ClientGuarantorPicker({
 }
 
 function ExternalGuarantorForm({ loanId }: { readonly loanId: string }) {
-  const [state, formAction, pending] = useActionState<ActionResult | undefined, FormData>(
-    attachExternalGuarantorAction,
-    undefined,
-  );
+  const [state, formAction, pending] = useActionState<
+    ExternalGuarantorResult | undefined,
+    FormData
+  >(attachExternalGuarantorAction, undefined);
+
+  /*
+    Guarantors the register may already hold for the person being captured.
+
+    This form exists for somebody who is *not* in the register, and the picker
+    above shows the ones who are — so reaching here with a match usually means
+    the register holds them under a borrower this officer was not looking at.
+    Shown rather than refused: namesakes are real, and so are households that
+    share a handset. See ADR-076.
+  */
+  const possibleDuplicates = state?.possibleDuplicates;
 
   /**
    * Polytos Phase 4, Decision B's second list, entry 14, for the capture half.
@@ -893,6 +915,8 @@ function ExternalGuarantorForm({ loanId }: { readonly loanId: string }) {
       occupation: '',
       employerName: '',
       relationshipToClient: '',
+      // Cleared on every success, so the next capture is asked again.
+      confirmNotDuplicate: false,
     },
     state,
   );
@@ -900,7 +924,15 @@ function ExternalGuarantorForm({ loanId }: { readonly loanId: string }) {
   const fieldError = (name: string): string | undefined =>
     state?.fieldErrors?.[name]?.[0];
 
-  const text = (name: keyof typeof values) => ({
+  /**
+   * The text answers only. `confirmNotDuplicate` is a checkbox, so it is bound
+   * by hand below; letting it through here would hand `<Field>` a boolean.
+   */
+  type TextField = {
+    [Name in keyof typeof values]: (typeof values)[Name] extends string ? Name : never;
+  }[keyof typeof values];
+
+  const text = (name: TextField) => ({
     value: values[name],
     onChange: (event: React.ChangeEvent<HTMLInputElement>) => {
       set(name, event.target.value);
@@ -911,8 +943,55 @@ function ExternalGuarantorForm({ loanId }: { readonly loanId: string }) {
     <form ref={formRef} action={formAction} className="min-w-0 space-y-4" noValidate>
       <input type="hidden" name="loanId" value={loanId} />
 
-      {state?.message !== undefined ? (
+      {/* The duplicate block below carries the same sentence and the records
+          with it, so showing both would be the sentence above its own
+          evidence. */}
+      {state?.message !== undefined && possibleDuplicates === undefined ? (
         <Alert tone={state.ok ? 'success' : 'danger'}>{state.message}</Alert>
+      ) : null}
+
+      {possibleDuplicates !== undefined ? (
+        <Alert
+          tone="warning"
+          title={
+            possibleDuplicates.length === 1
+              ? 'One guarantor already on record may be this person'
+              : `${String(possibleDuplicates.length)} guarantors already on record may be this person`
+          }
+        >
+          <ul className="space-y-2">
+            {possibleDuplicates.map((match) => (
+              <li key={match.guarantorId} className="text-sm">
+                <strong>{match.fullName}</strong>{' '}
+                <span className="text-text-muted">({match.phone})</span>
+                <span className="block">
+                  {GUARANTOR_DUPLICATE_REASONS[match.matchReason]}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-3">
+            If this is the same person, attach them from the register above rather than
+            capturing them a second time — one person entered twice carries their
+            obligations under two names, and the concentration this register exists to
+            show stops being visible.
+          </p>
+          <label className="border-border bg-surface-raised min-h-touch mt-3 flex cursor-pointer items-start gap-3 rounded-lg border p-3">
+            <input
+              type="checkbox"
+              name="confirmNotDuplicate"
+              value="yes"
+              checked={values.confirmNotDuplicate}
+              onChange={(event) => {
+                set('confirmNotDuplicate', event.target.checked);
+              }}
+              className="accent-accent mt-0.5 size-5 shrink-0"
+            />
+            <span className="text-text block text-sm font-semibold">
+              I have checked. This is a different person.
+            </span>
+          </label>
+        </Alert>
       ) : null}
 
       <FormSection

@@ -20,23 +20,43 @@
 import { revalidatePath } from 'next/cache';
 
 import { ROUTES } from '@/config/app';
-import { requirePermission } from '@/lib/auth/context';
+import { contextCan, requirePermission } from '@/lib/auth/context';
 import { mapDatabaseError } from '@/lib/db-errors';
 import { toPublicError } from '@/lib/errors';
 import { logger } from '@/lib/logger';
+import { checkActorRateLimit } from '@/lib/security/rate-limit';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { uploadDocument } from '@/lib/storage/documents';
 import {
   createGuarantorSchema,
   detachGuarantorSchema,
   linkGuarantorSchema,
+  replaceGuarantorPhotoSchema,
   updateGuarantorSchema,
 } from '@/lib/validation/client';
 import { describeFieldErrors, parseSafely } from '@/lib/validation/validate';
 import type { ActionResult } from '@/lib/auth/actions';
+import type { AuthContext } from '@/lib/auth/context';
+
+/** A guarantor the register may already hold, as the counter is shown it. */
+export interface PossibleDuplicateGuarantor {
+  readonly guarantorId: string;
+  readonly fullName: string;
+  readonly phone: string;
+  readonly matchReason: 'nin' | 'phone' | 'name';
+}
 
 export interface GuarantorActionResult extends ActionResult {
   readonly guarantorId?: string;
+  /**
+   * Guarantors the register may already hold for the person just submitted.
+   *
+   * Present only on a refusal, and it is what lets the form name *which*
+   * records it means rather than asserting that some exist. The registration
+   * screen renders a confirmation control when this is set; see
+   * `components/guarantors/guarantor-form.tsx`.
+   */
+  readonly possibleDuplicates?: readonly PossibleDuplicateGuarantor[];
 }
 
 /**
@@ -48,13 +68,35 @@ export interface GuarantorActionResult extends ActionResult {
  * failure to attach is reported without discarding the guarantor — the person
  * is on record either way, and the attachment can be made from the client's
  * page.
+ *
+ * ## The photograph is offered only to a caller who may upload one
+ *
+ * `guarantors:documents` is held by Manager and Owner, deliberately and on
+ * record (20261003000100, reaffirmed by 20261203000100 when the counter gained
+ * `guarantors:create`). A Secretary/Treasurer may therefore register a
+ * guarantor and may not attach their photograph, and the storage policy plus
+ * the column guard on `guarantors.photo_path` both enforce it.
+ *
+ * Until this was fixed the registration form offered the file input to every
+ * holder of `guarantors:create`, so the counter chose a photograph, the
+ * database refused the object, and the screen said "… is registered, but: That
+ * file could not be saved. Please try again." Trying again meant submitting the
+ * form again, which registered the person a second time — which is what
+ * happened in production on 17 December. Hence three changes, all of them here
+ * or next to it: the field is gated, a submitted photograph the caller cannot
+ * upload is reported as a permission matter rather than as a storage failure,
+ * and a second registration of somebody already on record is queried before it
+ * is made. `replaceGuarantorPhotoAction` below is the fourth — the retry that
+ * did not exist.
  */
 export async function createGuarantorAction(
   _previous: GuarantorActionResult | undefined,
   formData: FormData,
 ): Promise<GuarantorActionResult> {
+  let actor: AuthContext;
+
   try {
-    await requirePermission('guarantors:create');
+    actor = await requirePermission('guarantors:create');
   } catch (error) {
     return { ok: false, message: toPublicError(error).message };
   }
@@ -81,6 +123,55 @@ export async function createGuarantorAction(
 
   const input = parsed.data;
   const supabase = await createSupabaseServerClient();
+
+  // --- Is this person already on record? ----------------------------------
+  //
+  // The same question `createClientAction` asks, by the same function family
+  // and for the same reason (F6, 20261213000600): two borrowers reached the
+  // production register twice because a registration could not be completed on
+  // the existing file and a second one was made instead. Guarantor
+  // registration was the one counter flow that never asked, and on 17 December
+  // it collected the same kind of pair — one person entered twice, fifty-one
+  // minutes apart, because the first attempt reported a problem with the
+  // photograph and the operator read that as "it did not save".
+  //
+  // A question, not a wall, exactly as for clients: the operator is shown what
+  // matched, ticks to say these are different people, and submits again.
+  // Guarantors genuinely do share a household handset, and a rule that refused
+  // the second of two brothers outright would be refusing ordinary work.
+  if (formData.get('confirmNotDuplicate') !== 'yes') {
+    const { data: matches, error: duplicateError } = await supabase.rpc(
+      'find_possible_duplicate_guarantors',
+      {
+        p_full_name: input.fullName,
+        p_phone: input.phone,
+        p_nin: input.nin ?? null,
+      },
+    );
+
+    // A failed check never blocks a registration: the duplicate it would have
+    // caught is a problem, and a counter that cannot register anybody is a
+    // worse one. `guarantor_duplicate_candidates()` finds the same pair
+    // afterwards.
+    if (duplicateError === null && matches !== null && matches.length > 0) {
+      return {
+        ok: false,
+        message:
+          matches.length === 1
+            ? 'One guarantor already on record may be this person. Check it before registering a second one — a photograph that failed to save does not mean the registration failed.'
+            : `${String(matches.length)} guarantors already on record may be this person. Check them before registering another.`,
+        possibleDuplicates: matches.map((row) => ({
+          guarantorId: row.guarantor_id,
+          fullName: row.full_name,
+          phone: row.phone,
+          matchReason:
+            row.match_reason === 'nin' || row.match_reason === 'phone'
+              ? row.match_reason
+              : 'name',
+        })),
+      };
+    }
+  }
 
   const { data: created, error: insertError } = await supabase
     .from('guarantors')
@@ -122,19 +213,33 @@ export async function createGuarantorAction(
   const photo = formData.get('photo');
 
   if (photo instanceof File && photo.size > 0) {
-    const outcome = await uploadDocument('guarantors', guarantorId, 'photo', photo);
-
-    if (outcome.ok && outcome.path !== undefined) {
-      const { error } = await supabase
-        .from('guarantors')
-        .update({ photo_path: outcome.path })
-        .eq('id', guarantorId);
-
-      if (error !== null) {
-        warnings.push('The photograph was uploaded but could not be attached.');
-      }
+    if (!contextCan(actor, 'guarantors:documents')) {
+      // The form does not offer the field to this caller, so reaching here
+      // means a stale page or a hand-made request. Either way the record is
+      // sound and the remedy is somebody else's photograph upload, not a
+      // second registration.
+      warnings.push(
+        "The photograph was not saved, because uploading a guarantor photograph is a Manager capability. The record is complete; ask a Manager to add the photograph from this guarantor's page. Do not register this person again.",
+      );
     } else {
-      warnings.push(outcome.message ?? 'The photograph could not be uploaded.');
+      const outcome = await uploadDocument('guarantors', guarantorId, 'photo', photo);
+
+      if (outcome.ok && outcome.path !== undefined) {
+        const { error } = await supabase
+          .from('guarantors')
+          .update({ photo_path: outcome.path })
+          .eq('id', guarantorId);
+
+        if (error !== null) {
+          warnings.push(
+            "The photograph was uploaded but could not be attached. Add it again from this guarantor's page.",
+          );
+        }
+      } else {
+        warnings.push(
+          `${outcome.message ?? 'The photograph could not be uploaded.'} The record is saved, so add the photograph from this guarantor's page rather than registering them again.`,
+        );
+      }
     }
   }
 
@@ -178,6 +283,110 @@ export async function createGuarantorAction(
         ? `${input.fullName} is registered as a guarantor.`
         : `${input.fullName} is registered, but: ${warnings.join(' ')}`,
   };
+}
+
+/**
+ * Add or replace a guarantor's photograph, against a record that already
+ * exists.
+ *
+ * This is the retry path, and its absence was half of the production failure.
+ * A photograph could only ever be attached in the same submission that created
+ * the guarantor: the registration form rendered the file input when
+ * `!editing`, the edit form rendered nothing, and the guarantor's own page
+ * offered no upload. So when an upload failed the record was saved without it
+ * and there was no way to try again — the only control on screen that mentioned
+ * a photograph was the registration form, and using it registered the person
+ * again.
+ *
+ * Ordered as `replaceClientDocumentAction` is, and for the same reason: the new
+ * object is uploaded before the row is repointed, and the old object is left
+ * alone. A failure therefore leaves the record pointing at the previous
+ * photograph, which still exists. There is no moment at which the row names a
+ * file that is not there.
+ */
+export async function replaceGuarantorPhotoAction(
+  _previous: ActionResult | undefined,
+  formData: FormData,
+): Promise<ActionResult> {
+  let actor: AuthContext;
+
+  try {
+    actor = await requirePermission('guarantors:documents');
+  } catch (error) {
+    return { ok: false, message: toPublicError(error).message };
+  }
+
+  // The one path here that moves bytes into storage, so it carries a budget,
+  // on the same counter as client document uploads.
+  const limit = await checkActorRateLimit('uploads.document', actor.profileId);
+  if (!limit.allowed) return { ok: false, message: limit.message };
+
+  const parsed = parseSafely(replaceGuarantorPhotoSchema, {
+    guarantorId: formData.get('guarantorId'),
+  });
+
+  if (!parsed.success) {
+    return { ok: false, message: 'That guarantor was not recognised.' };
+  }
+
+  const file = formData.get('photo');
+
+  if (!(file instanceof File) || file.size === 0) {
+    return { ok: false, message: 'Choose a photograph to upload.' };
+  }
+
+  const { guarantorId } = parsed.data;
+  const supabase = await createSupabaseServerClient();
+
+  // Established before a byte moves. The storage policy requires the folder to
+  // belong to a guarantor the caller can see, so an unknown record would be
+  // refused there instead — and answered with "That file could not be saved",
+  // which is precisely the sentence this whole change exists to stop producing
+  // for something that is not a storage problem. Read as the caller, so a
+  // record they may not see is a record that is not there.
+  const { data: subject, error: lookupError } = await supabase
+    .from('guarantors')
+    .select('id')
+    .eq('id', guarantorId)
+    .maybeSingle();
+
+  if (lookupError !== null) {
+    logger.warn('Could not read a guarantor before attaching a photograph.', {
+      code: lookupError.code,
+    });
+    return { ok: false, message: friendlyError(lookupError) };
+  }
+
+  if (subject === null) {
+    return { ok: false, message: 'That guarantor is no longer on record.' };
+  }
+
+  const outcome = await uploadDocument('guarantors', guarantorId, 'photo', file);
+
+  if (!outcome.ok || outcome.path === undefined) {
+    return { ok: false, message: outcome.message ?? 'The upload failed.' };
+  }
+
+  const { data, error } = await supabase
+    .from('guarantors')
+    .update({ photo_path: outcome.path })
+    .eq('id', guarantorId)
+    .select('id')
+    .maybeSingle();
+
+  if (error !== null || data === null) {
+    logger.warn('Could not attach a guarantor photograph.', { code: error?.code });
+    return {
+      ok: false,
+      message:
+        'The photograph uploaded but could not be attached to the record. Any previous one is still in place.',
+    };
+  }
+
+  revalidatePath(`${ROUTES.guarantors}/${guarantorId}`);
+  revalidatePath(ROUTES.guarantors);
+
+  return { ok: true, message: 'The photograph has been saved.' };
 }
 
 /** Change a guarantor's details. */

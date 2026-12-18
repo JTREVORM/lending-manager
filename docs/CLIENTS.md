@@ -104,7 +104,7 @@ grant is identical.
 | Capability | client | secretary_treasurer | manager | owner_admin |
 | --- | :-: | :-: | :-: | :-: |
 | `clients:view` | | ● | ● | ● |
-| `clients:create` | | | ● | ● |
+| `clients:create` | | ● | ● | ● |
 | `clients:update` | | ● | ● | ● |
 | `clients:status` | | | ● | ● |
 | `clients:blacklist` | | | | ● |
@@ -115,11 +115,19 @@ grant is identical.
 | `clients:remarks_view` | | ● | ● | ● |
 | `clients:remarks_create` | | | ● | ● |
 | `guarantors:view` | | ● | ● | ● |
-| `guarantors:create` | | | ● | ● |
-| `guarantors:update` | | | ● | ● |
+| `guarantors:create` | | ● | ● | ● |
+| `guarantors:update` | | ● | ● | ● |
 | `guarantors:documents` | | | ● | ● |
 | `guarantors:view_nin` | | | ● | ● |
-| `guarantors:link` | | | ● | ● |
+| `guarantors:link` | | ● | ● | ● |
+
+The Secretary/Treasurer marks on `clients:create`, `guarantors:create`,
+`guarantors:update` and `guarantors:link` arrive with `20261203000100`, which
+widened five capabilities so the counter can take a customer on. It widened
+none of the rest, and said so line by line — `clients:documents`,
+`guarantors:documents` and both `view_nin` capabilities included. Registration
+records who somebody is; it decides nothing about them, and filing their
+identity evidence is a separate act.
 
 Four of these are narrower than a reading of "the Manager runs lending
 operations" would suggest, and each is a commercial decision rather than a
@@ -154,11 +162,11 @@ PostgREST directly.
 
 | Table | anon | client | secretary_treasurer | manager | owner_admin |
 | --- | --- | --- | --- | --- | --- |
-| `clients` | nothing | own row only (read) | directory, ordinary edits | directory, register, edit, status, documents | all, plus blacklist, archive, link |
+| `clients` | nothing | own row only (read) | directory, register, ordinary edits | directory, register, edit, status, documents | all, plus blacklist, archive, link |
 | `client_identities` | nothing | **nothing** | **nothing** | read and correct | read and correct |
-| `guarantors` | nothing | **nothing** | read | read, register, edit | all |
+| `guarantors` | nothing | **nothing** | read, register, edit — **not** the photograph | read, register, edit, photograph | all |
 | `guarantor_identities` | nothing | nothing | **nothing** | read and correct | read and correct |
-| `client_guarantors` | nothing | nothing | read | read, attach, detach | all |
+| `client_guarantors` | nothing | nothing | read, attach, detach | read, attach, detach | all |
 | `client_remarks` | nothing | **nothing** | read | read and append | read and append |
 
 Two absences are deliberate and worth stating:
@@ -252,6 +260,46 @@ Detaching sets `active = false` and stamps the attribution; the database
 **refuses to revive** a detached association, so a new one must be made. That
 keeps the history legible. One *active* association per pair, enforced by a
 partial unique index — so a client and a guarantor may have a past.
+
+### The photograph, and who may file it
+
+`guarantors:documents` is held by Manager and Owner. The counter registers a
+guarantor and does not file their photograph, which is enforced in two places:
+the `guarantor_documents_insert` storage policy refuses the object, and the
+`photo_path` branch of `guarantors_guard_privileged_columns` refuses the row.
+
+The registration form therefore renders its photograph field **only** for a
+caller who holds the capability, and a guarantor's own page carries an upload
+panel on the same condition. Until 18 December neither was true: the form
+offered the field to every holder of `guarantors:create`, and nothing anywhere
+could attach a photograph to a guarantor who already existed. The consequence
+is ADR-076 — a record written without the photograph its operator had supplied,
+a message telling them to try again, and no way to try again except to register
+the person a second time, which is what happened.
+
+A guarantor registered without a photograph is a complete record. One can be
+added at any time, by anybody who holds the capability, without touching the
+registration.
+
+### Registering the same person twice
+
+`find_possible_duplicate_guarantors()` is asked before a guarantor is written:
+by National Identification Number, by either telephone number, or by a name
+within 0.45 trigram similarity. It is the clients' F6 mechanism with the table
+changed, on the same threshold and the same NIN/phone/name ranking, and it
+reports rather than refuses — the counter is shown what matched, ticks to say
+these are different people, and submits again. Two namesakes sharing a handset
+is ordinary, so there is no unique constraint to pass.
+
+It is `security definer` so that a Secretary/Treasurer, who may not read a NIN,
+is still warned off duplicating its owner; the answer carries the record and
+never the number.
+
+`guarantor_duplicate_candidates()` asks the same question of the whole
+register at once. It is the worklist for pairs made before the check existed.
+Guarantors have no equivalent of `merge_client_records`: `client_guarantors`
+and the `loan_guarantors` snapshots both name a guarantor by id, so a pair is
+reconciled by hand.
 
 ### A note for Phase 4
 

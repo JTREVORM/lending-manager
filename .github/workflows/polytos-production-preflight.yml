@@ -77,8 +77,14 @@ env:
   # 20261213051529. The four pending are
   # 20261214000100_a_withdrawn_record_is_not_the_live_one (already on main and
   # never applied - this release carries it) and the three this release adds.
-  EXPECTED_BASELINE: '276'
-  EXPECTED_PENDING: '3'
+  #
+  # Moved to 279/1 for the guarantor registration fix. Production was asked
+  # directly on 18 December and answered 279 applied, latest version
+  # 20261215000300 - so the previous release landed in full and nothing is
+  # outstanding behind it. The one pending migration is
+  # 20261218000100_guarantor_registration_asks_first.
+  EXPECTED_BASELINE: '279'
+  EXPECTED_PENDING: '1'
 
 jobs:
   preflight:
@@ -219,13 +225,14 @@ jobs:
           Q() { psql "$DB_URL" --set=default_transaction_read_only=on -At -c "$1" 2>&1; }
           say() { printf '%s\n' "$1" | tee -a "$R"; }
           # `before` and `after` are the two sides of the release being run.
-          # 276/3 and 279/0. Production was asked directly on 16 December and
-          # answered 276 applied, latest `20261214000100`. A previous revision
-          # said 275/4, read off the 14 December preflight, which predates the
-          # application of that migration.
+          # 279/1 and 280/0. Production was asked directly on 18 December and
+          # answered 279 applied, latest `20261215000300`, which is every
+          # migration on main before this release. A previous revision said
+          # 276/3, read off the 16 December preflight, which predates the
+          # application of the membership release.
           case "$MEMBERSHIP_RELEASE_PHASE" in
-            before) EXPECTED_BASELINE=276; EXPECTED_PENDING=3 ;;
-            after) EXPECTED_BASELINE=279; EXPECTED_PENDING=0 ;;
+            before) EXPECTED_BASELINE=279; EXPECTED_PENDING=1 ;;
+            after) EXPECTED_BASELINE=280; EXPECTED_PENDING=0 ;;
           esac
 
           say "# Polytos production preflight - P1 to P9 (read-only)"

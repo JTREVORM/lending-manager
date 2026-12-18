@@ -11633,6 +11633,39 @@ export type Database = {
           score: number;
         }[];
       };
+      find_possible_duplicate_guarantors: {
+        Args: {
+          p_full_name: string;
+          p_phone?: string | null;
+          p_nin?: string | null;
+          p_exclude_guarantor_id?: string | null;
+        };
+        Returns: {
+          guarantor_id: string;
+          full_name: string;
+          phone: string;
+          match_reason: string;
+          name_similarity: number;
+          score: number;
+        }[];
+      };
+      guarantor_duplicate_candidates: {
+        Args: Record<string, never>;
+        Returns: {
+          left_guarantor_id: string;
+          left_full_name: string;
+          left_phone: string;
+          left_registered_at: string;
+          right_guarantor_id: string;
+          right_full_name: string;
+          right_phone: string;
+          right_registered_at: string;
+          shares_nin: boolean;
+          shares_phone: boolean;
+          name_similarity: number;
+          score: number;
+        }[];
+      };
       client_duplicate_candidates: {
         Args: Record<string, never>;
         Returns: {

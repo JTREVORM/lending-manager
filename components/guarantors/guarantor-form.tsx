@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useActionState } from 'react';
 
 import { Alert } from '@/components/ui/alert';
@@ -9,12 +10,25 @@ import { Label } from '@/components/ui/label';
 import { FormSection, FullWidth } from '@/components/clients/form-section';
 import { SelectField } from '@/components/clients/select-field';
 import { useFormValues } from '@/components/ui/form-values';
+import { ROUTES } from '@/config/app';
 import { createGuarantorAction, updateGuarantorAction } from '@/lib/guarantors/actions';
 import { SEXES, SEX_LABELS } from '@/lib/domain/client';
 import { ALLOWED_PHOTO_MIME_TYPES } from '@/lib/validation/client';
 import type { GuarantorDetail } from '@/lib/data/guarantors';
 import type { ActionResult } from '@/lib/auth/actions';
-import type { GuarantorActionResult } from '@/lib/guarantors/actions';
+import type {
+  GuarantorActionResult,
+  PossibleDuplicateGuarantor,
+} from '@/lib/guarantors/actions';
+
+/** Why the register thinks it may already hold this person. */
+const DUPLICATE_REASONS: Readonly<
+  Record<PossibleDuplicateGuarantor['matchReason'], string>
+> = {
+  nin: 'Holds the same National Identification Number.',
+  phone: 'Holds the same telephone number.',
+  name: 'Has a very similar name.',
+};
 
 const SEX_OPTIONS = [
   { value: '', label: 'Select…' },
@@ -33,6 +47,7 @@ interface GuarantorFormValues {
   district: string;
   occupation: string;
   relationshipToClient: string;
+  confirmNotDuplicate: boolean;
 }
 
 /**
@@ -59,12 +74,23 @@ export function GuarantorForm({
   guarantor,
   nin,
   canRecordNin,
+  canUploadPhoto = false,
   attachToClientId,
 }: {
   readonly guarantor?: GuarantorDetail;
   /** The existing number, shown only when the viewer may read it. */
   readonly nin?: string | null;
   readonly canRecordNin: boolean;
+  /**
+   * Whether this caller holds `guarantors:documents`.
+   *
+   * Offering the file input to somebody who does not is what produced
+   * "… is registered, but: That file could not be saved." in production: the
+   * storage policy and the column guard on `guarantors.photo_path` both refuse
+   * the upload, so the person was recorded and their photograph was dropped,
+   * and the only visible way to try again registered them a second time.
+   */
+  readonly canUploadPhoto?: boolean;
   readonly attachToClientId?: string;
 }) {
   const editing = guarantor !== undefined;
@@ -76,6 +102,20 @@ export function GuarantorForm({
 
   const fieldError = (name: string): string | undefined =>
     state?.fieldErrors?.[name]?.[0];
+
+  /*
+    Guarantors the register may already hold for this person.
+
+    Present only on a refusal. The registration was refused once and will go
+    through on the next submission, with or without the tick — the tick is what
+    the operator signs their name to, and it is the sentence a photograph
+    failure made them doubt: being told the file could not be saved does not
+    mean the person was not registered.
+  */
+  const possibleDuplicates: readonly PossibleDuplicateGuarantor[] | undefined =
+    state !== undefined && 'possibleDuplicates' in state
+      ? state.possibleDuplicates
+      : undefined;
 
   const initial: GuarantorFormValues = {
     fullName: guarantor?.fullName ?? '',
@@ -90,6 +130,10 @@ export function GuarantorForm({
     district: guarantor?.district ?? '',
     occupation: guarantor?.occupation ?? '',
     relationshipToClient: '',
+    // Ticked by the operator to say the records the register already holds are
+    // a different person. Cleared on every success, so the next registration is
+    // asked the question again.
+    confirmNotDuplicate: false,
   };
 
   const { values, set, formRef } = useFormValues(initial, state);
@@ -102,8 +146,62 @@ export function GuarantorForm({
       noValidate
       encType="multipart/form-data"
     >
-      {state?.message !== undefined ? (
+      {/*
+        The duplicate block below says the same thing and then shows the
+        records, so the plain message would be the sentence above its own
+        evidence. One or the other.
+      */}
+      {state?.message !== undefined && possibleDuplicates === undefined ? (
         <Alert tone={state.ok ? 'success' : 'danger'}>{state.message}</Alert>
+      ) : null}
+
+      {possibleDuplicates !== undefined ? (
+        <Alert
+          tone="warning"
+          title={
+            possibleDuplicates.length === 1
+              ? 'One guarantor already on record may be this person'
+              : `${String(possibleDuplicates.length)} guarantors already on record may be this person`
+          }
+        >
+          <ul className="space-y-2">
+            {possibleDuplicates.map((match) => (
+              <li key={match.guarantorId} className="text-sm">
+                <strong>{match.fullName}</strong>{' '}
+                <span className="text-text-muted">({match.phone})</span>
+                <span className="block">{DUPLICATE_REASONS[match.matchReason]}</span>
+                <Link
+                  href={`${ROUTES.guarantors}/${match.guarantorId}`}
+                  className="text-accent underline-offset-2 hover:underline"
+                >
+                  Open this record
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-3">
+            Check the record before registering a second one. If your last attempt said a
+            photograph could not be saved, the person was still registered — the
+            photograph is added from their own page, not by registering them again. One
+            person entered twice carries their obligations under two names, which is
+            exactly the exposure this register exists to show.
+          </p>
+          <label className="border-border bg-surface-raised min-h-touch mt-3 flex cursor-pointer items-start gap-3 rounded-lg border p-3">
+            <input
+              type="checkbox"
+              name="confirmNotDuplicate"
+              value="yes"
+              checked={values.confirmNotDuplicate}
+              onChange={(event) => {
+                set('confirmNotDuplicate', event.target.checked);
+              }}
+              className="accent-accent mt-0.5 size-5 shrink-0"
+            />
+            <span className="text-text block text-sm font-semibold">
+              I have checked. This is a different person.
+            </span>
+          </label>
+        </Alert>
       ) : null}
 
       {editing ? <input type="hidden" name="guarantorId" value={guarantor.id} /> : null}
@@ -246,7 +344,7 @@ export function GuarantorForm({
         </FormSection>
       ) : null}
 
-      {!editing ? (
+      {!editing && canUploadPhoto ? (
         <FormSection
           title="Photograph"
           description="Stored in a private bucket, readable only by staff who may view guarantors."

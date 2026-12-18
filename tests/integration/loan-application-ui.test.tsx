@@ -17,6 +17,7 @@ import type {
   LoanGuarantor,
   RegisteredGuarantorCandidate,
 } from '@/lib/data/loan-application';
+import { attachExternalGuarantorAction } from '@/lib/loans/application-actions';
 
 /**
  * The Phase 13 application screens.
@@ -839,5 +840,129 @@ describe('the documents filed with an application', () => {
     );
 
     expect(screen.getByText(/expects supporting documents/i)).toBeTruthy();
+  });
+});
+
+// ---------------------------------------------------------------------------
+describe('capturing a guarantor who may already be on record', () => {
+  /*
+    The defect this covers.
+
+    The capture form is the second route into `public.guarantors`, and until
+    ADR-076 it asked nothing: a counter that had already registered somebody
+    at the guarantor screen could capture them again from a loan application
+    half an hour later, which is how two "Mugabi Topher" rows reached
+    production on 17 December. The question now asked at registration has to
+    be asked here too, and the answer has to name the records it found —
+    a warning that says "there may be a duplicate" and shows nothing leaves
+    the officer no way to check.
+  */
+  function renderCapture() {
+    return render(
+      <LoanGuarantorSection
+        loanId={LOAN_ID}
+        guarantors={[]}
+        candidates={[]}
+        registered={[]}
+        searchTerm=""
+        terms={TERMS}
+        editable
+        canLink
+        canCreate
+        requiredCount={1}
+      />,
+    );
+  }
+
+  async function openCapture(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(screen.getByText('Capture a new guarantor'));
+  }
+
+  it('names the records it found and asks before capturing another', async () => {
+    const user = userEvent.setup();
+    vi.mocked(attachExternalGuarantorAction).mockResolvedValue({
+      ok: false,
+      message:
+        'One guarantor already on record may be this person. Check it before capturing them again — if it is the same person, attach them from the register above instead.',
+      possibleDuplicates: [
+        {
+          guarantorId: '7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d',
+          fullName: 'Mugabi Topher',
+          phone: '+256741001793',
+          matchReason: 'name',
+        },
+      ],
+    });
+
+    renderCapture();
+    await openCapture(user);
+    await user.click(screen.getByRole('button', { name: 'Add this guarantor' }));
+
+    expect(
+      await screen.findByText('One guarantor already on record may be this person'),
+    ).toBeTruthy();
+    expect(screen.getByText('Mugabi Topher')).toBeTruthy();
+    expect(screen.getByText('(+256741001793)')).toBeTruthy();
+    expect(screen.getByText('Has a very similar name.')).toBeTruthy();
+
+    // The question is a question. Nothing is walled off, so the officer can
+    // say this is a different person and go on.
+    const tick = screen.getByLabelText(/different person/i);
+    expect(tick).toBeTruthy();
+    await user.click(tick);
+    expect((tick as HTMLInputElement).checked).toBe(true);
+  });
+
+  it('does not repeat the sentence above its own evidence', async () => {
+    const user = userEvent.setup();
+    vi.mocked(attachExternalGuarantorAction).mockResolvedValue({
+      ok: false,
+      message: '2 guarantors already on record may be this person.',
+      possibleDuplicates: [
+        {
+          guarantorId: '8b9c0d1e-2f3a-4b4c-9d5e-6f7a8b9c0d1e',
+          fullName: 'Mugabi Topher',
+          phone: '+256741001793',
+          matchReason: 'phone',
+        },
+        {
+          guarantorId: '9c0d1e2f-3a4b-4c5d-8e6f-7a8b9c0d1e2f',
+          fullName: 'Mugabi Topher',
+          phone: '+256750356187',
+          matchReason: 'nin',
+        },
+      ],
+    });
+
+    renderCapture();
+    await openCapture(user);
+    await user.click(screen.getByRole('button', { name: 'Add this guarantor' }));
+
+    expect(
+      await screen.findByText('2 guarantors already on record may be this person'),
+    ).toBeTruthy();
+    expect(screen.getByText('Holds the same telephone number.')).toBeTruthy();
+    expect(
+      screen.getByText('Holds the same National Identification Number.'),
+    ).toBeTruthy();
+    // The message itself is suppressed while the records are on screen.
+    expect(
+      screen.queryByText('2 guarantors already on record may be this person.'),
+    ).toBeNull();
+  });
+
+  it('shows an ordinary refusal when there is no duplicate to show', async () => {
+    const user = userEvent.setup();
+    vi.mocked(attachExternalGuarantorAction).mockResolvedValue({
+      ok: false,
+      message: 'A date of birth is required.',
+    });
+
+    renderCapture();
+    await openCapture(user);
+    await user.click(screen.getByRole('button', { name: 'Add this guarantor' }));
+
+    expect(await screen.findByText('A date of birth is required.')).toBeTruthy();
+    expect(screen.queryByLabelText(/different person/i)).toBeNull();
   });
 });
