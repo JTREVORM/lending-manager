@@ -83,8 +83,15 @@ env:
   # 20261215000300 - so the previous release landed in full and nothing is
   # outstanding behind it. The one pending migration is
   # 20261218000100_guarantor_registration_asks_first.
-  EXPECTED_BASELINE: '279'
-  EXPECTED_PENDING: '1'
+  #
+  # Moved to 280/0 once that migration was applied, on 18 December at 10:08
+  # UTC, by the apply run of polytos-production-migrations.yml. Production was
+  # asked directly afterwards and answered 280 applied, latest version
+  # 20261218000100, both new functions present, five guarantors unchanged. The
+  # `before` case below is kept so a run can still be read against the state
+  # this release started from.
+  EXPECTED_BASELINE: '280'
+  EXPECTED_PENDING: '0'
 
 jobs:
   preflight:
