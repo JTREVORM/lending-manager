@@ -250,6 +250,7 @@ export const TRUNCATE_TABLES = [
   'client_remarks',
   'guarantors',
   'guarantor_identities',
+  'guarantor_merges',
   // --- the books ---------------------------------------------------------
   'journal_entries',
   'journal_lines',

@@ -776,11 +776,41 @@ describeBundle('the browser bundle', () => {
     //     reach the ledger are migrations. The carry-over record on the
     //     membership page is read by a Server Component.
     //
-    // Raised, not removed. 895 is 6 KB of headroom over what this branch
+    // ## 895 → 905, for the guarantor merge worklist
+    //
+    // Measured the same way again, on one tree, by building twice: the
+    // `/guarantors/duplicates` route folder and its two components moved
+    // aside, then put back.
+    //
+    //     without the duplicates route   895 KB over 138 chunks
+    //     with it                        900 KB over 139 chunks
+    //
+    // Five kilobytes for one screen, and the same arguments as the raises
+    // above:
+    //
+    //   - **No new dependency.** `package.json` is unchanged, and the largest
+    //     chunk assertion above has not moved.
+    //   - **The weight is one worklist.** `GuarantorMergeWorklist` is a pair
+    //     of record cards, a choice, a confirmation and a reason field. The
+    //     history beside it and the page itself are Server Components.
+    //   - **The rest of the release ships nothing measurable.** The form that
+    //     completes a guarantor's record on an application is inside
+    //     `loan-guarantor-section.tsx`, which the browser already had, and
+    //     reuses `FormSection` and `Field`: building without the duplicates
+    //     route measured exactly the 895 this ceiling already allowed. The
+    //     identification fix, the merge, the capability and the register are
+    //     migrations, and the repayment preview is a Server Component.
+    //   - **No new per-page budget.** `/guarantors/duplicates` is the shape
+    //     `/clients/duplicates` already is — a Server Component register with
+    //     one small client worklist on top — which is why that route was left
+    //     out of `tests/e2e/specs/performance.spec.ts` when it was added, and
+    //     this one is too.
+    //
+    // Raised, not removed. 905 is 5 KB of headroom over what this branch
     // measures, so the next careless import still fails here.
     const total = chunks.reduce((sum, path) => sum + gzippedSize(path), 0);
 
-    expect(Math.round(total / 1024)).toBeLessThanOrEqual(895);
+    expect(Math.round(total / 1024)).toBeLessThanOrEqual(905);
   });
 
   it('emits no source map for the browser', () => {
