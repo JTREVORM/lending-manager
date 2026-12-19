@@ -282,10 +282,7 @@ test.describe('P2-03 — registering a guarantor', () => {
     await expect(page.locator('input[name="photo"]')).toHaveCount(0);
 
     await page.getByLabel('Full name').fill(GUARANTOR);
-    await page.getByLabel('Sex').selectOption('male');
-    await page.getByLabel('Date of birth').fill('1979-03-03');
     await page.getByLabel(/^Phone number/).fill(`+25677211${PHONE_SUFFIX}`);
-    await page.getByLabel('Occupation').fill('Shopkeeper');
     await page
       .getByLabel(/location|village|area/i)
       .first()
@@ -327,12 +324,14 @@ test.describe('P2-03 — registering a guarantor', () => {
       timeout: 15_000,
     });
 
-    // Updating permitted details.
+    // Updating permitted details. Location rather than occupation: since
+    // December 2026 the registration asks five questions, and occupation is
+    // not one of them.
     await page.goto(`/guarantors/${row.id}`);
     await expectNoErrorBoundary(page);
-    const occupation = page.getByLabel('Occupation').filter({ visible: true });
+    const location = page.getByLabel(/location|village|area/i).filter({ visible: true });
 
-    if ((await occupation.count()) === 0) {
+    if ((await location.count()) === 0) {
       // The guarantor's record shows their details without a form; the edit
       // form is its own screen. Follow it rather than declaring the capability
       // unproven.
@@ -341,7 +340,12 @@ test.describe('P2-03 — registering a guarantor', () => {
       await expectNoErrorBoundary(page);
     }
 
-    await page.getByLabel('Occupation').fill('Hardware dealer');
+    await page
+      .getByLabel(/location|village|area/i)
+      .filter({ visible: true })
+      .first()
+      .fill('Kiwatule');
+
     await page
       .getByRole('button', { name: /save|update/i })
       .filter({ visible: true })
@@ -353,15 +357,15 @@ test.describe('P2-03 — registering a guarantor', () => {
     await expect
       .poll(
         async () => {
-          const rows = await queryHarness<{ occupation: string }>(
-            `select occupation from public.guarantors where id = $1`,
+          const rows = await queryHarness<{ location: string }>(
+            `select location from public.guarantors where id = $1`,
             [row.id],
           );
-          return rows[0]?.occupation ?? '';
+          return rows[0]?.location ?? '';
         },
         { timeout: 20_000, message: 'the correction never reached the database' },
       )
-      .toBe('Hardware dealer');
+      .toBe('Kiwatule');
   });
 
   test('is asked before registering the same guarantor twice', async ({ page }) => {
@@ -377,13 +381,10 @@ test.describe('P2-03 — registering a guarantor', () => {
     await expectNoErrorBoundary(page);
 
     await page.getByLabel('Full name').fill(GUARANTOR);
-    await page.getByLabel('Sex').selectOption('male');
-    await page.getByLabel('Date of birth').fill('1979-03-03');
     // A second handset, as in production, and one no other test in this file
     // uses: the match under test is the name, which is what a re-typed
     // registration repeats, and a shared number would prove the wrong thing.
     await page.getByLabel(/^Phone number/).fill(`+25677219${PHONE_SUFFIX}`);
-    await page.getByLabel('Occupation').fill('Shopkeeper');
     await page
       .getByLabel(/location|village|area/i)
       .first()
@@ -452,10 +453,7 @@ test.describe('P2-03 — registering a guarantor', () => {
 
     const attached = `Nabukeera Attached ${STAMP}`;
     await page.getByLabel('Full name').fill(attached);
-    await page.getByLabel('Sex').selectOption('female');
-    await page.getByLabel('Date of birth').fill('1985-11-11');
     await page.getByLabel(/^Phone number/).fill(`+25677212${PHONE_SUFFIX}`);
-    await page.getByLabel('Occupation').fill('Tailor');
     await page
       .getByLabel(/location|village|area/i)
       .first()
@@ -701,7 +699,7 @@ test.describe('P2-07 — preparing a loan application', () => {
     await page.locator('input[name="principalAmount"]').fill('500000');
     await page.locator('input[name="proposedDisbursementDate"]').fill(when.on);
 
-    await page.getByRole('button', { name: /^start application$/i }).click();
+    await page.getByRole('button', { name: /^save draft$/i }).click();
 
     // Polled rather than read once: the action redirects to the draft and the
     // register revalidates, and the row is what proves the form worked.

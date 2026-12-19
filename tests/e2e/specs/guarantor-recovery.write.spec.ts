@@ -121,12 +121,8 @@ async function registerGuarantorOnProfile(page: Page, clientId: string): Promise
   await expectNoErrorBoundary(page);
 
   await page.getByLabel('Full name').fill(name);
-  await page.getByLabel('Sex').selectOption('female');
-  await page.getByLabel('Date of birth').fill('1986-05-03');
   await page.getByLabel(/^Phone number/).fill(phone());
-  await page.getByLabel('Occupation').fill('Teacher');
   await page.getByLabel(/^Location/).fill('Nsumbi');
-  await page.getByLabel('District').fill('Wakiso');
 
   // Approval refuses a guarantor with no identification on file
   // (`guarantor_incomplete`), so the register holds a complete person — which
@@ -271,22 +267,20 @@ test.describe("a guarantor already on the borrower's profile", () => {
       .getByLabel(/^Phone number/)
       .first()
       .fill(phone());
-    await page.getByLabel('Sex').last().selectOption('male');
-    await page.getByLabel('Date of birth').last().fill('1984-07-21');
-    await page.getByLabel('Occupation').last().fill('Carpenter');
     await page.getByLabel('Home or business location').fill('Kyanja');
     await page.getByLabel(/National Identification Number/).fill(nin('CM'));
     await page.getByLabel('Relationship to the borrower').last().fill('Neighbour');
 
     // --- an item pledged ---------------------------------------------------
     await page.getByRole('button', { name: /add a pledged item/i }).click();
-    await page.getByLabel('Kind of item').selectOption('motorcycle');
+    await page.getByLabel('Item', { exact: true }).fill('Motorcycle');
     await page.getByLabel('Description').fill('Bajaj Boxer, red');
     await page.getByLabel('Estimated value').fill('900000');
-    await page.getByLabel('Valued on').fill(await businessDay());
+    await page.getByLabel('Date received').fill(await businessDay());
+    await page.getByLabel('Witness').fill('Okello Peter');
 
     // --- saved as a draft, and reopened ------------------------------------
-    await page.getByRole('button', { name: /start application/i }).click();
+    await page.getByRole('button', { name: /^save draft$/i }).click();
     await page.waitForURL(/\/loans\/[0-9a-f-]{36}$/, { timeout: 30_000 });
     await expectNoErrorBoundary(page);
 
@@ -511,7 +505,7 @@ test.describe('a submission that would lose a guarantor', () => {
 
     // Submitted with no guarantor at all: refused before a loan number is
     // issued, because an application that leaves draft cannot gain one.
-    await page.getByRole('button', { name: /submit application/i }).click();
+    await page.getByRole('button', { name: /^submit for approval$/i }).click();
 
     await expect(
       page.getByText(/needs a guarantor and none has been added/i),
@@ -606,7 +600,7 @@ test.describe('the counter and the approver', () => {
       await page.getByLabel('Name as signed').fill(registeredName);
       await page.getByLabel('Witness name').fill('Nabirye Sarah');
 
-      await page.getByRole('button', { name: /start application/i }).click();
+      await page.getByRole('button', { name: /^save draft$/i }).click();
       await page.waitForURL(/\/loans\/[0-9a-f-]{36}$/, {
         timeout: 60_000,
       });

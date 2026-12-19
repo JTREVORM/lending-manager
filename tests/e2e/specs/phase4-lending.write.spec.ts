@@ -217,7 +217,7 @@ async function startApplication(
   await page.getByLabel('Loan period').selectOption({ index: 0 });
   await page.getByLabel('Intended disbursement date').fill(options.when);
 
-  await page.getByRole('button', { name: /^start application$/i }).click();
+  await page.getByRole('button', { name: /^save draft$/i }).click();
 }
 
 /** The loan the database now holds, read independently of any screen. */
@@ -345,13 +345,8 @@ async function captureGuarantor(
   await page.getByRole('button', { name: /capture a new guarantor/i }).click();
 
   await page.getByLabel('Full name').fill(fullName);
-  await page.getByLabel('Sex').selectOption('female');
-  await page.getByLabel('Date of birth').fill('1981-07-19');
   await page.getByLabel(/^Phone/).fill(contact);
   await page.getByLabel('Location').fill('Kyanja');
-  await page.getByLabel('District').fill('Kampala');
-  await page.getByLabel('Occupation').fill('Shopkeeper');
-  await page.getByLabel('Employer or business').fill('Kyanja Trading');
   await page
     .getByLabel('National Identification Number')
     .fill(`CF${String(Date.now()).slice(-8)}ABCD`.slice(0, 14));
@@ -395,7 +390,7 @@ test.describe('the counter prepares an ordinary loan', () => {
     });
 
     // The whole of defect F8's placement half, asserted in one line: the
-    // person who pressed "Start application" is now on the loan, whose
+    // person who pressed "Save draft" is now on the loan, whose
     // Overview carries the terms they just entered and the controls for what
     // is still outstanding.
     await page.waitForURL(/\/loans\/[0-9a-f-]{36}$/, { timeout: 30_000 });
@@ -625,13 +620,8 @@ test.describe('the counter prepares an ordinary loan', () => {
     await page.getByRole('button', { name: /capture a new guarantor/i }).click();
 
     await page.getByLabel('Full name').fill(guarantorName);
-    await page.getByLabel('Sex').selectOption('female');
-    await page.getByLabel('Date of birth').fill('1979-11-02');
     await page.getByLabel(/^Phone/).fill(phone(4));
     await page.getByLabel('Location').fill('Kyanja');
-    await page.getByLabel('District').fill('Kampala');
-    await page.getByLabel('Occupation').fill('Civil servant');
-    await page.getByLabel('Employer or business').fill('Ministry of Works');
     await page
       .getByLabel('National Identification Number')
       .fill(`CF${String(Date.now()).slice(-8)}WXYZ`.slice(0, 14));

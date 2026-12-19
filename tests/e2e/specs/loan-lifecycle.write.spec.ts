@@ -90,13 +90,8 @@ async function captureGuarantor(page: Page, loanUrl: string): Promise<string> {
   await page.getByRole('button', { name: /capture a new guarantor/i }).click();
 
   await page.getByLabel('Full name').fill(guarantorName);
-  await page.getByLabel('Sex').selectOption('female');
-  await page.getByLabel('Date of birth').fill('1980-01-15');
   await page.getByLabel(/^Phone/).fill(`+25677211${String(Date.now()).slice(-4)}`);
   await page.getByLabel('Location').fill('Kyanja');
-  await page.getByLabel('District').fill('Kampala');
-  await page.getByLabel('Occupation').fill('Civil servant');
-  await page.getByLabel('Employer or business').fill('Ministry of Works');
 
   // Approval also requires the guarantor's identification: a guarantor with
   // no NIN is "missing required information" and the loan cannot proceed.
@@ -211,7 +206,7 @@ test.describe('a new loan', () => {
     // officer states when the money is meant to leave the drawer.
     await page.getByLabel('Intended disbursement date').fill(await businessDay());
 
-    await page.getByRole('button', { name: /start application/i }).click();
+    await page.getByRole('button', { name: /^save draft$/i }).click();
 
     // Polytos Phase 4 §5 landed a new draft on its application page rather
     // than on the loan page: a new draft's one piece of outstanding work is

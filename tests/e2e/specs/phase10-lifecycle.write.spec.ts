@@ -300,7 +300,7 @@ async function expectSaved(
  *
  * `new URL(page.url()).pathname.split('/').pop()` is what this replaces, and
  * it is wrong the moment the application lands on `/loans/<id>`
- * rather than `/loans/<id>` — which is where "Start application" actually
+ * rather than `/loans/<id>` — which is where "Save draft" actually
  * goes. The first run of Scenario D took `"application"` for the loan id and
  * the failure surfaced as `invalid input syntax for type uuid`, three lines
  * further on, pointing at the database.
@@ -1194,12 +1194,8 @@ test.describe('Scenario C — the first customer', () => {
       await waitForHydration(page, 'form');
 
       await page.locator('input[name="fullName"]').fill(GUARANTOR.name);
-      await page.locator('select[name="sex"]').selectOption('female');
-      await page.locator('input[name="dateOfBirth"]').fill(GUARANTOR.dateOfBirth);
       await page.locator('input[name="phone"]').fill(GUARANTOR.phone);
       await page.locator('input[name="location"]').fill(GUARANTOR.location);
-      await page.locator('input[name="district"]').fill(GUARANTOR.district);
-      await page.locator('input[name="occupation"]').fill(GUARANTOR.occupation);
 
       const relationship = page.locator('input[name="relationshipToClient"]');
       if ((await relationship.count()) > 0) {
@@ -1362,7 +1358,7 @@ test.describe('Scenario D — one ordinary loan, from draft to closed', () => {
         await disbursementDate.fill('2026-12-08');
       }
 
-      await page.getByRole('button', { name: /start application/i }).click();
+      await page.getByRole('button', { name: /^save draft$/i }).click();
       await page.waitForURL(/\/loans\/[0-9a-f-]{36}/, { timeout: 30_000 });
       await expectNoErrorBoundary(page);
 
@@ -1466,8 +1462,6 @@ test.describe('Scenario D — one ordinary loan, from draft to closed', () => {
       // with another telephone number. See GUARANTOR_D.
       await page.getByRole('button', { name: /capture a new guarantor/i }).click();
       await page.getByLabel('Full name').fill(GUARANTOR_D.name);
-      await page.getByLabel('Sex').selectOption('male');
-      await page.getByLabel('Date of birth').fill(GUARANTOR_D.dateOfBirth);
 
       // Approval needs the guarantor's identification. Without a NIN the
       // guarantor is *"missing required information"* and
@@ -1480,9 +1474,6 @@ test.describe('Scenario D — one ordinary loan, from draft to closed', () => {
         .first()
         .fill(GUARANTOR_D.phone);
       await page.getByLabel('Location').fill(GUARANTOR_D.location);
-      await page.getByLabel('District').fill(GUARANTOR_D.district);
-      await page.getByLabel('Occupation').fill(GUARANTOR_D.occupation);
-      await page.getByLabel('Employer or business').fill(GUARANTOR_D.employer);
       await page
         .getByLabel(/Relationship to the borrower/)
         .fill(GUARANTOR_D.relationship);
@@ -1993,17 +1984,12 @@ test.describe('Scenario E — the first member', () => {
       // ordinary one. That is the business's rule, not a quirk.
       await page.getByRole('button', { name: /capture a new guarantor/i }).click();
       await page.getByLabel('Full name').fill('Kirabo Annet Nsubuga');
-      await page.getByLabel('Sex').selectOption('female');
-      await page.getByLabel('Date of birth').fill('1985-07-07');
       await page.getByLabel('National Identification Number').fill('CF0772400522AB');
       await page
         .getByLabel(/^Phone/)
         .first()
         .fill('0772400522');
       await page.getByLabel('Location').fill('Nakawa');
-      await page.getByLabel('District').fill('Kampala');
-      await page.getByLabel('Occupation').fill('Shopkeeper');
-      await page.getByLabel('Employer or business').fill('Nakawa Market');
       await page.getByLabel(/Relationship to the borrower/).fill('Fellow member');
       await submitExternalGuarantorCapture(page);
       await expect(page.getByText(/added to this application/i).first()).toBeVisible({

@@ -645,10 +645,7 @@ test.describe('the counter registers a guarantor it may not photograph', () => {
     await page.goto('/guarantors/new');
 
     await page.getByLabel('Full name').fill(COUNTER_GUARANTOR);
-    await page.getByLabel('Sex').selectOption('male');
-    await page.getByLabel('Date of birth').fill('1981-04-04');
     await page.getByLabel(/^Phone number/).fill(`+25677214${GUARANTOR_PHONE_SUFFIX}`);
-    await page.getByLabel('Occupation').fill('Shopkeeper');
     await page
       .getByLabel(/location|village|area/i)
       .first()
@@ -687,13 +684,10 @@ test.describe('the counter registers a guarantor it may not photograph', () => {
 
     // The same details again, which is what "try again" meant on 17 December.
     await page.getByLabel('Full name').fill(COUNTER_GUARANTOR);
-    await page.getByLabel('Sex').selectOption('male');
-    await page.getByLabel('Date of birth').fill('1981-04-04');
     // A different number on purpose: the match is on the name, which is what a
     // re-typed registration repeats even when the operator reaches for another
     // handset — exactly the pair production collected.
     await page.getByLabel(/^Phone number/).fill('+256772149999');
-    await page.getByLabel('Occupation').fill('Shopkeeper');
     await page
       .getByLabel(/location|village|area/i)
       .first()

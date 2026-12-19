@@ -123,15 +123,10 @@ async function captureGuarantor(page: Page, applicationHref: string): Promise<vo
   await page.getByRole('button', { name: /capture a new guarantor/i }).click();
 
   await page.getByLabel('Full name').fill(`Mukasa Backer ${STAMP}`);
-  await page.getByLabel('Sex').selectOption('male');
-  await page.getByLabel('Date of birth').fill('1983-04-22');
   await page
     .getByLabel(/^Phone/)
     .fill(`+2567721${String(7000 + (Number(SUFFIX) % 1000)).padStart(5, '0')}`);
   await page.getByLabel('Location').fill('Namugongo');
-  await page.getByLabel('District').fill('Wakiso');
-  await page.getByLabel('Occupation').fill('Welder');
-  await page.getByLabel('Employer or business').fill('Namugongo Metal Works');
   await page
     .getByLabel('National Identification Number')
     .fill(`CM${String(Date.now()).slice(-8)}MNOP`.slice(0, 14));

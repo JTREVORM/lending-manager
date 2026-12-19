@@ -725,7 +725,7 @@ async function aPendingApplication(page: Page): Promise<string> {
   await page.selectOption('select[name="clientId"]', client.id);
   await page.locator('input[name="principalAmount"]').fill('400000');
   await page.locator('input[name="proposedDisbursementDate"]').fill(when.on);
-  await page.getByRole('button', { name: /^start application$/i }).click();
+  await page.getByRole('button', { name: /^save draft$/i }).click();
 
   let draftId = '';
   await expect

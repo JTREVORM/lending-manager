@@ -139,12 +139,15 @@ test.describe('security against a loan', () => {
     const security = page.locator('section[aria-labelledby="security-heading"]');
     await expect(security).toBeVisible();
 
-    await security.getByLabel(/^What kind of item/).selectOption('motorcycle');
+    // The visible asterisk a required Field renders is part of the label's
+    // text, so the name is anchored at the front rather than matched whole.
+    await security.getByLabel(/^Item\b/).fill('Motorcycle');
     await security
       .getByLabel(/^Description/)
       .fill('Blue Bajaj Boxer, registration UEH 221K');
     await security.getByLabel(/^Estimated value/).fill('1750000');
-    await security.getByLabel(/^Valued on/).fill(await businessDay(-1));
+    await security.getByLabel(/^Date received/).fill(await businessDay(-1));
+    await security.getByLabel(/^Witness/).fill('Okello Peter');
     await security.getByLabel(/^Where it is kept/).fill('Kyebando office store');
 
     await security.getByRole('button', { name: /Record the item/i }).click();

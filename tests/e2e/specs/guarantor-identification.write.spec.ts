@@ -84,10 +84,7 @@ async function guarantorIdByName(name: string): Promise<string> {
 
 async function fillRegistration(page: Page, name: string): Promise<void> {
   await page.getByLabel('Full name').fill(name);
-  await page.getByLabel('Sex').selectOption('male');
-  await page.getByLabel('Date of birth').fill('1984-07-02');
   await page.getByLabel(/^Phone number/).fill(phone());
-  await page.getByLabel('Occupation').fill('Shopkeeper');
   await page.getByLabel(/^Location/).fill('Ntinda');
 }
 
@@ -112,7 +109,7 @@ test.describe('the counter records a guarantor identification', () => {
     const field = page.getByLabel(/National Identification Number/);
     await expect(field).toBeVisible();
     await expect(
-      page.getByText(/cannot be approved until a number is on file/i),
+      page.getByText(/approval of any loan this person guarantees is refused/i),
     ).toBeVisible();
 
     await fillRegistration(page, COUNTER_GUARANTOR);
@@ -154,7 +151,6 @@ test.describe('the counter records a guarantor identification', () => {
 
   test('keeps the number on file when the field is left blank', async ({ page }) => {
     await page.goto(`/guarantors/${guarantorId}/edit`);
-    await page.getByLabel('Occupation').fill('Trader');
     await page.getByRole('button', { name: /save changes/i }).click();
 
     await expect(page.getByText(/saved|updated/i).first()).toBeVisible({

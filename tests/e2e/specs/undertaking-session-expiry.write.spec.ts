@@ -57,13 +57,8 @@ test.describe('an undertaking submitted on a session that has ended', () => {
     await page.getByRole('button', { name: /capture a new guarantor/i }).click();
 
     await page.getByLabel('Full name').fill(GUARANTOR);
-    await page.getByLabel('Sex').selectOption('female');
-    await page.getByLabel('Date of birth').fill('1979-03-04');
     await page.getByLabel(/^Phone/).fill(`+25677211${stamp.slice(-4)}`);
     await page.getByLabel('Location').fill('Nsumbi');
-    await page.getByLabel('District').fill('Wakiso');
-    await page.getByLabel('Occupation').fill('Trader');
-    await page.getByLabel('Employer or business').fill('Trade');
     await page
       .getByLabel('National Identification Number')
       .fill(`CF${stamp}00WXYZ`.slice(0, 14));
