@@ -26,15 +26,18 @@ export interface GuarantorSummary {
   readonly fullName: string;
   readonly phone: string;
   readonly location: string;
-  readonly occupation: string;
+  /** Historical: registration stopped asking in December 2026. */
+  readonly occupation: string | null;
   readonly createdAt: string;
   /** How many clients this person currently stands for. */
   readonly activeClientCount: number;
 }
 
 export interface GuarantorDetail extends GuarantorSummary {
-  readonly sex: Sex;
-  readonly dateOfBirth: string;
+  /** Historical: registration stopped asking in December 2026. */
+  readonly sex: Sex | null;
+  /** Historical: registration stopped asking in December 2026. */
+  readonly dateOfBirth: string | null;
   readonly alternativePhone: string | null;
   readonly district: string | null;
   readonly photoPath: string | null;
@@ -62,7 +65,7 @@ export interface ClientGuarantor extends GuarantorLink {
   readonly fullName: string;
   readonly phone: string;
   readonly location: string;
-  readonly occupation: string;
+  readonly occupation: string | null;
   readonly photoPath: string | null;
 }
 
@@ -216,7 +219,10 @@ export async function getGuarantor(guarantorId: string): Promise<GuarantorDetail
     occupation: data.occupation,
     createdAt: data.created_at,
     activeClientCount: countActive(data.client_guarantors),
-    sex: isSex(data.sex) ? data.sex : 'female',
+    // Not defaulted. A guarantor registered under the five questions has no
+    // answer here, and inventing one would make the record say something
+    // nobody was told.
+    sex: isSex(data.sex) ? data.sex : null,
     dateOfBirth: data.date_of_birth,
     alternativePhone: data.alternative_phone,
     district: data.district,
@@ -318,7 +324,7 @@ export async function listClientGuarantors(
         fullName: textField(fields, 'full_name'),
         phone: textField(fields, 'phone'),
         location: textField(fields, 'location'),
-        occupation: textField(fields, 'occupation'),
+        occupation: textField(fields, 'occupation') || null,
         photoPath: typeof fields.photo_path === 'string' ? fields.photo_path : null,
       },
     ];

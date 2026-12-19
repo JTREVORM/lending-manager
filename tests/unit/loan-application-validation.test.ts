@@ -279,14 +279,30 @@ describe('attaching a guarantor', () => {
     if (parsed.success) expect(parsed.data.nin).toBeNull();
   });
 
-  it('refuses an alternative number that repeats the main one', () => {
-    expect(
-      attachExternalGuarantorSchema.safeParse({
-        ...EXTERNAL,
-        nin: 'CF880123456789',
-        alternativePhone: '0771234567',
-      }).success,
-    ).toBe(false);
+  it('no longer asks the six that no rule reads', () => {
+    // Sent by an older form, and ignored rather than refused.
+    const parsed = attachExternalGuarantorSchema.safeParse({
+      ...EXTERNAL,
+      nin: 'CF880123456789',
+      sex: 'female',
+      dateOfBirth: '1990-01-01',
+      alternativePhone: '0771234567',
+      occupation: 'Trader',
+      district: 'Wakiso',
+      employerName: 'Own business',
+    });
+
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(Object.keys(parsed.data).sort()).toEqual([
+        'fullName',
+        'loanId',
+        'location',
+        'nin',
+        'phone',
+        'relationshipToClient',
+      ]);
+    }
   });
 });
 

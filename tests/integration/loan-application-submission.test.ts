@@ -137,10 +137,12 @@ function withGuarantor(form: FormData, relationship = 'Brother'): FormData {
 }
 
 function withCollateral(form: FormData, value = '300000'): FormData {
-  form.set('security.0.itemType', 'motorcycle');
+  form.set('security.0.itemName', 'Motorcycle');
   form.set('security.0.description', 'Bajaj Boxer, red');
   form.set('security.0.estimatedValue', value);
-  form.set('security.0.valuedOn', '2026-12-01');
+  form.set('security.0.receivedOn', '2026-12-01');
+  form.set('security.0.witnessName', 'Okello Peter');
+  form.set('security.0.itemType', 'motorcycle');
   return form;
 }
 
@@ -178,18 +180,43 @@ beforeEach(() => {
   mocks.guarantorCount.mockImplementation(() =>
     Promise.resolve({ count: 1, error: null }),
   );
-  // The ordinary outcome: the actions did what they reported.
-  mocks.status.mockResolvedValue({ data: { status: 'approved' }, error: null });
+  // The ordinary outcome: the actions did what they reported. Submission
+  // stops at `pending_approval` for every role — approving is a separate
+  // decision, taken on the loan.
+  mocks.status.mockResolvedValue({ data: { status: 'pending_approval' }, error: null });
 });
 
 describe('the whole application, submitted once', () => {
-  it('creates, submits and runs the approval checks for a Manager', async () => {
+  it('creates and submits, and leaves the decision to be taken', async () => {
     const result = await submitLoanApplicationAction(undefined, application());
 
-    expect(result).toMatchObject({ ok: true, loanId, status: 'approved' });
+    expect(result).toMatchObject({ ok: true, loanId, status: 'pending_approval' });
     expect(mocks.create).toHaveBeenCalledOnce();
     expect(mocks.submit).toHaveBeenCalledOnce();
-    expect(mocks.approve).toHaveBeenCalledOnce();
+  });
+
+  /*
+    The control this screen used to spend for convenience.
+
+    A Manager's submission approved the loan in the same action, so the
+    business could not afterwards tell a weighed decision from a keystroke.
+    Submitting and approving are two acts now, and this holds the Manager —
+    the role that had the shortcut — to the same path as everybody else.
+  */
+  it('does not approve what a Manager has just submitted', async () => {
+    const result = await submitLoanApplicationAction(undefined, application());
+
+    expect(result).toMatchObject({ ok: true, status: 'pending_approval' });
+    expect(mocks.approve).not.toHaveBeenCalled();
+  });
+
+  it('does not approve what an Owner has just submitted either', async () => {
+    mocks.require.mockResolvedValue({ roles: ['owner_admin'] });
+
+    const result = await submitLoanApplicationAction(undefined, application());
+
+    expect(result).toMatchObject({ ok: true, status: 'pending_approval' });
+    expect(mocks.approve).not.toHaveBeenCalled();
   });
 
   it('leaves a Secretary/Treasurer’s application awaiting approval', async () => {
@@ -278,11 +305,9 @@ describe('the whole application, submitted once', () => {
     const attached = mocks.attachClient.mock.invocationCallOrder[0] ?? 0;
     const pledged = mocks.collateral.mock.invocationCallOrder[0] ?? 0;
     const submitted = mocks.submit.mock.invocationCallOrder[0] ?? 0;
-    const approved = mocks.approve.mock.invocationCallOrder[0] ?? 0;
 
     expect(attached).toBeLessThan(submitted);
     expect(pledged).toBeLessThan(submitted);
-    expect(submitted).toBeLessThan(approved);
   });
 
   it('records an undertaking against the guarantor it was signed by', async () => {
@@ -681,26 +706,14 @@ describe('what happens when a write fails half-way', () => {
     expect(result.message).toContain('saved');
   });
 
-  it('reports a refused approval as an application awaiting approval', async () => {
-    mocks.approve.mockResolvedValue({
-      ok: false,
-      message: 'A guarantor has not signed.',
-    });
-
-    const result = await submitLoanApplicationAction(undefined, application());
-
-    // The submission succeeded; the decision did not. Reporting the whole act
-    // as a failure would send a staff member to write the application again.
-    expect(result).toMatchObject({ ok: true, loanId, status: 'pending_approval' });
-    expect(result.message).toContain('A guarantor has not signed.');
-  });
-
   it('never disburses', async () => {
     const form = withCollateral(withGuarantor(application()));
     form.set('status', 'active');
     form.set('disbursedAt', '2026-12-10');
 
-    expect((await submitLoanApplicationAction(undefined, form)).status).toBe('approved');
+    expect((await submitLoanApplicationAction(undefined, form)).status).toBe(
+      'pending_approval',
+    );
 
     // The only money-releasing action in the system is `disburseLoanAction`,
     // and this module does not import it. Asserted here as well, because the

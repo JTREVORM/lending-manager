@@ -21,7 +21,7 @@
  *     `recordGuarantorConsentAction` for the guarantors,
  *   - `recordCollateralAction` for the security,
  *   - `uploadLoanDocumentAction` for the document,
- *   - `submitLoanAction`, and `approveLoanAction` where the actor may approve.
+ *   - `submitLoanAction`.
  *
  * Nothing here computes a figure that reaches a column, and nothing here
  * disburses. `public.approve_loan` still recomputes the whole contractual
@@ -43,7 +43,6 @@
 import { requirePermission } from '@/lib/auth/context';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import {
-  approveLoanAction,
   createLoanAction,
   submitLoanAction,
   type LoanActionResult,
@@ -68,7 +67,6 @@ import {
   salaryDetailsSchema,
 } from '@/lib/validation/loan-application';
 import { recordCollateralSchema } from '@/lib/validation/security';
-import { shouldApproveOnSubmission } from '@/lib/loans/application-policy';
 import { logger } from '@/lib/logger';
 import { toPublicError } from '@/lib/errors';
 
@@ -139,7 +137,7 @@ export async function submitLoanApplicationAction(
     // Both capabilities up front: this form does both acts, and finding out
     // after the loan exists that the actor may not submit it would leave a
     // draft nobody asked for.
-    const actor = await requirePermission('loans:create');
+    await requirePermission('loans:create');
     if (!draftOnly) await requirePermission('loans:submit');
 
     const terms = createLoanSchema.safeParse(plain(form));
@@ -292,7 +290,16 @@ export async function submitLoanApplicationAction(
     for (const index of indexesOf(form, 'security')) {
       const item = section(form, `security.${index}.`);
 
-      if (text(item, 'description') === '' && text(item, 'estimatedValue') === '') {
+      // An untouched block, which the form adds and the applicant never
+      // filled in. Security is optional, so an empty one is skipped rather
+      // than refused.
+      if (
+        text(item, 'itemName') === '' &&
+        text(item, 'description') === '' &&
+        text(item, 'estimatedValue') === '' &&
+        text(item, 'receivedOn') === '' &&
+        text(item, 'witnessName') === ''
+      ) {
         continue;
       }
 
@@ -573,51 +580,38 @@ export async function submitLoanApplicationAction(
       };
     }
 
-    if (!shouldApproveOnSubmission(actor.roles)) {
-      // Asserted rather than assumed, for the reason above: the one thing this
-      // must never do is report a submission that did not happen.
-      if ((await actualStatus()) !== 'pending_approval') {
-        return {
-          ok: false,
-          loanId,
-          status: 'draft',
-          message:
-            'The application was saved, but it is not awaiting approval. Open it below and submit it again.',
-        };
-      }
-
+    // Asserted rather than assumed, for the reason above: the one thing this
+    // must never do is report a submission that did not happen.
+    if ((await actualStatus()) !== 'pending_approval') {
       return {
-        ok: true,
+        ok: false,
         loanId,
-        status: 'pending_approval',
-        message: 'The application has been submitted and is awaiting approval.',
+        status: 'draft',
+        message:
+          'The application was saved, but it is not awaiting approval. Open it below and submit it again.',
       };
     }
 
-    const approved = await approveLoanAction(undefined, form);
-    const status = await actualStatus();
+    /*
+      Submitting is not approving, whoever is at the counter.
 
-    if (!approved.ok || status !== 'approved') {
-      // Not a failure of the submission: the application is saved and
-      // submitted, and the approval rules declined it. It stays awaiting
-      // approval, which is exactly where a declined approval leaves it — and
-      // the reason it was declined is given in full rather than summarised.
-      return {
-        ok: true,
-        loanId,
-        status: 'pending_approval',
-        message: `The application was submitted, but approval was refused: ${
-          approved.message ?? 'review the application requirements.'
-        } It is awaiting approval, and nothing has been lost.`,
-      };
-    }
+      This used to approve the loan in the same action when an Owner or a
+      Manager submitted it, on the reasoning that they would otherwise submit
+      an application and go looking for it again. The cost of that convenience
+      is that the business cannot tell, afterwards, that anybody weighed the
+      application: the same keystroke made the claim and accepted it, and an
+      approval nobody can distinguish from a submission is not a control.
 
+      So the loan waits, and the decision is taken on the loan's Overview,
+      against the readiness checks and the figures the approval itself will
+      use. An Owner who wants to approve what they have just typed is one
+      click away from doing it deliberately.
+    */
     return {
       ok: true,
       loanId,
-      status: 'approved',
-      message:
-        'The application has been approved and is awaiting disbursement. No money has been released.',
+      status: 'pending_approval',
+      message: 'The application has been submitted and is awaiting approval.',
     };
   } catch (error) {
     logger.warn('A one-page loan application could not be completed.', {

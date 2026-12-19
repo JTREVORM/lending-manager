@@ -180,13 +180,8 @@ export async function createGuarantorAction(
     .from('guarantors')
     .insert({
       full_name: input.fullName,
-      sex: input.sex,
-      date_of_birth: input.dateOfBirth,
       phone: input.phone,
-      alternative_phone: input.alternativePhone,
-      occupation: input.occupation,
       location: input.location,
-      district: input.district,
     })
     .select('id')
     .single();
@@ -429,15 +424,18 @@ export async function updateGuarantorAction(
 
   const { error } = await supabase
     .from('guarantors')
+    /*
+      The five, and only the five.
+
+      An update that also wrote the six questions the form no longer asks
+      would blank them on every record that still holds them — the register
+      would lose, on the first edit, exactly the history this change promised
+      to keep.
+    */
     .update({
       full_name: input.fullName,
-      sex: input.sex,
-      date_of_birth: input.dateOfBirth,
       phone: input.phone,
-      alternative_phone: input.alternativePhone,
-      occupation: input.occupation,
       location: input.location,
-      district: input.district,
     })
     .eq('id', input.guarantorId);
 

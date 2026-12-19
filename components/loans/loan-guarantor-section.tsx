@@ -13,7 +13,6 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { PhoneValue } from '@/components/ui/data-value';
 import { FormSection, FullWidth } from '@/components/clients/form-section';
-import { SelectField } from '@/components/clients/select-field';
 import { ROUTES } from '@/config/app';
 import { updateGuarantorAction } from '@/lib/guarantors/actions';
 import {
@@ -629,10 +628,7 @@ function CompleteGuarantorRecordForm({
   const { values, set, formRef } = useFormValues(
     {
       phone: guarantor.phone,
-      alternativePhone: guarantor.alternativePhone ?? '',
-      occupation: guarantor.occupation ?? '',
       location: guarantor.location ?? '',
-      district: guarantor.district ?? '',
       nin: '',
     },
     state,
@@ -662,15 +658,8 @@ function CompleteGuarantorRecordForm({
     <form ref={formRef} action={formAction} className="min-w-0 space-y-3" noValidate>
       <input type="hidden" name="guarantorId" value={guarantor.guarantorId ?? ''} />
       <input type="hidden" name="loanId" value={loanId} />
-      {/*
-        Unchanged, and sent because the action writes the whole record. A
-        guarantor's name, sex and date of birth are not what an approval is
-        refusing, so they are not asked for again — but omitting them from the
-        submission would blank them.
-      */}
+      {/* Unchanged, and sent because the action writes the whole record. */}
       <input type="hidden" name="fullName" value={guarantor.fullName} />
-      <input type="hidden" name="sex" value={guarantor.sex ?? ''} />
-      <input type="hidden" name="dateOfBirth" value={guarantor.dateOfBirth ?? ''} />
 
       {state?.message !== undefined ? (
         <Alert tone={state.ok ? 'success' : 'danger'}>{state.message}</Alert>
@@ -689,27 +678,6 @@ function CompleteGuarantorRecordForm({
           }}
         />
         <Field
-          label="Alternative phone"
-          name="alternativePhone"
-          inputMode="tel"
-          hint="Optional."
-          error={state?.fieldErrors?.alternativePhone?.[0]}
-          value={values.alternativePhone}
-          onChange={(event) => {
-            set('alternativePhone', event.target.value);
-          }}
-        />
-        <Field
-          label="Occupation"
-          name="occupation"
-          required
-          error={state?.fieldErrors?.occupation?.[0]}
-          value={values.occupation}
-          onChange={(event) => {
-            set('occupation', event.target.value);
-          }}
-        />
-        <Field
           label="Home or business location"
           name="location"
           required
@@ -717,16 +685,6 @@ function CompleteGuarantorRecordForm({
           value={values.location}
           onChange={(event) => {
             set('location', event.target.value);
-          }}
-        />
-        <Field
-          label="District"
-          name="district"
-          hint="Optional."
-          error={state?.fieldErrors?.district?.[0]}
-          value={values.district}
-          onChange={(event) => {
-            set('district', event.target.value);
           }}
         />
         <Field
@@ -1285,10 +1243,13 @@ function ExternalGuarantorForm({ loanId }: { readonly loanId: string }) {
         </Alert>
       ) : null}
 
-      <FormSection
-        title="Who they are"
-        description="Captured here and added to the guarantor register at the same time."
-      >
+      {/*
+        Five questions, and the register's own registration asks the same
+        five. Sex, date of birth, a second number, district, occupation and
+        employer were asked here until December 2026 and read by nothing; the
+        columns and every answer already in them remain.
+      */}
+      <FormSection title="Who they are">
         <Field
           label="Full name"
           name="fullName"
@@ -1296,38 +1257,6 @@ function ExternalGuarantorForm({ loanId }: { readonly loanId: string }) {
           error={fieldError('fullName')}
           {...text('fullName')}
         />
-        <SelectField
-          label="Sex"
-          name="sex"
-          required
-          options={[
-            { value: '', label: 'Select…' },
-            { value: 'female', label: 'Female' },
-            { value: 'male', label: 'Male' },
-          ]}
-          error={fieldError('sex')}
-          onValueChange={(value) => {
-            set('sex', value);
-          }}
-        />
-        <Field
-          label="Date of birth"
-          name="dateOfBirth"
-          type="date"
-          required
-          error={fieldError('dateOfBirth')}
-          {...text('dateOfBirth')}
-        />
-        <Field
-          label="National Identification Number"
-          name="nin"
-          hint="14 letters and digits. Approval is refused without one on file."
-          error={fieldError('nin')}
-          {...text('nin')}
-        />
-      </FormSection>
-
-      <FormSection title="How to reach them">
         <Field
           label="Phone"
           name="phone"
@@ -1337,11 +1266,11 @@ function ExternalGuarantorForm({ loanId }: { readonly loanId: string }) {
           {...text('phone')}
         />
         <Field
-          label="Alternative phone"
-          name="alternativePhone"
-          inputMode="tel"
-          error={fieldError('alternativePhone')}
-          {...text('alternativePhone')}
+          label="National Identification Number"
+          name="nin"
+          hint="14 letters and digits. Approval is refused without one on file."
+          error={fieldError('nin')}
+          {...text('nin')}
         />
         <Field
           label="Location"
@@ -1350,29 +1279,6 @@ function ExternalGuarantorForm({ loanId }: { readonly loanId: string }) {
           hint="Village or area."
           error={fieldError('location')}
           {...text('location')}
-        />
-        <Field
-          label="District"
-          name="district"
-          error={fieldError('district')}
-          {...text('district')}
-        />
-      </FormSection>
-
-      <FormSection title="What they do">
-        <Field
-          label="Occupation"
-          name="occupation"
-          required
-          error={fieldError('occupation')}
-          {...text('occupation')}
-        />
-        <Field
-          label="Employer or business"
-          name="employerName"
-          hint="Who pays them, or the business they trade as."
-          error={fieldError('employerName')}
-          {...text('employerName')}
         />
         <FullWidth>
           <RelationshipField
@@ -1390,8 +1296,7 @@ function ExternalGuarantorForm({ loanId }: { readonly loanId: string }) {
       </Button>
 
       <p className="text-text-muted text-sm">
-        A photograph, their identification and the signed undertaking are attached once
-        this guarantor is saved.
+        A photograph and the signed undertaking are attached once this guarantor is saved.
       </p>
     </form>
   );
@@ -1414,8 +1319,8 @@ function RelationshipField({
   /**
    * Optional, and used by one of the two callers. The client picker below
    * posts a relationship for a guarantor it did not capture, and that form
-   * holds nothing else worth keeping; the capture form holds eleven answers
-   * and passes the pair. An always-controlled input would have forced the
+   * holds nothing else worth keeping; the capture form holds the five and
+   * passes the pair. An always-controlled input would have forced the
    * picker to carry state it has no use for.
    */
   readonly value?: string;

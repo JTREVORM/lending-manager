@@ -57,10 +57,12 @@ const ACTION_ID = '3c4d5e6f-7a8b-4c9d-8e0f-2a3b4c5d6e7f';
 describe('recording security', () => {
   const VALID = {
     loanId: LOAN_ID,
-    itemType: 'motorcycle',
+    itemName: 'Motorcycle',
     description: 'Red Bajaj Boxer, fair condition',
     estimatedValue: '1,500,000',
-    valuedOn: '2026-10-01',
+    receivedOn: '2026-10-01',
+    witnessName: 'Okello Peter',
+    itemType: 'motorcycle',
     serialNumber: 'MD2A11CZ8RWF12345',
     ownershipDocument: 'Logbook UBK 123X',
     location: 'Held at the Kyebando office',
@@ -93,20 +95,33 @@ describe('recording security', () => {
     expect(parsed.success).toBe(false);
   });
 
-  it('requires a valuation date', () => {
-    const parsed = recordCollateralSchema.safeParse({ ...VALID, valuedOn: '' });
+  it('requires the day the item was received', () => {
+    const parsed = recordCollateralSchema.safeParse({ ...VALID, receivedOn: '' });
     expect(parsed.success).toBe(false);
+  });
+
+  it('requires the item to be named and the handover witnessed', () => {
+    expect(recordCollateralSchema.safeParse({ ...VALID, itemName: '' }).success).toBe(
+      false,
+    );
+    expect(recordCollateralSchema.safeParse({ ...VALID, witnessName: '' }).success).toBe(
+      false,
+    );
   });
 
   it('treats the optional fields as absent rather than empty', () => {
     const parsed = recordCollateralSchema.safeParse({
       ...VALID,
+      itemType: '',
       serialNumber: '',
       ownershipDocument: '',
       location: '',
     });
 
     expect(parsed.success).toBe(true);
+    // The classification is a filing decision, not a question the counter
+    // must answer before it can write down a sewing machine.
+    expect(parsed.success && parsed.data.itemType).toBeNull();
     expect(parsed.success && parsed.data.serialNumber).toBeNull();
     expect(parsed.success && parsed.data.ownershipDocument).toBeNull();
     expect(parsed.success && parsed.data.location).toBeNull();
@@ -130,10 +145,11 @@ describe('recording security', () => {
 
     const whole = updateCollateralSchema.safeParse({
       collateralId: ITEM_ID,
-      itemType: 'motorcycle',
+      itemName: 'Motorcycle',
       description: 'Red Bajaj Boxer, fair condition',
       estimatedValue: '1400000',
-      valuedOn: '2026-10-02',
+      receivedOn: '2026-10-02',
+      witnessName: 'Okello Peter',
     });
 
     expect(whole.success).toBe(true);

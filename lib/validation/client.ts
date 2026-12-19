@@ -473,25 +473,41 @@ export const retractRemarkSchema = z.object({
 // Guarantors
 // ---------------------------------------------------------------------------
 
-export const createGuarantorSchema = z
-  .object({
-    fullName: fullNameSchema,
-    sex: sexSchema,
-    dateOfBirth: dateOfBirthSchema,
-
-    phone: ugandanPhoneSchema,
-    alternativePhone: optionalUgandanPhoneSchema,
-
-    occupation: requiredText('Occupation', 80),
-    location: requiredText('Location', 120),
-    district: optionalText('District', 60),
-
-    nin: optionalNinSchema,
-  })
-  .refine((value) => value.alternativePhone !== value.phone, {
-    message: 'The alternative number is the same as the main number.',
-    path: ['alternativePhone'],
-  });
+/**
+ * Registering a guarantor: the five the business asked for.
+ *
+ * Who they are, how to reach them, where they are, how the business knows
+ * they are that person, and — where the registration is attached to somebody
+ * — what they are to them. Eleven questions were asked before, and the six
+ * that went are the ones no rule in this system reads: a guarantor's sex,
+ * date of birth, second telephone number, district, occupation and employer
+ * were collected, stored and never consulted by the approval, the schedule,
+ * the recovery or any report.
+ *
+ * The columns stay, and the records that hold those answers keep them. What
+ * changed is that a counter is no longer asked for them, and nothing refuses
+ * a guarantor for the want of one.
+ *
+ * The identification is one of the five and is asked for every time, because
+ * `validate_loan_for_approval_internal` refuses a loan guaranteed by somebody
+ * the business cannot identify: copying the number at the counter is cheaper
+ * than discovering it at the decision.
+ *
+ * It is nevertheless optional *in this schema*, and that is deliberate rather
+ * than a softening. The number is held in `guarantor_identities` and read
+ * only with `guarantors:view_nin`, so an officer who may register a guarantor
+ * but may not read one back sees a blank field on an edit; making it required
+ * would mean that officer could not correct a telephone number without
+ * retyping a number they are not allowed to see, and a blank submission would
+ * erase what is on file. Blank therefore means "leave what is there alone".
+ * The refusal lives at approval, where the register can be checked.
+ */
+export const createGuarantorSchema = z.object({
+  fullName: fullNameSchema,
+  phone: ugandanPhoneSchema,
+  location: requiredText('Location', 120),
+  nin: optionalNinSchema,
+});
 
 export type CreateGuarantorInput = z.infer<typeof createGuarantorSchema>;
 

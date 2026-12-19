@@ -15,28 +15,6 @@ import {
   isMonthAnchor,
 } from '@/lib/domain/repayment-schedule';
 import { toUgx } from '@/lib/domain/money';
-import { can, type RoleKey } from '@/lib/permissions';
-
-/**
- * Whether submission should go straight on to ask for approval.
- *
- * The client's simplification: an Owner or a Manager taking an application
- * should not have to submit it and then find it again to approve it. This is
- * not a bypass of anything. The submission still runs `approveLoanAction`,
- * which still calls `public.approve_loan`, which still re-checks every
- * product bound, the guarantor requirement, the collateral requirement and
- * the separation-of-duties rules, and still refuses where they are not met —
- * in which case the loan stays awaiting approval and the form says so.
- *
- * No role reaches disbursement from here. Releasing money is a separate
- * decision on a separate screen, and this module never calls it.
- */
-export function shouldApproveOnSubmission(roles: readonly RoleKey[]): boolean {
-  return (
-    roles.some((role) => role === 'owner_admin' || role === 'manager') &&
-    can(roles, 'loans:approve')
-  );
-}
 
 /**
  * The rounding step the business collects daily payments in.

@@ -702,28 +702,26 @@ describe('remarks', () => {
 });
 
 describe('guarantors', () => {
+  /*
+    Five questions, since December 2026. Sex, date of birth, a second number,
+    district, occupation and employer were asked until then and read by no
+    rule; the columns and every answer already in them remain, and an older
+    record is still legal.
+  */
   const VALID_GUARANTOR = {
     fullName: 'Okello John',
-    sex: 'male',
-    dateOfBirth: '1985-03-03',
     phone: '0781234567',
-    alternativePhone: '',
-    occupation: 'Teacher',
     location: 'Bweyogerere',
-    district: 'Wakiso',
-    nin: '',
+    nin: 'CM900123456789',
   };
 
-  it('accepts the confirmed guarantor fields', () => {
+  it('accepts the five a guarantor is asked for', () => {
     expect(createGuarantorSchema.safeParse(VALID_GUARANTOR).success).toBe(true);
   });
 
   it.each([
     ['fullName', ''],
-    ['sex', ''],
-    ['dateOfBirth', ''],
     ['phone', ''],
-    ['occupation', ''],
     ['location', ''],
   ])('requires %s', (field, value) => {
     const parsed = createGuarantorSchema.safeParse({
@@ -733,21 +731,35 @@ describe('guarantors', () => {
     expect(parsed.success, field).toBe(false);
   });
 
-  it('treats the district and identification number as optional', () => {
+  it('no longer asks the six that no rule reads', () => {
+    // Sent by an older form, and ignored rather than refused.
     const parsed = createGuarantorSchema.safeParse({
       ...VALID_GUARANTOR,
-      district: '',
-      nin: '',
+      sex: 'male',
+      dateOfBirth: '1985-03-03',
+      alternativePhone: '0771234567',
+      occupation: 'Teacher',
+      district: 'Wakiso',
+      employerName: 'Kampala Primary',
     });
+
     expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(Object.keys(parsed.data).sort()).toEqual([
+        'fullName',
+        'location',
+        'nin',
+        'phone',
+      ]);
+    }
   });
 
-  it('rejects a guarantor below 18', () => {
-    const parsed = createGuarantorSchema.safeParse({
-      ...VALID_GUARANTOR,
-      dateOfBirth: '2020-01-01',
-    });
-    expect(parsed.success).toBe(false);
+  it('treats the identification number as optional in the form', () => {
+    // Optional here and required by `validate_loan_for_approval_internal`:
+    // the register may hold a guarantor whose card has not been copied yet,
+    // and the approval of any loan they guarantee is what is refused.
+    const parsed = createGuarantorSchema.safeParse({ ...VALID_GUARANTOR, nin: '' });
+    expect(parsed.success).toBe(true);
   });
 
   it('requires a relationship when attaching to a client', () => {

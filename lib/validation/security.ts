@@ -68,16 +68,39 @@ const optionalDate = z
 
 export const recordCollateralSchema = z.object({
   loanId: uuidSchema,
-  itemType: z.enum(COLLATERAL_ITEM_TYPES, { error: 'Choose what kind of item this is.' }),
+  /*
+    Five answers: what it is, what it is, what it is worth, when it arrived,
+    and who watched it arrive. `itemType`, the twelve-way classification the
+    recovery worklist groups by, stays optional -- it is a filing decision,
+    not something the counter should have to make before writing down a
+    sewing machine.
+  */
+  itemName: z
+    .string({ error: 'Name the item.' })
+    .trim()
+    .min(2, 'Name the item in a word or two at least.')
+    .max(120, 'The name must be 120 characters or fewer.'),
   description: z
     .string({ error: 'Describe the item.' })
     .trim()
     .min(3, 'Describe the item in a few words at least.')
     .max(500, 'The description must be 500 characters or fewer.'),
   estimatedValue: amount('Estimated value'),
-  // Required, and required to be in the past, because a valuation with no date
-  // is a figure nobody can tell the age of. The database agrees.
-  valuedOn: businessDateSchema,
+  // Required, and required to be in the past, because an item recorded as
+  // received on a day that has not happened is not a record of anything. The
+  // database carries the same rule.
+  receivedOn: businessDateSchema,
+  witnessName: z
+    .string({ error: 'Name the witness.' })
+    .trim()
+    .min(2, 'Name the witness.')
+    .max(120, 'The name must be 120 characters or fewer.'),
+  itemType: z
+    .union([z.literal(''), z.enum(COLLATERAL_ITEM_TYPES)])
+    .transform((value) => (value === '' ? null : value))
+    .nullable()
+    .optional()
+    .transform((value) => value ?? null),
   serialNumber: optionalText(120),
   ownershipDocument: optionalText(200),
   location: optionalText(200),

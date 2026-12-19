@@ -4,6 +4,7 @@ import { logger } from '@/lib/logger';
 import { toBusinessDate, type BusinessDate } from '@/lib/domain/datetime';
 import { sumUgx, toUgx, UGX_ZERO, type UgxAmount } from '@/lib/domain/money';
 import {
+  COLLATERAL_ITEM_TYPE_LABELS,
   isCollateralItemType,
   isCollateralStatus,
   isGuaranteeStatus,
@@ -88,10 +89,15 @@ export interface CollateralItem {
   readonly clientPhone: string;
   readonly productCode: string;
   readonly productName: string;
-  readonly itemType: CollateralItemType;
+  /** Optional since December 2026: a filing decision, not a question. */
+  readonly itemType: CollateralItemType | null;
+  /** What the item is. Older rows carry the classification's label. */
+  readonly itemName: string;
   readonly description: string;
   readonly estimatedValue: UgxAmount;
-  readonly valuedOn: BusinessDate;
+  /** The day the item was received. Older rows carry the day it was valued. */
+  readonly receivedOn: BusinessDate;
+  readonly witnessName: string | null;
   readonly serialNumber: string | null;
   readonly ownershipDocument: string | null;
   readonly location: string | null;
@@ -107,20 +113,27 @@ export interface CollateralItem {
 
 const COLLATERAL_COLUMNS = `
   id, loan_id, loan_number, loan_status, branch_id, client_id, client_number,
-  client_name, client_phone, product_code, product_name, item_type, description,
-  estimated_value, valued_on, serial_number, ownership_document, location, status,
+  client_name, client_phone, product_code, product_name, item_type, item_name,
+  description, estimated_value, received_on, valued_on, witness_name,
+  serial_number, ownership_document, location, status,
   released_at, release_reason, realised_amount, realised_at, created_at,
   total_outstanding
 `;
 
 function toCollateral(row: Raw): CollateralItem {
-  // An unknown item type or status is a definition that drifted between the
-  // migration and this module. It is logged and read as the widest honest
-  // value rather than asserted, so one bad row does not blank a register.
-  const itemType = isCollateralItemType(row.item_type) ? row.item_type : 'other';
+  // An unknown status is a definition that drifted between the migration and
+  // this module. It is logged and read as the widest honest value rather than
+  // asserted, so one bad row does not blank a register.
+  //
+  // An absent item type is not drift: since December 2026 the counter is not
+  // asked to classify what it takes in, so `null` is an ordinary answer and
+  // only a value this build does not recognise is worth logging.
+  const itemType = isCollateralItemType(row.item_type) ? row.item_type : null;
   const status = isCollateralStatus(row.status) ? row.status : 'held';
 
-  if (!isCollateralItemType(row.item_type) || !isCollateralStatus(row.status)) {
+  const unknownItemType = row.item_type !== null && itemType === null;
+
+  if (unknownItemType || !isCollateralStatus(row.status)) {
     logger.error('A collateral row carried a value this build does not know.', {
       itemType: text(row.item_type),
       status: text(row.status),
@@ -139,9 +152,17 @@ function toCollateral(row: Raw): CollateralItem {
     productCode: text(row.product_code),
     productName: text(row.product_name),
     itemType,
+    // Older rows were filed under a classification and never named; the
+    // migration gave each one its classification's label, and this is the
+    // same fallback for anything written between that migration and a
+    // backfill.
+    itemName:
+      nullableText(row.item_name) ??
+      (itemType === null ? 'Item' : COLLATERAL_ITEM_TYPE_LABELS[itemType]),
     description: text(row.description),
     estimatedValue: money(row.estimated_value),
-    valuedOn: toBusinessDate(text(row.valued_on)),
+    receivedOn: toBusinessDate(text(row.received_on ?? row.valued_on)),
+    witnessName: nullableText(row.witness_name),
     serialNumber: nullableText(row.serial_number),
     ownershipDocument: nullableText(row.ownership_document),
     location: nullableText(row.location),

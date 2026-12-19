@@ -246,7 +246,7 @@ export function CollateralRegister({
     readonly itemTypeLabel: string;
     readonly description: string;
     readonly estimatedValue: number;
-    readonly valuedOn: string;
+    readonly receivedOn: string;
     readonly statusLabel: string;
     readonly totalOutstanding: number | null;
   }[];
@@ -272,7 +272,7 @@ export function CollateralRegister({
             <TableHead width="money" align="numeric">
               Valued at
             </TableHead>
-            <TableHead width="date">Valued on</TableHead>
+            <TableHead width="date">Received</TableHead>
             <TableHead width="status">Status</TableHead>
             <TableHead width="money" align="numeric">
               Loan owes
@@ -310,7 +310,7 @@ export function CollateralRegister({
                 <Money amount={item.estimatedValue} />
               </TableCell>
               <TableCell width="date" className="text-text">
-                <DateValue value={item.valuedOn} />
+                <DateValue value={item.receivedOn} />
               </TableCell>
               <TableCell width="status" className="text-text">
                 {item.statusLabel}

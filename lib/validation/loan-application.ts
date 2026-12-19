@@ -264,58 +264,47 @@ export type AttachRegisteredGuarantorInput = z.infer<
  * have to leave the loan form, register a guarantor, and come back. So it
  * carries everything `createGuarantorSchema` does plus the relationship, and
  * the action behind it writes both records in one go.
+ *
+ * Five questions, since December 2026, and the same five the register's own
+ * registration asks. The identification is among them because the approval
+ * rule reads it; the six that went -- sex, date of birth, a second number,
+ * district, occupation, employer -- were read by nothing.
  */
-export const attachExternalGuarantorSchema = z
-  .object({
-    loanId: uuidSchema,
-    fullName: z
-      .string({ error: 'Full name is required.' })
-      .trim()
-      .min(2, 'Full name must be at least 2 characters.')
-      .max(120, 'Full name must be 120 characters or fewer.')
-      .regex(
-        /^[\p{L}][\p{L}\s'\-.]*$/u,
-        'Full name may only contain letters, spaces, hyphens, apostrophes and full stops.',
-      ),
-    sex: z.enum(['female', 'male'], { error: 'Select female or male.' }),
-    dateOfBirth: pastDate('Date of birth'),
-    phone: ugandanPhoneSchema,
-    alternativePhone: z
-      .union([ugandanPhoneSchema, z.literal('')])
-      .transform((value) => (value === '' ? null : value))
-      .nullable()
-      .optional()
-      .transform((value) => value ?? null),
-    occupation: text('Occupation', 80),
-    employerName: optional(120),
-    location: text('Location', 120),
-    district: optional(60),
-    nin: z
-      .union([
-        z
-          .string()
-          .trim()
-          .transform((value) => value.replace(/\s+/g, '').toUpperCase())
-          .pipe(
-            z
-              .string()
-              .regex(
-                /^[A-Z0-9]{14}$/,
-                'A National Identification Number is 14 letters and digits.',
-              ),
-          ),
-        z.literal(''),
-      ])
-      .transform((value) => (value === '' ? null : value))
-      .nullable()
-      .optional()
-      .transform((value) => value ?? null),
-    relationshipToClient: relationshipSchema,
-  })
-  .refine((value) => value.alternativePhone !== value.phone, {
-    message: 'The alternative number is the same as the main number.',
-    path: ['alternativePhone'],
-  });
+export const attachExternalGuarantorSchema = z.object({
+  loanId: uuidSchema,
+  fullName: z
+    .string({ error: 'Full name is required.' })
+    .trim()
+    .min(2, 'Full name must be at least 2 characters.')
+    .max(120, 'Full name must be 120 characters or fewer.')
+    .regex(
+      /^[\p{L}][\p{L}\s'\-.]*$/u,
+      'Full name may only contain letters, spaces, hyphens, apostrophes and full stops.',
+    ),
+  phone: ugandanPhoneSchema,
+  location: text('Location', 120),
+  nin: z
+    .union([
+      z
+        .string()
+        .trim()
+        .transform((value) => value.replace(/\s+/g, '').toUpperCase())
+        .pipe(
+          z
+            .string()
+            .regex(
+              /^[A-Z0-9]{14}$/,
+              'A National Identification Number is 14 letters and digits.',
+            ),
+        ),
+      z.literal(''),
+    ])
+    .transform((value) => (value === '' ? null : value))
+    .nullable()
+    .optional()
+    .transform((value) => value ?? null),
+  relationshipToClient: relationshipSchema,
+});
 
 export type AttachExternalGuarantorInput = z.infer<typeof attachExternalGuarantorSchema>;
 

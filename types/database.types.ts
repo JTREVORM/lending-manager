@@ -2256,11 +2256,14 @@ export type Database = {
         Row: {
           id: string;
           full_name: string;
-          sex: string;
-          date_of_birth: string;
+          /** Historical. Asked by the eleven-question registration; no rule reads it. */
+          sex: string | null;
+          /** Historical. Asked by the eleven-question registration; no rule reads it. */
+          date_of_birth: string | null;
           phone: string;
           alternative_phone: string | null;
-          occupation: string;
+          /** Historical. Was a condition of approval until 20261219000100. */
+          occupation: string | null;
           location: string;
           district: string | null;
           photo_path: string | null;
@@ -2278,11 +2281,11 @@ export type Database = {
         Insert: {
           id?: string;
           full_name: string;
-          sex: string;
-          date_of_birth: string;
+          sex?: string | null;
+          date_of_birth?: string | null;
           phone: string;
           alternative_phone?: string | null;
-          occupation: string;
+          occupation?: string | null;
           location: string;
           district?: string | null;
           photo_path?: string | null;
@@ -2295,11 +2298,11 @@ export type Database = {
         Update: {
           id?: string;
           full_name?: string;
-          sex?: string;
-          date_of_birth?: string;
+          sex?: string | null;
+          date_of_birth?: string | null;
           phone?: string;
           alternative_phone?: string | null;
-          occupation?: string;
+          occupation?: string | null;
           location?: string;
           district?: string | null;
           photo_path?: string | null;
@@ -4079,10 +4082,18 @@ export type Database = {
         Row: {
           id: string;
           loan_id: string;
-          item_type: string;
+          /** Optional classification, for the recovery worklist. */
+          item_type: string | null;
+          /** What the item is, in the words of whoever took it in. */
+          item_name: string | null;
           description: string;
           estimated_value: number;
-          valued_on: string;
+          /** The business date the item was received. Supersedes valued_on. */
+          received_on: string | null;
+          /** Historical. Superseded by received_on for records written after 20261219000100. */
+          valued_on: string | null;
+          /** Who witnessed the handover. */
+          witness_name: string | null;
           serial_number: string | null;
           ownership_document: string | null;
           location: string | null;
@@ -4100,10 +4111,13 @@ export type Database = {
         Insert: {
           id?: string;
           loan_id: string;
-          item_type: string;
+          item_type?: string | null;
+          item_name?: string | null;
           description: string;
           estimated_value: number;
-          valued_on: string;
+          received_on?: string | null;
+          valued_on?: string | null;
+          witness_name?: string | null;
           serial_number?: string | null;
           ownership_document?: string | null;
           location?: string | null;
@@ -4121,10 +4135,13 @@ export type Database = {
         Update: {
           id?: string;
           loan_id?: string;
-          item_type?: string;
+          item_type?: string | null;
+          item_name?: string | null;
           description?: string;
           estimated_value?: number;
-          valued_on?: string;
+          received_on?: string | null;
+          valued_on?: string | null;
+          witness_name?: string | null;
           serial_number?: string | null;
           ownership_document?: string | null;
           location?: string | null;
@@ -9099,9 +9116,12 @@ export type Database = {
           product_code: string | null;
           product_name: string | null;
           item_type: string | null;
+          item_name: string | null;
           description: string | null;
           estimated_value: number | null;
+          received_on: string | null;
           valued_on: string | null;
+          witness_name: string | null;
           serial_number: string | null;
           ownership_document: string | null;
           location: string | null;

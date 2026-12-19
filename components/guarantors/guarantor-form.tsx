@@ -8,11 +8,9 @@ import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Label } from '@/components/ui/label';
 import { FormSection, FullWidth } from '@/components/clients/form-section';
-import { SelectField } from '@/components/clients/select-field';
 import { useFormValues } from '@/components/ui/form-values';
 import { ROUTES } from '@/config/app';
 import { createGuarantorAction, updateGuarantorAction } from '@/lib/guarantors/actions';
-import { SEXES, SEX_LABELS } from '@/lib/domain/client';
 import { ALLOWED_PHOTO_MIME_TYPES } from '@/lib/validation/client';
 import type { GuarantorDetail } from '@/lib/data/guarantors';
 import type { ActionResult } from '@/lib/auth/actions';
@@ -30,22 +28,12 @@ const DUPLICATE_REASONS: Readonly<
   name: 'Has a very similar name.',
 };
 
-const SEX_OPTIONS = [
-  { value: '', label: 'Select…' },
-  ...SEXES.map((sex) => ({ value: sex, label: SEX_LABELS[sex] })),
-];
-
 /** Every answer the form collects, as the controls hold it. */
 interface GuarantorFormValues {
   fullName: string;
-  sex: string;
-  dateOfBirth: string;
   phone: string;
-  alternativePhone: string;
   nin: string;
   location: string;
-  district: string;
-  occupation: string;
   relationshipToClient: string;
   confirmNotDuplicate: boolean;
 }
@@ -140,16 +128,11 @@ export function GuarantorForm({
 
   const initial: GuarantorFormValues = {
     fullName: guarantor?.fullName ?? '',
-    sex: guarantor?.sex ?? '',
-    dateOfBirth: guarantor?.dateOfBirth ?? '',
     phone: guarantor?.phone ?? '',
-    alternativePhone: guarantor?.alternativePhone ?? '',
     // Unlike the client form, an edit *does* pre-fill this — but only when the
     // viewer may read it, which is what `nin` being passed at all means.
     nin: nin ?? '',
     location: guarantor?.location ?? '',
-    district: guarantor?.district ?? '',
-    occupation: guarantor?.occupation ?? '',
     relationshipToClient: '',
     // Ticked by the operator to say the records the register already holds are
     // a different person. Cleared on every success, so the next registration is
@@ -231,10 +214,15 @@ export function GuarantorForm({
         <input type="hidden" name="clientId" value={attachToClientId} />
       ) : null}
 
-      <FormSection
-        title="Personal information"
-        description="As written on the guarantor's identification."
-      >
+      {/*
+        Five questions. Who the person is, how to reach them, where they are,
+        how the business knows they are that person, and -- when the flow
+        started from a client -- what they are to the borrower. The six that
+        used to stand here (sex, date of birth, a second number, district,
+        occupation, employer) were read by no rule; the columns and every
+        answer already in them remain.
+      */}
+      <FormSection title="The guarantor">
         <FullWidth>
           <Field
             label="Full name"
@@ -246,29 +234,6 @@ export function GuarantorForm({
             error={fieldError('fullName')}
           />
         </FullWidth>
-
-        <SelectField
-          label="Sex"
-          name="sex"
-          required
-          options={SEX_OPTIONS}
-          // Uncontrolled, recorded on change: `useFormValues` writes the
-          // remembered answer back through `formRef` after React's reset.
-          defaultValue={initial.sex}
-          onValueChange={(value) => set('sex', value)}
-          error={fieldError('sex')}
-        />
-
-        <Field
-          label="Date of birth"
-          name="dateOfBirth"
-          type="date"
-          required
-          value={values.dateOfBirth}
-          onChange={(event) => set('dateOfBirth', event.target.value)}
-          hint="A guarantor must be at least 18."
-          error={fieldError('dateOfBirth')}
-        />
 
         <Field
           label="Phone number"
@@ -283,21 +248,20 @@ export function GuarantorForm({
         />
 
         <Field
-          label="Alternative phone"
-          name="alternativePhone"
-          type="tel"
-          inputMode="tel"
-          value={values.alternativePhone}
-          onChange={(event) => set('alternativePhone', event.target.value)}
-          hint="Optional."
-          error={fieldError('alternativePhone')}
+          label="Location"
+          name="location"
+          required
+          value={values.location}
+          onChange={(event) => set('location', event.target.value)}
+          hint="Village, area or trading centre."
+          error={fieldError('location')}
         />
       </FormSection>
 
       {canRecordNin ? (
         <FormSection
           title="Identification"
-          description="Stored separately from the rest of the record and visible only to authorised staff. A loan this person guarantees cannot be approved until a number is on file."
+          description="Held apart from the rest of the record and read only by authorised staff."
         >
           <FullWidth>
             <Field
@@ -320,43 +284,8 @@ export function GuarantorForm({
         </FormSection>
       ) : null}
 
-      <FormSection title="Location and work">
-        <Field
-          label="Location"
-          name="location"
-          required
-          value={values.location}
-          onChange={(event) => set('location', event.target.value)}
-          hint="Village, area or trading centre."
-          error={fieldError('location')}
-        />
-
-        <Field
-          label="District"
-          name="district"
-          value={values.district}
-          onChange={(event) => set('district', event.target.value)}
-          hint="Optional."
-          error={fieldError('district')}
-        />
-
-        <FullWidth>
-          <Field
-            label="Occupation"
-            name="occupation"
-            required
-            value={values.occupation}
-            onChange={(event) => set('occupation', event.target.value)}
-            error={fieldError('occupation')}
-          />
-        </FullWidth>
-      </FormSection>
-
       {attachToClientId !== undefined ? (
-        <FormSection
-          title="Relationship"
-          description="How this guarantor knows the client. Recorded against this attachment, not against the person — the same guarantor may be a brother to one client and a business partner to another."
-        >
+        <FormSection title="Relationship">
           <FullWidth>
             <Field
               label="Relationship to the client"
@@ -372,10 +301,7 @@ export function GuarantorForm({
       ) : null}
 
       {!editing && canUploadPhoto ? (
-        <FormSection
-          title="Photograph"
-          description="Stored in a private bucket, readable only by staff who may view guarantors."
-        >
+        <FormSection title="Photograph">
           <FullWidth>
             <div className="min-w-0 space-y-1.5">
               <Label htmlFor="guarantor-photo">Photograph</Label>

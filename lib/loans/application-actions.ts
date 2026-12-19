@@ -489,14 +489,8 @@ export async function attachExternalGuarantorAction(
     .from('guarantors')
     .insert({
       full_name: input.fullName,
-      sex: input.sex,
-      date_of_birth: input.dateOfBirth,
       phone: input.phone,
-      alternative_phone: input.alternativePhone,
-      occupation: input.occupation,
-      employer_name: input.employerName,
       location: input.location,
-      district: input.district,
     })
     .select('id')
     .single();

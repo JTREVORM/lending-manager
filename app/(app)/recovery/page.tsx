@@ -199,10 +199,13 @@ async function RecoveryPage({
             loanNumber: item.loanNumber,
             clientName: item.clientName,
             productCode: item.productCode,
-            itemTypeLabel: COLLATERAL_ITEM_TYPE_LABELS[item.itemType],
+            itemTypeLabel:
+              item.itemType === null
+                ? item.itemName
+                : COLLATERAL_ITEM_TYPE_LABELS[item.itemType],
             description: item.description,
             estimatedValue: item.estimatedValue,
-            valuedOn: item.valuedOn,
+            receivedOn: item.receivedOn,
             statusLabel: COLLATERAL_STATUS_LABELS[item.status],
             totalOutstanding: item.totalOutstanding,
           }))}

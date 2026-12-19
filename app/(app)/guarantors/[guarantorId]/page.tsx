@@ -111,18 +111,27 @@ export default async function GuarantorDetailPage({
               <Detail label="Phone">
                 <PhoneValue value={guarantor.phone} />
               </Detail>
-              <Detail label="Alternative phone">
-                {guarantor.alternativePhone === null ? (
-                  '—'
-                ) : (
+              {/*
+                Registration asks five questions. The rest are shown where an
+                older record answered them and left out where it did not,
+                rather than printed as a row of dashes.
+              */}
+              {guarantor.alternativePhone === null ? null : (
+                <Detail label="Alternative phone">
                   <PhoneValue value={guarantor.alternativePhone} />
-                )}
-              </Detail>
-              <Detail label="Sex">{SEX_LABELS[guarantor.sex]}</Detail>
-              <Detail label="Date of birth">
-                {formatCalendarDate(guarantor.dateOfBirth)}
-              </Detail>
-              <Detail label="Occupation">{guarantor.occupation}</Detail>
+                </Detail>
+              )}
+              {guarantor.sex === null ? null : (
+                <Detail label="Sex">{SEX_LABELS[guarantor.sex]}</Detail>
+              )}
+              {guarantor.dateOfBirth === null ? null : (
+                <Detail label="Date of birth">
+                  {formatCalendarDate(guarantor.dateOfBirth)}
+                </Detail>
+              )}
+              {guarantor.occupation === null ? null : (
+                <Detail label="Occupation">{guarantor.occupation}</Detail>
+              )}
               <Detail label="Location">
                 {guarantor.location}
                 {guarantor.district === null ? '' : `, ${guarantor.district}`}

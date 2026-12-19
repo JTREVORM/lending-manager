@@ -99,10 +99,12 @@ export async function recordCollateralAction(
 
   const parsed = parseSafely(recordCollateralSchema, {
     loanId: formData.get('loanId'),
-    itemType: formData.get('itemType'),
+    itemName: formData.get('itemName'),
     description: formData.get('description'),
     estimatedValue: formData.get('estimatedValue'),
-    valuedOn: formData.get('valuedOn'),
+    receivedOn: formData.get('receivedOn'),
+    witnessName: formData.get('witnessName'),
+    itemType: formData.get('itemType'),
     serialNumber: formData.get('serialNumber'),
     ownershipDocument: formData.get('ownershipDocument'),
     location: formData.get('location'),
@@ -121,10 +123,12 @@ export async function recordCollateralAction(
 
   const { error } = await supabase.from('loan_collateral').insert({
     loan_id: input.loanId,
-    item_type: input.itemType,
+    item_name: input.itemName,
     description: input.description,
     estimated_value: input.estimatedValue,
-    valued_on: input.valuedOn,
+    received_on: input.receivedOn,
+    witness_name: input.witnessName,
+    item_type: input.itemType,
     serial_number: input.serialNumber,
     ownership_document: input.ownershipDocument,
     location: input.location,
@@ -163,10 +167,12 @@ export async function updateCollateralAction(
 
   const parsed = parseSafely(updateCollateralSchema, {
     collateralId: formData.get('collateralId'),
-    itemType: formData.get('itemType'),
+    itemName: formData.get('itemName'),
     description: formData.get('description'),
     estimatedValue: formData.get('estimatedValue'),
-    valuedOn: formData.get('valuedOn'),
+    receivedOn: formData.get('receivedOn'),
+    witnessName: formData.get('witnessName'),
+    itemType: formData.get('itemType'),
     serialNumber: formData.get('serialNumber'),
     ownershipDocument: formData.get('ownershipDocument'),
     location: formData.get('location'),
@@ -191,10 +197,12 @@ export async function updateCollateralAction(
   const { error } = await supabase
     .from('loan_collateral')
     .update({
-      item_type: input.itemType,
+      item_name: input.itemName,
       description: input.description,
       estimated_value: input.estimatedValue,
-      valued_on: input.valuedOn,
+      received_on: input.receivedOn,
+      witness_name: input.witnessName,
+      item_type: input.itemType,
       serial_number: input.serialNumber,
       ownership_document: input.ownershipDocument,
       location: input.location,

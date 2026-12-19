@@ -884,15 +884,23 @@ describe('the guarantor registration form', () => {
     // A guarantor registered without a photograph is a complete record. If
     // this ever stops being true, the message the counter saw becomes correct
     // and the fix becomes wrong.
+    for (const label of ['Full name', 'Phone number', 'Location']) {
+      expect(screen.getByLabelText(new RegExp(`^${label}`)), label).toBeTruthy();
+    }
+  });
+
+  it('no longer asks the six that no rule reads', () => {
+    render(<GuarantorForm canRecordNin canUploadPhoto />);
+
     for (const label of [
-      'Full name',
       'Sex',
       'Date of birth',
-      'Phone number',
+      'Alternative phone',
+      'District',
       'Occupation',
-      'Location',
+      'Employer',
     ]) {
-      expect(screen.getByLabelText(new RegExp(`^${label}`)), label).toBeTruthy();
+      expect(screen.queryByLabelText(new RegExp(`^${label}`)), label).toBeNull();
     }
   });
 });

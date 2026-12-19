@@ -161,11 +161,12 @@ function CollateralRow({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-text font-medium break-words">
-            {COLLATERAL_ITEM_TYPE_LABELS[item.itemType]} — {item.description}
+            {item.itemName} — {item.description}
           </p>
           <p className="text-text-muted text-sm break-words">
-            Valued at <Money amount={item.estimatedValue} /> on{' '}
-            {formatRecordedDate(item.valuedOn)}
+            <Money amount={item.estimatedValue} /> · received{' '}
+            {formatRecordedDate(item.receivedOn)}
+            {item.witnessName === null ? '' : ` · witnessed by ${item.witnessName}`}
             {item.serialNumber === null ? '' : ` · ${item.serialNumber}`}
           </p>
           {item.location === null ? null : (
@@ -387,23 +388,23 @@ function RecordForm({ loanId }: { readonly loanId: string }) {
     undefined,
   );
 
-  const [itemType, setItemType] = useState<CollateralItemType>('motorcycle');
+  const [itemType, setItemType] = useState<CollateralItemType | ''>('');
 
   /**
    * Polytos Phase 4, Decision B's second list, entry 11.
    *
-   * Eight answers used to vanish on a refusal — the description of the item,
-   * its value, the valuation date, the serial, the ownership document and
-   * where it is kept. Security is recorded while the borrower is standing
-   * there reading a logbook aloud, so a refusal cost the whole conversation
-   * again rather than the one correction the message asked for.
+   * Every answer survives a refusal. Security is recorded while the borrower
+   * is standing there reading a logbook aloud, so a refusal must cost the one
+   * correction the message asked for and not the whole conversation.
    */
   const { values, set, formRef } = useFormValues(
     {
-      itemType: 'motorcycle',
+      itemName: '',
       description: '',
       estimatedValue: '',
-      valuedOn: '',
+      receivedOn: '',
+      witnessName: '',
+      itemType: '',
       serialNumber: '',
       ownershipDocument: '',
       location: '',
@@ -411,7 +412,7 @@ function RecordForm({ loanId }: { readonly loanId: string }) {
     state,
   );
 
-  const wantsSerial = COLLATERAL_TYPES_WITH_SERIAL.includes(itemType);
+  const wantsSerial = itemType !== '' && COLLATERAL_TYPES_WITH_SERIAL.includes(itemType);
 
   return (
     <Card className="min-w-0 space-y-3">
@@ -425,22 +426,21 @@ function RecordForm({ loanId }: { readonly loanId: string }) {
         ) : null}
 
         <div className="grid min-w-0 gap-4 sm:grid-cols-2">
-          <SelectField
-            label="What kind of item"
-            name="itemType"
+          {/*
+            Five answers: what the item is, what it looks like, what it is
+            worth, the day it came in, and who watched it come in. Security
+            itself is optional -- a loan is approved without any -- so this
+            card is only ever opened by somebody who has something to record.
+          */}
+          <Field
+            label="Item"
+            name="itemName"
             required
-            defaultValue={itemType}
-            options={COLLATERAL_ITEM_TYPES.map((value) => ({
-              value,
-              label: COLLATERAL_ITEM_TYPE_LABELS[value],
-            }))}
-            error={state?.fieldErrors?.itemType?.[0]}
-            onValueChange={(value) => {
-              // The select stays uncontrolled: `useFormValues` writes the
-              // remembered answer back through `formRef` after React's reset,
-              // so the posted value is its own.
-              set('itemType', value);
-              setItemType(value as CollateralItemType);
+            hint="Sewing machine, motorcycle, land title…"
+            error={state?.fieldErrors?.itemName?.[0]}
+            value={values.itemName}
+            onChange={(event) => {
+              set('itemName', event.target.value);
             }}
           />
 
@@ -469,15 +469,49 @@ function RecordForm({ loanId }: { readonly loanId: string }) {
           />
 
           <Field
-            label="Valued on"
-            name="valuedOn"
+            label="Date received"
+            name="receivedOn"
             type="date"
             required
-            hint="A valuation with no date is a figure nobody can tell the age of."
-            error={state?.fieldErrors?.valuedOn?.[0]}
-            value={values.valuedOn}
+            error={state?.fieldErrors?.receivedOn?.[0]}
+            value={values.receivedOn}
             onChange={(event) => {
-              set('valuedOn', event.target.value);
+              set('receivedOn', event.target.value);
+            }}
+          />
+
+          <Field
+            label="Witness"
+            name="witnessName"
+            required
+            hint="Who watched the item handed over."
+            error={state?.fieldErrors?.witnessName?.[0]}
+            value={values.witnessName}
+            onChange={(event) => {
+              set('witnessName', event.target.value);
+            }}
+          />
+
+          {/* Optional, and only a filing decision: it groups the recovery
+              worklist. Leaving it unanswered records the item all the same. */}
+          <SelectField
+            label="Kind of item"
+            name="itemType"
+            defaultValue=""
+            options={[
+              { value: '', label: 'Not classified' },
+              ...COLLATERAL_ITEM_TYPES.map((value) => ({
+                value,
+                label: COLLATERAL_ITEM_TYPE_LABELS[value],
+              })),
+            ]}
+            error={state?.fieldErrors?.itemType?.[0]}
+            onValueChange={(value) => {
+              // The select stays uncontrolled: `useFormValues` writes the
+              // remembered answer back through `formRef` after React's reset,
+              // so the posted value is its own.
+              set('itemType', value);
+              setItemType(value as CollateralItemType | '');
             }}
           />
 

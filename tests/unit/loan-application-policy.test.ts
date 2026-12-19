@@ -13,7 +13,6 @@ import {
   applicationPreview,
   bpsToPercent,
   percentToBps,
-  shouldApproveOnSubmission,
 } from '@/lib/loans/application-policy';
 
 const daily = {
@@ -21,22 +20,6 @@ const daily = {
   cadenceKind: 'fixed_days',
   monthAnchor: null,
 } as const;
-
-describe('who the approval checks run for on submission', () => {
-  it.each(['owner_admin', 'manager'] as const)('%s, who may approve', (role) => {
-    expect(shouldApproveOnSubmission([role])).toBe(true);
-  });
-
-  it.each(['secretary_treasurer', 'client'] as const)('not %s', (role) => {
-    expect(shouldApproveOnSubmission([role])).toBe(false);
-  });
-
-  it('not an administrator without the approval capability', () => {
-    // The role list and the capability are checked together deliberately: a
-    // deployment that narrows what a Manager may do must narrow this with it.
-    expect(shouldApproveOnSubmission([])).toBe(false);
-  });
-});
 
 describe('the collection step', () => {
   it('is the note the business collects in', () => {

@@ -334,11 +334,6 @@ export default async function LoanOverviewPage({
         {loan.status === 'draft' && contextCan(context, 'loans:update_draft') ? (
           <Card className="space-y-2">
             <h2 className="text-text text-base font-semibold">Work on this draft</h2>
-            <p className="text-text-muted text-sm">
-              The amount, the period and the intended disbursement are changed under
-              &ldquo;Edit and save draft&rdquo;. The parties, the file and any security
-              have their own tabs.
-            </p>
             <Link
               href={`${base}/edit`}
               className="border-border text-text focus-visible:outline-accent inline-flex min-h-11 w-full items-center justify-center rounded-lg border px-4 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2"

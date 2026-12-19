@@ -67,7 +67,6 @@ import {
   applicationPreview,
   bpsToPercent,
   percentToBps,
-  shouldApproveOnSubmission,
   COLLECTION_ROUNDING_UGX,
   type ApplicationPreview,
 } from '@/lib/loans/application-policy';
@@ -312,7 +311,6 @@ export function LoanApplicationForm({
     toleranceUgx: Number(settings.agreedTotalToleranceUgx),
   });
 
-  const approvesOnSubmission = shouldApproveOnSubmission(roles);
   const saved = state?.loanId !== undefined && state.ok !== false;
 
   const blocked =
@@ -800,24 +798,21 @@ export function LoanApplicationForm({
           </details>
         ) : null}
 
-        <p className="text-text-muted text-sm">
-          {approvesOnSubmission
-            ? 'When you submit, the existing approval checks run. If they pass, the loan awaits disbursement.'
-            : 'When you submit, the loan awaits approval.'}{' '}
-          No money is released by this form.
-        </p>
+        {/*
+          Two acts, two buttons, and the decision is neither of them.
 
+          "Save draft" keeps what has been answered and gives the loan its
+          number, so an application waiting on a signature or a copy of an ID
+          is finished later rather than retyped. "Submit for approval" hands
+          it to whoever decides — which is a separate decision taken on the
+          loan, against the readiness checks, even when the person submitting
+          holds the power to approve.
+        */}
         <div className="flex flex-col gap-3 sm:flex-row-reverse sm:justify-end">
           <Button type="submit" name="intent" value="submit" disabled={blocked}>
-            {pending ? 'Working…' : 'Submit application'}
+            {pending ? 'Working…' : 'Submit for approval'}
           </Button>
 
-          {/*
-            The other half of the screen's job. An application waiting on a
-            guarantor's signature or a copy of an ID is saved with everything
-            answered so far and finished on its application page, which is
-            what the staged workflow has always done.
-          */}
           <Button
             type="submit"
             name="intent"
@@ -825,13 +820,13 @@ export function LoanApplicationForm({
             variant="outline"
             disabled={blocked}
           >
-            Start application
+            Save draft
           </Button>
         </div>
 
         <p className="text-text-muted text-sm">
-          Start application saves what is answered and gives the loan its number; nothing
-          is submitted until it is complete.
+          A draft keeps its number and can be finished later. Submitting asks for a
+          decision; no money is released here.
         </p>
       </fieldset>
     </form>
@@ -1093,26 +1088,6 @@ function GuarantorBlock({
             name={`${prefix}phone`}
             type="tel"
           />
-          <SelectField
-            label="Sex"
-            name={`${prefix}sex`}
-            defaultValue=""
-            onValueChange={(value) => {
-              answers.set(`${prefix}sex`, value);
-            }}
-            options={[
-              { value: '', label: 'Select…' },
-              { value: 'female', label: 'Female' },
-              { value: 'male', label: 'Male' },
-            ]}
-          />
-          <Answer
-            answers={answers}
-            label="Date of birth"
-            name={`${prefix}dateOfBirth`}
-            type="date"
-          />
-          <Answer answers={answers} label="Occupation" name={`${prefix}occupation`} />
           <Answer
             answers={answers}
             label="Home or business location"
@@ -1215,18 +1190,12 @@ function SecurityBlock({
 
   return (
     <FormSection title={`Pledged item ${String(index + 1)}`}>
-      <SelectField
-        label="Kind of item"
-        name={`${prefix}itemType`}
-        defaultValue="other"
-        onValueChange={(value) => {
-          answers.set(`${prefix}itemType`, value);
-        }}
-        options={COLLATERAL_ITEM_TYPES.map((value) => ({
-          value,
-          label: COLLATERAL_ITEM_TYPE_LABELS[value],
-        }))}
-      />
+      {/*
+        Five answers, the same five the loan's own security panel asks for.
+        The classification below is optional: it groups the recovery
+        worklist and is not something the counter must decide first.
+      */}
+      <Answer answers={answers} label="Item" name={`${prefix}itemName`} />
       <Answer answers={answers} label="Description" name={`${prefix}description`} />
       <Answer
         answers={answers}
@@ -1236,9 +1205,25 @@ function SecurityBlock({
       />
       <Answer
         answers={answers}
-        label="Valued on"
-        name={`${prefix}valuedOn`}
+        label="Date received"
+        name={`${prefix}receivedOn`}
         type="date"
+      />
+      <Answer answers={answers} label="Witness" name={`${prefix}witnessName`} />
+      <SelectField
+        label="Kind of item"
+        name={`${prefix}itemType`}
+        defaultValue=""
+        onValueChange={(value) => {
+          answers.set(`${prefix}itemType`, value);
+        }}
+        options={[
+          { value: '', label: 'Not classified' },
+          ...COLLATERAL_ITEM_TYPES.map((value) => ({
+            value,
+            label: COLLATERAL_ITEM_TYPE_LABELS[value],
+          })),
+        ]}
       />
       <Answer
         answers={answers}
