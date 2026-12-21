@@ -571,6 +571,13 @@ export const LOAN_APPROVAL_FAILURES = [
   'business_details_missing',
   'guarantor_consent_missing',
   'guarantor_ineligible',
+  // The evidence the product asks for. `requires_supporting_documents` was a
+  // product promise nothing kept: it was tested on the one-screen submit path
+  // and nowhere else, so a draft submitted through the staged path reached
+  // approval — and was approved — with nothing attached. Migration
+  // `20261221000100` adds the rule to the validator and to the submission
+  // guard; this is the code it returns.
+  'supporting_documents_missing',
 ] as const;
 
 export type LoanApprovalFailure = (typeof LOAN_APPROVAL_FAILURES)[number];
@@ -634,6 +641,8 @@ export function describeLoanApprovalFailure(
         : `${detail ?? 'Some'} guarantors have not signed the undertaking.`;
     case 'guarantor_ineligible':
       return 'A guarantor on this application is no longer eligible — archived, suspended or blacklisted since it was drafted.';
+    case 'supporting_documents_missing':
+      return `${detail ?? 'This product'} requires a supporting document, and none is filed with this application.`;
   }
 }
 
@@ -824,6 +833,13 @@ export function resolveLoanApprovalFailure(
         'application_guarantors',
         true,
         'Remove the guarantor below and attach somebody else. The picker shows why each candidate is or is not eligible.',
+      );
+
+    case 'supporting_documents_missing':
+      return of(
+        'application_documents',
+        true,
+        "Attach one on the Documents tab — the borrower's National ID is the usual one. Do it while the application is still a draft: the documents on a submitted application are frozen, so one that has already been submitted has to be returned to draft before another can be taken. Submission is itself refused without the document, so in practice this is cleared long before an application reaches a decision.",
       );
   }
 }
@@ -1088,12 +1104,12 @@ export function describeLoanInterestMethod(method: string, basis: string | null)
 // ---------------------------------------------------------------------------
 
 /**
- * The four questions an approver actually asks, in the order they ask them.
+ * The questions an approver actually asks, in the order they ask them.
  *
  * `validate_loan_for_approval` answers in seventeen codes, which is the right
  * shape for a rule engine and the wrong shape for a decision: an approver
- * reading a list of seventeen possible refusals has to reconstruct the three
- * things they care about. These are those three, plus security — which is not
+ * reading a list of seventeen possible refusals has to reconstruct the four
+ * things they care about. These are those four, plus security — which is not
  * a refusal at all and belongs on the screen for exactly that reason.
  *
  * Nothing here adds a rule or removes one. Every item is decided from the
@@ -1104,6 +1120,13 @@ export const LOAN_READINESS_ITEMS = [
   'application',
   'guarantors',
   'consent',
+  // The evidence the product asks for. Added with migration `20261221000100`:
+  // before it, a product requiring a supporting document had no entry here at
+  // all, so the approver of an application with nothing attached was not told
+  // — which is weaker than the security line below, where at least the words
+  // appeared. Unlike that line this one is a real failure code, so it reaches
+  // `approvalFailures` and the Approve control blocks on it.
+  'documents',
   'security',
 ] as const;
 
@@ -1127,6 +1150,7 @@ const READINESS_OF: Readonly<Record<LoanApprovalFailure, LoanReadinessItem>> = {
   guarantor_incomplete: 'guarantors',
   guarantor_ineligible: 'guarantors',
   guarantor_consent_missing: 'consent',
+  supporting_documents_missing: 'documents',
 };
 
 export interface LoanReadinessCheck {
@@ -1152,6 +1176,17 @@ export interface LoanReadinessCheck {
  * collateral, not from the validator: collateral is a product decision the
  * approval does not test, and saying "optional" where it is optional is the
  * difference between an approver pausing and an approver proceeding.
+ *
+ * The documents item is **half** of each kind, which is why it takes a
+ * `required` flag of its own and still reads its state from the rules. Where
+ * the product asks for no document it reads "not required", the same courtesy
+ * security gets, rather than claiming a document was found — on two of the six
+ * products that claim would be false every time. Where the product does ask,
+ * the requirement is a real failure code: it arrives in `failures` like any
+ * other rule, it reaches `approvalFailures`, and the Approve control blocks on
+ * it. A refusal therefore outranks the flag: if the validator says a document
+ * is missing, the item is outstanding whatever the flag says, because the
+ * validator is the rule and the flag is only what the screen was told.
  */
 export function loanApprovalReadiness(
   failures: readonly {
@@ -1161,6 +1196,9 @@ export function loanApprovalReadiness(
   security: {
     readonly required: boolean;
     readonly provided: boolean;
+  },
+  documents: {
+    readonly required: boolean;
   },
 ): readonly LoanReadinessCheck[] {
   const reasonsFor = (item: LoanReadinessItem): readonly LoanBlockerResolution[] =>
@@ -1185,6 +1223,41 @@ export function loanApprovalReadiness(
     };
   };
 
+  /*
+    The one item whose "nothing to report" has two different meanings.
+
+    A satisfied check says the rule was met. Here that is true only where the
+    product asked for something: on Quick Loans and the legacy product it asked
+    for nothing, and "the evidence this product asks for is filed" would be a
+    sentence about a document that does not exist. So the flag chooses the
+    wording and the rules choose the state, in that order of authority.
+  */
+  const documentsCheck = (): LoanReadinessCheck => {
+    const reasons = reasonsFor('documents');
+
+    if (reasons.length > 0) {
+      return {
+        item: 'documents',
+        label: 'Supporting document',
+        segment: 'documents',
+        state: 'outstanding',
+        summary: reasons[0]?.explanation ?? '',
+        reasons,
+      };
+    }
+
+    return {
+      item: 'documents',
+      label: 'Supporting document',
+      segment: 'documents',
+      state: documents.required ? 'satisfied' : 'optional',
+      summary: documents.required
+        ? 'The evidence this product asks for is filed with the application.'
+        : 'Not required for this product.',
+      reasons: [],
+    };
+  };
+
   return [
     check(
       'application',
@@ -1204,6 +1277,7 @@ export function loanApprovalReadiness(
       'guarantors',
       'Each guarantor has signed the undertaking.',
     ),
+    documentsCheck(),
     {
       item: 'security',
       label: 'Security',

@@ -3,6 +3,9 @@ import { describe, expect, it } from 'vitest';
 import {
   LOAN_APPROVAL_FAILURES,
   LOAN_BLOCKER_TARGETS,
+  LOAN_READINESS_ITEMS,
+  describeLoanApprovalFailure,
+  loanApprovalReadiness,
   partitionLoanBlockers,
   resolveLoanApprovalFailure,
   type LoanApprovalFailure,
@@ -25,12 +28,12 @@ import {
  * counter.
  */
 describe('every approval blocker carries a remedy', () => {
-  it('resolves all sixteen failure codes', () => {
+  it('resolves all seventeen failure codes', () => {
     // Belt and braces with the compiler: `resolveLoanApprovalFailure` is a
     // total switch, so a new code fails to compile. This catches the other
     // direction — a code deleted from the list but still returned by the
     // database, which would compile and silently stop being explained.
-    expect(LOAN_APPROVAL_FAILURES).toHaveLength(16);
+    expect(LOAN_APPROVAL_FAILURES).toHaveLength(17);
 
     for (const code of LOAN_APPROVAL_FAILURES) {
       const resolution = resolveLoanApprovalFailure(code, null);
@@ -79,6 +82,7 @@ describe('every approval blocker carries a remedy', () => {
       guarantor_ineligible: 'application_guarantors',
       salary_details_missing: 'application_questions',
       business_details_missing: 'application_questions',
+      supporting_documents_missing: 'application_documents',
     };
 
     for (const code of LOAN_APPROVAL_FAILURES) {
@@ -138,5 +142,106 @@ describe('what the person at the screen can fix themselves', () => {
     const { actionable, referred } = partitionLoanBlockers([]);
     expect(actionable).toEqual([]);
     expect(referred).toEqual([]);
+  });
+});
+
+/**
+ * The readiness checklist, which had no tests until the document rule needed
+ * a line on it.
+ *
+ * It is the thing an approver reads before deciding, and it is derived — every
+ * item's state comes from the codes the database returned and from two flags
+ * about what the product asks for. The property worth asserting is that the
+ * derivation cannot lie in either direction: an item cannot read satisfied
+ * while a rule refuses it, and it cannot read outstanding where no rule does.
+ */
+describe('the approval readiness checklist', () => {
+  const noSecurity = { required: false, provided: false };
+
+  it('covers every item, in the order the approver asks them', () => {
+    const readiness = loanApprovalReadiness([], noSecurity, { required: false });
+
+    expect(readiness.map((check) => check.item)).toEqual([...LOAN_READINESS_ITEMS]);
+  });
+
+  it('assigns every failure code to exactly one item', () => {
+    // The mapping is total by type, so this catches the other direction: a
+    // code that reaches no item would be a rule the approver is never shown,
+    // which is the whole defect this checklist exists to prevent.
+    for (const code of LOAN_APPROVAL_FAILURES) {
+      const readiness = loanApprovalReadiness([{ code, detail: null }], noSecurity, {
+        required: true,
+      });
+
+      const outstanding = readiness.filter((check) => check.state === 'outstanding');
+
+      expect(outstanding, code).toHaveLength(1);
+      expect(
+        outstanding[0]?.reasons.map((reason) => reason.code),
+        code,
+      ).toEqual([code]);
+    }
+  });
+
+  it('reads a document requirement as satisfied once nothing refuses it', () => {
+    const readiness = loanApprovalReadiness([], noSecurity, { required: true });
+    const documents = readiness.find((check) => check.item === 'documents');
+
+    expect(documents?.state).toBe('satisfied');
+    expect(documents?.segment).toBe('documents');
+  });
+
+  it('reads it as not required where the product asks for nothing', () => {
+    // Two of the six products ask for no document. Saying "the evidence this
+    // product asks for is filed" there would be a sentence about a document
+    // that does not exist, so the item says what is true instead — the same
+    // courtesy the security line gets.
+    const readiness = loanApprovalReadiness([], noSecurity, { required: false });
+    const documents = readiness.find((check) => check.item === 'documents');
+
+    expect(documents?.state).toBe('optional');
+    expect(documents?.summary).toMatch(/Not required/);
+  });
+
+  it('lets a refusal outrank the flag', () => {
+    // If the validator and the product configuration ever disagree, the
+    // validator is the rule. An item that read "not required" while the
+    // approval was being refused for that exact reason is the failure mode
+    // this checklist was built to end.
+    const readiness = loanApprovalReadiness(
+      [{ code: 'supporting_documents_missing', detail: 'Business Loans' }],
+      noSecurity,
+      { required: false },
+    );
+    const documents = readiness.find((check) => check.item === 'documents');
+
+    expect(documents?.state).toBe('outstanding');
+    expect(documents?.reasons.map((reason) => reason.code)).toEqual([
+      'supporting_documents_missing',
+    ]);
+  });
+
+  it('names the product in the sentence the approver reads', () => {
+    expect(
+      describeLoanApprovalFailure('supporting_documents_missing', 'Salary Loans'),
+    ).toMatch(/^Salary Loans requires a supporting document/);
+    expect(describeLoanApprovalFailure('supporting_documents_missing', null)).toMatch(
+      /^This product requires a supporting document/,
+    );
+  });
+
+  it('sends the approver to the Documents tab, and says to do it while drafting', () => {
+    const resolution = resolveLoanApprovalFailure(
+      'supporting_documents_missing',
+      'Business Loans',
+    );
+
+    expect(resolution.target).toBe('application_documents');
+    expect(resolution.remedy).toMatch(/Documents tab/);
+    // The part that keeps the remedy honest. `loan_documents_guard` freezes
+    // the documents on a submitted application, so a remedy that said "attach
+    // one" and stopped would be advice the screen cannot carry out.
+    expect(resolution.remedy).toMatch(/while the application is still a draft/);
+    expect(resolution.remedy).toMatch(/returned to draft/);
   });
 });

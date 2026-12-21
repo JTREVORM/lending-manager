@@ -896,7 +896,7 @@ describe('the documents filed with an application', () => {
     expect(screen.queryByText('File a document')).toBeNull();
   });
 
-  it('says when a product expects documents and none are filed', () => {
+  it('says a required document is missing, and what it stops', () => {
     render(
       <LoanDocumentsPanel
         loanId={LOAN_ID}
@@ -909,7 +909,105 @@ describe('the documents filed with an application', () => {
       />,
     );
 
-    expect(screen.getByText(/expects supporting documents/i)).toBeTruthy();
+    // "Expects" was the old word and it understated the rule: as of migration
+    // 20261221000100 the submission is refused outright, so the panel names
+    // the act that is blocked and the document that unblocks it.
+    expect(
+      screen.getByText(/requires a supporting document and none is filed/i),
+    ).toBeTruthy();
+    expect(screen.getByText(/Submission is refused without it/)).toBeTruthy();
+    expect(screen.getByText(/National ID/i)).toBeTruthy();
+  });
+
+  it('does not count a guarantor’s own paperwork as the application’s evidence', () => {
+    // The defect this closes. The panel tested `documents.length`, so a loan
+    // carrying nothing but a guarantor's photograph showed no warning — and
+    // was then refused at submission and at approval by a database rule that
+    // counts only documents belonging to the application. One rule, one
+    // screen.
+    render(
+      <LoanDocumentsPanel
+        loanId={LOAN_ID}
+        documents={[
+          document({
+            kind: 'guarantor_photograph',
+            loanGuarantorId: '8f2d6c1e-5b3a-4d7e-9c2f-1a4b6d8e0c35',
+            label: 'Guarantor photograph',
+          }),
+        ]}
+        guarantors={[]}
+        applicationProfile="business"
+        editable
+        canUpload
+        requiresSupportingDocuments
+      />,
+    );
+
+    expect(
+      screen.getByText(/requires a supporting document and none is filed/i),
+    ).toBeTruthy();
+    expect(screen.getByText(/belong to a guarantor/i)).toBeTruthy();
+  });
+
+  it('says nothing where the product asks for no document', () => {
+    // Optional stays optional. A product that does not ask for evidence must
+    // not grow a warning, on an empty application or any other.
+    render(
+      <LoanDocumentsPanel
+        loanId={LOAN_ID}
+        documents={[]}
+        guarantors={[]}
+        applicationProfile="individual"
+        editable
+        canUpload
+        requiresSupportingDocuments={false}
+      />,
+    );
+
+    expect(screen.queryByText(/requires a supporting document/i)).toBeNull();
+    expect(screen.queryByText(/cannot be submitted or approved/i)).toBeNull();
+  });
+
+  it('offers no upload control once the application has left draft', () => {
+    // `loan_documents_guard` refuses an insert, an update and a delete on any
+    // application past draft: its documents are what the approver is being
+    // asked to decide on, the same discipline that freezes its guarantors and
+    // its terms. The screen offers exactly what the database permits.
+    const { container } = render(
+      <LoanDocumentsPanel
+        loanId={LOAN_ID}
+        documents={[]}
+        guarantors={[]}
+        applicationProfile="salary"
+        editable={false}
+        canUpload
+        requiresSupportingDocuments
+      />,
+    );
+
+    expect(container.querySelector('input[type="file"]')).toBeNull();
+    // And it says what to do instead, rather than showing a rule with no way
+    // out. This is the application that would otherwise be stuck: submitted,
+    // approval refused for want of a document, no control to attach one.
+    expect(screen.getByText(/[Rr]eturn it to draft/)).toBeTruthy();
+    expect(screen.getByText(/nothing entered on it is lost/)).toBeTruthy();
+  });
+
+  it('tells a drafter to attach one before submitting', () => {
+    render(
+      <LoanDocumentsPanel
+        loanId={LOAN_ID}
+        documents={[]}
+        guarantors={[]}
+        applicationProfile="salary"
+        editable
+        canUpload
+        requiresSupportingDocuments
+      />,
+    );
+
+    expect(screen.getByText(/Attach one before submitting/)).toBeTruthy();
+    expect(screen.getByText(/Submission is refused without it/)).toBeTruthy();
   });
 });
 

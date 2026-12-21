@@ -232,7 +232,11 @@ describeDb('the loan workflow', () => {
 
     it('accepts a document on a draft', async () => {
       const own = await createLoanScenario();
-      const loanId = await createDraftLoan(own.clientId);
+      // Counting, so the fixture's own document is left off: `createDraftLoan`
+      // files one by default because the default product requires one.
+      const loanId = await createDraftLoan(own.clientId, {
+        withoutSupportingDocuments: true,
+      });
 
       await query(
         `insert into public.loan_documents
@@ -295,7 +299,9 @@ describeDb('the loan workflow', () => {
 
     it('accepts any number of supporting documents', async () => {
       const own = await createLoanScenario();
-      const loanId = await createDraftLoan(own.clientId);
+      const loanId = await createDraftLoan(own.clientId, {
+        withoutSupportingDocuments: true,
+      });
 
       for (const token of ['c3', 'd4', 'e5']) {
         await query(

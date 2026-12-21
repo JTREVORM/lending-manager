@@ -56,6 +56,7 @@ import {
   saveSalaryDetailsAction,
   uploadLoanDocumentAction,
 } from '@/lib/loans/application-actions';
+import { supportingDocumentRefusalOnOnePageForm } from '@/lib/loans/supporting-documents';
 import { recordCollateralAction } from '@/lib/recovery/actions';
 import { createLoanSchema } from '@/lib/validation/loan';
 import {
@@ -156,7 +157,7 @@ export async function submitLoanApplicationAction(
     // identifier and nothing else about the product.
     const { data: product, error: productError } = await supabase
       .from('loan_product_catalogue')
-      .select('application_profile, requires_supporting_documents, min_guarantors')
+      .select('name, application_profile, requires_supporting_documents, min_guarantors')
       .eq('product_id', terms.data.loanProductId)
       .eq('status', 'active')
       .maybeSingle();
@@ -168,16 +169,27 @@ export async function submitLoanApplicationAction(
     const file = form.get('file');
     const hasDocument = file instanceof File && file.size > 0;
 
-    // B5, preserved: where the product requires supporting documents, the
-    // application is not submittable without one. The form marks the field
-    // required for the same products, so this is the floor rather than the
-    // first the staff member hears of it. A draft is exempt, because filing
-    // the document later is one of the reasons a draft exists.
+    /*
+      B5, preserved: where the product requires supporting documents, the
+      application is not submittable without one. The form marks the field
+      required for the same products, so this is the floor rather than the
+      first the staff member hears of it. A draft is exempt, because filing the
+      document later is one of the reasons a draft exists.
+
+      As of migration `20261221000100` this is no longer the only place the
+      rule is kept — `loans_guard_transition` refuses the submission and
+      `validate_loan_for_approval` refuses the approval, which is what closes
+      the staged path this check never covered. It stays because it is the only
+      one of the three that can refuse *before the first write*, which is what
+      lets the sentence say "nothing has been saved"; the wording now comes
+      from the same module as the other two so all three agree.
+    */
     if (!draftOnly && product.requires_supporting_documents === true && !hasDocument) {
       return {
         ok: false,
-        message:
-          'This product requires a supporting document. Attach one — the National ID is the usual one — and submit again.',
+        message: supportingDocumentRefusalOnOnePageForm(
+          product.name === null ? null : String(product.name),
+        ),
       };
     }
 

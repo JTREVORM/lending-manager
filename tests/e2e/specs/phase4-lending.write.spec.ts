@@ -4,6 +4,7 @@ import { evidencePhase4 } from './evidence';
 import {
   expect,
   expectNoErrorBoundary,
+  fileSupportingDocument,
   fixtures,
   queryHarness,
   queryHarnessOne,
@@ -707,6 +708,20 @@ test.describe('the counter prepares an ordinary loan', () => {
 
   /** §11.8. Complete, and submitted. */
   test('P4-08 — the Secretary submits a completed application', async ({ page }) => {
+    /*
+      The supporting document, filed through the harness connection.
+
+      20261221000100 made `requires_supporting_documents` a rule: Salary Loans
+      asks for one, so a submission without it is now refused and this
+      application is not complete until it has one. Filing it through SQL
+      rather than through the screen is the same harness limitation P4-05
+      records — the upload path needs an object store this harness does not
+      run, so P4-05 proves the form is there and the upload itself is covered
+      by the unit and integration suites. §11 permits SQL for fixture
+      preparation, and what this test is about is the submission.
+    */
+    await fileSupportingDocument(loanId);
+
     await page.goto(applicationUrl);
     await expectNoErrorBoundary(page);
 
@@ -1151,6 +1166,7 @@ test.describe('the approver decides', () => {
     const refusedId = refusedUrl.split('/').pop() ?? '';
 
     await captureGuarantor(page, refusedUrl, `Nambi Backer ${STAMP}`, phone(5));
+    await fileSupportingDocument(refusedId);
 
     await page.goto(refusedUrl);
     await page.getByRole('button', { name: /submit for approval/i }).click();

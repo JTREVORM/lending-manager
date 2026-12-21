@@ -4,6 +4,7 @@ import {
   businessDay,
   expect,
   expectNoErrorBoundary,
+  fileSupportingDocument,
   fundTillForLoan,
   queryHarness,
   queryHarnessOne,
@@ -351,6 +352,14 @@ test.describe("a guarantor already on the borrower's profile", () => {
     expect(Number(pledged.items)).toBeGreaterThan(0);
 
     // --- submitted ---------------------------------------------------------
+    // The document the product asks for, filed through the harness connection.
+    // This spec is the saved-draft path, which is exactly where the document
+    // requirement used to be bypassed: before 20261221000100 a draft submitted
+    // with nothing attached went through and was approved. It is refused now,
+    // so the spec files one — the filing form itself is proved by P4-05, and
+    // the upload path needs an object store this harness does not run.
+    await fileSupportingDocument(loanId);
+
     await page.goto(loanUrl);
     await page.getByRole('button', { name: /submit for approval/i }).click();
     await expect(page.getByText(/awaiting approval/i).first()).toBeVisible({
@@ -615,6 +624,7 @@ test.describe('the counter and the approver', () => {
       await expect(page.getByText('Undertaking signed').first()).toBeVisible();
 
       // Submitted by the Secretary, who may not approve — so it waits.
+      await fileSupportingDocument(loanId);
       await page.goto(loanUrl);
       await page.getByRole('button', { name: /submit for approval/i }).click();
       await expect(page.getByText(/awaiting approval/i).first()).toBeVisible({

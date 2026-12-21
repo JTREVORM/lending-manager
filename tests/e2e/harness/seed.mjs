@@ -411,6 +411,33 @@ async function attachGuarantors(loanId, clientId) {
 }
 
 /**
+ * File the supporting document the product asks for.
+ *
+ * 20261221000100 made `requires_supporting_documents` a rule rather than a
+ * notice: `loans_guard_transition` refuses a submission without one, and
+ * `validate_loan_for_approval` refuses the approval. Four of the six products
+ * set it, the default among them, so a seed that submitted without one would
+ * not bring the stack up — which is the rule working, exactly as the guarantor
+ * count did in `20261213000200`. An application with nothing attached could
+ * never have been approved either.
+ *
+ * Written as the table owner, with no `created_by`: the guard fills that from
+ * the session where there is one, and the seed has none at this point.
+ */
+async function fileSupportingDocument(loanId, label = 'National ID') {
+  await q(
+    `insert into public.loan_documents
+       (loan_id, kind, storage_path, label, content_type, byte_size)
+     values ($1, 'supporting',
+             'loans/' || $1::text || '/supporting/' ||
+               md5(gen_random_uuid()::text) || '.pdf',
+             $2, 'application/pdf', 48000)
+     on conflict do nothing`,
+    [loanId, label],
+  );
+}
+
+/**
  * Create, approve and disburse a loan, with the disbursement back-dated.
  *
  * The draft, the approval and the schedule all go through the real path. Only
@@ -450,6 +477,7 @@ async function openLoan({
   // does what the application screen does: attach the client's known backers
   // to this loan and take each consent, before asking for a decision.
   await attachGuarantors(loanId, client.id);
+  await fileSupportingDocument(loanId);
 
   await asUser(
     secretary,
@@ -848,6 +876,11 @@ await payOnSchedule(loans.repeat, {
   // in the way — a pending loan with no guarantor could never have been
   // approved either, and the screen it feeds would have been a dead end.
   await attachGuarantors(loans.pending.loanId, clients[8].id);
+  // 20261221000100, the same reading of the same lesson: the document the
+  // product asks for is now part of what makes an application submittable, so
+  // the seed files one here rather than producing a pending application the
+  // approval screen could only refuse.
+  await fileSupportingDocument(loans.pending.loanId);
 
   await asUser(
     secretary,
@@ -2017,6 +2050,7 @@ async function seedMembershipAndSavings() {
 
     const loanId = draft[0].id;
     await attachGuarantors(loanId, client.id);
+    await fileSupportingDocument(loanId);
 
     if (daysAgo === null) {
       // Left as a draft on purpose: the approval screen exists to show an

@@ -482,6 +482,39 @@ export async function fundTillForLoan(loanId: string): Promise<void> {
   );
 }
 
+/**
+ * File the supporting document the product asks for.
+ *
+ * 20261221000100 made `loan_products.requires_supporting_documents` a rule
+ * rather than a notice it was printed on a screen: `loans_guard_transition`
+ * refuses a submission without one and `validate_loan_for_approval` refuses
+ * the approval. Four of the six products set it, the default among them, so an
+ * application a spec intends to submit needs one — not because the spec is
+ * working around a rule, but because an application with nothing attached was
+ * never going to be approved.
+ *
+ * Through the harness connection rather than the screen, which is the harness
+ * limitation P4-05 already records: filing a document goes through an object
+ * store this harness does not run, so P4-05 proves the form is on the screen
+ * and the upload path itself is covered by the unit and integration suites.
+ * Idempotent, so a spec may call it without first asking whether it has.
+ */
+export async function fileSupportingDocument(loanId: string): Promise<void> {
+  await queryHarness(
+    `insert into public.loan_documents
+       (loan_id, kind, storage_path, label, content_type, byte_size)
+     select $1, 'supporting',
+            'loans/' || $1::text || '/supporting/' ||
+              md5(gen_random_uuid()::text) || '.pdf',
+            'National ID', 'application/pdf', 48000
+      where not exists (
+        select 1 from public.loan_documents d
+         where d.loan_id = $1 and d.loan_guarantor_id is null
+      )`,
+    [loanId],
+  );
+}
+
 /** The one row a query returned, or a failure that says which query. */
 export async function queryHarnessOne<Row extends Record<string, unknown>>(
   sql: string,

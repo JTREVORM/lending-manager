@@ -56,17 +56,51 @@ export function LoanDocumentsPanel({
   readonly documents: readonly LoanDocument[];
   readonly guarantors: readonly LoanGuarantor[];
   readonly applicationProfile: string;
+  /**
+   * May the documents on this application still be changed? Draft only, which
+   * is what `loan_documents_guard` enforces: once an application has been
+   * submitted its documents are what the approver is being asked to decide
+   * on, the same discipline that freezes its guarantors and its terms.
+   */
   readonly editable: boolean;
   readonly canUpload: boolean;
   readonly requiresSupportingDocuments: boolean;
 }) {
   const offered = kindsFor(applicationProfile, guarantors.length > 0);
 
+  /*
+    What the rule actually counts.
+
+    This panel used to test `documents.length`, which counts a guarantor's
+    photograph as though it answered a requirement made of the borrower — so a
+    loan carrying nothing but guarantor paperwork showed no warning here and
+    was then refused at submission and at approval. The database counts
+    documents belonging to the **application**, and so does this: one screen
+    and one rule, which is the whole point of migration `20261221000100`.
+
+    `loan_documents_guarantor_kinds` makes the column and the kind exactly
+    equivalent in the database, so testing the column agrees with it by
+    construction rather than by resemblance.
+  */
+  const applicationDocuments = documents.filter(
+    (document) => document.loanGuarantorId === null,
+  );
+
   return (
     <div className="min-w-0 space-y-4">
-      {requiresSupportingDocuments && documents.length === 0 ? (
-        <Alert tone="info">
-          This product expects supporting documents. Nothing has been filed yet.
+      {requiresSupportingDocuments && applicationDocuments.length === 0 ? (
+        <Alert tone="warning">
+          <p className="font-medium">
+            This product requires a supporting document and none is filed.
+          </p>
+          <p className="mt-1">
+            {editable
+              ? 'Attach one before submitting — the borrower’s National ID is the usual one. Submission is refused without it, so this is the moment to do it.'
+              : 'A submitted application’s documents cannot be changed. Return it to draft, attach one — the borrower’s National ID is the usual one — and submit it again; nothing entered on it is lost.'}
+            {documents.length > 0
+              ? ' The documents below belong to a guarantor, which is asked for separately and does not answer this.'
+              : ''}
+          </p>
         </Alert>
       ) : null}
 

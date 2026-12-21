@@ -4,6 +4,7 @@ import { evidencePhase10 } from './evidence';
 import {
   expect,
   expectNoErrorBoundary,
+  fileSupportingDocument,
   queryHarness,
   queryHarnessOne,
   signInAs,
@@ -1527,6 +1528,11 @@ test.describe('Scenario D — one ordinary loan, from draft to closed', () => {
     });
 
     test('[D-06] the application is submitted for approval', async ({ page }) => {
+      // 20261221000100: the product asks for a supporting document and a
+      // submission without one is refused. Filed through the harness, for the
+      // reason P4-05 records.
+      await fileSupportingDocument(loanPath.split('/').pop() ?? '');
+
       await page.goto(loanPath);
       await page.getByRole('button', { name: /submit for approval/i }).click();
 
@@ -2004,6 +2010,8 @@ test.describe('Scenario E — the first member', () => {
       await expect(page.getByText('Undertaking signed').first()).toBeVisible({
         timeout: 20_000,
       });
+
+      await fileSupportingDocument(memberLoanPath.split('/').pop() ?? '');
 
       await page.goto(memberLoanPath);
       await page.getByRole('button', { name: /submit for approval/i }).click();

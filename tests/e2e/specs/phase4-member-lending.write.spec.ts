@@ -4,6 +4,7 @@ import { evidencePhase4 } from './evidence';
 import {
   expect,
   expectNoErrorBoundary,
+  fileSupportingDocument,
   fixtures,
   queryHarness,
   queryHarnessOne,
@@ -383,6 +384,16 @@ test.describe('a member loan runs its course', () => {
     await expect(page.locator('[data-blocker]').first()).toBeVisible();
 
     await captureGuarantor(page, memberLoanUrl);
+
+    /*
+      And the document the member product asks for. 20261221000100 made
+      `requires_supporting_documents` a rule, and ML sets it — so until one is
+      filed the readiness panel carries a blocker and the submission is
+      refused. Filed through the harness connection for the reason P4-05
+      records: the upload path needs an object store this harness does not
+      run, and what this test is about is the member submission.
+    */
+    await fileSupportingDocument(memberLoanId);
 
     await page.goto(memberLoanUrl);
     await expectNoErrorBoundary(page);

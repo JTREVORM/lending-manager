@@ -239,6 +239,13 @@ export async function deleteTestUsers(): Promise<void> {
     // `on delete restrict`, and both of which refuse a write once the
     // application has been submitted.
     { table: 'loan_guarantors', trigger: 'loan_guarantors_guard_removal' },
+    // And the documents filed with it, which hold the loan and the guarantor
+    // rows with `on delete restrict` and which `loan_documents_guard` refuses
+    // to touch at all once the application has left draft. Every suite's
+    // applications now carry one, because migration `20261221000100` made the
+    // product's document requirement real and an application without one
+    // cannot be submitted.
+    { table: 'loan_documents', trigger: 'loan_documents_guard' },
     { table: 'loan_salary_details', trigger: 'loan_salary_details_guard' },
     { table: 'loan_business_details', trigger: 'loan_business_details_guard' },
     { table: 'loans', trigger: 'loans_guard_transition' },
@@ -506,6 +513,8 @@ export async function deleteTestUsers(): Promise<void> {
     await query(`delete from public.loan_installments`);
     await query(`delete from public.loan_schedules`);
     await query(`delete from public.loan_periods`);
+    // The documents go before the loan and the guarantor rows they point at.
+    await query(`delete from public.loan_documents`);
     await query(`delete from public.loan_guarantors`);
     await query(`delete from public.loan_salary_details`);
     await query(`delete from public.loan_business_details`);

@@ -645,7 +645,44 @@ export const loanApprovalFailures = cache(
       return [{ code: 'settings_unavailable', detail: null }];
     }
 
-    return (data ?? []).flatMap((row) => {
+    /*
+      A code this build does not recognise is still a refusal.
+
+      The `flatMap` here used to drop one, and dropping it inverted the
+      meaning of the whole read: a loan the database would refuse came back
+      with an empty list, so the screen said "Every lending rule is satisfied",
+      the Approve control was enabled — `blocked` is derived from this list —
+      and `approve_loan` then refused it in its own words. That is the same
+      "told it was complete, then refused at the decision" failure the
+      guarantor-count rule was written to end.
+
+      It is not hypothetical: the database emits eleven codes this list does
+      not name, all of them live. They are reported as a finding rather than
+      described here, because wording eleven refusals is a business decision
+      and several of them are member-lending rules. What is fixed here is the
+      mechanism — an unrecognised code now fails closed, exactly as an
+      unreadable validation does two statements above, so no future rule added
+      to the database can go missing from this screen without somebody
+      noticing.
+
+      `settings_unavailable` is the carrier, because it is the one code whose
+      remedy is "nothing on this application is at fault; somebody needs to
+      look at the settings" — which is the honest thing to say about a refusal
+      this build cannot name. The real code is logged.
+    */
+    const rows = data ?? [];
+    const unrecognised = rows.filter((row) => !isLoanApprovalFailure(row.failure_code));
+
+    if (unrecognised.length > 0) {
+      logger.error('Loan validation returned codes this build does not recognise.', {
+        loanId,
+        codes: unrecognised.map((row) => String(row.failure_code)),
+      });
+
+      return [{ code: 'settings_unavailable', detail: null }];
+    }
+
+    return rows.flatMap((row) => {
       const code = row.failure_code;
       if (!isLoanApprovalFailure(code)) return [];
       return [{ code, detail: row.detail === null ? null : String(row.detail) }];

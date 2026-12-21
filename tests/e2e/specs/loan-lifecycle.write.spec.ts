@@ -4,6 +4,7 @@ import {
   businessDay,
   expect,
   expectNoErrorBoundary,
+  fileSupportingDocument,
   fixtures,
   fundTillForLoan,
   stateFile,
@@ -219,6 +220,11 @@ test.describe('a new loan', () => {
     const guarantorName = await captureGuarantor(page, loanUrl);
 
     // --- submit for approval -------------------------------------------
+    // 20261221000100: the default product asks for a supporting document and
+    // a submission without one is refused. Filed through the harness, for the
+    // reason P4-05 records.
+    await fileSupportingDocument(loanUrl.split('/').pop() ?? '');
+
     await page.goto(loanUrl);
     await page.getByRole('button', { name: /submit for approval/i }).click();
     // The status the application shows a person is "Awaiting approval", not

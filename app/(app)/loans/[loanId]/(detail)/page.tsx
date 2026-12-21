@@ -172,10 +172,17 @@ export default async function LoanOverviewPage({
     }
   }
 
-  const readiness = loanApprovalReadiness(failures, {
-    required: product?.collateralRequired === true,
-    provided: collateral.length > 0,
-  });
+  const readiness = loanApprovalReadiness(
+    failures,
+    {
+      required: product?.collateralRequired === true,
+      provided: collateral.length > 0,
+    },
+    // From the live product, as security is: it decides the wording of an item
+    // with nothing outstanding, and not whether the rule applies. The rule is
+    // `validate_loan_for_approval`'s, and a refusal from it outranks this.
+    { required: product?.requiresSupportingDocuments === true },
+  );
 
   const fundingAccounts =
     loan.status === 'approved' && contextCan(context, 'loans:disburse')
