@@ -402,8 +402,28 @@ export default async function SettingsPage({
             />
             <Setting
               label="Completeness"
-              value="Name, phone, location and identification"
+              value="Name, phone, location, identification and date of birth"
               hint="A loan cannot be approved while an attached guarantor is missing any of these — enforced by the approval validator, not by this screen."
+            />
+            {/*
+              Shown, not set.
+
+              The lending rules form above does not send this and
+              `updateLendingRulesAction` does not accept it, so the only way to
+              move it is a database change. It is on the screen all the same,
+              because since `20261221000100` an approval is refused by it and a
+              figure that decides approvals should not be invisible to the
+              people taking them. The floor is 18 rather than 16 because both
+              `clients_date_of_birth_adult` and `guarantors_date_of_birth_adult`
+              compare against a literal eighteen years and a CHECK constraint
+              cannot read a setting.
+            */}
+            <Setting
+              label="Minimum guarantor age"
+              value={
+                rules === null ? null : `${String(rules.guarantorMinAgeYears)} years`
+              }
+              hint="Between 18 and 80. Checked at approval against the date of birth on whichever record names the guarantor. Not editable from this screen."
             />
           </dl>
         </Card>

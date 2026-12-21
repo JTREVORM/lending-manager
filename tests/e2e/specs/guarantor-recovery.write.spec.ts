@@ -415,9 +415,12 @@ test.describe("a guarantor already on the borrower's profile", () => {
       await form.getByLabel('Date of birth').fill('1988-11-23');
       await form.getByRole('button', { name: /save these details/i }).click();
 
-      // The card, not the confirmation. Supplying the last fact a record is
-      // missing unmounts the form that carries the success message along with
-      // it, so what is asserted is that one fewer record is now incomplete.
+      // The confirmation — which A1 used to swallow on exactly this save —
+      // and then the count of records still incomplete, which is what the
+      // loop is walking down.
+      await expect(
+        page.getByText('The guarantor record has been updated.').first(),
+      ).toBeVisible({ timeout: 20_000 });
       await expect(open).toHaveCount(1 - round, { timeout: 20_000 });
       await page.goto(`${loanUrl}/guarantors`);
       await expectNoErrorBoundary(page);

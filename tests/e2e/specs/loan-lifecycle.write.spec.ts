@@ -156,9 +156,16 @@ async function captureGuarantor(page: Page, loanUrl: string): Promise<string> {
   await recordForm.getByLabel('Date of birth').fill('1986-08-14');
   await recordForm.getByRole('button', { name: /save these details/i }).click();
 
-  // The card, not the confirmation. Supplying the last missing fact unmounts
-  // the form that carries the success message along with it, so what is
-  // asserted is the record the officer can now see.
+  // Both the confirmation and the record it claims.
+  //
+  // The date of birth is the last fact this record was missing, which is the
+  // case A1 broke: the success message lived inside the form, the card stopped
+  // rendering the form once nothing was missing, and the message went with it.
+  // Asserted here as well as in `guarantor-confirmation.write.spec.ts` because
+  // this is the ordinary lifecycle and the regression would surface here first.
+  await expect(
+    page.getByText('The guarantor record has been updated.').first(),
+  ).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText('14 Aug 1986').first()).toBeVisible({ timeout: 20_000 });
 
   return guarantorName;

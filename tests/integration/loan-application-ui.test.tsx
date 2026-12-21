@@ -18,6 +18,7 @@ import type {
   RegisteredGuarantorCandidate,
 } from '@/lib/data/loan-application';
 import { attachExternalGuarantorAction } from '@/lib/loans/application-actions';
+import { updateGuarantorAction } from '@/lib/guarantors/actions';
 
 /**
  * The Phase 13 application screens.
@@ -318,6 +319,184 @@ describe('guarantors on an application', () => {
     // And both remedies are on the screen.
     expect(screen.getByText('Take the undertaking')).toBeTruthy();
     expect(screen.getByRole('button', { name: /Complete .*’s record/ })).toBeTruthy();
+  });
+
+  /*
+    A1. The confirmation of a save, after the save has removed the reason the
+    form was on the screen.
+
+    `CompleteGuarantorRecordForm` holds its result in `useActionState`, and the
+    card used to render it only while something was missing — so the save that
+    completed a record unmounted the component holding the news of it. The
+    officer saw the form disappear and was told nothing, in the one case where
+    being told matters most, and the remedy staff reach for when they cannot
+    tell a save from a silent failure is to do it again. For a guarantor that
+    means a second record of the same person, which is LN260050's whole
+    history.
+
+    This is the unmount itself, reproduced: render with something missing,
+    save, then re-render as the server would once the fact is on the record.
+    The browser proves the same thing in
+    `tests/e2e/specs/guarantor-confirmation.write.spec.ts`; this proves it in
+    milliseconds, and fails on the exact line that regressed.
+  */
+  it('keeps the confirmation after the save that completes the record', async () => {
+    const user = userEvent.setup();
+
+    vi.mocked(updateGuarantorAction).mockResolvedValue({
+      ok: true,
+      message: 'The guarantor record has been updated.',
+    });
+
+    const incomplete = guarantor({ dateOfBirth: null });
+
+    const { rerender } = render(
+      <LoanGuarantorSection
+        loanId={LOAN_ID}
+        guarantors={[incomplete]}
+        candidates={[]}
+        registered={[]}
+        searchTerm=""
+        terms={TERMS}
+        editable={false}
+        awaitingDecision
+        canUpdateGuarantor
+        canLink
+        canCreate
+        requiredCount={1}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: /Complete .*’s record/ }));
+    await user.click(screen.getByRole('button', { name: /save these details/i }));
+
+    expect(
+      await screen.findByText('The guarantor record has been updated.'),
+    ).toBeTruthy();
+
+    /*
+      The server action revalidates, and the card comes back with a record that
+      is no longer missing anything. Before the fix this re-render was the end
+      of the confirmation.
+    */
+    rerender(
+      <LoanGuarantorSection
+        loanId={LOAN_ID}
+        guarantors={[guarantor({ dateOfBirth: '1986-08-14' })]}
+        candidates={[]}
+        registered={[]}
+        searchTerm=""
+        terms={TERMS}
+        editable={false}
+        awaitingDecision
+        canUpdateGuarantor
+        canLink
+        canCreate
+        requiredCount={1}
+      />,
+    );
+
+    expect(screen.getByText('The guarantor record has been updated.')).toBeTruthy();
+
+    // And the form is correctly gone: the message is not a leftover control
+    // that nobody removed, it is the news of a record that is now complete.
+    expect(screen.queryByRole('button', { name: /Complete .*’s record/ })).toBeNull();
+    expect(screen.getByText('14 Aug 1986')).toBeTruthy();
+  });
+
+  /*
+    The other half, which always worked and must go on working: a save that
+    leaves something still missing keeps both the message and the form.
+  */
+  it('keeps the confirmation and the form when something is still missing', async () => {
+    const user = userEvent.setup();
+
+    vi.mocked(updateGuarantorAction).mockResolvedValue({
+      ok: true,
+      message: 'The guarantor record has been updated.',
+    });
+
+    const { rerender } = render(
+      <LoanGuarantorSection
+        loanId={LOAN_ID}
+        guarantors={[guarantor({ dateOfBirth: null, hasIdentification: false })]}
+        candidates={[]}
+        registered={[]}
+        searchTerm=""
+        terms={TERMS}
+        editable={false}
+        awaitingDecision
+        canUpdateGuarantor
+        canLink
+        canCreate
+        requiredCount={1}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: /Complete .*’s record/ }));
+    await user.click(screen.getByRole('button', { name: /save these details/i }));
+
+    expect(
+      await screen.findByText('The guarantor record has been updated.'),
+    ).toBeTruthy();
+
+    // The identification went in; the date of birth did not.
+    rerender(
+      <LoanGuarantorSection
+        loanId={LOAN_ID}
+        guarantors={[guarantor({ dateOfBirth: null, hasIdentification: true })]}
+        candidates={[]}
+        registered={[]}
+        searchTerm=""
+        terms={TERMS}
+        editable={false}
+        awaitingDecision
+        canUpdateGuarantor
+        canLink
+        canCreate
+        requiredCount={1}
+      />,
+    );
+
+    expect(screen.getByText('The guarantor record has been updated.')).toBeTruthy();
+    /*
+      The form is still there — open, as the officer left it, because a
+      successful save does not close it and nothing about this record is
+      finished. The collapsed button comes back on the next navigation; what
+      matters here is that the fields did not go away with something still
+      outstanding.
+    */
+    expect(screen.getByRole('button', { name: /save these details/i })).toBeTruthy();
+    expect(
+      screen.getByText('a date of birth, so their age can be confirmed'),
+    ).toBeTruthy();
+  });
+
+  /*
+    And a complete record with nothing to report draws neither. The component
+    is mounted for every external guarantor now, so "mounted" must not mean
+    "visible".
+  */
+  it('draws nothing at all for a complete record that was not just saved', () => {
+    render(
+      <LoanGuarantorSection
+        loanId={LOAN_ID}
+        guarantors={[guarantor()]}
+        candidates={[]}
+        registered={[]}
+        searchTerm=""
+        terms={TERMS}
+        editable={false}
+        awaitingDecision
+        canUpdateGuarantor
+        canLink
+        canCreate
+        requiredCount={1}
+      />,
+    );
+
+    expect(screen.queryByRole('button', { name: /Complete .*’s record/ })).toBeNull();
+    expect(screen.queryByText('The guarantor record has been updated.')).toBeNull();
   });
 
   it('offers both routes to adding one', () => {

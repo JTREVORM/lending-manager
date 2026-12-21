@@ -29,6 +29,7 @@ import {
   guarantorRequirementLivesOn,
   missingGuarantorRequirements,
 } from '@/lib/domain/guarantor';
+import type { GuarantorRequirement } from '@/lib/domain/guarantor';
 import { formatCalendarDate, formatRecordedDate } from '@/lib/domain/client';
 import type {
   GuarantorCandidate,
@@ -321,10 +322,27 @@ function GuarantorCard({
         their own client record, which is why that case is a link rather than a
         form.
       */}
-      {onTheirRecord.length > 0 && awaitingDecision && canUpdateGuarantor ? (
+      {awaitingDecision && canUpdateGuarantor ? (
         guarantor.subjectKind === 'external' && guarantor.guarantorId !== null ? (
-          <CompleteGuarantorRecordForm loanId={loanId} guarantor={guarantor} />
-        ) : guarantor.guarantorClientId === null ? null : (
+          /*
+            Rendered whether or not anything is still missing, which is the
+            whole of the fix for A1.
+
+            The confirmation of a save lives inside this component, and this
+            component used to be rendered only while `onTheirRecord` was
+            non-empty — so supplying the *last* missing fact unmounted the
+            component and took its own confirmation with it. The officer who
+            had just completed a record was told nothing at all, in the one
+            case where being told matters most. Mounting it unconditionally
+            keeps the message; the component itself decides whether there is
+            still a form to offer underneath it.
+          */
+          <CompleteGuarantorRecordForm
+            loanId={loanId}
+            guarantor={guarantor}
+            missingOnRecord={onTheirRecord}
+          />
+        ) : onTheirRecord.length === 0 || guarantor.guarantorClientId === null ? null : (
           <p className="text-text-muted text-sm">
             This guarantor is a borrower in their own right, so these details live on
             their client record.{' '}
@@ -663,13 +681,40 @@ function RemoveGuarantorForm({
  * It is pre-filled where the record holds one, so the field reads as the
  * record's current state rather than as a blank that might erase it, and blank
  * leaves what is on file alone.
+ *
+ * ## Why the confirmation is this component's and not the form's
+ *
+ * `useActionState` holds the result of the last save, and a component's state
+ * dies with the component. This used to be mounted only while something was
+ * missing, so the save that completed a record unmounted the very thing
+ * holding the news of it: the form vanished, no message was shown, and the
+ * only evidence the save had worked was one cell of the detail grid above
+ * changing. An officer who looked away for a second could not tell a
+ * successful save from a silent failure, and the remedy staff reach for when
+ * they cannot tell is to do it again — which, for a guarantor, means a second
+ * record of the same person.
+ *
+ * So the card mounts this whether or not anything is missing, and
+ * `missingOnRecord` decides what goes *under* the confirmation: the form while
+ * there is something to fix, and nothing once there is not. The message
+ * persists until the officer leaves the screen.
  */
 function CompleteGuarantorRecordForm({
   loanId,
   guarantor,
+  missingOnRecord,
 }: {
   readonly loanId: string;
   readonly guarantor: LoanGuarantor;
+  /**
+   * What an approval still refuses this guarantor for, of the facts that live
+   * on their own record.
+   *
+   * Empty means there is nothing left to offer a form for — but this
+   * component is mounted all the same, so that a confirmation of the save
+   * that emptied it survives to be read.
+   */
+  readonly missingOnRecord: readonly GuarantorRequirement[];
 }) {
   const [state, formAction, pending] = useActionState<ActionResult | undefined, FormData>(
     updateGuarantorAction,
@@ -688,22 +733,32 @@ function CompleteGuarantorRecordForm({
     state,
   );
 
-  if (!open) {
+  const nothingMissing = missingOnRecord.length === 0;
+
+  /*
+    Nothing to say and nothing to offer: the ordinary state of a complete
+    record, and the one case where this component draws nothing at all.
+  */
+  if (nothingMissing && state?.message === undefined) return null;
+
+  if (!open || nothingMissing) {
     return (
       <div className="min-w-0 space-y-2">
         {state?.message !== undefined ? (
           <Alert tone={state.ok ? 'success' : 'danger'}>{state.message}</Alert>
         ) : null}
-        <Button
-          type="button"
-          variant="secondary"
-          onClick={() => {
-            setOpen(true);
-          }}
-          className="sm:w-auto"
-        >
-          Complete {guarantor.fullName}&rsquo;s record
-        </Button>
+        {nothingMissing ? null : (
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => {
+              setOpen(true);
+            }}
+            className="sm:w-auto"
+          >
+            Complete {guarantor.fullName}&rsquo;s record
+          </Button>
+        )}
       </div>
     );
   }

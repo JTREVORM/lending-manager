@@ -666,8 +666,11 @@ test.describe('the counter prepares an ordinary loan', () => {
     await recordForm.getByLabel('Date of birth').fill('1986-08-14');
     await recordForm.getByRole('button', { name: /save these details/i }).click();
 
-    // The card, not the confirmation: supplying the last missing fact unmounts
-    // the form, and the success message with it.
+    // The confirmation, which A1 used to swallow whenever the fact supplied
+    // was the last one missing, and the date it confirms.
+    await expect(
+      page.getByText('The guarantor record has been updated.').first(),
+    ).toBeVisible({ timeout: 30_000 });
     await expect(page.getByText('14 Aug 1986').first()).toBeVisible({
       timeout: 30_000,
     });

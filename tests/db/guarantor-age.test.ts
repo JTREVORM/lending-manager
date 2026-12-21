@@ -32,6 +32,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { hasDatabase, query, queryOne, skipReason } from '../helpers/db';
+import { MINIMUM_CLIENT_AGE } from '@/lib/domain/client';
 import {
   approveLoan,
   createDraftLoan,
@@ -337,6 +338,83 @@ describeDb('the minimum age the business may set', () => {
         `update public.business_settings set guarantor_min_age_years = $1 where id = 1`,
         [previous],
       );
+    }
+  });
+
+  /*
+    Both ends of the range, and the two values just outside it.
+
+    The constraint is the only place the range exists: the settings screen
+    shows the figure and no screen writes it, and `MINIMUM_CLIENT_AGE` in
+    TypeScript is the floor rather than a reading of the setting. So a change
+    to either bound has to break a test here, or it breaks nothing until an
+    approval is refused in production by a number nobody meant to allow.
+  */
+  it('accepts eighteen and eighty, and nothing either side of them', async () => {
+    const previous = await minimumAge();
+
+    try {
+      for (const accepted of [18, 80]) {
+        await query(
+          `update public.business_settings set guarantor_min_age_years = $1 where id = 1`,
+          [accepted],
+        );
+        expect(await minimumAge()).toBe(accepted);
+      }
+
+      for (const refused of [17, 81]) {
+        await expect(
+          query(
+            `update public.business_settings set guarantor_min_age_years = $1 where id = 1`,
+            [refused],
+          ),
+        ).rejects.toThrow(/business_settings_guarantor_age_sane/);
+      }
+    } finally {
+      await query(
+        `update public.business_settings set guarantor_min_age_years = $1 where id = 1`,
+        [previous],
+      );
+    }
+  });
+
+  /*
+    And the floor agrees with the one the forms state in a sentence.
+
+    `A guarantor must be at least 18 years old.` is written from
+    `MINIMUM_CLIENT_AGE`, a constant rather than a reading of this setting —
+    deliberately, because a Zod schema shared with client components cannot
+    query the database. What makes that safe is that the constant is the
+    *floor*: anything above it is enforced at approval, by the rule that can
+    read the setting. What would make it unsafe is the two numbers drifting
+    apart, so they are compared here.
+  */
+  it('has the same floor as the message the forms show', async () => {
+    const constraint = await queryOne<{ definition: string }>(
+      `select pg_get_constraintdef(oid) as definition
+         from pg_catalog.pg_constraint
+        where conname = 'business_settings_guarantor_age_sane'`,
+    );
+
+    const floor = /guarantor_min_age_years >= (\d+)/.exec(constraint.definition)?.[1];
+
+    expect(floor).toBe(String(MINIMUM_CLIENT_AGE));
+
+    /*
+      And the two date-of-birth constraints hard-code the same eighteen, which
+      is the whole reason the floor is where it is: a CHECK cannot read a
+      setting, so no setting below their literal could ever take effect.
+    */
+    const columnChecks = await query<{ definition: string }>(
+      `select pg_get_constraintdef(oid) as definition
+         from pg_catalog.pg_constraint
+        where conname in ('clients_date_of_birth_adult', 'guarantors_date_of_birth_adult')`,
+    );
+
+    expect(columnChecks).toHaveLength(2);
+
+    for (const row of columnChecks) {
+      expect(row.definition).toMatch(/18 years/);
     }
   });
 });

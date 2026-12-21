@@ -63,6 +63,16 @@ export interface LendingRules {
   readonly penaltyRateBps: number;
   readonly maxActiveLoansPerClient: number;
   readonly minGuarantorsRequired: number;
+  /**
+   * The age a guarantor must have reached, 18 to 80.
+   *
+   * Read-only on every screen, because no screen writes it: the lending rules
+   * form does not send it and `updateLendingRulesAction` does not accept it.
+   * It is surfaced because four database functions read it and, since
+   * `20261221000100`, one of them refuses an approval by it — a figure that
+   * decides approvals and appears nowhere was the gap this closes.
+   */
+  readonly guarantorMinAgeYears: number;
   readonly defaultRepaymentFrequency: string;
 }
 
@@ -215,6 +225,7 @@ export async function getSettingsSnapshot(): Promise<SettingsSnapshot> {
             penaltyRateBps: rulesRow.penalty_rate_bps,
             maxActiveLoansPerClient: rulesRow.max_active_loans_per_client,
             minGuarantorsRequired: rulesRow.min_guarantors_required,
+            guarantorMinAgeYears: rulesRow.guarantor_min_age_years,
             defaultRepaymentFrequency: rulesRow.default_repayment_frequency,
           },
 
