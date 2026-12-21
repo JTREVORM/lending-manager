@@ -17,10 +17,20 @@
  * validation and an unnameable refusal now behave the same way — both are
  * reported as a blocker — because "I could not tell" and "I do not know what
  * this means" are the same answer from the approver's side, and neither of
- * them is "nothing is wrong". The codes themselves are pinned by
- * `tests/db/supporting-documents.test.ts`, which fails if a twelfth appears.
+ * them is "nothing is wrong".
+ *
+ * H2.1 named all eleven, so the stand-in for an unnameable code here is
+ * `collateral_value_short`, which no build names and the database does not
+ * emit. That is the point: the mechanism has to hold for the twenty-ninth
+ * rule somebody adds to the validator next, and nothing about it depends on
+ * which codes happen to be unnamed today. The agreement between the two
+ * vocabularies is pinned by `tests/db/supporting-documents.test.ts`, which
+ * fails in either direction — a code the database gains, or one this build
+ * names and the database cannot return.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { LOAN_APPROVAL_FAILURES } from '@/lib/domain/loan';
 
 const mocks = vi.hoisted(() => ({
   rpc: vi.fn(),
@@ -69,6 +79,16 @@ describe('reading why a loan cannot be approved', () => {
     ]);
   });
 
+  it('uses a stand-in code that really is unnameable', () => {
+    // Without this, the three tests below would quietly stop testing anything
+    // the day somebody adds `collateral_value_short` to the vocabulary: they
+    // would still pass, by taking the recognised path and asserting the
+    // unrecognised answer, and nobody would know.
+    expect([...LOAN_APPROVAL_FAILURES] as string[]).not.toContain(
+      'collateral_value_short',
+    );
+  });
+
   it('returns nothing for a loan with nothing against it', async () => {
     mocks.rpc.mockResolvedValue({ data: [], error: null });
 
@@ -88,12 +108,21 @@ describe('reading why a loan cannot be approved', () => {
 
   it('reports a blocker for a refusal this build cannot name', async () => {
     mocks.rpc.mockResolvedValue({
-      data: [{ failure_code: 'member_savings_missing', detail: null }],
+      data: [{ failure_code: 'collateral_value_short', detail: null }],
       error: null,
     });
 
-    // The defect, inverted. Before this the list came back empty and the
-    // screen said every rule was satisfied.
+    /*
+      The defect, inverted. Before this the list came back empty and the
+      screen said every rule was satisfied.
+
+      The stand-in is a code the database does not have. It used to be
+      `member_savings_missing`, one of the eleven real refusals this build
+      could not name — and now names, which is why this test had to stop using
+      it. The mechanism is what is under test, not the gap: it has to hold for
+      the twenty-ninth rule somebody adds to the validator next, whatever it
+      is called.
+    */
     const failures = await loanApprovalFailures(LOAN_ID);
 
     expect(failures).toEqual([{ code: 'settings_unavailable', detail: null }]);
@@ -102,7 +131,7 @@ describe('reading why a loan cannot be approved', () => {
 
   it('logs the code it could not name, so the gap is findable', async () => {
     mocks.rpc.mockResolvedValue({
-      data: [{ failure_code: 'member_savings_missing', detail: null }],
+      data: [{ failure_code: 'collateral_value_short', detail: null }],
       error: null,
     });
 
@@ -112,7 +141,7 @@ describe('reading why a loan cannot be approved', () => {
     // whoever maintains the vocabulary, who can.
     expect(mocks.error).toHaveBeenCalledWith(
       expect.stringContaining('codes this build does not recognise'),
-      expect.objectContaining({ codes: ['member_savings_missing'] }),
+      expect.objectContaining({ codes: ['collateral_value_short'] }),
     );
   });
 
@@ -120,7 +149,7 @@ describe('reading why a loan cannot be approved', () => {
     mocks.rpc.mockResolvedValue({
       data: [
         { failure_code: 'insufficient_guarantors', detail: '2' },
-        { failure_code: 'member_not_qualified', detail: null },
+        { failure_code: 'collateral_value_short', detail: null },
       ],
       error: null,
     });

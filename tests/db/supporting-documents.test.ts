@@ -600,40 +600,24 @@ describeDb('the document a product asks for', () => {
  * words. The same "told it was complete, then refused at the decision" shape
  * that `20261213000200` was written to end.
  *
- * The mechanism is fixed: an unrecognised code now fails closed. What this
- * test does is make the gap itself visible and bounded, because the mechanism
- * fix turns a silently-dropped refusal into an unhelpfully-worded one, which
- * is safer and still not right.
+ * Both halves are fixed. An unrecognised code fails closed, so no future rule
+ * can be dropped on the way to a screen; and the eleven codes this build once
+ * could not name are all named, so none of them arrives as an unhelpfully
+ * worded refusal either.
  *
- * `UNNAMED` is the eleven codes the database can return and this build cannot
- * name, as of 20261221000100. Every one is live. They are listed rather than
- * worded because wording a refusal is a business decision — nine of them are
- * member-lending rules — and they are listed rather than ignored because a
- * twelfth should break this test rather than reach a screen.
+ * What this test holds in place is the agreement itself, in both directions:
+ * every code the database can return is one this build words, and every code
+ * this build words is one the database can return. A twenty-ninth rule added
+ * to the validator breaks this test rather than reaching a screen unworded,
+ * and a rule deleted from the database breaks it rather than leaving dead
+ * wording behind.
  */
 describeDb('the failure codes the database can return', () => {
   afterAll(async () => {
     await closePool();
   });
 
-  const UNNAMED = [
-    // 20261119000100. The guarantor concentration ceiling.
-    'guarantor_concentration',
-    // Polytos member lending. The borrower's membership, policy, savings and
-    // the cadence their policy version permits.
-    'cadence_anchor_undecided',
-    'member_amount_above_ceiling',
-    'member_cadence_not_permitted',
-    'member_not_active',
-    'member_not_qualified',
-    'member_policy_not_open',
-    'member_product_not_member',
-    'member_savings_missing',
-    'member_savings_suspended',
-    'member_term_above_maximum',
-  ];
-
-  it('names every one of them, or lists it as a known gap', async () => {
+  it('names every one of them, and names nothing it cannot return', async () => {
     // Scraped from the validator's own body rather than provoked one rule at a
     // time: provoking all twenty-eight would need twenty-eight scenarios, and
     // the pattern `return query select 'code'::text` is how every one of them
@@ -651,15 +635,10 @@ describeDb('the failure codes the database can return', () => {
     const emitted = rows.map((row) => row.code);
     const named = [...LOAN_APPROVAL_FAILURES] as string[];
 
-    // Nothing the database emits is unaccounted for: either this build words
-    // it, or it is on the list above as a gap somebody chose to leave.
-    expect(
-      emitted.filter((code) => !named.includes(code) && !UNNAMED.includes(code)),
-    ).toEqual([]);
-
-    // And nothing on the gap list has quietly been fixed without being taken
-    // off it, which would leave a stale comment claiming a defect that is gone.
-    expect(UNNAMED.filter((code) => named.includes(code))).toEqual([]);
+    // Nothing the database emits is unaccounted for. A new rule in the
+    // validator fails here, at a name, rather than on a screen that tells a
+    // loan officer every rule is satisfied.
+    expect(emitted.filter((code) => !named.includes(code))).toEqual([]);
 
     // Every code this build names is one the database can actually return, so
     // a rule deleted from the database cannot leave dead wording behind.
