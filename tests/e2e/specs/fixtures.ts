@@ -503,13 +503,13 @@ export async function fileSupportingDocument(loanId: string): Promise<void> {
   await queryHarness(
     `insert into public.loan_documents
        (loan_id, kind, storage_path, label, content_type, byte_size)
-     select $1, 'supporting',
+     select $1::uuid, 'supporting',
             'loans/' || $1::text || '/supporting/' ||
               md5(gen_random_uuid()::text) || '.pdf',
             'National ID', 'application/pdf', 48000
       where not exists (
         select 1 from public.loan_documents d
-         where d.loan_id = $1 and d.loan_guarantor_id is null
+         where d.loan_id = $1::uuid and d.loan_guarantor_id is null
       )`,
     [loanId],
   );

@@ -428,10 +428,10 @@ async function fileSupportingDocument(loanId, label = 'National ID') {
   await q(
     `insert into public.loan_documents
        (loan_id, kind, storage_path, label, content_type, byte_size)
-     values ($1, 'supporting',
+     values ($1::uuid, 'supporting',
              'loans/' || $1::text || '/supporting/' ||
                md5(gen_random_uuid()::text) || '.pdf',
-             $2, 'application/pdf', 48000)
+             $2::text, 'application/pdf', 48000)
      on conflict do nothing`,
     [loanId, label],
   );
