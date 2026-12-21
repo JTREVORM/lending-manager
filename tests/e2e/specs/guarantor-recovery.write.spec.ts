@@ -131,7 +131,7 @@ async function registerGuarantorOnProfile(page: Page, clientId: string): Promise
 
   // The relationship belongs to the association, not to the person: the same
   // guarantor is a wife to one client and a business partner to another.
-  await page.getByLabel(/Relationship to the client/).fill('Wife');
+  await page.getByLabel(/Relationship to the borrower/).fill('Wife');
 
   await submitGuarantorRegistration(page);
 
@@ -267,7 +267,7 @@ test.describe("a guarantor already on the borrower's profile", () => {
       .getByLabel(/^Phone number/)
       .first()
       .fill(phone());
-    await page.getByLabel('Home or business location').fill('Kyanja');
+    await page.getByLabel(/^Location/).fill('Kyanja');
     await page.getByLabel(/National Identification Number/).fill(nin('CM'));
     await page.getByLabel('Relationship to the borrower').last().fill('Neighbour');
 

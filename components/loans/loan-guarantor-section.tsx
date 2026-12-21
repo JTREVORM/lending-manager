@@ -215,6 +215,20 @@ function GuarantorCard({
     (requirement) => guarantorRequirementLivesOn(requirement) === 'record',
   );
 
+  /*
+    What the eleven-question registration collected and this one does not.
+
+    Blank and whitespace are treated as absent, because a record written
+    through the old form with an empty answer is not a record of anything.
+  */
+  const kept = (value: string | null): string | null =>
+    value === null || value.trim() === '' ? null : value;
+
+  const historical = {
+    occupation: kept(guarantor.occupation),
+    employerName: kept(guarantor.employerName),
+  };
+
   return (
     <Card className="min-w-0 space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -241,12 +255,20 @@ function GuarantorCard({
         </div>
       </div>
 
+      {/*
+        The five, then whatever history the record carries.
+
+        Occupation and employer are shown only where a record holds them.
+        Neither is asked for since `20261219000100` and no rule reads either,
+        so rendering an em-dash for a record that never had one stated a gap
+        where there is none — on the very card that names what an approval
+        will refuse. Every answer already recorded is still shown, labelled
+        for what it is.
+      */}
       <dl className="grid min-w-0 gap-3 text-sm sm:grid-cols-2">
         <Detail label="Phone">
           <PhoneValue value={guarantor.phone} />
         </Detail>
-        <Detail label="Occupation">{guarantor.occupation ?? '—'}</Detail>
-        <Detail label="Employer or business">{guarantor.employerName ?? '—'}</Detail>
         <Detail label="Location">
           {guarantor.location ?? '—'}
           {guarantor.district === null ? '' : `, ${guarantor.district}`}
@@ -255,6 +277,14 @@ function GuarantorCard({
           {guarantor.hasIdentification ? 'Yes' : 'No — approval will be refused'}
         </Detail>
         <Detail label="Documents filed">{String(guarantor.documentCount)}</Detail>
+        {historical.occupation === null ? null : (
+          <Detail label="Occupation (on file)">{historical.occupation}</Detail>
+        )}
+        {historical.employerName === null ? null : (
+          <Detail label="Employer or business (on file)">
+            {historical.employerName}
+          </Detail>
+        )}
       </dl>
 
       {missing.length > 0 && awaitingDecision ? (
@@ -273,8 +303,8 @@ function GuarantorCard({
       {/*
         The guarantor's own file, correctable from here.
 
-        Their telephone number, occupation, location and identification
-        describe the person, not the agreement — so unlike *which* people
+        Their telephone number, location and identification describe the
+        person, not the agreement — so unlike *which* people
         stand behind the application, they are not evidence of what was
         decided and they do not freeze at submission. The database never froze
         them; only this screen did, and the cost was an application nobody
@@ -667,10 +697,11 @@ function CompleteGuarantorRecordForm({
 
       <div className="grid min-w-0 gap-4 sm:grid-cols-2">
         <Field
-          label="Phone"
+          label="Phone number"
           name="phone"
           inputMode="tel"
           required
+          hint="07xx xxx xxx, or +256…"
           error={state?.fieldErrors?.phone?.[0]}
           value={values.phone}
           onChange={(event) => {
@@ -678,9 +709,10 @@ function CompleteGuarantorRecordForm({
           }}
         />
         <Field
-          label="Home or business location"
+          label="Location"
           name="location"
           required
+          hint="Village, area or trading centre."
           error={state?.fieldErrors?.location?.[0]}
           value={values.location}
           onChange={(event) => {
@@ -1258,17 +1290,18 @@ function ExternalGuarantorForm({ loanId }: { readonly loanId: string }) {
           {...text('fullName')}
         />
         <Field
-          label="Phone"
+          label="Phone number"
           name="phone"
           inputMode="tel"
           required
+          hint="07xx xxx xxx, or +256…"
           error={fieldError('phone')}
           {...text('phone')}
         />
         <Field
           label="National Identification Number"
           name="nin"
-          hint="14 letters and digits. Approval is refused without one on file."
+          hint="Copy it from the card. 14 characters, beginning CM or CF. Without it, approval of any loan this person guarantees is refused."
           error={fieldError('nin')}
           {...text('nin')}
         />
@@ -1276,7 +1309,7 @@ function ExternalGuarantorForm({ loanId }: { readonly loanId: string }) {
           label="Location"
           name="location"
           required
-          hint="Village or area."
+          hint="Village, area or trading centre."
           error={fieldError('location')}
           {...text('location')}
         />

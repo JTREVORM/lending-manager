@@ -1087,17 +1087,19 @@ function GuarantorBlock({
             label="Phone number"
             name={`${prefix}phone`}
             type="tel"
+            hint="07xx xxx xxx, or +256…"
           />
           <Answer
             answers={answers}
-            label="Home or business location"
+            label="Location"
             name={`${prefix}location`}
+            hint="Village, area or trading centre."
           />
           <Answer
             answers={answers}
             label="National Identification Number"
             name={`${prefix}nin`}
-            hint="Fourteen letters and digits, from the card. Approval is refused without one on file."
+            hint="Copy it from the card. 14 characters, beginning CM or CF. Without it, approval of any loan this person guarantees is refused."
           />
         </>
       )}

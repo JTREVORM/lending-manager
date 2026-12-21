@@ -288,7 +288,7 @@ export function GuarantorForm({
         <FormSection title="Relationship">
           <FullWidth>
             <Field
-              label="Relationship to the client"
+              label="Relationship to the borrower"
               name="relationshipToClient"
               required
               value={values.relationshipToClient}

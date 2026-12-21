@@ -104,15 +104,12 @@ export async function createGuarantorAction(
     return { ok: false, message: toPublicError(error).message };
   }
 
+  // The five the form asks. The six it stopped asking in December were read
+  // here and dropped by the schema; reading them suggested otherwise.
   const parsed = parseSafely(createGuarantorSchema, {
     fullName: formData.get('fullName'),
-    sex: formData.get('sex'),
-    dateOfBirth: formData.get('dateOfBirth'),
     phone: formData.get('phone'),
-    alternativePhone: formData.get('alternativePhone'),
-    occupation: formData.get('occupation'),
     location: formData.get('location'),
-    district: formData.get('district'),
     nin: formData.get('nin'),
   });
 
@@ -401,13 +398,8 @@ export async function updateGuarantorAction(
   const parsed = parseSafely(updateGuarantorSchema, {
     guarantorId: formData.get('guarantorId'),
     fullName: formData.get('fullName'),
-    sex: formData.get('sex'),
-    dateOfBirth: formData.get('dateOfBirth'),
     phone: formData.get('phone'),
-    alternativePhone: formData.get('alternativePhone'),
-    occupation: formData.get('occupation'),
     location: formData.get('location'),
-    district: formData.get('district'),
     nin: formData.get('nin'),
   });
 
@@ -499,8 +491,8 @@ export async function updateGuarantorAction(
     And the application this was corrected from, where it was.
 
     The guarantor card on a loan application posts this action so that a
-    missing occupation or identification number can be supplied without
-    leaving the screen. Without this the officer saves the record, the page
+    missing telephone number, location or identification number can be
+    supplied without leaving the screen. Without this the officer saves the record, the page
     re-renders from cache, and the blocker they just cleared is still printed
     on it — which reads as the save having failed.
   */

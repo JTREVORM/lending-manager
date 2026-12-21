@@ -525,7 +525,7 @@ export const updateGuarantorSchema = createGuarantorSchema.safeExtend({
 export const linkGuarantorSchema = z.object({
   clientId: uuidSchema,
   guarantorId: uuidSchema,
-  relationshipToClient: requiredText('Relationship to the client', 60),
+  relationshipToClient: requiredText('Relationship to the borrower', 60),
 });
 
 export const detachGuarantorSchema = z.object({

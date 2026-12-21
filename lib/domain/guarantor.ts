@@ -162,10 +162,24 @@ export function consentIsComplete(input: {
  * One entry per clause of the `guarantor_incomplete` test in
  * `validate_loan_for_approval_internal`, plus the undertaking, which the same
  * function reports separately as `guarantor_consent_missing`.
+ *
+ * ## Why `occupation` is not here
+ *
+ * It was the fifth clause until `20261219000100` removed it: a credit
+ * decision does not turn on whether anybody wrote down what a guarantor does
+ * for a living, and the five-question registration stopped asking. This list
+ * went on naming it, so every guarantor registered by the new form was
+ * reported on the loan screen as missing a field no form offered and no rule
+ * read — and the one form offered to supply it has no occupation input, so
+ * the warning could not be cleared. That is the shape of the defect LN260050
+ * is a record of: an unnamed, unfixable blocker, answered by registering the
+ * person a second time.
+ *
+ * The column and every answer already in it remain, and the loan screen still
+ * shows one where a record holds it. Nothing requires one.
  */
 export const GUARANTOR_REQUIREMENTS = [
   'phone',
-  'occupation',
   'location',
   'relationship',
   'identification',
@@ -187,8 +201,9 @@ export type GuarantorRequirement = (typeof GUARANTOR_REQUIREMENTS)[number];
  * the screen can say *which* person and *which* fact, and offer the form that
  * supplies it.
  *
- * Kept deliberately in step with the SQL: `btrim(coalesce(…, '')) = ''` there
- * is `trim() === ''` here, and identification is the existence of a row in
+ * Kept deliberately in step with the SQL: the four `btrim(coalesce(…, ''))
+ * = ''` clauses there are `trim() === ''` here, and identification is the
+ * existence of a row in
  * `guarantor_identities` or `client_identities`, which the read already
  * resolves into `hasIdentification`. `tests/unit/guarantor-requirements.test.ts`
  * asserts the pairing clause by clause; `tests/db/loan-lifecycle.test.ts`
@@ -196,7 +211,6 @@ export type GuarantorRequirement = (typeof GUARANTOR_REQUIREMENTS)[number];
  */
 export function missingGuarantorRequirements(guarantor: {
   readonly phone: string | null;
-  readonly occupation: string | null;
   readonly location: string | null;
   readonly relationshipToClient: string | null;
   readonly hasIdentification: boolean;
@@ -208,8 +222,6 @@ export function missingGuarantorRequirements(guarantor: {
     switch (requirement) {
       case 'phone':
         return blank(guarantor.phone);
-      case 'occupation':
-        return blank(guarantor.occupation);
       case 'location':
         return blank(guarantor.location);
       case 'relationship':
@@ -227,8 +239,6 @@ export function describeGuarantorRequirement(requirement: GuarantorRequirement):
   switch (requirement) {
     case 'phone':
       return 'a telephone number';
-    case 'occupation':
-      return 'an occupation';
     case 'location':
       return 'a home or business location';
     case 'relationship':
@@ -254,7 +264,6 @@ export function guarantorRequirementLivesOn(
 ): 'record' | 'application' {
   switch (requirement) {
     case 'phone':
-    case 'occupation':
     case 'location':
     case 'identification':
       return 'record';

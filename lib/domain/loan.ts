@@ -623,7 +623,7 @@ export function describeLoanApprovalFailure(
     case 'insufficient_guarantors':
       return `This client needs at least ${detail ?? 'one'} active guarantor before a loan can be approved.`;
     case 'guarantor_incomplete':
-      return 'A guarantor is missing required information — a phone number, occupation, location, relationship or identification number.';
+      return 'A guarantor is missing required information — a phone number, location, relationship or identification number.';
     case 'salary_details_missing':
       return `${detail ?? 'This product'} is a salary loan, and the employment details have not been entered.`;
     case 'business_details_missing':
@@ -795,7 +795,7 @@ export function resolveLoanApprovalFailure(
       return of(
         'application_guarantors',
         true,
-        "The guarantor's card below names exactly what is missing — a telephone number, an occupation, a location, the relationship, or a National Identification Number — and carries the form that supplies it. Their own record can be corrected from there whether or not the application has been submitted, because it describes the person rather than the agreement.",
+        "The guarantor's card below names exactly what is missing — a telephone number, a location, the relationship, or a National Identification Number — and carries the form that supplies it. Their own record can be corrected from there whether or not the application has been submitted, because it describes the person rather than the agreement.",
       );
 
     case 'salary_details_missing':
