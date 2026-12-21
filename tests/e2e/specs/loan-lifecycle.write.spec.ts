@@ -173,6 +173,18 @@ async function captureGuarantor(page: Page, loanUrl: string): Promise<string> {
 }
 
 test.describe('a new loan', () => {
+  /*
+    One test, and it now carries two more steps than it was written with: the
+    date of birth that completes the guarantor's record, and the supporting
+    document the product asks for. Both are conditions of the approval this
+    test drives, so neither can be dropped — but together they put the
+    journey (register, draft, capture, complete, undertake, file, submit,
+    approve, disburse, schedule) close enough to the one-minute budget that a
+    slow runner exceeds it. `test.slow()` changes no assertion; it gives the
+    same ones room.
+  */
+  test.slow();
+
   test('goes draft → pending → approved → disbursed, and gets a schedule', async ({
     page,
   }) => {
