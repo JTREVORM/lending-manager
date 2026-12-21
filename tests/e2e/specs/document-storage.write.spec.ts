@@ -1032,6 +1032,11 @@ test.describe('an application that cannot be submitted without its document', ()
       business cannot confirm is one of them — so a borrower picked without
       that condition would make this spec's last assertion depend on which
       other spec had registered a guarantor against them first.
+
+      `client_guarantors` names an external guarantor and nothing else: a
+      client standing behind somebody is recorded on `loan_guarantors`, by
+      `guarantor_client_id`, and the insert below copies `guarantor_id` only.
+      So the date of birth that matters here is the one on `guarantors`.
     */
     const borrower = await queryHarnessOne<{ client_id: string }>(
       `select c.id::text as client_id
@@ -1046,11 +1051,10 @@ test.describe('an application that cannot be submitted without its document', ()
           and not exists (
             select 1
               from public.client_guarantors cg
-              left join public.clients gc on gc.id = cg.guarantor_client_id
-              left join public.guarantors g on g.id = cg.guarantor_id
+              join public.guarantors g on g.id = cg.guarantor_id
              where cg.client_id = c.id
                and cg.active
-               and pg_catalog.coalesce(gc.date_of_birth, g.date_of_birth) is null
+               and g.date_of_birth is null
           )
           and not exists (
             select 1 from public.loans l
