@@ -426,17 +426,19 @@ export async function attachExternalGuarantorAction(
     return { ok: false, message: toPublicError(error).message };
   }
 
+  /*
+    The five, and only the five.
+
+    Sex, date of birth, a second number, district, occupation and employer
+    were read here and silently dropped by the schema, which is how a reader
+    checking "does anything still ask for an occupation?" was misled. No form
+    posts them and no rule reads them.
+  */
   const parsed = parseSafely(attachExternalGuarantorSchema, {
     loanId: formData.get('loanId'),
     fullName: formData.get('fullName'),
-    sex: formData.get('sex'),
-    dateOfBirth: formData.get('dateOfBirth'),
     phone: formData.get('phone'),
-    alternativePhone: formData.get('alternativePhone'),
-    occupation: formData.get('occupation'),
-    employerName: formData.get('employerName'),
     location: formData.get('location'),
-    district: formData.get('district'),
     nin: formData.get('nin'),
     relationshipToClient: formData.get('relationshipToClient'),
   });

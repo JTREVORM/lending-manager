@@ -27,6 +27,7 @@ import {
   createClientLoginSchema,
   createClientSchema,
   createGuarantorSchema,
+  updateGuarantorSchema,
   createRemarkSchema,
   dateOfBirthSchema,
   isAllowedDocumentMimeType,
@@ -760,6 +761,78 @@ describe('guarantors', () => {
     // and the approval of any loan they guarantee is what is refused.
     const parsed = createGuarantorSchema.safeParse({ ...VALID_GUARANTOR, nin: '' });
     expect(parsed.success).toBe(true);
+  });
+
+  /*
+    F08, and the one place in the application where a guarantor is asked for a
+    date of birth.
+
+    Registration is not that place and must not become it: `createGuarantorSchema`
+    has no `dateOfBirth` key and the case above proves one sent is discarded.
+    `updateGuarantorSchema` has one, optional, because `guarantor_age_unknown`
+    refuses the approval of a loan guaranteed by somebody whose age the business
+    cannot confirm, and the form on the loan workbench is where that refusal is
+    answered.
+  */
+  describe('the date of birth the loan workbench asks for', () => {
+    const VALID_UPDATE = {
+      ...VALID_GUARANTOR,
+      guarantorId: '11111111-2222-4333-8444-555555555555',
+    };
+
+    it('is not asked for at registration', () => {
+      expect('dateOfBirth' in createGuarantorSchema.shape).toBe(false);
+    });
+
+    it('is optional on an edit, and blank leaves what is on file alone', () => {
+      for (const value of ['', undefined, null]) {
+        const parsed = updateGuarantorSchema.safeParse({
+          ...VALID_UPDATE,
+          dateOfBirth: value,
+        });
+        expect(parsed.success, String(value)).toBe(true);
+        if (parsed.success) expect(parsed.data.dateOfBirth).toBeNull();
+      }
+    });
+
+    it('accepts a date of birth that is given', () => {
+      const parsed = updateGuarantorSchema.safeParse({
+        ...VALID_UPDATE,
+        dateOfBirth: '1988-02-29',
+      });
+      expect(parsed.success).toBe(true);
+      if (parsed.success) expect(parsed.data.dateOfBirth).toBe('1988-02-29');
+    });
+
+    it('refuses a guarantor below the age the business requires', () => {
+      const lastYear = new Date();
+      lastYear.setUTCFullYear(lastYear.getUTCFullYear() - 12);
+      const parsed = updateGuarantorSchema.safeParse({
+        ...VALID_UPDATE,
+        dateOfBirth: lastYear.toISOString().slice(0, 10),
+      });
+
+      expect(parsed.success).toBe(false);
+      if (!parsed.success) {
+        // "A guarantor must be…", not "A client must be…". The subject is a
+        // parameter of the schema for exactly this sentence: an officer told
+        // the wrong noun on the guarantor's own card has to work out which
+        // record the message is about.
+        expect(parsed.error.issues.map((issue) => issue.message).join(' ')).toContain(
+          'A guarantor must be at least 18',
+        );
+      }
+    });
+
+    it('refuses a date that is not a date, as it does for a client', () => {
+      for (const value of ['1990-02-30', '11-02-1990', '1899-12-31']) {
+        const parsed = updateGuarantorSchema.safeParse({
+          ...VALID_UPDATE,
+          dateOfBirth: value,
+        });
+        expect(parsed.success, value).toBe(false);
+      }
+    });
   });
 
   it('requires a relationship when attaching to a client', () => {

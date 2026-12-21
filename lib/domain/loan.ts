@@ -571,6 +571,15 @@ export const LOAN_APPROVAL_FAILURES = [
   'business_details_missing',
   'guarantor_consent_missing',
   'guarantor_ineligible',
+  // F08, 20261221000200. Two codes rather than one, because "we do not know
+  // how old this person is" and "this person is too young" are two different
+  // sentences to say and two different things to do about them. Note that a
+  // code absent from this list is dropped by `getLoanApprovalBlockers` and
+  // never reaches the screen, so adding a rule to the database without adding
+  // it here is how an approver comes to be shown "nothing wrong" about a loan
+  // the database will refuse.
+  'guarantor_age_unknown',
+  'guarantor_underage',
   // The evidence the product asks for. `requires_supporting_documents` was a
   // product promise nothing kept: it was tested on the one-screen submit path
   // and nowhere else, so a draft submitted through the staged path reached
@@ -701,7 +710,7 @@ export function describeLoanApprovalFailure(
     case 'insufficient_guarantors':
       return `This client needs at least ${detail ?? 'one'} active guarantor before a loan can be approved.`;
     case 'guarantor_incomplete':
-      return 'A guarantor is missing required information — a phone number, occupation, location, relationship or identification number.';
+      return 'A guarantor is missing required information — a phone number, location, relationship or identification number.';
     case 'salary_details_missing':
       return `${detail ?? 'This product'} is a salary loan, and the employment details have not been entered.`;
     case 'business_details_missing':
@@ -712,6 +721,13 @@ export function describeLoanApprovalFailure(
         : `${detail ?? 'Some'} guarantors have not signed the undertaking.`;
     case 'guarantor_ineligible':
       return 'A guarantor on this application is no longer eligible — archived, suspended or blacklisted since it was drafted.';
+    case 'guarantor_age_unknown':
+      return detail === '1'
+        ? 'One guarantor has no date of birth on record, so the business cannot confirm they are old enough to stand behind a loan.'
+        : `${detail ?? 'Some'} guarantors have no date of birth on record, so the business cannot confirm they are old enough to stand behind a loan.`;
+    case 'guarantor_underage':
+      return `A guarantor on this application is under ${detail ?? 'the minimum'}, the age the business requires of a guarantor.`;
+
     case 'supporting_documents_missing':
       return `${detail ?? 'This product'} requires a supporting document, and none is filed with this application.`;
 
@@ -824,7 +840,7 @@ function savingsStatusSentence(detail: string | null): string {
  * can assert that `below_minimum` sends somebody to the terms without a
  * router, and the page can route without restating the lending rules.
  *
- * `none` is deliberate and is not a gap. Two of the sixteen codes mean the
+ * `none` is deliberate and is not a gap. Two of the thirty codes mean the
  * record has gone — there is nowhere to send anybody but back.
  */
 export const LOAN_BLOCKER_TARGETS = [
@@ -874,7 +890,7 @@ export interface LoanBlockerResolution {
  * What to do about each failure code.
  *
  * The map is exhaustive over `LoanApprovalFailure` by the type system — a
- * seventeenth code added to the list above will not compile until it has an
+ * thirty-first code added to the list above will not compile until it has an
  * entry here — and a unit test asserts the same thing at runtime, because the
  * whole defect this corrects was a screen that stated a rule and stopped.
  */
@@ -968,7 +984,7 @@ export function resolveLoanApprovalFailure(
       return of(
         'application_guarantors',
         true,
-        "The guarantor's card below names exactly what is missing — a telephone number, an occupation, a location, the relationship, or a National Identification Number — and carries the form that supplies it. Their own record can be corrected from there whether or not the application has been submitted, because it describes the person rather than the agreement.",
+        "The guarantor's card below names exactly what is missing — a telephone number, a location, the relationship, or a National Identification Number — and carries the form that supplies it. Their own record can be corrected from there whether or not the application has been submitted, because it describes the person rather than the agreement.",
       );
 
     case 'salary_details_missing':
@@ -997,6 +1013,20 @@ export function resolveLoanApprovalFailure(
         'application_guarantors',
         true,
         'Remove the guarantor below and attach somebody else. The picker shows why each candidate is or is not eligible.',
+      );
+
+    case 'guarantor_age_unknown':
+      return of(
+        'application_guarantors',
+        true,
+        "Record the guarantor's date of birth on their card below. Registration does not ask for one — it asks five questions and this is not among them — so a record written by that form arrives without it, and the business needs it before it will let somebody stand behind a loan. For a guarantor who is also a client, it is on their client file.",
+      );
+
+    case 'guarantor_underage':
+      return of(
+        'application_guarantors',
+        true,
+        'Remove the guarantor below and attach somebody else. This is not a missing fact to be supplied: the date of birth on record says this person is below the age the business requires, and the answer is a different guarantor, never a different date.',
       );
 
     // --- The eleven --------------------------------------------------------
@@ -1368,9 +1398,9 @@ export function describeLoanInterestMethod(method: string, basis: string | null)
 /**
  * The questions an approver actually asks, in the order they ask them.
  *
- * `validate_loan_for_approval` answers in seventeen codes, which is the right
+ * `validate_loan_for_approval` answers in thirty codes, which is the right
  * shape for a rule engine and the wrong shape for a decision: an approver
- * reading a list of seventeen possible refusals has to reconstruct the four
+ * reading a list of thirty possible refusals has to reconstruct the four
  * things they care about. These are those four, plus security — which is not
  * a refusal at all and belongs on the screen for exactly that reason.
  *
@@ -1418,6 +1448,8 @@ const READINESS_OF: Readonly<Record<LoanApprovalFailure, LoanReadinessItem>> = {
   insufficient_guarantors: 'guarantors',
   guarantor_incomplete: 'guarantors',
   guarantor_ineligible: 'guarantors',
+  guarantor_age_unknown: 'guarantors',
+  guarantor_underage: 'guarantors',
   guarantor_consent_missing: 'consent',
   supporting_documents_missing: 'documents',
   // A guarantor who is already at the business's ceiling is a question about

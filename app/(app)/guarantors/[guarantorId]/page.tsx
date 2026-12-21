@@ -112,6 +112,23 @@ export default async function GuarantorDetailPage({
                 <PhoneValue value={guarantor.phone} />
               </Detail>
               {/*
+                The date of birth is stated whether or not there is one, which
+                is what sets it apart from the five below.
+
+                Those were retired by `20261219000100` and no rule reads any of
+                them, so a blank is nothing and is left out. A blank date of
+                birth is not nothing: since `20261221000200` an approval is
+                refused for a guarantor whose age the business cannot confirm,
+                so the register has to say so on the record itself, in the same
+                words the loan workbench uses. A Manager reading the register
+                should not have to open a loan to find out.
+              */}
+              <Detail label="Date of birth">
+                {guarantor.dateOfBirth === null
+                  ? 'Not recorded — approval will be refused'
+                  : formatCalendarDate(guarantor.dateOfBirth)}
+              </Detail>
+              {/*
                 Registration asks five questions. The rest are shown where an
                 older record answered them and left out where it did not,
                 rather than printed as a row of dashes.
@@ -123,11 +140,6 @@ export default async function GuarantorDetailPage({
               )}
               {guarantor.sex === null ? null : (
                 <Detail label="Sex">{SEX_LABELS[guarantor.sex]}</Detail>
-              )}
-              {guarantor.dateOfBirth === null ? null : (
-                <Detail label="Date of birth">
-                  {formatCalendarDate(guarantor.dateOfBirth)}
-                </Detail>
               )}
               {guarantor.occupation === null ? null : (
                 <Detail label="Occupation">{guarantor.occupation}</Detail>

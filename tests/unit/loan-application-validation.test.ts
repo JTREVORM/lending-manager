@@ -270,6 +270,37 @@ describe('attaching a guarantor', () => {
     ).toBe(false);
   });
 
+  /*
+    The rule here is the database's rule.
+
+    `guarantor_identities_nin_shape` is `^C[MF][0-9A-Z]{12}$`, and this schema
+    used to accept any fourteen letters and digits. A number without the
+    prefix therefore passed the form, the `guarantors` row was written, and
+    the identification insert that follows it was refused by the constraint --
+    leaving a guarantor on the register with no identification and attached to
+    no application. One rule, stated once, in `ninSchema`.
+  */
+  it('refuses fourteen characters that are not a NIN, as the column does', () => {
+    for (const nin of ['AB880123456789', '12345678901234', 'CX880123456789']) {
+      const parsed = attachExternalGuarantorSchema.safeParse({ ...EXTERNAL, nin });
+      expect(parsed.success, nin).toBe(false);
+
+      if (!parsed.success) {
+        expect(parsed.error.issues.map((issue) => issue.message).join(' '), nin).toMatch(
+          /CM or CF/,
+        );
+      }
+    }
+
+    // And the shape the card actually carries is still accepted, in both sexes.
+    for (const nin of ['CM880123456789', 'CF880123456789']) {
+      expect(
+        attachExternalGuarantorSchema.safeParse({ ...EXTERNAL, nin }).success,
+        nin,
+      ).toBe(true);
+    }
+  });
+
   it('allows the identification to be absent, and says so elsewhere', () => {
     // A guarantor whose card is at home is still a guarantor; the approval
     // validator is what refuses the loan until the number is recorded.

@@ -29,7 +29,8 @@ import {
   guarantorRequirementLivesOn,
   missingGuarantorRequirements,
 } from '@/lib/domain/guarantor';
-import { formatRecordedDate } from '@/lib/domain/client';
+import type { GuarantorRequirement } from '@/lib/domain/guarantor';
+import { formatCalendarDate, formatRecordedDate } from '@/lib/domain/client';
 import type {
   GuarantorCandidate,
   GuarantorConsentTerms,
@@ -215,6 +216,20 @@ function GuarantorCard({
     (requirement) => guarantorRequirementLivesOn(requirement) === 'record',
   );
 
+  /*
+    What the eleven-question registration collected and this one does not.
+
+    Blank and whitespace are treated as absent, because a record written
+    through the old form with an empty answer is not a record of anything.
+  */
+  const kept = (value: string | null): string | null =>
+    value === null || value.trim() === '' ? null : value;
+
+  const historical = {
+    occupation: kept(guarantor.occupation),
+    employerName: kept(guarantor.employerName),
+  };
+
   return (
     <Card className="min-w-0 space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -241,12 +256,24 @@ function GuarantorCard({
         </div>
       </div>
 
+      {/*
+        What an approval reads, then whatever history the record carries.
+
+        Occupation and employer are shown only where a record holds them.
+        Neither is asked for since `20261219000100` and no rule reads either,
+        so rendering an em-dash for a record that never had one stated a gap
+        where there is none — on the very card that names what an approval
+        will refuse. Every answer already recorded is still shown, labelled
+        for what it is.
+
+        The date of birth is the other way about, and says so plainly when it
+        is absent: since `20261221000200` an approval is refused without one,
+        so a blank here *is* a gap and the officer should read it as one.
+      */}
       <dl className="grid min-w-0 gap-3 text-sm sm:grid-cols-2">
         <Detail label="Phone">
           <PhoneValue value={guarantor.phone} />
         </Detail>
-        <Detail label="Occupation">{guarantor.occupation ?? '—'}</Detail>
-        <Detail label="Employer or business">{guarantor.employerName ?? '—'}</Detail>
         <Detail label="Location">
           {guarantor.location ?? '—'}
           {guarantor.district === null ? '' : `, ${guarantor.district}`}
@@ -254,7 +281,20 @@ function GuarantorCard({
         <Detail label="Identification on file">
           {guarantor.hasIdentification ? 'Yes' : 'No — approval will be refused'}
         </Detail>
+        <Detail label="Date of birth">
+          {guarantor.dateOfBirth === null
+            ? 'Not recorded — approval will be refused'
+            : formatCalendarDate(guarantor.dateOfBirth)}
+        </Detail>
         <Detail label="Documents filed">{String(guarantor.documentCount)}</Detail>
+        {historical.occupation === null ? null : (
+          <Detail label="Occupation (on file)">{historical.occupation}</Detail>
+        )}
+        {historical.employerName === null ? null : (
+          <Detail label="Employer or business (on file)">
+            {historical.employerName}
+          </Detail>
+        )}
       </dl>
 
       {missing.length > 0 && awaitingDecision ? (
@@ -273,8 +313,8 @@ function GuarantorCard({
       {/*
         The guarantor's own file, correctable from here.
 
-        Their telephone number, occupation, location and identification
-        describe the person, not the agreement — so unlike *which* people
+        Their telephone number, location and identification describe the
+        person, not the agreement — so unlike *which* people
         stand behind the application, they are not evidence of what was
         decided and they do not freeze at submission. The database never froze
         them; only this screen did, and the cost was an application nobody
@@ -282,10 +322,27 @@ function GuarantorCard({
         their own client record, which is why that case is a link rather than a
         form.
       */}
-      {onTheirRecord.length > 0 && awaitingDecision && canUpdateGuarantor ? (
+      {awaitingDecision && canUpdateGuarantor ? (
         guarantor.subjectKind === 'external' && guarantor.guarantorId !== null ? (
-          <CompleteGuarantorRecordForm loanId={loanId} guarantor={guarantor} />
-        ) : guarantor.guarantorClientId === null ? null : (
+          /*
+            Rendered whether or not anything is still missing, which is the
+            whole of the fix for A1.
+
+            The confirmation of a save lives inside this component, and this
+            component used to be rendered only while `onTheirRecord` was
+            non-empty — so supplying the *last* missing fact unmounted the
+            component and took its own confirmation with it. The officer who
+            had just completed a record was told nothing at all, in the one
+            case where being told matters most. Mounting it unconditionally
+            keeps the message; the component itself decides whether there is
+            still a form to offer underneath it.
+          */
+          <CompleteGuarantorRecordForm
+            loanId={loanId}
+            guarantor={guarantor}
+            missingOnRecord={onTheirRecord}
+          />
+        ) : onTheirRecord.length === 0 || guarantor.guarantorClientId === null ? null : (
           <p className="text-text-muted text-sm">
             This guarantor is a borrower in their own right, so these details live on
             their client record.{' '}
@@ -589,8 +646,8 @@ function RemoveGuarantorForm({
 // ---------------------------------------------------------------------------
 
 /**
- * The four facts an approval refuses a guarantor for, supplied where the
- * officer already is.
+ * The facts an approval refuses a guarantor for, supplied where the officer
+ * already is.
  *
  * ## Why this form exists
  *
@@ -607,16 +664,57 @@ function RemoveGuarantorForm({
  * It posts `updateGuarantorAction`, which is the register's own action with
  * the register's own capability — nothing here is a second way to write a
  * guarantor. Every field is pre-filled from the record so that supplying one
- * missing fact does not mean retyping the other five, and the identification
+ * missing fact does not mean retyping the others, and the identification
  * number is write-only for a caller who may not read one: left blank, it
  * leaves what is on file alone.
+ *
+ * ## The date of birth
+ *
+ * The fourth field, added for F08. The five questions a guarantor is asked do
+ * not include one, so a record written by that form arrives without it, and
+ * since `20261221000200` an approval is refused for a guarantor whose age the
+ * business cannot confirm. This is the form that answers that refusal, and it
+ * is this form rather than the registration precisely so that the five stay
+ * five: the date is wanted for the guarantors who go on to stand behind a
+ * loan, not for everybody a counter ever writes down.
+ *
+ * It is pre-filled where the record holds one, so the field reads as the
+ * record's current state rather than as a blank that might erase it, and blank
+ * leaves what is on file alone.
+ *
+ * ## Why the confirmation is this component's and not the form's
+ *
+ * `useActionState` holds the result of the last save, and a component's state
+ * dies with the component. This used to be mounted only while something was
+ * missing, so the save that completed a record unmounted the very thing
+ * holding the news of it: the form vanished, no message was shown, and the
+ * only evidence the save had worked was one cell of the detail grid above
+ * changing. An officer who looked away for a second could not tell a
+ * successful save from a silent failure, and the remedy staff reach for when
+ * they cannot tell is to do it again — which, for a guarantor, means a second
+ * record of the same person.
+ *
+ * So the card mounts this whether or not anything is missing, and
+ * `missingOnRecord` decides what goes *under* the confirmation: the form while
+ * there is something to fix, and nothing once there is not. The message
+ * persists until the officer leaves the screen.
  */
 function CompleteGuarantorRecordForm({
   loanId,
   guarantor,
+  missingOnRecord,
 }: {
   readonly loanId: string;
   readonly guarantor: LoanGuarantor;
+  /**
+   * What an approval still refuses this guarantor for, of the facts that live
+   * on their own record.
+   *
+   * Empty means there is nothing left to offer a form for — but this
+   * component is mounted all the same, so that a confirmation of the save
+   * that emptied it survives to be read.
+   */
+  readonly missingOnRecord: readonly GuarantorRequirement[];
 }) {
   const [state, formAction, pending] = useActionState<ActionResult | undefined, FormData>(
     updateGuarantorAction,
@@ -630,26 +728,37 @@ function CompleteGuarantorRecordForm({
       phone: guarantor.phone,
       location: guarantor.location ?? '',
       nin: '',
+      dateOfBirth: guarantor.dateOfBirth ?? '',
     },
     state,
   );
 
-  if (!open) {
+  const nothingMissing = missingOnRecord.length === 0;
+
+  /*
+    Nothing to say and nothing to offer: the ordinary state of a complete
+    record, and the one case where this component draws nothing at all.
+  */
+  if (nothingMissing && state?.message === undefined) return null;
+
+  if (!open || nothingMissing) {
     return (
       <div className="min-w-0 space-y-2">
         {state?.message !== undefined ? (
           <Alert tone={state.ok ? 'success' : 'danger'}>{state.message}</Alert>
         ) : null}
-        <Button
-          type="button"
-          variant="secondary"
-          onClick={() => {
-            setOpen(true);
-          }}
-          className="sm:w-auto"
-        >
-          Complete {guarantor.fullName}&rsquo;s record
-        </Button>
+        {nothingMissing ? null : (
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => {
+              setOpen(true);
+            }}
+            className="sm:w-auto"
+          >
+            Complete {guarantor.fullName}&rsquo;s record
+          </Button>
+        )}
       </div>
     );
   }
@@ -667,10 +776,11 @@ function CompleteGuarantorRecordForm({
 
       <div className="grid min-w-0 gap-4 sm:grid-cols-2">
         <Field
-          label="Phone"
+          label="Phone number"
           name="phone"
           inputMode="tel"
           required
+          hint="07xx xxx xxx, or +256…"
           error={state?.fieldErrors?.phone?.[0]}
           value={values.phone}
           onChange={(event) => {
@@ -678,9 +788,10 @@ function CompleteGuarantorRecordForm({
           }}
         />
         <Field
-          label="Home or business location"
+          label="Location"
           name="location"
           required
+          hint="Village, area or trading centre."
           error={state?.fieldErrors?.location?.[0]}
           value={values.location}
           onChange={(event) => {
@@ -697,6 +808,17 @@ function CompleteGuarantorRecordForm({
           value={values.nin}
           onChange={(event) => {
             set('nin', event.target.value);
+          }}
+        />
+        <Field
+          label="Date of birth"
+          name="dateOfBirth"
+          type="date"
+          hint="Registration does not ask for this. Approval is refused without it."
+          error={state?.fieldErrors?.dateOfBirth?.[0]}
+          value={values.dateOfBirth}
+          onChange={(event) => {
+            set('dateOfBirth', event.target.value);
           }}
         />
       </div>
@@ -1258,17 +1380,18 @@ function ExternalGuarantorForm({ loanId }: { readonly loanId: string }) {
           {...text('fullName')}
         />
         <Field
-          label="Phone"
+          label="Phone number"
           name="phone"
           inputMode="tel"
           required
+          hint="07xx xxx xxx, or +256…"
           error={fieldError('phone')}
           {...text('phone')}
         />
         <Field
           label="National Identification Number"
           name="nin"
-          hint="14 letters and digits. Approval is refused without one on file."
+          hint="Copy it from the card. 14 characters, beginning CM or CF. Without it, approval of any loan this person guarantees is refused."
           error={fieldError('nin')}
           {...text('nin')}
         />
@@ -1276,7 +1399,7 @@ function ExternalGuarantorForm({ loanId }: { readonly loanId: string }) {
           label="Location"
           name="location"
           required
-          hint="Village or area."
+          hint="Village, area or trading centre."
           error={fieldError('location')}
           {...text('location')}
         />

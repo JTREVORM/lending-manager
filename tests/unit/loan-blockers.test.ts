@@ -18,7 +18,7 @@ import {
  *
  * The defect this guards against is not a wrong sentence. It is a screen that
  * states a rule and stops — which is what `/loans/{id}/application` did for
- * every one of these sixteen codes, and what a reviewer reading the code could
+ * every one of these thirty codes, and what a reviewer reading the code could
  * not see, because listing a failure *looks* like handling it.
  *
  * So these tests assert the property rather than the prose: every code the
@@ -28,12 +28,12 @@ import {
  * counter.
  */
 describe('every approval blocker carries a remedy', () => {
-  it('resolves all twenty-eight failure codes', () => {
+  it('resolves all thirty failure codes', () => {
     // Belt and braces with the compiler: `resolveLoanApprovalFailure` is a
     // total switch, so a new code fails to compile. This catches the other
     // direction — a code deleted from the list but still returned by the
     // database, which would compile and silently stop being explained.
-    expect(LOAN_APPROVAL_FAILURES).toHaveLength(28);
+    expect(LOAN_APPROVAL_FAILURES).toHaveLength(30);
 
     for (const code of LOAN_APPROVAL_FAILURES) {
       const resolution = resolveLoanApprovalFailure(code, null);
@@ -80,6 +80,8 @@ describe('every approval blocker carries a remedy', () => {
       guarantor_incomplete: 'application_guarantors',
       guarantor_consent_missing: 'application_guarantors',
       guarantor_ineligible: 'application_guarantors',
+      guarantor_age_unknown: 'application_guarantors',
+      guarantor_underage: 'application_guarantors',
       salary_details_missing: 'application_questions',
       business_details_missing: 'application_questions',
       supporting_documents_missing: 'application_documents',
@@ -277,7 +279,7 @@ describe('the approval readiness checklist', () => {
  * database would refuse arrived at the screen as an empty list, the checklist
  * said every rule was satisfied, and `approve_loan` refused it at the decision.
  *
- * The property tests above already hold all twenty-eight to having an
+ * The property tests above already hold all thirty to having an
  * explanation, a remedy that differs from it, and a target the screen can
  * route to. What this block asserts is the thing a property cannot: that the
  * sentence says the right thing. Each case names the figure or the status the

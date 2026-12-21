@@ -108,8 +108,12 @@ export function GuarantorDirectory({
                     <p className="text-text-muted text-sm">
                       <PhoneValue value={guarantor.phone} />
                     </p>
+                    {/* As in the client panel: no occupation is the ordinary
+                        case now, and a leading separator read as a gap. */}
                     <p className="text-text-muted text-sm break-words">
-                      {guarantor.occupation} · {guarantor.location}
+                      {[guarantor.occupation, guarantor.location]
+                        .filter((part) => part !== null && part.trim() !== '')
+                        .join(' · ')}
                     </p>
                   </div>
 

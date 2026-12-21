@@ -7,6 +7,14 @@ Written 2026-12-21, against the hosted project `lbmgfummtfqivjrjdcbx`
 (PostgreSQL 17.12, `eu-central-1`) as it stands today. Nothing here has been
 applied. Applying it is the Owner's decision.
 
+> **Superseded for deployment.** This migration no longer ships on its own:
+> `20261221000200_a_guarantor_of_unknown_age` was integrated alongside it, and
+> it restates the same validator. Deploy from
+> `POLYTOS-INT-COMBINED-RELEASE-DEPLOYMENT.md`, which carries the sequence for
+> both. Everything below about what *this* migration does, and about the
+> checksums of the bodies it replaces, is unchanged and still correct — only
+> §0's "and nothing else" and §4's sequence are out of date.
+
 ---
 
 ## 0. The state this was written against
@@ -15,8 +23,8 @@ applied. Applying it is the Owner's decision.
 |---|---|
 | Migrations applied in production | **283** |
 | Latest applied version | `20261219000100` |
-| Migrations in the repository | **284** |
-| Unapplied | `20261221000100`, and nothing else |
+| Migrations in the repository | **285** (284 at the time of writing, before the integration) |
+| Unapplied | `20261221000100` and `20261221000200` — see the combined runbook |
 
 Confirm all four before starting. If the applied count is anything but 283, or
 the latest version anything but `20261219000100`, stop: this document was

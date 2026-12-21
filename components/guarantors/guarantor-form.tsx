@@ -34,6 +34,8 @@ interface GuarantorFormValues {
   phone: string;
   nin: string;
   location: string;
+  /** Edit only. Registration does not ask; see the field itself. */
+  dateOfBirth: string;
   relationshipToClient: string;
   confirmNotDuplicate: boolean;
 }
@@ -133,6 +135,7 @@ export function GuarantorForm({
     // viewer may read it, which is what `nin` being passed at all means.
     nin: nin ?? '',
     location: guarantor?.location ?? '',
+    dateOfBirth: guarantor?.dateOfBirth ?? '',
     relationshipToClient: '',
     // Ticked by the operator to say the records the register already holds are
     // a different person. Cleared on every success, so the next registration is
@@ -256,6 +259,36 @@ export function GuarantorForm({
           hint="Village, area or trading centre."
           error={fieldError('location')}
         />
+
+        {/*
+          On an edit, and only on an edit.
+
+          Registration asks five questions and this is not one of them, which
+          is deliberate and stays that way: the date is wanted for the
+          guarantors who go on to stand behind a loan, not for everybody a
+          counter ever writes down. But since `20261221000200` an approval is
+          refused for a guarantor whose age the business cannot confirm, and
+          the loan workbench's completion form stops offering the field the
+          moment nothing is missing — so a date typed wrongly there had
+          nowhere left to be corrected, and the only way out staff can see
+          from a record they cannot fix is a second record of the same person.
+          This is the register, where a guarantor's own file is maintained;
+          correcting it belongs here.
+
+          Blank leaves whatever is on file alone, exactly as the
+          identification number above does.
+        */}
+        {editing ? (
+          <Field
+            label="Date of birth"
+            name="dateOfBirth"
+            type="date"
+            value={values.dateOfBirth}
+            onChange={(event) => set('dateOfBirth', event.target.value)}
+            hint="Not asked at registration. Approval of any loan this person guarantees is refused without it."
+            error={fieldError('dateOfBirth')}
+          />
+        ) : null}
       </FormSection>
 
       {canRecordNin ? (
@@ -288,7 +321,7 @@ export function GuarantorForm({
         <FormSection title="Relationship">
           <FullWidth>
             <Field
-              label="Relationship to the client"
+              label="Relationship to the borrower"
               name="relationshipToClient"
               required
               value={values.relationshipToClient}

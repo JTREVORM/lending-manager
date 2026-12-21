@@ -1025,6 +1025,13 @@ test.describe('an application that cannot be submitted without its document', ()
         - the application has the guarantors the business requires, with their
           undertakings signed, so nothing else can refuse the submission,
         - and it has no document at all.
+
+      The borrower is also required to have a date of birth on every
+      guarantor registered to them. Step 5 asserts that the validator returns
+      *no* codes at all, and since `20261221000200` a guarantor whose age the
+      business cannot confirm is one of them — so a borrower picked without
+      that condition would make this spec's last assertion depend on which
+      other spec had registered a guarantor against them first.
     */
     const borrower = await queryHarnessOne<{ client_id: string }>(
       `select c.id::text as client_id
@@ -1035,6 +1042,15 @@ test.describe('an application that cannot be submitted without its document', ()
           and exists (
             select 1 from public.client_guarantors cg
              where cg.client_id = c.id and cg.active
+          )
+          and not exists (
+            select 1
+              from public.client_guarantors cg
+              left join public.clients gc on gc.id = cg.guarantor_client_id
+              left join public.guarantors g on g.id = cg.guarantor_id
+             where cg.client_id = c.id
+               and cg.active
+               and pg_catalog.coalesce(gc.date_of_birth, g.date_of_birth) is null
           )
           and not exists (
             select 1 from public.loans l
