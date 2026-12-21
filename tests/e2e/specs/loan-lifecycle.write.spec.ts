@@ -135,6 +135,32 @@ async function captureGuarantor(page: Page, loanUrl: string): Promise<string> {
   });
   await expect(page.getByText('Undertaking signed').first()).toBeVisible();
 
+  /*
+    The date of birth the five questions do not ask for.
+
+    `guarantor_age_unknown` refuses the approval of a loan guaranteed by
+    somebody whose age the business cannot confirm (F08, `20261221000100`), and
+    the capture form above asks five questions of which this is not one. The
+    card carries the control that supplies it — which is the point of putting it
+    there rather than on the registration: the officer still never leaves the
+    application.
+  */
+  await page
+    .getByRole('button', { name: /^Complete .*’s record$/ })
+    .first()
+    .click();
+  const recordForm = page
+    .locator('form')
+    .filter({ hasText: /Save these details/ })
+    .first();
+  await recordForm.getByLabel('Date of birth').fill('1986-08-14');
+  await recordForm.getByRole('button', { name: /save these details/i }).click();
+
+  // The card, not the confirmation. Supplying the last missing fact unmounts
+  // the form that carries the success message along with it, so what is
+  // asserted is the record the officer can now see.
+  await expect(page.getByText('14 Aug 1986').first()).toBeVisible({ timeout: 20_000 });
+
   return guarantorName;
 }
 

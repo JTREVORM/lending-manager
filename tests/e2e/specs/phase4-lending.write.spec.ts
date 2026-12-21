@@ -645,15 +645,51 @@ test.describe('the counter prepares an ordinary loan', () => {
       timeout: 30_000,
     });
 
-    // Independently: one guarantor on the loan, with consent recorded.
-    const guarantor = await queryHarnessOne<{ total: string; signed: string }>(
+    /*
+      The date of birth the five questions do not ask for.
+
+      §11.4 is "the Secretary adds the required guarantors", and since
+      `20261221000100` a guarantor is not complete without a date of birth:
+      `guarantor_age_unknown` refuses the approval of a loan guaranteed by
+      somebody whose age the business cannot confirm. The capture form asks
+      five questions and this is not one of them, so it is supplied here, on
+      the card, by the same officer and on the same screen.
+    */
+    await page
+      .getByRole('button', { name: /^Complete .*’s record$/ })
+      .first()
+      .click();
+    const recordForm = page
+      .locator('form')
+      .filter({ hasText: /Save these details/ })
+      .first();
+    await recordForm.getByLabel('Date of birth').fill('1986-08-14');
+    await recordForm.getByRole('button', { name: /save these details/i }).click();
+
+    // The card, not the confirmation: supplying the last missing fact unmounts
+    // the form, and the success message with it.
+    await expect(page.getByText('14 Aug 1986').first()).toBeVisible({
+      timeout: 30_000,
+    });
+
+    // Independently: one guarantor on the loan, with consent recorded and a
+    // date of birth on the record behind it.
+    const guarantor = await queryHarnessOne<{
+      total: string;
+      signed: string;
+      dated: string;
+    }>(
       `select pg_catalog.count(*)::text as total,
-              pg_catalog.count(consented_at)::text as signed
-         from public.loan_guarantors where loan_id = $1`,
+              pg_catalog.count(lg.consented_at)::text as signed,
+              pg_catalog.count(g.date_of_birth)::text as dated
+         from public.loan_guarantors lg
+         left join public.guarantors g on g.id = lg.guarantor_id
+        where lg.loan_id = $1`,
       [loanId],
     );
     expect(guarantor.total).toBe('1');
     expect(guarantor.signed).toBe('1');
+    expect(guarantor.dated).toBe('1');
 
     await evidencePhase4(page, 'p4-04-guarantor-captured');
   });

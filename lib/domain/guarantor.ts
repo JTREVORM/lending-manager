@@ -48,6 +48,10 @@ export const GUARANTOR_INELIGIBILITY_REASONS = [
   'has_active_loan',
   'in_arrears',
   'guarantee_limit',
+  // `registered_guarantor_candidates` returns this one and
+  // `guarantor_candidates` does not: a client cannot be archived out of the
+  // candidate set, because the query excludes archived clients already.
+  'guarantor_archived',
 ] as const;
 
 export type GuarantorIneligibilityReason =
@@ -160,8 +164,23 @@ export function consentIsComplete(input: {
  * application.
  *
  * One entry per clause of the `guarantor_incomplete` test in
- * `validate_loan_for_approval_internal`, plus the undertaking, which the same
- * function reports separately as `guarantor_consent_missing`.
+ * `validate_loan_for_approval_internal`, plus two the same function reports
+ * under codes of their own: the undertaking, as `guarantor_consent_missing`,
+ * and the date of birth, as `guarantor_age_unknown`.
+ *
+ * ## Why `date_of_birth` is here, when registration does not ask for it
+ *
+ * `20261219000100` relaxed the NOT NULL so the five-question form could write
+ * a legal record. That left `guarantor_min_age_years` unenforceable: the three
+ * functions that compared a date against it were each written so that an
+ * absent date passes, and the approval rule did not read one at all. So from
+ * 19 December nobody registered as a guarantor had an age rule applied to
+ * them — F08. `20261221000100` makes the approval refuse an unknown age.
+ *
+ * It belongs on this list and not on the registration form for the same reason
+ * the identification number does: it is a condition of *approval*, asked for
+ * on the loan workbench by the form that exists to supply what an approval is
+ * waiting for. Five questions is still five questions.
  *
  * ## Why `occupation` is not here
  *
@@ -183,6 +202,7 @@ export const GUARANTOR_REQUIREMENTS = [
   'location',
   'relationship',
   'identification',
+  'date_of_birth',
   'undertaking',
 ] as const;
 
@@ -202,18 +222,26 @@ export type GuarantorRequirement = (typeof GUARANTOR_REQUIREMENTS)[number];
  * supplies it.
  *
  * Kept deliberately in step with the SQL: the four `btrim(coalesce(…, ''))
- * = ''` clauses there are `trim() === ''` here, and identification is the
+ * = ''` clauses there are `trim() === ''` here, identification is the
  * existence of a row in
  * `guarantor_identities` or `client_identities`, which the read already
- * resolves into `hasIdentification`. `tests/unit/guarantor-requirements.test.ts`
+ * resolves into `hasIdentification`, and the date of birth is the
+ * `coalesce(c.date_of_birth, g.date_of_birth) is null` of
+ * `guarantor_age_unknown`. `tests/unit/guarantor-requirements.test.ts`
  * asserts the pairing clause by clause; `tests/db/loan-lifecycle.test.ts`
  * asserts that the database agrees.
+ *
+ * Being under the minimum age is deliberately *not* here. It is not a missing
+ * fact and no form supplies it: the answer is a different guarantor, which is
+ * why the approval reports it as `guarantor_underage` rather than folding it
+ * in with what is absent.
  */
 export function missingGuarantorRequirements(guarantor: {
   readonly phone: string | null;
   readonly location: string | null;
   readonly relationshipToClient: string | null;
   readonly hasIdentification: boolean;
+  readonly dateOfBirth: string | null;
   readonly consentSigned: boolean;
 }): readonly GuarantorRequirement[] {
   const blank = (value: string | null): boolean => (value ?? '').trim() === '';
@@ -228,6 +256,8 @@ export function missingGuarantorRequirements(guarantor: {
         return blank(guarantor.relationshipToClient);
       case 'identification':
         return !guarantor.hasIdentification;
+      case 'date_of_birth':
+        return blank(guarantor.dateOfBirth);
       case 'undertaking':
         return !guarantor.consentSigned;
     }
@@ -245,6 +275,8 @@ export function describeGuarantorRequirement(requirement: GuarantorRequirement):
       return 'how they are related to the borrower';
     case 'identification':
       return 'a National Identification Number on file';
+    case 'date_of_birth':
+      return 'a date of birth, so their age can be confirmed';
     case 'undertaking':
       return 'a signed undertaking';
   }
@@ -266,6 +298,7 @@ export function guarantorRequirementLivesOn(
     case 'phone':
     case 'location':
     case 'identification':
+    case 'date_of_birth':
       return 'record';
     case 'relationship':
     case 'undertaking':

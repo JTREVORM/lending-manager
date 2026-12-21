@@ -401,6 +401,7 @@ export async function updateGuarantorAction(
     phone: formData.get('phone'),
     location: formData.get('location'),
     nin: formData.get('nin'),
+    dateOfBirth: formData.get('dateOfBirth'),
   });
 
   if (!parsed.success) {
@@ -417,17 +418,35 @@ export async function updateGuarantorAction(
   const { error } = await supabase
     .from('guarantors')
     /*
-      The five, and only the five.
+      The five, and the date of birth where one was supplied.
 
-      An update that also wrote the six questions the form no longer asks
-      would blank them on every record that still holds them — the register
-      would lose, on the first edit, exactly the history this change promised
-      to keep.
+      An update that also wrote the questions the form no longer asks would
+      blank them on every record that still holds them — the register would
+      lose, on the first edit, exactly the history this change promised to
+      keep. So `sex`, `alternative_phone`, `occupation`, `employer_name` and
+      `district` are not named here at all, and the date of birth is named only
+      when there is one to write.
     */
     .update({
       full_name: input.fullName,
       phone: input.phone,
       location: input.location,
+      /*
+        The date of birth, where one was given, and the record's own where one
+        was not.
+
+        `...(x !== null ? { c: x } : {})` rather than `c: x` because the column
+        is one of the six the five-question form stopped asking for, and the
+        comment above is the whole reason: writing `null` over a date already on
+        file would blank it on the first edit. Blank means "leave it alone", as
+        it does for the number below.
+
+        It is here rather than beside the number because, unlike the number,
+        this column is readable by anybody who may read the record at all, so
+        the ordinary table update is enough and no SECURITY DEFINER function is
+        needed to get past a SELECT policy.
+      */
+      ...(input.dateOfBirth !== null ? { date_of_birth: input.dateOfBirth } : {}),
     })
     .eq('id', input.guarantorId);
 

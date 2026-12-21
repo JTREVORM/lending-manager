@@ -115,59 +115,80 @@ export const optionalNinSchema = z
  * catches a mistyped year — a client born in 1890 is a typo, not a customer —
  * and the upper enforces the borrowing age with a message that says what the
  * rule is, rather than failing an opaque database constraint at the counter.
+ *
+ * ## Why this takes a subject
+ *
+ * The same date, the same bounds and the same eighteen years are asked of a
+ * guarantor by `20261221000100`, which refuses an approval whose guarantors
+ * include somebody whose age the business does not know. A guarantor told
+ * "a client must be at least 18" would reasonably wonder which client, so the
+ * noun is a parameter and the rule is not written twice.
  */
-export const dateOfBirthSchema = z
-  .string({ error: 'Enter the date of birth.' })
-  .trim()
-  .min(1, 'Enter the date of birth.')
-  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter the date of birth as YYYY-MM-DD.')
-  .refine(
-    (value) => {
-      // `Date.parse` is not enough on its own: JavaScript rolls an impossible
-      // day over rather than rejecting it, so `1990-02-30` parses happily and
-      // becomes 2 March. Silently recording a different date of birth than the
-      // one submitted is exactly the quiet corruption of identity data this
-      // module exists to prevent — so the parsed date is read back and its
-      // components must match what was given.
-      const parsed = new Date(`${value}T00:00:00Z`);
+export function dateOfBirthSchemaFor(subject: 'client' | 'guarantor') {
+  return z
+    .string({ error: 'Enter the date of birth.' })
+    .trim()
+    .min(1, 'Enter the date of birth.')
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter the date of birth as YYYY-MM-DD.')
+    .refine(
+      (value) => {
+        // `Date.parse` is not enough on its own: JavaScript rolls an impossible
+        // day over rather than rejecting it, so `1990-02-30` parses happily and
+        // becomes 2 March. Silently recording a different date of birth than the
+        // one submitted is exactly the quiet corruption of identity data this
+        // module exists to prevent — so the parsed date is read back and its
+        // components must match what was given.
+        const parsed = new Date(`${value}T00:00:00Z`);
 
-      if (Number.isNaN(parsed.getTime())) return false;
+        if (Number.isNaN(parsed.getTime())) return false;
 
-      const [year, month, day] = value.split('-').map(Number);
+        const [year, month, day] = value.split('-').map(Number);
 
-      return (
-        parsed.getUTCFullYear() === year &&
-        parsed.getUTCMonth() + 1 === month &&
-        parsed.getUTCDate() === day
-      );
-    },
-    { message: 'That is not a real date. Check the day and month.' },
-  )
-  .refine(
-    (value) => {
-      const born = new Date(`${value}T00:00:00Z`);
-      return born.getUTCFullYear() >= 1900;
-    },
-    { message: 'Check the year of birth.' },
-  )
-  .refine(
-    (value) => {
-      // Compared against today in Kampala, because that is the day the person
-      // is standing at the counter. Comparing in UTC would turn away an
-      // eighteenth birthday for the first three hours of the day.
-      const born = new Date(`${value}T00:00:00Z`);
-      const today = new Date();
-      const kampalaToday = new Date(today.getTime() + 3 * 60 * 60 * 1000);
+        return (
+          parsed.getUTCFullYear() === year &&
+          parsed.getUTCMonth() + 1 === month &&
+          parsed.getUTCDate() === day
+        );
+      },
+      { message: 'That is not a real date. Check the day and month.' },
+    )
+    .refine(
+      (value) => {
+        const born = new Date(`${value}T00:00:00Z`);
+        return born.getUTCFullYear() >= 1900;
+      },
+      { message: 'Check the year of birth.' },
+    )
+    .refine(
+      (value) => {
+        // Compared against today in Kampala, because that is the day the person
+        // is standing at the counter. Comparing in UTC would turn away an
+        // eighteenth birthday for the first three hours of the day.
+        const born = new Date(`${value}T00:00:00Z`);
+        const today = new Date();
+        const kampalaToday = new Date(today.getTime() + 3 * 60 * 60 * 1000);
 
-      const eighteenth = new Date(born);
-      eighteenth.setUTCFullYear(eighteenth.getUTCFullYear() + MINIMUM_CLIENT_AGE);
+        const eighteenth = new Date(born);
+        eighteenth.setUTCFullYear(eighteenth.getUTCFullYear() + MINIMUM_CLIENT_AGE);
 
-      return eighteenth <= kampalaToday;
-    },
-    {
-      message: `A client must be at least ${String(MINIMUM_CLIENT_AGE)} years old.`,
-    },
-  );
+        return eighteenth <= kampalaToday;
+      },
+      {
+        message: `A ${subject} must be at least ${String(MINIMUM_CLIENT_AGE)} years old.`,
+      },
+    );
+}
+
+export const dateOfBirthSchema = dateOfBirthSchemaFor('client');
+
+/**
+ * The same date of birth, asked of a guarantor.
+ *
+ * Not on the registration form — that asks five questions and this is not one
+ * of them. It is asked for on the loan workbench, where `guarantor_age_unknown`
+ * reports that an approval is waiting for it.
+ */
+export const guarantorDateOfBirthSchema = dateOfBirthSchemaFor('guarantor');
 
 // ---------------------------------------------------------------------------
 // Clients
@@ -511,8 +532,29 @@ export const createGuarantorSchema = z.object({
 
 export type CreateGuarantorInput = z.infer<typeof createGuarantorSchema>;
 
+/**
+ * Editing a guarantor's own record.
+ *
+ * The five of `createGuarantorSchema`, plus a date of birth that registration
+ * does not ask for.
+ *
+ * ## Why the date of birth is on the edit and not the registration
+ *
+ * Exactly the reason the identification number is required at approval and
+ * optional here. `guarantor_age_unknown` refuses a loan whose guarantors
+ * include somebody whose age the business cannot confirm, so the date has to
+ * exist by the time anybody decides; but asking for it at the counter would
+ * make the five questions six, and it is wanted for the guarantors who go on
+ * to stand behind a loan rather than for all of them.
+ *
+ * Blank means "leave what is on file alone", as it does for the number. A
+ * value that *is* given is held to the same standard as a client's: a real
+ * date, in this century or the last, of somebody at least eighteen — said in a
+ * sentence here rather than surfacing as `guarantors_date_of_birth_adult`.
+ */
 export const updateGuarantorSchema = createGuarantorSchema.safeExtend({
   guarantorId: uuidSchema,
+  dateOfBirth: asOptional(guarantorDateOfBirthSchema),
 });
 
 /**

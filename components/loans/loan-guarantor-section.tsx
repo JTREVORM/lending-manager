@@ -29,7 +29,7 @@ import {
   guarantorRequirementLivesOn,
   missingGuarantorRequirements,
 } from '@/lib/domain/guarantor';
-import { formatRecordedDate } from '@/lib/domain/client';
+import { formatCalendarDate, formatRecordedDate } from '@/lib/domain/client';
 import type {
   GuarantorCandidate,
   GuarantorConsentTerms,
@@ -256,7 +256,7 @@ function GuarantorCard({
       </div>
 
       {/*
-        The five, then whatever history the record carries.
+        What an approval reads, then whatever history the record carries.
 
         Occupation and employer are shown only where a record holds them.
         Neither is asked for since `20261219000100` and no rule reads either,
@@ -264,6 +264,10 @@ function GuarantorCard({
         where there is none — on the very card that names what an approval
         will refuse. Every answer already recorded is still shown, labelled
         for what it is.
+
+        The date of birth is the other way about, and says so plainly when it
+        is absent: since `20261221000100` an approval is refused without one,
+        so a blank here *is* a gap and the officer should read it as one.
       */}
       <dl className="grid min-w-0 gap-3 text-sm sm:grid-cols-2">
         <Detail label="Phone">
@@ -275,6 +279,11 @@ function GuarantorCard({
         </Detail>
         <Detail label="Identification on file">
           {guarantor.hasIdentification ? 'Yes' : 'No — approval will be refused'}
+        </Detail>
+        <Detail label="Date of birth">
+          {guarantor.dateOfBirth === null
+            ? 'Not recorded — approval will be refused'
+            : formatCalendarDate(guarantor.dateOfBirth)}
         </Detail>
         <Detail label="Documents filed">{String(guarantor.documentCount)}</Detail>
         {historical.occupation === null ? null : (
@@ -619,8 +628,8 @@ function RemoveGuarantorForm({
 // ---------------------------------------------------------------------------
 
 /**
- * The four facts an approval refuses a guarantor for, supplied where the
- * officer already is.
+ * The facts an approval refuses a guarantor for, supplied where the officer
+ * already is.
  *
  * ## Why this form exists
  *
@@ -637,8 +646,22 @@ function RemoveGuarantorForm({
  * It posts `updateGuarantorAction`, which is the register's own action with
  * the register's own capability — nothing here is a second way to write a
  * guarantor. Every field is pre-filled from the record so that supplying one
- * missing fact does not mean retyping the other five, and the identification
+ * missing fact does not mean retyping the others, and the identification
  * number is write-only for a caller who may not read one: left blank, it
+ * leaves what is on file alone.
+ *
+ * ## The date of birth
+ *
+ * The fourth field, added for F08. The five questions a guarantor is asked do
+ * not include one, so a record written by that form arrives without it, and
+ * since `20261221000100` an approval is refused for a guarantor whose age the
+ * business cannot confirm. This is the form that answers that refusal, and it
+ * is this form rather than the registration precisely so that the five stay
+ * five: the date is wanted for the guarantors who go on to stand behind a
+ * loan, not for everybody a counter ever writes down.
+ *
+ * It is pre-filled where the record holds one, so the field reads as the
+ * record's current state rather than as a blank that might erase it, and blank
  * leaves what is on file alone.
  */
 function CompleteGuarantorRecordForm({
@@ -660,6 +683,7 @@ function CompleteGuarantorRecordForm({
       phone: guarantor.phone,
       location: guarantor.location ?? '',
       nin: '',
+      dateOfBirth: guarantor.dateOfBirth ?? '',
     },
     state,
   );
@@ -729,6 +753,17 @@ function CompleteGuarantorRecordForm({
           value={values.nin}
           onChange={(event) => {
             set('nin', event.target.value);
+          }}
+        />
+        <Field
+          label="Date of birth"
+          name="dateOfBirth"
+          type="date"
+          hint="Registration does not ask for this. Approval is refused without it."
+          error={state?.fieldErrors?.dateOfBirth?.[0]}
+          value={values.dateOfBirth}
+          onChange={(event) => {
+            set('dateOfBirth', event.target.value);
           }}
         />
       </div>

@@ -15,7 +15,7 @@ import {
  *
  * The defect this guards against is not a wrong sentence. It is a screen that
  * states a rule and stops — which is what `/loans/{id}/application` did for
- * every one of these sixteen codes, and what a reviewer reading the code could
+ * every one of these eighteen codes, and what a reviewer reading the code could
  * not see, because listing a failure *looks* like handling it.
  *
  * So these tests assert the property rather than the prose: every code the
@@ -25,12 +25,12 @@ import {
  * counter.
  */
 describe('every approval blocker carries a remedy', () => {
-  it('resolves all sixteen failure codes', () => {
+  it('resolves all eighteen failure codes', () => {
     // Belt and braces with the compiler: `resolveLoanApprovalFailure` is a
     // total switch, so a new code fails to compile. This catches the other
     // direction — a code deleted from the list but still returned by the
     // database, which would compile and silently stop being explained.
-    expect(LOAN_APPROVAL_FAILURES).toHaveLength(16);
+    expect(LOAN_APPROVAL_FAILURES).toHaveLength(18);
 
     for (const code of LOAN_APPROVAL_FAILURES) {
       const resolution = resolveLoanApprovalFailure(code, null);
@@ -77,6 +77,8 @@ describe('every approval blocker carries a remedy', () => {
       guarantor_incomplete: 'application_guarantors',
       guarantor_consent_missing: 'application_guarantors',
       guarantor_ineligible: 'application_guarantors',
+      guarantor_age_unknown: 'application_guarantors',
+      guarantor_underage: 'application_guarantors',
       salary_details_missing: 'application_questions',
       business_details_missing: 'application_questions',
     };
