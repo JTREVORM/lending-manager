@@ -219,6 +219,38 @@ describeDb('a guarantor whose age the business does not know', () => {
     await submitLoan(loanId, borrower);
 
     expect(await approvalFailures(loanId)).toContain('guarantor_age_unknown');
+
+    /*
+      And it is not a dead end.
+
+      A guarantee that names a client is the case the loan workbench answers
+      with a link rather than a form — "This guarantor is a borrower in their
+      own right, so these details live on their client record" — so the date
+      is supplied on the client, not on a second guarantor record. That it
+      clears the refusal is the half worth asserting: a remedy that points
+      somewhere is only a remedy if what you do there works.
+    */
+    const registerBefore = await queryOne<{ rows: string }>(
+      `select pg_catalog.count(*)::text as rows from public.guarantors`,
+    );
+
+    await query(`update public.clients set date_of_birth = $2 where id = $1`, [
+      backerClient.clientId,
+      '1984-03-22',
+    ]);
+
+    expect(await approvalFailures(loanId)).not.toContain('guarantor_age_unknown');
+    expect(await approvalFailures(loanId)).not.toContain('guarantor_underage');
+
+    /*
+      And no second record of the person was needed to do it. The duplicate is
+      the failure mode this whole line of work exists to prevent, so the count
+      is asserted rather than assumed.
+    */
+    const registerAfter = await queryOne<{ rows: string }>(
+      `select pg_catalog.count(*)::text as rows from public.guarantors`,
+    );
+    expect(registerAfter.rows).toBe(registerBefore.rows);
   });
 });
 

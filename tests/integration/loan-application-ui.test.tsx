@@ -499,6 +499,78 @@ describe('guarantors on an application', () => {
     expect(screen.queryByText('The guarantor record has been updated.')).toBeNull();
   });
 
+  /*
+    A guarantor who is a borrower in their own right.
+
+    Their details live on their client record, so the card offers a link there
+    rather than a form — and `20261221000100` made that matter: 37 of the 49
+    clients carried in from the paper register hold no date of birth, and an
+    approval is now refused for every one of them that stands behind a loan.
+    The remedy has to point somewhere, and this is the assertion that it does.
+
+    It is also the branch the A1 fix rearranged. The card used to test
+    `onTheirRecord.length > 0` once, around both cases; it now tests it inside
+    the client case only, because the external case is mounted unconditionally
+    for the sake of its confirmation. A client guarantor with nothing missing
+    must still get nothing, and this is what says so.
+  */
+  it('sends an existing client to their own record, and only while something is missing', () => {
+    const asClient = {
+      subjectKind: 'client' as const,
+      guarantorId: null,
+      guarantorClientId: '7f1c2d3e-4a5b-4c6d-8e9f-0a1b2c3d4e5f',
+      clientNumber: 'CL26007',
+    };
+
+    const { rerender } = render(
+      <LoanGuarantorSection
+        loanId={LOAN_ID}
+        guarantors={[guarantor({ ...asClient, dateOfBirth: null })]}
+        candidates={[]}
+        registered={[]}
+        searchTerm=""
+        terms={TERMS}
+        editable={false}
+        awaitingDecision
+        canUpdateGuarantor
+        canLink
+        canCreate
+        requiredCount={1}
+      />,
+    );
+
+    expect(screen.getByText(/borrower in their own right/i)).toBeTruthy();
+    expect(screen.getByRole('link', { name: /Open .*’s record/ })).toBeTruthy();
+    // Never a form: writing a client's details through the guarantor register
+    // would be a second record of somebody who already has one.
+    expect(screen.queryByRole('button', { name: /Complete .*’s record/ })).toBeNull();
+    expect(
+      screen.getByText('a date of birth, so their age can be confirmed'),
+    ).toBeTruthy();
+
+    // Supplied on the client record, the pointer goes away with the reason
+    // for it.
+    rerender(
+      <LoanGuarantorSection
+        loanId={LOAN_ID}
+        guarantors={[guarantor({ ...asClient, dateOfBirth: '1984-03-22' })]}
+        candidates={[]}
+        registered={[]}
+        searchTerm=""
+        terms={TERMS}
+        editable={false}
+        awaitingDecision
+        canUpdateGuarantor
+        canLink
+        canCreate
+        requiredCount={1}
+      />,
+    );
+
+    expect(screen.queryByText(/borrower in their own right/i)).toBeNull();
+    expect(screen.getByText('22 Mar 1984')).toBeTruthy();
+  });
+
   it('offers both routes to adding one', () => {
     render(
       <LoanGuarantorSection
