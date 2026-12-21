@@ -197,7 +197,7 @@ describeDb('the eleven refusals, from the database to the screen', () => {
       // remedy names both, in that order.
       expect(shown.target).toBe('application_terms');
       expect(shown.selfService).toBe(true);
-      expect(shown.remedy).toMatch(/day of the month under Settings/);
+      expect(shown.remedy).toMatch(/Membership settings, under Member lending/);
     });
 
     it('is not raised once the day of the month is settled', async () => {

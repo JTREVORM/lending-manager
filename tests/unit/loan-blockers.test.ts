@@ -343,8 +343,12 @@ describe('the eleven refusals, in words', () => {
       'Member lending is held up because the multiple of savings a member may borrow is undecided.';
 
     expect(say('member_policy_not_open', reason)).toBe(reason);
+    // And the remedy sends them to the screen that actually holds those
+    // decisions. It said "Settings → Membership" first, which is not a screen
+    // this system has: the answers are given in Membership settings and
+    // published as a policy version.
     expect(resolveLoanApprovalFailure('member_policy_not_open', reason).remedy).toMatch(
-      /Settings → Membership/,
+      /Membership settings/,
     );
   });
 

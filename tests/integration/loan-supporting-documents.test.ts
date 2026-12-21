@@ -80,8 +80,11 @@ vi.mock('@/lib/supabase/server', () => ({
     }),
 }));
 
-const { refuseMissingSupportingDocument, supportingDocumentRefusal } =
-  await import('@/lib/loans/supporting-documents');
+const {
+  refuseMissingSupportingDocument,
+  supportingDocumentRefusal,
+  supportingDocumentRefusalOnOnePageForm,
+} = await import('@/lib/loans/supporting-documents');
 
 const LOAN_ID = '3f1c9d2a-7b4e-4c8f-9a1d-2e5b6c7d8e9f';
 const PRODUCT_ID = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
@@ -243,5 +246,82 @@ describe('the supporting document a product asks for', () => {
     expect(supportingDocumentRefusal(null)).toMatch(
       /^This product requires a supporting document/,
     );
+    expect(supportingDocumentRefusalOnOnePageForm(null)).toMatch(
+      /^This product requires a supporting document/,
+    );
+  });
+});
+
+/**
+ * Does the refusal name controls the reader can actually see?
+ *
+ * It did not. The one-screen form's refusal told the reader that
+ * "Start application" would save their work as a draft — and
+ * "Start application" is the button on the *staged* registration form in
+ * `loan-form.tsx`. The one-screen form's two buttons are "Submit for
+ * approval" and "Save draft". Somebody following that sentence would have
+ * looked for a control that was not there, on the one screen where losing
+ * patience means retyping the whole application.
+ *
+ * Read from the components' own source rather than from a rendered tree: what
+ * is being checked is that two strings in two files agree, and rendering the
+ * one-screen form would need its products, settings, clients and server
+ * actions stood up to prove nothing more. The scrape is narrow — a button
+ * label, in the file that owns it — and it fails if either side moves.
+ */
+describe('the controls a refusal names', () => {
+  const ONE_PAGE_FORM = 'components/loans/loan-application-form.tsx';
+  const STAGED_FORM = 'components/loans/loan-form.tsx';
+
+  async function source(path: string): Promise<string> {
+    const { readFile } = await import('node:fs/promises');
+    return readFile(path, 'utf8');
+  }
+
+  /**
+   * The label of a `<Button>` on that form, as the reader sees it.
+   *
+   * Either quoted — a label behind a `pending` ternary — or as element text,
+   * which JSX indents across lines, so whitespace is collapsed first.
+   */
+  function hasButtonLabel(code: string, label: string): boolean {
+    const flat = code.replace(/\s+/g, ' ');
+    return flat.includes(`'${label}'`) || flat.includes(`> ${label} <`);
+  }
+
+  it('quotes "Save draft", which is on the screen it is shown on', async () => {
+    const refusal = supportingDocumentRefusalOnOnePageForm('Member Loans');
+
+    expect(refusal).toContain('"Save draft"');
+    expect(hasButtonLabel(await source(ONE_PAGE_FORM), 'Save draft')).toBe(true);
+  });
+
+  it('does not quote "Start application", which is on a different screen', async () => {
+    const refusal = supportingDocumentRefusalOnOnePageForm('Member Loans');
+
+    expect(refusal).not.toContain('Start application');
+    // The label still exists — on the staged form, where it belongs. If it is
+    // ever renamed there, this test says so rather than leaving the comment in
+    // `supporting-documents.ts` describing a button nobody has.
+    expect(hasButtonLabel(await source(STAGED_FORM), 'Start application')).toBe(true);
+  });
+
+  it('sends the reader to the field that takes the document', async () => {
+    const refusal = supportingDocumentRefusalOnOnePageForm('Member Loans');
+    const code = await source(ONE_PAGE_FORM);
+
+    expect(refusal).toContain('Supporting information');
+    expect(refusal).toContain('Supporting document');
+    expect(code).toContain('title="Supporting information"');
+    expect(code).toContain('label="Supporting document"');
+  });
+
+  it('sends the reader to the Documents tab when there is a loan to go to', async () => {
+    // The other sentence, for an application that exists. The tab is built
+    // from a segment list in the loan's own layout.
+    const layout = await source('app/(app)/loans/[loanId]/(detail)/layout.tsx');
+
+    expect(supportingDocumentRefusal('Member Loans')).toContain('Documents tab');
+    expect(layout).toContain("segment: 'documents', label: 'Documents'");
   });
 });

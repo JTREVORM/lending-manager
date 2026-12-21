@@ -68,11 +68,18 @@ export function supportingDocumentRefusal(productName: string | null): string {
  * instead is the thing that is true on that screen: the file field is on the
  * form in front of them, and they may save the work as a draft and come back
  * with the document rather than lose it.
+ *
+ * Both controls are named as the screen names them. The first draft of this
+ * sentence said "Start application", which is the button on the *staged*
+ * registration form in `loan-form.tsx`; this screen's two buttons are
+ * "Submit for approval" and "Save draft". A refusal that names a control the
+ * reader cannot see is worse than one that names none, because they go
+ * looking for it.
  */
 export function supportingDocumentRefusalOnOnePageForm(
   productName: string | null,
 ): string {
-  return `${productName ?? 'This product'} requires a supporting document. Attach one in the Supporting document section — the borrower's National ID is the usual one — and submit again. Nothing has been saved. If the document is not to hand, "Start application" saves everything entered here as a draft and the document can be filed against it later.`;
+  return `${productName ?? 'This product'} requires a supporting document. Attach one under Supporting information, in the Supporting document field — the borrower's National ID is the usual one — and submit again. Nothing has been saved. If the document is not to hand, "Save draft" keeps everything entered here, gives the application its number, and the document can be filed against it afterwards.`;
 }
 
 /**

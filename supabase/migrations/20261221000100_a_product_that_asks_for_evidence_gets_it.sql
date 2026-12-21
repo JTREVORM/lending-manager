@@ -672,12 +672,11 @@ begin
 
     -- --- The evidence the product asks for --------------------------------
     --
-    -- Not the same reasoning as the count above it, and the message says so.
-    -- The same reasoning as the count above it, and for the same reason:
-    -- `loan_documents_guard` freezes an application's documents the moment it
-    -- leaves draft, so an application submitted without the document its
-    -- product asks for could not then be given one. Refusing here is what
-    -- keeps that application from existing.
+    -- The same reasoning as the guarantor count above it, and for the same
+    -- reason: `loan_documents_guard` freezes an application's documents the
+    -- moment it leaves draft, so an application submitted without the
+    -- document its product asks for could not then be given one. Refusing
+    -- here is what keeps that application from existing.
     --
     -- The loan stays in `draft`, where it already was, with its documents
     -- still unfrozen, so nothing is lost and the remedy is one tab away.

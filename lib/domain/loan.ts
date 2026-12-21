@@ -1005,14 +1005,14 @@ export function resolveLoanApprovalFailure(
       return of(
         'application_guarantors',
         true,
-        'Attach a different guarantor below. The picker shows how many active loans each candidate already stands behind, so one who is at the ceiling can be told apart from one who is not.',
+        'Attach a different guarantor below. A candidate who is already at the ceiling is listed there as ineligible, with the number of active loans they stand behind, so they can be told apart from one who is free to take this on.',
       );
 
     case 'cadence_anchor_undecided':
       return of(
         'application_terms',
         true,
-        'Edit the application and choose one of the day-counted frequencies — unless the borrower’s own terms require this one, in which case an Owner has to set its day of the month under Settings → References before any loan can use it.',
+        'Edit the application and choose one of the day-counted frequencies — unless the borrower’s own terms require this one, in which case an Owner has to answer "Monthly repayment date convention" in Membership settings, under Member lending, before any loan can collect on it. It is written once and cannot be changed afterwards.',
       );
 
     case 'member_product_not_member':
@@ -1029,7 +1029,7 @@ export function resolveLoanApprovalFailure(
       return of(
         'lending_settings',
         false,
-        'The reason above names exactly what is undecided or unapproved. Each of those is an Owner’s decision, recorded under Settings → Membership; where the member is on superseded terms, a recorded re-acceptance moves them onto the current ones. Nothing on this application is at fault.',
+        'The reason above names exactly what is undecided or unapproved. Each of those is an Owner’s decision, answered in Membership settings and published as a policy version; where the member is on superseded terms, a recorded re-acceptance moves them onto the current ones. Nothing on this application is at fault.',
       );
 
     case 'member_savings_missing':

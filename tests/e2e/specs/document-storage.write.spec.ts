@@ -964,6 +964,326 @@ test.describe('supporting documents on a loan application', () => {
 });
 
 // ===========================================================================
+// 2b. The whole way through: refused, filed, submitted, approvable
+// ===========================================================================
+
+/**
+ * The rule of migration `20261221000100`, driven in a browser from end to end.
+ *
+ * H2 put `loan_products.requires_supporting_documents` into the database on
+ * both the submission and the approval gate. Every layer of it is tested —
+ * the trigger, the validator, the server action, the panel's copy — and none
+ * of those tests answers the question a person actually has: *can the officer
+ * get out of it?* A rule that refuses a submission and leaves no way to
+ * satisfy it is LN260001 again, and LN260001 passed every unit test too.
+ *
+ * So this is the whole path, in one order, against a real object store:
+ *
+ *   1. a draft that is complete except for the document,
+ *   2. submission refused, in words, with the loan still a draft,
+ *   3. the document filed through the browser — a real upload, a real policy
+ *      decision, real bytes,
+ *   4. submission accepted,
+ *   5. the approval screen offering the decision rather than refusing it.
+ *
+ * It lives in this suite because step 3 needs an object store, and this is
+ * the only project that has one. Without it the upload would be the one step
+ * of the five that was taken on trust, which is exactly the gap Phase 4
+ * recorded as L-1.
+ */
+
+/** Set in the first test and read by the rest; the file runs serially. */
+let workflow: {
+  readonly loanId: string;
+  readonly loanNumber: string;
+  readonly productName: string;
+} | null = null;
+
+/** The loan under test, or a failure naming what was not prepared. */
+function underTest(): {
+  readonly loanId: string;
+  readonly loanNumber: string;
+  readonly productName: string;
+} {
+  if (workflow === null) {
+    throw new Error('The application for this workflow was not prepared.');
+  }
+  return workflow;
+}
+
+test.describe('an application that cannot be submitted without its document', () => {
+  test.use({ storageState: stateFile('manager') });
+
+  test('is prepared as a draft that is complete except for the document', async () => {
+    /*
+      Built through the harness rather than through the forms, because the
+      five steps below are the subject and registering a borrower and a
+      guarantor to reach them is covered by `loan-lifecycle.write.spec.ts`.
+      What has to be true of it is checked here rather than assumed:
+
+        - the product asks for a supporting document,
+        - the application has the guarantors the business requires, with their
+          undertakings signed, so nothing else can refuse the submission,
+        - and it has no document at all.
+    */
+    const borrower = await queryHarnessOne<{ client_id: string }>(
+      `select c.id::text as client_id
+         from public.clients c
+        where c.status = 'active'
+          and c.archived_at is null
+          and c.merged_into_client_id is null
+          and exists (
+            select 1 from public.client_guarantors cg
+             where cg.client_id = c.id and cg.active
+          )
+          and not exists (
+            select 1 from public.loans l
+             where l.client_id = c.id
+               and l.status in ('pending_approval', 'approved', 'active')
+          )
+        order by c.full_name
+        limit 1`,
+    );
+
+    const created = await queryHarnessOne<{ id: string; loan_number: string }>(
+      `insert into public.loans
+         (client_id, principal_amount, interest_rate_bps, interest_method,
+          loan_term_months, repayment_frequency, min_loan_amount_applied,
+          max_loan_amount_applied, grace_period_days_applied,
+          penalty_rate_bps_applied, proposed_disbursement_date, notes)
+       values ($1, 400000, 1500, 'reducing_balance_monthly', 1, 'daily', 100000,
+               20000000, 3, 5000, public.business_date() + 1,
+               'Prepared by the document-storage suite.')
+       returning id::text as id, loan_number`,
+      [borrower.client_id],
+    );
+
+    // The guarantors the business asks for, with their undertakings, exactly
+    // as `seed.mjs` records them for the pending application.
+    await queryHarness(
+      `insert into public.loan_guarantors
+         (loan_id, guarantor_id, relationship_to_client,
+          consent_terms_id, consent_version, consented_at,
+          signature_name, witness_name, witness_phone, consent_place)
+       select $1, cg.guarantor_id, cg.relationship_to_client,
+              t.id, t.version, pg_catalog.now(),
+              g.full_name, 'Nabirye Sarah', '+256700000900', 'Nsumbi, Kyebando'
+         from public.client_guarantors cg
+         join public.guarantors g on g.id = cg.guarantor_id
+         left join public.guarantor_consent_terms t on t.is_current
+        where cg.client_id = $2 and cg.active
+       on conflict do nothing`,
+      [created.id, borrower.client_id],
+    );
+
+    const state = await queryHarnessOne<{
+      status: string;
+      product_name: string;
+      requires_documents: boolean;
+      guarantors: number;
+      required_guarantors: number;
+      documents: number;
+    }>(
+      `select l.status,
+              lp.name as product_name,
+              lp.requires_supporting_documents as requires_documents,
+              (select count(*)::int from public.loan_guarantors lg
+                where lg.loan_id = l.id) as guarantors,
+              greatest(
+                coalesce(bs.min_guarantors_required, 0),
+                coalesce(lp.min_guarantors, 0)
+              )::int as required_guarantors,
+              (select count(*)::int from public.loan_documents d
+                where d.loan_id = l.id and d.loan_guarantor_id is null) as documents
+         from public.loans l
+         join public.loan_products lp on lp.id = l.loan_product_id
+         cross join public.business_settings bs
+        where l.id = $1 and bs.id = 1`,
+      [created.id],
+    );
+
+    expect(state.status).toBe('draft');
+    expect(state.requires_documents).toBe(true);
+    expect(state.guarantors).toBeGreaterThanOrEqual(state.required_guarantors);
+    // The point of the whole section: nothing is filed, and the draft exists
+    // all the same. A draft is allowed to be incomplete — that is what a
+    // draft is for, and it is the half of this rule that must not be broken
+    // by the half that refuses.
+    expect(state.documents).toBe(0);
+
+    workflow = {
+      loanId: created.id,
+      loanNumber: created.loan_number,
+      productName: state.product_name,
+    };
+  });
+
+  test('refuses the submission in words, and stays a draft', async ({ page }) => {
+    const loan = underTest();
+
+    await page.goto(`/loans/${loan.loanId}`);
+    await expectNoErrorBoundary(page);
+
+    // Before the attempt: the readiness panel already names the rule, so this
+    // is not news the officer gets only by trying.
+    // `.first()`: the sentence is on the screen twice, and deliberately — the
+    // readiness checklist names the rule on its Documents line, and the
+    // blocker list above it names the same rule as a reason the loan cannot
+    // be approved. Both are the officer being told the same true thing in the
+    // two places they would look.
+    await expect(
+      page
+        .getByText(new RegExp(`${loan.productName} requires a supporting document`, 'i'))
+        .first(),
+    ).toBeVisible();
+
+    await page.getByRole('button', { name: /^submit for approval$/i }).click();
+
+    // The refusal itself, in the sentence the database and the action share.
+    await expect(
+      page
+        .getByText(/requires a supporting document and this application has none/i)
+        .first(),
+    ).toBeVisible({ timeout: 20_000 });
+    await expect(
+      page.getByText(/Attach one on the Documents tab/i).first(),
+    ).toBeVisible();
+    // And the part that stops an officer starting a second application.
+    await expect(page.getByText(/nothing entered on it is lost/i).first()).toBeVisible();
+
+    const after = await queryHarnessOne<{ status: string }>(
+      `select status from public.loans where id = $1`,
+      [loan.loanId],
+    );
+    expect(after.status).toBe('draft');
+
+    await evidenceStorage(page, 'loan-submission-refused-without-document');
+  });
+
+  test('files the document through the browser, against the real store', async ({
+    page,
+  }) => {
+    const loan = underTest();
+    const documents = `/loans/${loan.loanId}/documents`;
+
+    await page.goto(documents);
+    await expectNoErrorBoundary(page);
+
+    // The tab says what is missing and what to do, before anything is typed.
+    await expect(page.getByText(/Attach one before submitting/i)).toBeVisible();
+
+    const before = await storedUnder(`loans/${loan.loanId}/`);
+    expect(before).toHaveLength(0);
+
+    const description = `National ID ${randomBytes(4).toString('hex')}`;
+
+    await page.getByLabel('Description').fill(description);
+    await page
+      .locator('#loan-document-file')
+      .setInputFiles(upload('national-id.pdf', 'application/pdf', syntheticPdf()));
+
+    const [filed] = await Promise.all([
+      page.waitForResponse((response) => {
+        const request = response.request();
+        return (
+          new URL(response.url()).pathname === documents &&
+          request.method() === 'POST' &&
+          request.headers()['next-action'] !== undefined
+        );
+      }),
+      page.getByRole('button', { name: /File this document/i }).click(),
+    ]);
+    expect(filed.ok(), 'the filing server action must return successfully').toBe(true);
+
+    await expect(page.getByText(description)).toBeVisible({ timeout: 30_000 });
+
+    // Real bytes, in the real bucket, at the path the metadata row records.
+    const after = await storedUnder(`loans/${loan.loanId}/`);
+    expect(after).toHaveLength(1);
+
+    const object = at(after, 0, 'the supporting document just filed');
+    expect(object.bucket_id).toBe('loan-documents');
+    expect(Number(object.size)).toBe(syntheticPdf().byteLength);
+
+    const row = await queryHarnessOne<{ storage_path: string; label: string | null }>(
+      `select storage_path, label
+         from public.loan_documents
+        where loan_id = $1 and loan_guarantor_id is null`,
+      [loan.loanId],
+    );
+    expect(row.storage_path).toBe(object.name);
+    expect(row.label).toBe(description);
+
+    await evidenceStorage(page, 'loan-supporting-document-filed-before-submission');
+  });
+
+  test('then accepts the submission', async ({ page }) => {
+    const loan = underTest();
+
+    await page.goto(`/loans/${loan.loanId}`);
+    await expectNoErrorBoundary(page);
+
+    // The refusal is gone from the readiness panel before the button is
+    // pressed: the same function answers both.
+    await expect(page.getByText(/requires a supporting document/i)).toHaveCount(0);
+
+    await page.getByRole('button', { name: /^submit for approval$/i }).click();
+
+    await expect
+      .poll(
+        async () => {
+          const row = await queryHarnessOne<{ status: string }>(
+            `select status from public.loans where id = $1`,
+            [loan.loanId],
+          );
+          return row.status;
+        },
+        { timeout: 25_000, message: 'the submission must be accepted' },
+      )
+      .toBe('pending_approval');
+
+    await expect(page.getByText(/Awaiting approval/i).first()).toBeVisible({
+      timeout: 30_000,
+    });
+  });
+});
+
+test.describe('and the decision is then open to the Owner', () => {
+  test.use({ storageState: stateFile('owner') });
+
+  test('offers the approval rather than refusing it', async ({ page }) => {
+    const loan = underTest();
+
+    await page.goto(`/loans/${loan.loanId}`);
+    await expectNoErrorBoundary(page);
+
+    // The whole point of the five steps: the officer got out of it.
+    await expect(page.getByText('Every lending rule is satisfied.')).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect(
+      page.getByText(/This loan cannot be approved as it stands/i),
+    ).toHaveCount(0);
+    await expect(
+      page.getByText(/Resolve the points above before approving/i),
+    ).toHaveCount(0);
+
+    await expect(page.getByRole('heading', { name: 'Approve this loan' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Approve…$/ })).toBeEnabled();
+
+    // The validator agrees with the screen, which is what the readiness panel
+    // is reading: no failure codes at all, not merely none about documents.
+    const failures = await queryHarness<{ failure_code: string }>(
+      `select failure_code from public.validate_loan_for_approval($1)`,
+      [loan.loanId],
+    );
+    expect(failures.map((row) => row.failure_code)).toEqual([]);
+
+    await evidenceStorage(page, 'loan-approvable-once-the-document-is-filed');
+  });
+});
+
+// ===========================================================================
 // 3. Who may not
 // ===========================================================================
 
