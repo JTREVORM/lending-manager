@@ -4,6 +4,7 @@ import {
   businessDay,
   expect,
   expectNoErrorBoundary,
+  fileSupportingDocument,
   fundTillForLoan,
   queryHarness,
   queryHarnessOne,
@@ -131,7 +132,7 @@ async function registerGuarantorOnProfile(page: Page, clientId: string): Promise
 
   // The relationship belongs to the association, not to the person: the same
   // guarantor is a wife to one client and a business partner to another.
-  await page.getByLabel(/Relationship to the client/).fill('Wife');
+  await page.getByLabel(/Relationship to the borrower/).fill('Wife');
 
   await submitGuarantorRegistration(page);
 
@@ -267,7 +268,7 @@ test.describe("a guarantor already on the borrower's profile", () => {
       .getByLabel(/^Phone number/)
       .first()
       .fill(phone());
-    await page.getByLabel('Home or business location').fill('Kyanja');
+    await page.getByLabel(/^Location/).fill('Kyanja');
     await page.getByLabel(/National Identification Number/).fill(nin('CM'));
     await page.getByLabel('Relationship to the borrower').last().fill('Neighbour');
 
@@ -351,9 +352,24 @@ test.describe("a guarantor already on the borrower's profile", () => {
     expect(Number(pledged.items)).toBeGreaterThan(0);
 
     // --- submitted ---------------------------------------------------------
+    // The document the product asks for, filed through the harness connection.
+    // This spec is the saved-draft path, which is exactly where the document
+    // requirement used to be bypassed: before 20261221000100 a draft submitted
+    // with nothing attached went through and was approved. It is refused now,
+    // so the spec files one — the filing form itself is proved by P4-05, and
+    // the upload path needs an object store this harness does not run.
+    await fileSupportingDocument(loanId);
+
     await page.goto(loanUrl);
     await page.getByRole('button', { name: /submit for approval/i }).click();
     await expect(page.getByText(/awaiting approval/i).first()).toBeVisible({
+      timeout: 20_000,
+    });
+
+    // F08, as the approver meets it: the Overview's blocker panel is where the
+    // refusal is put into a sentence, and it has to name the fact rather than
+    // the count the validator answered with.
+    await expect(page.getByText(/no date of birth on record/i).first()).toBeVisible({
       timeout: 20_000,
     });
 
@@ -370,6 +386,71 @@ test.describe("a guarantor already on the borrower's profile", () => {
     // version.
     await expect(page.getByText('Undertaking signed').first()).toBeVisible();
     await expect(page.getByText(/undertaking version/i).first()).toBeVisible();
+
+    /*
+      --- F08: the date of birth neither guarantor was asked for ------------
+
+      Both of these people were registered through forms that ask five
+      questions, and a date of birth is not among them. `20261221000200`
+      refuses the approval of a loan guaranteed by somebody whose age the
+      business cannot confirm, so at this point the application cannot be
+      approved and the screen has to say why in a way an officer can act on.
+
+      This is the whole of Option C in one sequence: the refusal names the
+      fact, the card carries the control that supplies it, and the approval
+      goes through once it is supplied. Driven through the browser because the
+      failure mode being guarded against is a rule whose remedy exists only in
+      a migration — `occupation` was exactly that, and nothing but a browser
+      walking the screen shows the difference.
+    */
+    await expect(
+      page.getByText(/a date of birth, so their age can be confirmed/i).first(),
+    ).toBeVisible();
+    await expect(
+      page.getByText(/Not recorded — approval will be refused/).first(),
+    ).toBeVisible();
+
+    for (let round = 0; round < 2; round += 1) {
+      const open = page.getByRole('button', { name: /^Complete .*’s record$/ });
+
+      if ((await open.count()) === 0) break;
+
+      await open.first().click();
+
+      const form = page
+        .locator('form')
+        .filter({ hasText: /Save these details/ })
+        .first();
+      await form.getByLabel('Date of birth').fill('1988-11-23');
+      await form.getByRole('button', { name: /save these details/i }).click();
+
+      // The confirmation — which A1 used to swallow on exactly this save —
+      // and then the count of records still incomplete, which is what the
+      // loop is walking down.
+      await expect(
+        page.getByText('The guarantor record has been updated.').first(),
+      ).toBeVisible({ timeout: 20_000 });
+      await expect(open).toHaveCount(1 - round, { timeout: 20_000 });
+      await page.goto(`${loanUrl}/guarantors`);
+      await expectNoErrorBoundary(page);
+    }
+
+    // Both dates are on the records, read from the database rather than from
+    // the sentence that claimed it.
+    const dated = await queryHarnessOne<{ dated: string }>(
+      `select pg_catalog.count(*)::text as dated
+         from public.loan_guarantors lg
+         join public.guarantors g on g.id = lg.guarantor_id
+        where lg.loan_id = $1 and g.date_of_birth is not null`,
+      [loanId],
+    );
+    expect(Number(dated.dated)).toBe(2);
+
+    // And the screen has stopped asking.
+    await expect(page.getByText(/no date of birth on record/i)).toHaveCount(0);
+    await expect(page.getByText(/Not recorded — approval will be refused/)).toHaveCount(
+      0,
+    );
 
     // --- approved ----------------------------------------------------------
     await page.goto(loanUrl);
@@ -614,7 +695,33 @@ test.describe('the counter and the approver', () => {
       await expect(page.getByText(registeredName).first()).toBeVisible();
       await expect(page.getByText('Undertaking signed').first()).toBeVisible();
 
+      /*
+        The date of birth the register does not ask for.
+
+        `guarantor_age_unknown` refuses the approval of a loan guaranteed by
+        somebody whose age the business cannot confirm (F08,
+        `20261221000200`), and the five questions a guarantor is asked do not
+        include one. The Secretary supplies it here, on the card, which is
+        also the assertion worth making about the role: `guarantors:update` is
+        a counter capability, and the LN260050 defect was a correction the
+        counter was refused.
+      */
+      await page
+        .getByRole('button', { name: /^Complete .*’s record$/ })
+        .first()
+        .click();
+      const recordForm = page
+        .locator('form')
+        .filter({ hasText: /Save these details/ })
+        .first();
+      await recordForm.getByLabel('Date of birth').fill('1987-01-30');
+      await recordForm.getByRole('button', { name: /save these details/i }).click();
+      await expect(page.getByText('30 Jan 1987').first()).toBeVisible({
+        timeout: 30_000,
+      });
+
       // Submitted by the Secretary, who may not approve — so it waits.
+      await fileSupportingDocument(loanId);
       await page.goto(loanUrl);
       await page.getByRole('button', { name: /submit for approval/i }).click();
       await expect(page.getByText(/awaiting approval/i).first()).toBeVisible({

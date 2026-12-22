@@ -20,6 +20,7 @@
 
 import { z } from 'zod';
 
+import { optionalNinSchema } from './client';
 import { ugandanPhoneSchema, uuidSchema } from './common';
 
 const text = (label: string, max: number, min = 2) =>
@@ -283,26 +284,21 @@ export const attachExternalGuarantorSchema = z.object({
     ),
   phone: ugandanPhoneSchema,
   location: text('Location', 120),
-  nin: z
-    .union([
-      z
-        .string()
-        .trim()
-        .transform((value) => value.replace(/\s+/g, '').toUpperCase())
-        .pipe(
-          z
-            .string()
-            .regex(
-              /^[A-Z0-9]{14}$/,
-              'A National Identification Number is 14 letters and digits.',
-            ),
-        ),
-      z.literal(''),
-    ])
-    .transform((value) => (value === '' ? null : value))
-    .nullable()
-    .optional()
-    .transform((value) => value ?? null),
+  /*
+    The same rule as everywhere else a National Identification Number is
+    typed, and deliberately shared rather than restated.
+
+    This schema used to accept any fourteen letters and digits. The column
+    does not: `guarantor_identities_nin_shape` is `^C[MF][0-9A-Z]{12}$`, the
+    shape `ninSchema` checks and the register's own form enforces. So a number
+    missing the CM or CF prefix passed validation here, the guarantor row was
+    written, and the identification insert that follows it was refused by the
+    constraint -- leaving a guarantor on the register with no identification,
+    attached to no application, and a message saying so. That is the state
+    LN260050 was in, reached by a different road, and the road was a
+    validation rule looser than the database's.
+  */
+  nin: optionalNinSchema,
   relationshipToClient: relationshipSchema,
 });
 

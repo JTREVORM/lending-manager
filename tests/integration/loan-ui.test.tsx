@@ -532,6 +532,58 @@ describe('the lifecycle panel', () => {
     expect(screen.getByText(/Every lending rule is satisfied/)).toBeTruthy();
   });
 
+  it('still lists the refusals it can name when one of them it cannot', () => {
+    /*
+      The screen for the case INT-3 corrects. A refusal this build cannot word
+      used to arrive here as a lone `settings_unavailable`, and the officer —
+      whose application was short two guarantors and a document, both of them
+      sayable — was shown one sentence about business settings instead.
+
+      All three are now on the screen: the two they can act on, in their own
+      words, and the one nobody here can, as a warning of its own.
+    */
+    render(
+      <LoanLifecyclePanel
+        {...BASE}
+        status="pending_approval"
+        capabilities={ALL}
+        approvalFailures={[
+          { code: 'insufficient_guarantors', detail: '1' },
+          { code: 'supporting_documents_missing', detail: 'Business Loans' },
+          { code: 'unrecognised_refusal', detail: 'collateral_value_short' },
+        ]}
+      />,
+    );
+
+    expect(screen.getByText(/at least 1 active guarantor/)).toBeTruthy();
+    expect(
+      screen.getByText(/Business Loans requires a supporting document/),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(/cannot put into words \(collateral_value_short\)/),
+    ).toBeTruthy();
+
+    // Still refused, and the control still withheld.
+    expect(screen.queryByRole('button', { name: 'Approve…' })).toBeNull();
+    // And it no longer claims something about the settings that did not happen.
+    expect(screen.queryByText(/Business settings could not be read/)).toBeNull();
+  });
+
+  it('withholds approval on an unnameable refusal standing alone', () => {
+    render(
+      <LoanLifecyclePanel
+        {...BASE}
+        status="pending_approval"
+        capabilities={ALL}
+        approvalFailures={[{ code: 'unrecognised_refusal', detail: 'some_future_rule' }]}
+      />,
+    );
+
+    expect(screen.getByText(/cannot be approved as it stands/)).toBeTruthy();
+    expect(screen.queryByText(/Every lending rule is satisfied/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Approve…' })).toBeNull();
+  });
+
   it('restates the amount and the borrower before releasing money', () => {
     render(<LoanLifecyclePanel {...BASE} status="approved" capabilities={ALL} />);
 

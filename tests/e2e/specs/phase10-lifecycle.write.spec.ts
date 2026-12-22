@@ -4,6 +4,7 @@ import { evidencePhase10 } from './evidence';
 import {
   expect,
   expectNoErrorBoundary,
+  fileSupportingDocument,
   queryHarness,
   queryHarnessOne,
   signInAs,
@@ -1505,6 +1506,29 @@ test.describe('Scenario D — one ordinary loan, from draft to closed', () => {
       });
       await expect(page.getByText('Undertaking signed').first()).toBeVisible();
 
+      /*
+        The date of birth, which the five questions do not ask for.
+
+        `guarantor_age_unknown` refuses the approval of a loan guaranteed by
+        somebody whose age the business cannot confirm (F08,
+        `20261221000200`). Like the identification number above, it is a
+        condition of the decision rather than of the registration, and like the
+        identification number it is supplied on the card the refusal points at.
+      */
+      await page
+        .getByRole('button', { name: /^Complete .*’s record$/ })
+        .first()
+        .click();
+      const recordForm = page
+        .locator('form')
+        .filter({ hasText: /Save these details/ })
+        .first();
+      await recordForm.getByLabel('Date of birth').fill('1983-07-26');
+      await recordForm.getByRole('button', { name: /save these details/i }).click();
+      await expect(page.getByText('26 Jul 1983').first()).toBeVisible({
+        timeout: 20_000,
+      });
+
       await evidencePhase10(page, 'd', '04-guarantor-and-undertaking');
     });
 
@@ -1527,6 +1551,11 @@ test.describe('Scenario D — one ordinary loan, from draft to closed', () => {
     });
 
     test('[D-06] the application is submitted for approval', async ({ page }) => {
+      // 20261221000100: the product asks for a supporting document and a
+      // submission without one is refused. Filed through the harness, for the
+      // reason P4-05 records.
+      await fileSupportingDocument(loanPath.split('/').pop() ?? '');
+
       await page.goto(loanPath);
       await page.getByRole('button', { name: /submit for approval/i }).click();
 
@@ -2004,6 +2033,24 @@ test.describe('Scenario E — the first member', () => {
       await expect(page.getByText('Undertaking signed').first()).toBeVisible({
         timeout: 20_000,
       });
+
+      // The date of birth, for the same reason as in Scenario D: a member loan
+      // is held to `guarantor_age_unknown` exactly as an ordinary one is.
+      await page
+        .getByRole('button', { name: /^Complete .*’s record$/ })
+        .first()
+        .click();
+      const memberRecordForm = page
+        .locator('form')
+        .filter({ hasText: /Save these details/ })
+        .first();
+      await memberRecordForm.getByLabel('Date of birth').fill('1989-12-04');
+      await memberRecordForm.getByRole('button', { name: /save these details/i }).click();
+      await expect(page.getByText('4 Dec 1989').first()).toBeVisible({
+        timeout: 20_000,
+      });
+
+      await fileSupportingDocument(memberLoanPath.split('/').pop() ?? '');
 
       await page.goto(memberLoanPath);
       await page.getByRole('button', { name: /submit for approval/i }).click();

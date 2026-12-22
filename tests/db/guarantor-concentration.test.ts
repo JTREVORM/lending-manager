@@ -16,6 +16,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { getClient, hasDatabase, query, queryOne, skipReason } from '../helpers/db';
+import { resolveLoanApprovalFailure } from '@/lib/domain/loan';
 import {
   approveLoan,
   createDraftLoan,
@@ -169,6 +170,25 @@ describeDb('the guarantor concentration ceiling', () => {
     await submitLoan(extra.loanId, extra.borrower);
     const failures = await tryApproveSubmittedLoan(extra.loanId, extra.borrower);
     expect(failures).toContain('guarantor_concentration');
+
+    // And what the approver is actually shown, rendered from the real detail
+    // the validator sends rather than from a detail a unit test invented.
+    // Before H2.1 this code was one of eleven the interface discarded: the
+    // approval was refused by `approve_loan` and the screen that was meant to
+    // explain it said every rule was satisfied.
+    const row = await queryOne<{ failure_code: string; detail: string | null }>(
+      `select failure_code, detail from public.validate_loan_for_approval($1)
+        where failure_code = 'guarantor_concentration'`,
+      [extra.loanId],
+    );
+    expect(row.detail).toBe('1');
+
+    const shown = resolveLoanApprovalFailure('guarantor_concentration', row.detail);
+    expect(shown.explanation).toBe(
+      'A guarantor on this application already stands behind as many active loans as the business allows.',
+    );
+    expect(shown.target).toBe('application_guarantors');
+    expect(shown.selfService).toBe(true);
   });
 
   it('still permits a disbursement up to the ceiling', async () => {

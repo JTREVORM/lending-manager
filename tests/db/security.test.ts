@@ -1794,6 +1794,17 @@ describeDb('privileged functions', () => {
       // activity on a loan that was never disbursed, and keeps a correction
       // on its own loan.
       'loan_recovery_actions_stamp_author',
+      // 20261221000100. Answers whether the evidence a product asks for is on
+      // an application. DEFINER because the one answer is needed in two
+      // places that see different things — the submission trigger, which runs
+      // on a row the session is mid-update of, and the approval validator,
+      // which an officer calls about an application whose documents their own
+      // policy may not return — and a rule that answered differently
+      // depending on who asked would be two rules. It takes a loan id and
+      // returns a boolean: it exposes no row and writes nothing. Revoked
+      // from anon and authenticated, so nothing reaches it but the two
+      // privileged callers.
+      'loan_supporting_documents_satisfied',
       'loans_assign_loan_number',
       'loans_enforce_active_limit',
       // 20261119000100. The guarantor concentration ceiling

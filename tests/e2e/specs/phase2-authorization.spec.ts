@@ -3,6 +3,7 @@ import type { Page } from '@playwright/test';
 import {
   expect,
   expectNoErrorBoundary,
+  fileSupportingDocument,
   fixtures,
   queryHarness,
   queryHarnessOne,
@@ -760,6 +761,11 @@ async function aPendingApplication(page: Page): Promise<string> {
   // already drives that panel.
   const attached = await attachClientGuarantors(draftId, client.id);
   expect(attached, 'the borrower chosen had no guarantor to attach').toBeGreaterThan(0);
+
+  // And the document the product asks for, for the same reason and in the same
+  // spirit: this file is about who may approve, so the requirements that are
+  // not about that are satisfied here rather than driven through their screens.
+  await fileSupportingDocument(draftId);
 
   await page.goto(`/loans/${draftId}`);
   await page.getByRole('button', { name: /^submit for approval$/i }).click();

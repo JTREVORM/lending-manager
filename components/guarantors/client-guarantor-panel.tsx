@@ -67,8 +67,13 @@ export function ClientGuarantorPanel({
                   <p className="text-text-muted text-sm">
                     {link.relationshipToClient} · <PhoneValue value={link.phone} />
                   </p>
+                  {/* The occupation is historical and most records written
+                      since December hold none; the separator had nothing on
+                      its left and the row opened with a stray dot. */}
                   <p className="text-text-muted text-sm break-words">
-                    {link.occupation} · {link.location}
+                    {[link.occupation, link.location]
+                      .filter((part) => part !== null && part.trim() !== '')
+                      .join(' · ')}
                   </p>
                 </div>
 
@@ -189,7 +194,7 @@ function AttachForm({
         />
 
         <Field
-          label="Relationship to the client"
+          label="Relationship to the borrower"
           name="relationshipToClient"
           required
           hint="How they know each other, e.g. Brother, Business partner, Neighbour."

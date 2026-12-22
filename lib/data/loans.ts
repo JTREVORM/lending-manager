@@ -645,11 +645,54 @@ export const loanApprovalFailures = cache(
       return [{ code: 'settings_unavailable', detail: null }];
     }
 
-    return (data ?? []).flatMap((row) => {
+    /*
+      A code this build does not recognise is still a refusal.
+
+      The `flatMap` here used to drop one, and dropping it inverted the
+      meaning of the whole read: a loan the database would refuse came back
+      with an empty list, so the screen said "Every lending rule is satisfied",
+      the Approve control was enabled — `blocked` is derived from this list —
+      and `approve_loan` then refused it in its own words. That is the same
+      "told it was complete, then refused at the decision" failure the
+      guarantor-count rule was written to end.
+
+      Failing closed fixed that, but the first version of it over-corrected:
+      an unrecognised code replaced the whole list with `settings_unavailable`,
+      so an officer whose application was refused for three nameable reasons
+      and one unnameable one was shown none of the three. The approval was
+      blocked, correctly, and the screen had nothing to act on — and it said
+      "Business settings could not be read", which was not what had happened.
+
+      So both halves are kept. Every recognised refusal is returned, in the
+      order the validator asked them in, with its own detail and therefore its
+      own remedy; and one `unrecognised_refusal` is appended, carrying the
+      codes themselves as its detail, which keeps the approval blocked and says
+      so honestly. The real codes are logged either way.
+    */
+    const rows = data ?? [];
+    const unrecognised = rows
+      .filter((row) => !isLoanApprovalFailure(row.failure_code))
+      .map((row) => String(row.failure_code));
+
+    if (unrecognised.length > 0) {
+      logger.error('Loan validation returned codes this build does not recognise.', {
+        loanId,
+        codes: unrecognised,
+      });
+    }
+
+    const recognised = rows.flatMap((row) => {
       const code = row.failure_code;
       if (!isLoanApprovalFailure(code)) return [];
       return [{ code, detail: row.detail === null ? null : String(row.detail) }];
     });
+
+    if (unrecognised.length === 0) return recognised;
+
+    return [
+      ...recognised,
+      { code: 'unrecognised_refusal' as const, detail: unrecognised.join(', ') },
+    ];
   },
 );
 

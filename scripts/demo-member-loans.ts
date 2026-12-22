@@ -593,6 +593,24 @@ async function seedScenario(
        on conflict do nothing`,
       [loanId, member.clientId],
     );
+
+    // The supporting document the product asks for — the same thing the
+    // application screen does. 20261221000100 made
+    // `requires_supporting_documents` a rule rather than a notice, and Member
+    // Loans sets it, so a submission without one is refused and so is an
+    // approval. Without this the demonstration would open six applications
+    // and refuse all six for the same uninteresting reason, instead of
+    // showing the six member-lending rules it exists to show.
+    await client.query(
+      `insert into public.loan_documents
+         (loan_id, kind, storage_path, label, content_type, byte_size)
+       values ($1::uuid, 'supporting',
+               'loans/' || $1::text || '/supporting/' ||
+                 md5(gen_random_uuid()::text) || '.pdf',
+               'DEMONSTRATION National ID', 'application/pdf', 48000)
+       on conflict do nothing`,
+      [loanId],
+    );
   }
 
   if (scenario.stage === 'application') {

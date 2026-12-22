@@ -4,6 +4,7 @@ import { evidencePhase4 } from './evidence';
 import {
   expect,
   expectNoErrorBoundary,
+  fileSupportingDocument,
   fixtures,
   queryHarness,
   queryHarnessOne,
@@ -146,6 +147,26 @@ async function captureGuarantor(page: Page, applicationHref: string): Promise<vo
   await expect(page.getByText('Undertaking signed').first()).toBeVisible({
     timeout: 30_000,
   });
+
+  /*
+    The date of birth the five questions do not ask for.
+
+    `guarantor_age_unknown` refuses the approval of a loan guaranteed by
+    somebody whose age the business cannot confirm (F08, `20261221000200`). A
+    member loan is no exception, and the control that answers it is the same
+    card on the same tab.
+  */
+  await page
+    .getByRole('button', { name: /^Complete .*’s record$/ })
+    .first()
+    .click();
+  const recordForm = page
+    .locator('form')
+    .filter({ hasText: /Save these details/ })
+    .first();
+  await recordForm.getByLabel('Date of birth').fill('1985-03-19');
+  await recordForm.getByRole('button', { name: /save these details/i }).click();
+  await expect(page.getByText('19 Mar 1985').first()).toBeVisible({ timeout: 30_000 });
 }
 
 // ===========================================================================
@@ -383,6 +404,16 @@ test.describe('a member loan runs its course', () => {
     await expect(page.locator('[data-blocker]').first()).toBeVisible();
 
     await captureGuarantor(page, memberLoanUrl);
+
+    /*
+      And the document the member product asks for. 20261221000100 made
+      `requires_supporting_documents` a rule, and ML sets it — so until one is
+      filed the readiness panel carries a blocker and the submission is
+      refused. Filed through the harness connection for the reason P4-05
+      records: the upload path needs an object store this harness does not
+      run, and what this test is about is the member submission.
+    */
+    await fileSupportingDocument(memberLoanId);
 
     await page.goto(memberLoanUrl);
     await expectNoErrorBoundary(page);

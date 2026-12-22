@@ -571,6 +571,71 @@ export const LOAN_APPROVAL_FAILURES = [
   'business_details_missing',
   'guarantor_consent_missing',
   'guarantor_ineligible',
+  // F08, 20261221000200. Two codes rather than one, because "we do not know
+  // how old this person is" and "this person is too young" are two different
+  // sentences to say and two different things to do about them. Note that a
+  // code absent from this list is dropped by `getLoanApprovalBlockers` and
+  // never reaches the screen, so adding a rule to the database without adding
+  // it here is how an approver comes to be shown "nothing wrong" about a loan
+  // the database will refuse.
+  'guarantor_age_unknown',
+  'guarantor_underage',
+  // The evidence the product asks for. `requires_supporting_documents` was a
+  // product promise nothing kept: it was tested on the one-screen submit path
+  // and nowhere else, so a draft submitted through the staged path reached
+  // approval — and was approved — with nothing attached. Migration
+  // `20261221000100` adds the rule to the validator and to the submission
+  // guard; this is the code it returns.
+  'supporting_documents_missing',
+  // --- The eleven the interface could not name ---------------------------
+  //
+  // Every one of these was already live in the database and absent from this
+  // list, and `loanApprovalFailures` discarded what it could not name — so a
+  // loan refused for one of them came back with an empty list, the screen said
+  // every lending rule was satisfied, the Approve control came up enabled, and
+  // `approve_loan` refused it at the decision. The mechanism was made to fail
+  // closed with `20261221000100`; naming them is what makes the screen useful
+  // rather than merely safe.
+  //
+  // A guarantor already standing behind as many active loans as the business
+  // permits. 20261119000100.
+  'guarantor_concentration',
+  // A calendar-month cadence whose monthly convention nobody has set, which
+  // `generate_loan_schedule` would refuse at the disbursement counter.
+  'cadence_anchor_undecided',
+  // Polytos Phase 3, member lending. Reached only by a product that requires
+  // membership; every ordinary loan takes the path it always took. The order
+  // here is the order `validate_loan_for_approval_internal` asks them in, which
+  // is also the order a person would: is there a membership, is it live, does
+  // its policy permit lending, are there savings, do they qualify, and only
+  // then the three questions about the loan itself.
+  'member_product_not_member',
+  'member_not_active',
+  'member_policy_not_open',
+  'member_savings_missing',
+  'member_savings_suspended',
+  'member_not_qualified',
+  'member_amount_above_ceiling',
+  'member_term_above_maximum',
+  'member_cadence_not_permitted',
+  // --- The one the database does not emit --------------------------------
+  //
+  // Every code above is a rule in `validate_loan_for_approval_internal`. This
+  // one is not: it is what this build says about a refusal it meets and
+  // cannot name, so that such a refusal can be *shown* alongside the ones it
+  // does name instead of replacing them.
+  //
+  // It was `settings_unavailable` before, and that was wrong twice over. It
+  // said "Business settings could not be read", which is a different thing
+  // that had not happened; and `loanApprovalFailures` returned it *instead of*
+  // the recognised refusals, so an officer who had three nameable things to
+  // fix was shown none of them. The approval was correctly blocked and the
+  // screen was useless.
+  //
+  // `tests/db/supporting-documents.test.ts` asserts the agreement between
+  // this list and the validator's own codes in both directions, and names
+  // this one as the single deliberate exception.
+  'unrecognised_refusal',
 ] as const;
 
 export type LoanApprovalFailure = (typeof LOAN_APPROVAL_FAILURES)[number];
@@ -599,6 +664,46 @@ export function describeLoanApprovalFailure(
       ? 'the configured amount'
       : `UGX ${Number(value).toLocaleString('en-UG')}`;
 
+  /*
+    A detail that is meant to be a number, as a number — or null where it is
+    not one.
+
+    Several of these rules send a figure and one of them sends either a figure
+    or a sentence, so "is this a number" is a question the wording has to ask
+    rather than assume. `Number('')` is 0 and `Number('abc')` is NaN, and both
+    would otherwise read as a quantity.
+  */
+  const count = (value: string | null): number | null => {
+    if (value === null || value.trim() === '') return null;
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : null;
+  };
+
+  /*
+    A repayment frequency, in the words a person uses.
+
+    The database sends the key — `weekly`, `monthly` — because a key is what a
+    rule compares. The reference table carries the label, which this module
+    cannot read, so the four keys the business actually offers are spelled
+    here and anything else falls back to the key itself rather than to a blank.
+  */
+  const frequency = (value: string | null): string => {
+    switch (value) {
+      case 'daily':
+        return 'daily';
+      case 'every_2_days':
+        return 'every two days';
+      case 'every_3_days':
+        return 'every three days';
+      case 'weekly':
+        return 'weekly';
+      case 'monthly':
+        return 'monthly';
+      default:
+        return value ?? 'this';
+    }
+  };
+
   switch (code) {
     case 'loan_not_found':
       return 'That loan no longer exists.';
@@ -623,7 +728,7 @@ export function describeLoanApprovalFailure(
     case 'insufficient_guarantors':
       return `This client needs at least ${detail ?? 'one'} active guarantor before a loan can be approved.`;
     case 'guarantor_incomplete':
-      return 'A guarantor is missing required information — a phone number, occupation, location, relationship or identification number.';
+      return 'A guarantor is missing required information — a phone number, location, relationship or identification number.';
     case 'salary_details_missing':
       return `${detail ?? 'This product'} is a salary loan, and the employment details have not been entered.`;
     case 'business_details_missing':
@@ -634,6 +739,114 @@ export function describeLoanApprovalFailure(
         : `${detail ?? 'Some'} guarantors have not signed the undertaking.`;
     case 'guarantor_ineligible':
       return 'A guarantor on this application is no longer eligible — archived, suspended or blacklisted since it was drafted.';
+    case 'guarantor_age_unknown':
+      return detail === '1'
+        ? 'One guarantor has no date of birth on record, so the business cannot confirm they are old enough to stand behind a loan.'
+        : `${detail ?? 'Some'} guarantors have no date of birth on record, so the business cannot confirm they are old enough to stand behind a loan.`;
+    case 'guarantor_underage':
+      return `A guarantor on this application is under ${detail ?? 'the minimum'}, the age the business requires of a guarantor.`;
+
+    case 'supporting_documents_missing':
+      return `${detail ?? 'This product'} requires a supporting document, and none is filed with this application.`;
+
+    // --- The eleven --------------------------------------------------------
+
+    case 'guarantor_concentration':
+      return count(detail) === 1
+        ? 'A guarantor on this application already stands behind as many active loans as the business allows.'
+        : `${count(detail) ?? 'Some'} of the guarantors on this application already stand behind as many active loans as the business allows.`;
+
+    case 'cadence_anchor_undecided':
+      return `Collections on a ${frequency(detail)} schedule have no agreed day of the month, so no repayment dates can be worked out.`;
+
+    case 'member_product_not_member':
+      return `${detail ?? 'This product'} is for members of the savings programme, and this borrower has no membership.`;
+
+    case 'member_not_active':
+      return membershipStatusSentence(detail);
+
+    case 'member_policy_not_open':
+      // The detail is already a whole sentence — `member_lending_blocked_reason`
+      // composes it from whatever the policy version is missing, and it names
+      // each one. Rewording it here would say less.
+      return detail ?? 'Member lending is not open under this member’s terms.';
+
+    case 'member_savings_missing':
+      return `Membership ${detail ?? 'this'} has no savings account, and a member loan is lent against savings.`;
+
+    case 'member_savings_suspended':
+      return savingsStatusSentence(detail);
+
+    case 'member_not_qualified':
+      return detail === null
+        ? 'This member has not saved for long enough to qualify for a loan.'
+        : `This member has ${detail} qualifying months of savings, which is short of what their terms require.`;
+
+    case 'member_amount_above_ceiling':
+      // Two shapes, because the rule has two ways of refusing: a ceiling the
+      // amount exceeds, and no ceiling at all because the policy's
+      // savings-to-loan multiplier is undecided. The database sends the figure
+      // in the first case and a sentence in the second.
+      return count(detail) === null
+        ? `This member’s borrowing ceiling cannot be worked out: ${detail ?? 'the savings-to-loan multiplier has not been decided'}.`
+        : `This amount is above what the member’s savings support. Their ceiling is ${amount(detail)}.`;
+
+    case 'member_term_above_maximum':
+      return detail === null
+        ? 'This loan runs longer than the member’s terms allow.'
+        : `This loan runs longer than the member’s terms allow, which is ${detail} ${count(detail) === 1 ? 'month' : 'months'}.`;
+
+    case 'member_cadence_not_permitted':
+      return `A member loan of this length is collected ${frequency(detail)}, and this application says otherwise.`;
+
+    case 'unrecognised_refusal':
+      // The detail is the code or codes themselves. They mean nothing to the
+      // person reading, but they are the only handle anybody has on it, and
+      // the person who can act on this will ask for exactly that word.
+      return detail === null
+        ? 'The lending rules refused this application for a reason this version of the system cannot put into words.'
+        : `The lending rules refused this application for a reason this version of the system cannot put into words (${detail}).`;
+  }
+}
+
+/**
+ * Why a membership that exists still cannot borrow.
+ *
+ * Four statuses, four different answers, and they are not interchangeable: a
+ * registration somebody has not finished paying for is a morning's work, and a
+ * death is not. The detail is the status itself, so this is a translation and
+ * not a judgement.
+ */
+function membershipStatusSentence(detail: string | null): string {
+  switch (detail) {
+    case 'pending':
+      return 'This borrower’s membership application has been taken but not completed, so they are not yet a member.';
+    case 'suspended':
+      return 'This borrower’s membership is suspended by a decision of the business.';
+    case 'withdrawn':
+      return 'This borrower’s membership has ended.';
+    case 'deceased':
+      return 'This membership is closed: the member has died.';
+    default:
+      return `This borrower’s membership is ${detail ?? 'not active'}, so they cannot take a member loan.`;
+  }
+}
+
+/**
+ * Why the savings account behind a member loan cannot carry it.
+ *
+ * The database code says "suspended" and no such status exists: an account is
+ * `active`, `dormant` or `closed`. The sentence says which, because "suspended"
+ * would send somebody looking for a restriction nobody applied.
+ */
+function savingsStatusSentence(detail: string | null): string {
+  switch (detail) {
+    case 'dormant':
+      return 'This member’s savings account is dormant — nothing has moved on it for a long time — and a member loan is lent against a live account.';
+    case 'closed':
+      return 'This member’s savings account is closed, and a member loan is lent against savings.';
+    default:
+      return `This member’s savings account is ${detail ?? 'not active'}, and a member loan is lent against a live account.`;
   }
 }
 
@@ -653,8 +866,9 @@ export function describeLoanApprovalFailure(
  * can assert that `below_minimum` sends somebody to the terms without a
  * router, and the page can route without restating the lending rules.
  *
- * `none` is deliberate and is not a gap. Two of the sixteen codes mean the
- * record has gone — there is nowhere to send anybody but back.
+ * `none` is deliberate and is not a gap. Two codes mean the record has gone,
+ * and one is a refusal this build cannot name — in both cases there is
+ * nowhere to send anybody but back.
  */
 export const LOAN_BLOCKER_TARGETS = [
   /** The loan's own commercial terms: amount, period, cadence, rate. */
@@ -669,6 +883,8 @@ export const LOAN_BLOCKER_TARGETS = [
   'borrower_record',
   /** The business's lending settings, or the product's. */
   'lending_settings',
+  /** The borrower's membership of the savings programme, and their savings. */
+  'borrower_membership',
   /** Nowhere: the loan or the client no longer exists. */
   'none',
 ] as const;
@@ -701,7 +917,7 @@ export interface LoanBlockerResolution {
  * What to do about each failure code.
  *
  * The map is exhaustive over `LoanApprovalFailure` by the type system — a
- * seventeenth code added to the list above will not compile until it has an
+ * thirty-second code added to the list above will not compile until it has an
  * entry here — and a unit test asserts the same thing at runtime, because the
  * whole defect this corrects was a screen that stated a rule and stopped.
  */
@@ -795,7 +1011,7 @@ export function resolveLoanApprovalFailure(
       return of(
         'application_guarantors',
         true,
-        "The guarantor's card below names exactly what is missing — a telephone number, an occupation, a location, the relationship, or a National Identification Number — and carries the form that supplies it. Their own record can be corrected from there whether or not the application has been submitted, because it describes the person rather than the agreement.",
+        "The guarantor's card below names exactly what is missing — a telephone number, a location, the relationship, or a National Identification Number — and carries the form that supplies it. Their own record can be corrected from there whether or not the application has been submitted, because it describes the person rather than the agreement.",
       );
 
     case 'salary_details_missing':
@@ -825,6 +1041,132 @@ export function resolveLoanApprovalFailure(
         true,
         'Remove the guarantor below and attach somebody else. The picker shows why each candidate is or is not eligible.',
       );
+
+    case 'guarantor_age_unknown':
+      return of(
+        'application_guarantors',
+        true,
+        "Record the guarantor's date of birth on their card below. Registration does not ask for one — it asks five questions and this is not among them — so a record written by that form arrives without it, and the business needs it before it will let somebody stand behind a loan. For a guarantor who is also a client, it is on their client file.",
+      );
+
+    case 'guarantor_underage':
+      return of(
+        'application_guarantors',
+        true,
+        'Remove the guarantor below and attach somebody else. This is not a missing fact to be supplied: the date of birth on record says this person is below the age the business requires, and the answer is a different guarantor, never a different date.',
+      );
+
+    // --- The eleven --------------------------------------------------------
+
+    case 'guarantor_concentration':
+      return of(
+        'application_guarantors',
+        true,
+        'Attach a different guarantor below. A candidate who is already at the ceiling is listed there as ineligible, with the number of active loans they stand behind, so they can be told apart from one who is free to take this on.',
+      );
+
+    case 'cadence_anchor_undecided':
+      return of(
+        'application_terms',
+        true,
+        'Edit the application and choose one of the day-counted frequencies — unless the borrower’s own terms require this one, in which case an Owner has to answer "Monthly repayment date convention" in Membership settings, under Member lending, before any loan can collect on it. It is written once and cannot be changed afterwards.',
+      );
+
+    case 'member_product_not_member':
+      return of(
+        'application_terms',
+        true,
+        'Either edit the application and choose a product that does not require membership, or enrol the borrower in the savings programme first — a membership is registered from their own record, and it is not something this screen can do.',
+      );
+
+    case 'member_not_active':
+      return of('borrower_membership', false, membershipStatusRemedy(detail));
+
+    case 'member_policy_not_open':
+      return of(
+        'lending_settings',
+        false,
+        'The reason above names exactly what is undecided or unapproved. Each of those is an Owner’s decision, answered in Membership settings and published as a policy version; where the member is on superseded terms, a recorded re-acceptance moves them onto the current ones. Nothing on this application is at fault.',
+      );
+
+    case 'member_savings_missing':
+      return of(
+        'borrower_membership',
+        false,
+        'Open a savings account for the member from their own record and record their deposits. Until the qualifying months are on it there is nothing for a member loan to be lent against, and no amount of editing this application will change that.',
+      );
+
+    case 'member_savings_suspended':
+      return of(
+        'borrower_membership',
+        false,
+        'A dormant account is brought back into use from the savings register by recording activity on it; a closed one cannot be, and the member needs a new account. Either way this is done on the savings record, not here.',
+      );
+
+    case 'member_not_qualified':
+      return of(
+        'borrower_membership',
+        false,
+        'Nothing can be done on this application: the member has to go on saving until the months their terms require are behind them. The Membership and savings panel on this loan shows how many they have and how many are needed.',
+      );
+
+    case 'member_amount_above_ceiling':
+      return of(
+        'application_terms',
+        true,
+        'Edit the application and bring the amount down to the ceiling above, or leave it and tell the member what their savings currently support. A ceiling that could not be worked out at all is a settings matter, not an amount matter.',
+      );
+
+    case 'member_term_above_maximum':
+      return of(
+        'application_terms',
+        true,
+        'Edit the application and shorten the loan to that many months or fewer. A member’s ceiling on the term comes from their own policy version, so it is not raised by changing the product.',
+      );
+
+    case 'member_cadence_not_permitted':
+      return of(
+        'application_terms',
+        true,
+        'Edit the application and set the repayment frequency to the one named above. It follows from the length of the loan, so shortening the loan can change which one applies.',
+      );
+
+    case 'supporting_documents_missing':
+      return of(
+        'application_documents',
+        true,
+        "Attach one on the Documents tab — the borrower's National ID is the usual one. Do it while the application is still a draft: the documents on a submitted application are frozen, so one that has already been submitted has to be returned to draft before another can be taken. Submission is itself refused without the document, so in practice this is cleared long before an application reaches a decision.",
+      );
+
+    case 'unrecognised_refusal':
+      return of(
+        'none',
+        false,
+        'Nothing on this screen clears this one, and nothing here is known to be at fault: a rule exists in the database that this version of the application cannot explain. Anything listed with it is real and can be cleared meanwhile, but the approval stays blocked until somebody who maintains the system has looked at the code above — it is recorded in the application log under the same words.',
+      );
+  }
+}
+
+/**
+ * What to do about a membership that is not active.
+ *
+ * Paired with `membershipStatusSentence`, and split the same four ways,
+ * because the answers are not variations on one another: a registration can be
+ * completed this morning, a suspension is somebody else's decision, a
+ * withdrawal needs a fresh application, and a death needs none of those.
+ */
+function membershipStatusRemedy(detail: string | null): string {
+  switch (detail) {
+    case 'pending':
+      return 'Complete the registration on the borrower’s own record — the fee and the signed terms are what finish it — and the membership becomes active. The application can wait as a draft until it does.';
+    case 'suspended':
+      return 'Lifting a suspension is an Owner’s decision and the reason it was applied is recorded on the membership. Until that is settled this application cannot go further, and nothing here will change it.';
+    case 'withdrawn':
+      return 'A withdrawn membership is not reopened; a new application starts a new one, and the qualifying months start again with it. Choose a product that does not require membership if the borrower needs money now.';
+    case 'deceased':
+      return 'No further lending is possible on this membership. If money is owed, the bereavement benefit and the next-of-kin record are on the membership; this application should be cancelled.';
+    default:
+      return 'Open the borrower’s membership record to see why. A membership that is not active cannot take a member loan, and that is not a decision this screen makes.';
   }
 }
 
@@ -1088,12 +1430,12 @@ export function describeLoanInterestMethod(method: string, basis: string | null)
 // ---------------------------------------------------------------------------
 
 /**
- * The four questions an approver actually asks, in the order they ask them.
+ * The questions an approver actually asks, in the order they ask them.
  *
- * `validate_loan_for_approval` answers in seventeen codes, which is the right
+ * `validate_loan_for_approval` answers in thirty codes, which is the right
  * shape for a rule engine and the wrong shape for a decision: an approver
- * reading a list of seventeen possible refusals has to reconstruct the three
- * things they care about. These are those three, plus security — which is not
+ * reading a list of thirty possible refusals has to reconstruct the four
+ * things they care about. These are those four, plus security — which is not
  * a refusal at all and belongs on the screen for exactly that reason.
  *
  * Nothing here adds a rule or removes one. Every item is decided from the
@@ -1102,8 +1444,22 @@ export function describeLoanInterestMethod(method: string, basis: string | null)
  */
 export const LOAN_READINESS_ITEMS = [
   'application',
+  // The borrower's standing in the savings programme, for the products that
+  // are lent against savings. Second, because it is the question that decides
+  // whether the rest of the application is worth reading at all: a borrower
+  // who is not a member cannot have a member loan however complete the form
+  // is. Reads as "not applicable" on every other product, which is most of
+  // them, so it is never a blank line somebody has to interpret.
+  'membership',
   'guarantors',
   'consent',
+  // The evidence the product asks for. Added with migration `20261221000100`:
+  // before it, a product requiring a supporting document had no entry here at
+  // all, so the approver of an application with nothing attached was not told
+  // — which is weaker than the security line below, where at least the words
+  // appeared. Unlike that line this one is a real failure code, so it reaches
+  // `approvalFailures` and the Approve control blocks on it.
+  'documents',
   'security',
 ] as const;
 
@@ -1126,7 +1482,34 @@ const READINESS_OF: Readonly<Record<LoanApprovalFailure, LoanReadinessItem>> = {
   insufficient_guarantors: 'guarantors',
   guarantor_incomplete: 'guarantors',
   guarantor_ineligible: 'guarantors',
+  guarantor_age_unknown: 'guarantors',
+  guarantor_underage: 'guarantors',
   guarantor_consent_missing: 'consent',
+  supporting_documents_missing: 'documents',
+  // A guarantor who is already at the business's ceiling is a question about
+  // who stands behind the loan, so it sits with the other guarantor rules.
+  guarantor_concentration: 'guarantors',
+  // A cadence with no agreed day of the month is a term of the loan: the
+  // remedy is on the application, even when the deeper fix is in settings.
+  cadence_anchor_undecided: 'application',
+  // Membership and savings. The three that are fixed by editing the loan —
+  // the amount, the term, the cadence — are deliberately *not* here: they are
+  // member rules, but the thing to change is the application, and an approver
+  // sent to the membership record for an amount that is simply too high would
+  // be sent to the wrong place.
+  member_product_not_member: 'membership',
+  member_not_active: 'membership',
+  member_policy_not_open: 'membership',
+  member_savings_missing: 'membership',
+  member_savings_suspended: 'membership',
+  member_not_qualified: 'membership',
+  member_amount_above_ceiling: 'application',
+  member_term_above_maximum: 'application',
+  member_cadence_not_permitted: 'application',
+  // Not a rule of the database's, so not about any one part of the
+  // application: it stands against the application as a whole, which is what
+  // `application` means here and is enough to keep the approval blocked.
+  unrecognised_refusal: 'application',
 };
 
 export interface LoanReadinessCheck {
@@ -1152,15 +1535,26 @@ export interface LoanReadinessCheck {
  * collateral, not from the validator: collateral is a product decision the
  * approval does not test, and saying "optional" where it is optional is the
  * difference between an approver pausing and an approver proceeding.
+ *
+ * The documents item is **half** of each kind, which is why it takes a
+ * `required` flag of its own and still reads its state from the rules. Where
+ * the product asks for no document it reads "not required", the same courtesy
+ * security gets, rather than claiming a document was found — on two of the six
+ * products that claim would be false every time. Where the product does ask,
+ * the requirement is a real failure code: it arrives in `failures` like any
+ * other rule, it reaches `approvalFailures`, and the Approve control blocks on
+ * it. A refusal therefore outranks the flag: if the validator says a document
+ * is missing, the item is outstanding whatever the flag says, because the
+ * validator is the rule and the flag is only what the screen was told.
  */
 export function loanApprovalReadiness(
   failures: readonly {
     readonly code: LoanApprovalFailure;
     readonly detail: string | null;
   }[],
-  security: {
-    readonly required: boolean;
-    readonly provided: boolean;
+  product: {
+    readonly security: { readonly required: boolean; readonly provided: boolean };
+    readonly documents: { readonly required: boolean };
   },
 ): readonly LoanReadinessCheck[] {
   const reasonsFor = (item: LoanReadinessItem): readonly LoanBlockerResolution[] =>
@@ -1185,6 +1579,78 @@ export function loanApprovalReadiness(
     };
   };
 
+  /*
+    The one item whose "nothing to report" has two different meanings.
+
+    A satisfied check says the rule was met. Here that is true only where the
+    product asked for something: on Quick Loans and the legacy product it asked
+    for nothing, and "the evidence this product asks for is filed" would be a
+    sentence about a document that does not exist. So the flag chooses the
+    wording and the rules choose the state, in that order of authority.
+  */
+  const documentsCheck = (): LoanReadinessCheck => {
+    const reasons = reasonsFor('documents');
+
+    if (reasons.length > 0) {
+      return {
+        item: 'documents',
+        label: 'Supporting document',
+        segment: 'documents',
+        state: 'outstanding',
+        summary: reasons[0]?.explanation ?? '',
+        reasons,
+      };
+    }
+
+    return {
+      item: 'documents',
+      label: 'Supporting document',
+      segment: 'documents',
+      state: product.documents.required ? 'satisfied' : 'optional',
+      summary: product.documents.required
+        ? 'The evidence this product asks for is filed with the application.'
+        : 'Not required for this product.',
+      reasons: [],
+    };
+  };
+
+  /*
+    Membership, which never reads as satisfied.
+
+    Deliberately not given a `required` flag of its own, unlike documents and
+    security, and the reason is worth stating because it looks like an
+    omission. `loan_products.requires_membership` is not exposed by
+    `loan_product_catalogue`, so this module cannot be told whether the product
+    is lent against savings without a migration restating that view — and it
+    does not need to be. A green tick here would be claiming an active
+    membership with qualifying savings was found, which on five of the six
+    products would be false every time; so when nothing is outstanding the line
+    says what it actually knows, in grey, and makes no claim at all.
+
+    When something IS outstanding it turns red and names it, which is the whole
+    reason the line exists. Five of the six refusals on it are somebody else's
+    work — an enrolment, a savings deposit, an Owner's decision on a policy —
+    and render as plain text rather than as a link, the way `client_not_active`
+    does. The sixth, `member_product_not_member`, has a route the counter can
+    take on its own: choose a product that is not lent against savings. So the
+    segment is the loan's own page, which is where that is changed from.
+  */
+  const membershipCheck = (): LoanReadinessCheck => {
+    const reasons = reasonsFor('membership');
+
+    return {
+      item: 'membership',
+      label: 'Membership and savings',
+      segment: '',
+      state: reasons.length === 0 ? 'optional' : 'outstanding',
+      summary:
+        reasons.length === 0
+          ? 'Asked only of a product lent against savings. Nothing on this application is held up by membership.'
+          : (reasons[0]?.explanation ?? ''),
+      reasons,
+    };
+  };
+
   return [
     check(
       'application',
@@ -1192,6 +1658,7 @@ export function loanApprovalReadiness(
       '',
       'The terms, the borrower and the product’s own questions are all in order.',
     ),
+    membershipCheck(),
     check(
       'guarantors',
       'Guarantor verified',
@@ -1204,14 +1671,18 @@ export function loanApprovalReadiness(
       'guarantors',
       'Each guarantor has signed the undertaking.',
     ),
+    documentsCheck(),
     {
       item: 'security',
       label: 'Security',
       segment: 'security',
-      state: security.required && !security.provided ? 'outstanding' : 'optional',
-      summary: security.provided
+      state:
+        product.security.required && !product.security.provided
+          ? 'outstanding'
+          : 'optional',
+      summary: product.security.provided
         ? 'Recorded against this loan.'
-        : security.required
+        : product.security.required
           ? 'This product asks for security and none is recorded.'
           : 'Not provided (optional).',
       reasons: [],

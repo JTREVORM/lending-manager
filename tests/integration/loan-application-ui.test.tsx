@@ -18,6 +18,7 @@ import type {
   RegisteredGuarantorCandidate,
 } from '@/lib/data/loan-application';
 import { attachExternalGuarantorAction } from '@/lib/loans/application-actions';
+import { updateGuarantorAction } from '@/lib/guarantors/actions';
 
 /**
  * The Phase 13 application screens.
@@ -318,6 +319,256 @@ describe('guarantors on an application', () => {
     // And both remedies are on the screen.
     expect(screen.getByText('Take the undertaking')).toBeTruthy();
     expect(screen.getByRole('button', { name: /Complete .*’s record/ })).toBeTruthy();
+  });
+
+  /*
+    A1. The confirmation of a save, after the save has removed the reason the
+    form was on the screen.
+
+    `CompleteGuarantorRecordForm` holds its result in `useActionState`, and the
+    card used to render it only while something was missing — so the save that
+    completed a record unmounted the component holding the news of it. The
+    officer saw the form disappear and was told nothing, in the one case where
+    being told matters most, and the remedy staff reach for when they cannot
+    tell a save from a silent failure is to do it again. For a guarantor that
+    means a second record of the same person, which is LN260050's whole
+    history.
+
+    This is the unmount itself, reproduced: render with something missing,
+    save, then re-render as the server would once the fact is on the record.
+    The browser proves the same thing in
+    `tests/e2e/specs/guarantor-confirmation.write.spec.ts`; this proves it in
+    milliseconds, and fails on the exact line that regressed.
+  */
+  it('keeps the confirmation after the save that completes the record', async () => {
+    const user = userEvent.setup();
+
+    vi.mocked(updateGuarantorAction).mockResolvedValue({
+      ok: true,
+      message: 'The guarantor record has been updated.',
+    });
+
+    const incomplete = guarantor({ dateOfBirth: null });
+
+    const { rerender } = render(
+      <LoanGuarantorSection
+        loanId={LOAN_ID}
+        guarantors={[incomplete]}
+        candidates={[]}
+        registered={[]}
+        searchTerm=""
+        terms={TERMS}
+        editable={false}
+        awaitingDecision
+        canUpdateGuarantor
+        canLink
+        canCreate
+        requiredCount={1}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: /Complete .*’s record/ }));
+    await user.click(screen.getByRole('button', { name: /save these details/i }));
+
+    expect(
+      await screen.findByText('The guarantor record has been updated.'),
+    ).toBeTruthy();
+
+    /*
+      The server action revalidates, and the card comes back with a record that
+      is no longer missing anything. Before the fix this re-render was the end
+      of the confirmation.
+    */
+    rerender(
+      <LoanGuarantorSection
+        loanId={LOAN_ID}
+        guarantors={[guarantor({ dateOfBirth: '1986-08-14' })]}
+        candidates={[]}
+        registered={[]}
+        searchTerm=""
+        terms={TERMS}
+        editable={false}
+        awaitingDecision
+        canUpdateGuarantor
+        canLink
+        canCreate
+        requiredCount={1}
+      />,
+    );
+
+    expect(screen.getByText('The guarantor record has been updated.')).toBeTruthy();
+
+    // And the form is correctly gone: the message is not a leftover control
+    // that nobody removed, it is the news of a record that is now complete.
+    expect(screen.queryByRole('button', { name: /Complete .*’s record/ })).toBeNull();
+    expect(screen.getByText('14 Aug 1986')).toBeTruthy();
+  });
+
+  /*
+    The other half, which always worked and must go on working: a save that
+    leaves something still missing keeps both the message and the form.
+  */
+  it('keeps the confirmation and the form when something is still missing', async () => {
+    const user = userEvent.setup();
+
+    vi.mocked(updateGuarantorAction).mockResolvedValue({
+      ok: true,
+      message: 'The guarantor record has been updated.',
+    });
+
+    const { rerender } = render(
+      <LoanGuarantorSection
+        loanId={LOAN_ID}
+        guarantors={[guarantor({ dateOfBirth: null, hasIdentification: false })]}
+        candidates={[]}
+        registered={[]}
+        searchTerm=""
+        terms={TERMS}
+        editable={false}
+        awaitingDecision
+        canUpdateGuarantor
+        canLink
+        canCreate
+        requiredCount={1}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: /Complete .*’s record/ }));
+    await user.click(screen.getByRole('button', { name: /save these details/i }));
+
+    expect(
+      await screen.findByText('The guarantor record has been updated.'),
+    ).toBeTruthy();
+
+    // The identification went in; the date of birth did not.
+    rerender(
+      <LoanGuarantorSection
+        loanId={LOAN_ID}
+        guarantors={[guarantor({ dateOfBirth: null, hasIdentification: true })]}
+        candidates={[]}
+        registered={[]}
+        searchTerm=""
+        terms={TERMS}
+        editable={false}
+        awaitingDecision
+        canUpdateGuarantor
+        canLink
+        canCreate
+        requiredCount={1}
+      />,
+    );
+
+    expect(screen.getByText('The guarantor record has been updated.')).toBeTruthy();
+    /*
+      The form is still there — open, as the officer left it, because a
+      successful save does not close it and nothing about this record is
+      finished. The collapsed button comes back on the next navigation; what
+      matters here is that the fields did not go away with something still
+      outstanding.
+    */
+    expect(screen.getByRole('button', { name: /save these details/i })).toBeTruthy();
+    expect(
+      screen.getByText('a date of birth, so their age can be confirmed'),
+    ).toBeTruthy();
+  });
+
+  /*
+    And a complete record with nothing to report draws neither. The component
+    is mounted for every external guarantor now, so "mounted" must not mean
+    "visible".
+  */
+  it('draws nothing at all for a complete record that was not just saved', () => {
+    render(
+      <LoanGuarantorSection
+        loanId={LOAN_ID}
+        guarantors={[guarantor()]}
+        candidates={[]}
+        registered={[]}
+        searchTerm=""
+        terms={TERMS}
+        editable={false}
+        awaitingDecision
+        canUpdateGuarantor
+        canLink
+        canCreate
+        requiredCount={1}
+      />,
+    );
+
+    expect(screen.queryByRole('button', { name: /Complete .*’s record/ })).toBeNull();
+    expect(screen.queryByText('The guarantor record has been updated.')).toBeNull();
+  });
+
+  /*
+    A guarantor who is a borrower in their own right.
+
+    Their details live on their client record, so the card offers a link there
+    rather than a form — and `20261221000200` made that matter: 37 of the 49
+    clients carried in from the paper register hold no date of birth, and an
+    approval is now refused for every one of them that stands behind a loan.
+    The remedy has to point somewhere, and this is the assertion that it does.
+
+    It is also the branch the A1 fix rearranged. The card used to test
+    `onTheirRecord.length > 0` once, around both cases; it now tests it inside
+    the client case only, because the external case is mounted unconditionally
+    for the sake of its confirmation. A client guarantor with nothing missing
+    must still get nothing, and this is what says so.
+  */
+  it('sends an existing client to their own record, and only while something is missing', () => {
+    const asClient = {
+      subjectKind: 'client' as const,
+      guarantorId: null,
+      guarantorClientId: '7f1c2d3e-4a5b-4c6d-8e9f-0a1b2c3d4e5f',
+      clientNumber: 'CL26007',
+    };
+
+    const { rerender } = render(
+      <LoanGuarantorSection
+        loanId={LOAN_ID}
+        guarantors={[guarantor({ ...asClient, dateOfBirth: null })]}
+        candidates={[]}
+        registered={[]}
+        searchTerm=""
+        terms={TERMS}
+        editable={false}
+        awaitingDecision
+        canUpdateGuarantor
+        canLink
+        canCreate
+        requiredCount={1}
+      />,
+    );
+
+    expect(screen.getByText(/borrower in their own right/i)).toBeTruthy();
+    expect(screen.getByRole('link', { name: /Open .*’s record/ })).toBeTruthy();
+    // Never a form: writing a client's details through the guarantor register
+    // would be a second record of somebody who already has one.
+    expect(screen.queryByRole('button', { name: /Complete .*’s record/ })).toBeNull();
+    expect(
+      screen.getByText('a date of birth, so their age can be confirmed'),
+    ).toBeTruthy();
+
+    // Supplied on the client record, the pointer goes away with the reason
+    // for it.
+    rerender(
+      <LoanGuarantorSection
+        loanId={LOAN_ID}
+        guarantors={[guarantor({ ...asClient, dateOfBirth: '1984-03-22' })]}
+        candidates={[]}
+        registered={[]}
+        searchTerm=""
+        terms={TERMS}
+        editable={false}
+        awaitingDecision
+        canUpdateGuarantor
+        canLink
+        canCreate
+        requiredCount={1}
+      />,
+    );
+
+    expect(screen.queryByText(/borrower in their own right/i)).toBeNull();
+    expect(screen.getByText('22 Mar 1984')).toBeTruthy();
   });
 
   it('offers both routes to adding one', () => {
@@ -896,7 +1147,7 @@ describe('the documents filed with an application', () => {
     expect(screen.queryByText('File a document')).toBeNull();
   });
 
-  it('says when a product expects documents and none are filed', () => {
+  it('says a required document is missing, and what it stops', () => {
     render(
       <LoanDocumentsPanel
         loanId={LOAN_ID}
@@ -909,7 +1160,105 @@ describe('the documents filed with an application', () => {
       />,
     );
 
-    expect(screen.getByText(/expects supporting documents/i)).toBeTruthy();
+    // "Expects" was the old word and it understated the rule: as of migration
+    // 20261221000100 the submission is refused outright, so the panel names
+    // the act that is blocked and the document that unblocks it.
+    expect(
+      screen.getByText(/requires a supporting document and none is filed/i),
+    ).toBeTruthy();
+    expect(screen.getByText(/Submission is refused without it/)).toBeTruthy();
+    expect(screen.getByText(/National ID/i)).toBeTruthy();
+  });
+
+  it('does not count a guarantor’s own paperwork as the application’s evidence', () => {
+    // The defect this closes. The panel tested `documents.length`, so a loan
+    // carrying nothing but a guarantor's photograph showed no warning — and
+    // was then refused at submission and at approval by a database rule that
+    // counts only documents belonging to the application. One rule, one
+    // screen.
+    render(
+      <LoanDocumentsPanel
+        loanId={LOAN_ID}
+        documents={[
+          document({
+            kind: 'guarantor_photograph',
+            loanGuarantorId: '8f2d6c1e-5b3a-4d7e-9c2f-1a4b6d8e0c35',
+            label: 'Guarantor photograph',
+          }),
+        ]}
+        guarantors={[]}
+        applicationProfile="business"
+        editable
+        canUpload
+        requiresSupportingDocuments
+      />,
+    );
+
+    expect(
+      screen.getByText(/requires a supporting document and none is filed/i),
+    ).toBeTruthy();
+    expect(screen.getByText(/belong to a guarantor/i)).toBeTruthy();
+  });
+
+  it('says nothing where the product asks for no document', () => {
+    // Optional stays optional. A product that does not ask for evidence must
+    // not grow a warning, on an empty application or any other.
+    render(
+      <LoanDocumentsPanel
+        loanId={LOAN_ID}
+        documents={[]}
+        guarantors={[]}
+        applicationProfile="individual"
+        editable
+        canUpload
+        requiresSupportingDocuments={false}
+      />,
+    );
+
+    expect(screen.queryByText(/requires a supporting document/i)).toBeNull();
+    expect(screen.queryByText(/cannot be submitted or approved/i)).toBeNull();
+  });
+
+  it('offers no upload control once the application has left draft', () => {
+    // `loan_documents_guard` refuses an insert, an update and a delete on any
+    // application past draft: its documents are what the approver is being
+    // asked to decide on, the same discipline that freezes its guarantors and
+    // its terms. The screen offers exactly what the database permits.
+    const { container } = render(
+      <LoanDocumentsPanel
+        loanId={LOAN_ID}
+        documents={[]}
+        guarantors={[]}
+        applicationProfile="salary"
+        editable={false}
+        canUpload
+        requiresSupportingDocuments
+      />,
+    );
+
+    expect(container.querySelector('input[type="file"]')).toBeNull();
+    // And it says what to do instead, rather than showing a rule with no way
+    // out. This is the application that would otherwise be stuck: submitted,
+    // approval refused for want of a document, no control to attach one.
+    expect(screen.getByText(/[Rr]eturn it to draft/)).toBeTruthy();
+    expect(screen.getByText(/nothing entered on it is lost/)).toBeTruthy();
+  });
+
+  it('tells a drafter to attach one before submitting', () => {
+    render(
+      <LoanDocumentsPanel
+        loanId={LOAN_ID}
+        documents={[]}
+        guarantors={[]}
+        applicationProfile="salary"
+        editable
+        canUpload
+        requiresSupportingDocuments
+      />,
+    );
+
+    expect(screen.getByText(/Attach one before submitting/)).toBeTruthy();
+    expect(screen.getByText(/Submission is refused without it/)).toBeTruthy();
   });
 });
 

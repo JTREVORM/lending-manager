@@ -39,6 +39,7 @@ import { requireAnyPermission, requirePermission } from '@/lib/auth/context';
 import { mapDatabaseError } from '@/lib/db-errors';
 import { toPublicError } from '@/lib/errors';
 import { logger } from '@/lib/logger';
+import { refuseMissingSupportingDocument } from '@/lib/loans/supporting-documents';
 import { checkActorRateLimit } from '@/lib/security/rate-limit';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import {
@@ -445,6 +446,26 @@ export async function submitLoanAction(
   const parsed = parseSafely(submitLoanSchema, { loanId: formData.get('loanId') });
 
   if (!parsed.success) return { ok: false, message: 'That loan was not recognised.' };
+
+  /*
+    The evidence the product asks for, checked where the submission is made.
+
+    `loans_guard_transition` refuses this submission anyway — before the
+    trusted-path exemption, so a direct UPDATE and `service_role` are bound by
+    it too — and that refusal is the one that counts. This is here so the
+    officer reads a sentence naming the tab and the usual document instead of a
+    database exception, which is the same reasoning `refuseUnpermittedRate`
+    applies to a rate outside the product's band.
+
+    Deliberately not a draft check: a draft may be saved with nothing attached,
+    which is one of the reasons a draft exists. This fires only on the act of
+    submitting.
+  */
+  const documentRefusal = await refuseMissingSupportingDocument(parsed.data.loanId);
+
+  if (documentRefusal !== null) {
+    return { ok: false, message: documentRefusal };
+  }
 
   const supabase = await createSupabaseServerClient();
 

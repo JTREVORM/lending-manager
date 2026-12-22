@@ -199,6 +199,13 @@ export async function createDraftLoan(
      * `guarantor_consent_missing` rule.
      */
     readonly withoutConsent?: boolean;
+    /**
+     * 20261221000100. File no supporting document, to drive the
+     * `supporting_documents_missing` rule. The default product requires one,
+     * so leaving this unset is what an ordinary, submittable application
+     * looks like.
+     */
+    readonly withoutSupportingDocuments?: boolean;
   },
 ): Promise<string> {
   const row = await queryOne<{ id: string }>(
@@ -223,6 +230,47 @@ export async function createDraftLoan(
     });
   }
 
+  if (options?.withoutSupportingDocuments !== true) {
+    await attachSupportingDocument(row.id);
+  }
+
+  return row.id;
+}
+
+/**
+ * File one supporting document against an application.
+ *
+ * Every active product but Quick Loans sets `requires_supporting_documents`,
+ * and migration `20261221000100` made that requirement real: a submission
+ * without one is refused, and so is an approval. A fixture that did not file
+ * one would be building an application no officer could submit, so both draft
+ * builders call this unless a test asks them not to.
+ *
+ * Written as the table owner. `loan_documents_guard` fills `created_by` from
+ * the session where there is one, refuses anything past draft, and the
+ * `loan_documents_path_shape` check wants the real storage layout — so the
+ * path is built the way `uploadLoanDocumentAction` builds it rather than
+ * invented.
+ */
+export async function attachSupportingDocument(
+  loanId: string,
+  options?: {
+    /** One of the nine kinds. `supporting` is the catch-all the ID goes under. */
+    readonly kind?: string;
+    readonly label?: string;
+  },
+): Promise<string> {
+  const kind = options?.kind ?? 'supporting';
+  const row = await queryOne<{ id: string }>(
+    `insert into public.loan_documents
+       (loan_id, kind, storage_path, label, content_type, byte_size)
+     values ($1::uuid, $2::text,
+             'loans/' || $1::text || '/' || $2::text || '/' ||
+               md5(gen_random_uuid()::text) || '.pdf',
+             $3::text, 'application/pdf', 48000)
+     returning id`,
+    [loanId, kind, options?.label ?? 'National ID'],
+  );
   return row.id;
 }
 
@@ -971,6 +1019,8 @@ export async function createMemberLoanDraft(
     readonly frequency?: string;
     readonly proposedRateBps?: number | null;
     readonly withoutLoanGuarantors?: boolean;
+    /** 20261221000100. ML requires a supporting document; omit it to drive the rule. */
+    readonly withoutSupportingDocuments?: boolean;
   },
 ): Promise<string> {
   const row = await queryOne<{ id: string }>(
@@ -996,6 +1046,10 @@ export async function createMemberLoanDraft(
 
   if (options?.withoutLoanGuarantors !== true) {
     await attachClientGuarantorsToLoan(row.id, clientId, { consent: true });
+  }
+
+  if (options?.withoutSupportingDocuments !== true) {
+    await attachSupportingDocument(row.id);
   }
 
   return row.id;

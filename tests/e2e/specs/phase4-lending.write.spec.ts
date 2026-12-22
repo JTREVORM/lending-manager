@@ -4,6 +4,7 @@ import { evidencePhase4 } from './evidence';
 import {
   expect,
   expectNoErrorBoundary,
+  fileSupportingDocument,
   fixtures,
   queryHarness,
   queryHarnessOne,
@@ -645,15 +646,54 @@ test.describe('the counter prepares an ordinary loan', () => {
       timeout: 30_000,
     });
 
-    // Independently: one guarantor on the loan, with consent recorded.
-    const guarantor = await queryHarnessOne<{ total: string; signed: string }>(
+    /*
+      The date of birth the five questions do not ask for.
+
+      §11.4 is "the Secretary adds the required guarantors", and since
+      `20261221000200` a guarantor is not complete without a date of birth:
+      `guarantor_age_unknown` refuses the approval of a loan guaranteed by
+      somebody whose age the business cannot confirm. The capture form asks
+      five questions and this is not one of them, so it is supplied here, on
+      the card, by the same officer and on the same screen.
+    */
+    await page
+      .getByRole('button', { name: /^Complete .*’s record$/ })
+      .first()
+      .click();
+    const recordForm = page
+      .locator('form')
+      .filter({ hasText: /Save these details/ })
+      .first();
+    await recordForm.getByLabel('Date of birth').fill('1986-08-14');
+    await recordForm.getByRole('button', { name: /save these details/i }).click();
+
+    // The confirmation, which A1 used to swallow whenever the fact supplied
+    // was the last one missing, and the date it confirms.
+    await expect(
+      page.getByText('The guarantor record has been updated.').first(),
+    ).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText('14 Aug 1986').first()).toBeVisible({
+      timeout: 30_000,
+    });
+
+    // Independently: one guarantor on the loan, with consent recorded and a
+    // date of birth on the record behind it.
+    const guarantor = await queryHarnessOne<{
+      total: string;
+      signed: string;
+      dated: string;
+    }>(
       `select pg_catalog.count(*)::text as total,
-              pg_catalog.count(consented_at)::text as signed
-         from public.loan_guarantors where loan_id = $1`,
+              pg_catalog.count(lg.consented_at)::text as signed,
+              pg_catalog.count(g.date_of_birth)::text as dated
+         from public.loan_guarantors lg
+         left join public.guarantors g on g.id = lg.guarantor_id
+        where lg.loan_id = $1`,
       [loanId],
     );
     expect(guarantor.total).toBe('1');
     expect(guarantor.signed).toBe('1');
+    expect(guarantor.dated).toBe('1');
 
     await evidencePhase4(page, 'p4-04-guarantor-captured');
   });
@@ -707,6 +747,20 @@ test.describe('the counter prepares an ordinary loan', () => {
 
   /** §11.8. Complete, and submitted. */
   test('P4-08 — the Secretary submits a completed application', async ({ page }) => {
+    /*
+      The supporting document, filed through the harness connection.
+
+      20261221000100 made `requires_supporting_documents` a rule: Salary Loans
+      asks for one, so a submission without it is now refused and this
+      application is not complete until it has one. Filing it through SQL
+      rather than through the screen is the same harness limitation P4-05
+      records — the upload path needs an object store this harness does not
+      run, so P4-05 proves the form is there and the upload itself is covered
+      by the unit and integration suites. §11 permits SQL for fixture
+      preparation, and what this test is about is the submission.
+    */
+    await fileSupportingDocument(loanId);
+
     await page.goto(applicationUrl);
     await expectNoErrorBoundary(page);
 
@@ -1151,6 +1205,7 @@ test.describe('the approver decides', () => {
     const refusedId = refusedUrl.split('/').pop() ?? '';
 
     await captureGuarantor(page, refusedUrl, `Nambi Backer ${STAMP}`, phone(5));
+    await fileSupportingDocument(refusedId);
 
     await page.goto(refusedUrl);
     await page.getByRole('button', { name: /submit for approval/i }).click();

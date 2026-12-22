@@ -11808,6 +11808,18 @@ export type Database = {
         Args: { p_loan_id: string };
         Returns: number;
       };
+      /**
+       * Migration 20261221000100. Not executable by `authenticated`: it is
+       * called only by `validate_loan_for_approval_internal` and
+       * `loans_guard_transition`, both definer functions of this schema. It is
+       * declared here because `tests/integration/migrations.test.ts` requires
+       * every non-trigger function in the schema to be, not because a browser
+       * client can reach it.
+       */
+      loan_supporting_documents_satisfied: {
+        Args: { p_loan_id: string };
+        Returns: boolean;
+      };
       loan_outstanding_as_of: {
         Args: { p_loan_id: string; p_as_of: string };
         Returns: number;

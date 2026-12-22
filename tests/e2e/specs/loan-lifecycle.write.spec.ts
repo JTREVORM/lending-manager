@@ -4,6 +4,7 @@ import {
   businessDay,
   expect,
   expectNoErrorBoundary,
+  fileSupportingDocument,
   fixtures,
   fundTillForLoan,
   stateFile,
@@ -135,10 +136,55 @@ async function captureGuarantor(page: Page, loanUrl: string): Promise<string> {
   });
   await expect(page.getByText('Undertaking signed').first()).toBeVisible();
 
+  /*
+    The date of birth the five questions do not ask for.
+
+    `guarantor_age_unknown` refuses the approval of a loan guaranteed by
+    somebody whose age the business cannot confirm (F08, `20261221000200`), and
+    the capture form above asks five questions of which this is not one. The
+    card carries the control that supplies it — which is the point of putting it
+    there rather than on the registration: the officer still never leaves the
+    application.
+  */
+  await page
+    .getByRole('button', { name: /^Complete .*’s record$/ })
+    .first()
+    .click();
+  const recordForm = page
+    .locator('form')
+    .filter({ hasText: /Save these details/ })
+    .first();
+  await recordForm.getByLabel('Date of birth').fill('1986-08-14');
+  await recordForm.getByRole('button', { name: /save these details/i }).click();
+
+  // Both the confirmation and the record it claims.
+  //
+  // The date of birth is the last fact this record was missing, which is the
+  // case A1 broke: the success message lived inside the form, the card stopped
+  // rendering the form once nothing was missing, and the message went with it.
+  // Asserted here as well as in `guarantor-confirmation.write.spec.ts` because
+  // this is the ordinary lifecycle and the regression would surface here first.
+  await expect(
+    page.getByText('The guarantor record has been updated.').first(),
+  ).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText('14 Aug 1986').first()).toBeVisible({ timeout: 20_000 });
+
   return guarantorName;
 }
 
 test.describe('a new loan', () => {
+  /*
+    One test, and it now carries two more steps than it was written with: the
+    date of birth that completes the guarantor's record, and the supporting
+    document the product asks for. Both are conditions of the approval this
+    test drives, so neither can be dropped — but together they put the
+    journey (register, draft, capture, complete, undertake, file, submit,
+    approve, disburse, schedule) close enough to the one-minute budget that a
+    slow runner exceeds it. `test.slow()` changes no assertion; it gives the
+    same ones room.
+  */
+  test.slow();
+
   test('goes draft → pending → approved → disbursed, and gets a schedule', async ({
     page,
   }) => {
@@ -219,6 +265,11 @@ test.describe('a new loan', () => {
     const guarantorName = await captureGuarantor(page, loanUrl);
 
     // --- submit for approval -------------------------------------------
+    // 20261221000100: the default product asks for a supporting document and
+    // a submission without one is refused. Filed through the harness, for the
+    // reason P4-05 records.
+    await fileSupportingDocument(loanUrl.split('/').pop() ?? '');
+
     await page.goto(loanUrl);
     await page.getByRole('button', { name: /submit for approval/i }).click();
     // The status the application shows a person is "Awaiting approval", not
