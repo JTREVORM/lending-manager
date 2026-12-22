@@ -618,6 +618,24 @@ export const LOAN_APPROVAL_FAILURES = [
   'member_amount_above_ceiling',
   'member_term_above_maximum',
   'member_cadence_not_permitted',
+  // --- The one the database does not emit --------------------------------
+  //
+  // Every code above is a rule in `validate_loan_for_approval_internal`. This
+  // one is not: it is what this build says about a refusal it meets and
+  // cannot name, so that such a refusal can be *shown* alongside the ones it
+  // does name instead of replacing them.
+  //
+  // It was `settings_unavailable` before, and that was wrong twice over. It
+  // said "Business settings could not be read", which is a different thing
+  // that had not happened; and `loanApprovalFailures` returned it *instead of*
+  // the recognised refusals, so an officer who had three nameable things to
+  // fix was shown none of them. The approval was correctly blocked and the
+  // screen was useless.
+  //
+  // `tests/db/supporting-documents.test.ts` asserts the agreement between
+  // this list and the validator's own codes in both directions, and names
+  // this one as the single deliberate exception.
+  'unrecognised_refusal',
 ] as const;
 
 export type LoanApprovalFailure = (typeof LOAN_APPROVAL_FAILURES)[number];
@@ -780,6 +798,14 @@ export function describeLoanApprovalFailure(
 
     case 'member_cadence_not_permitted':
       return `A member loan of this length is collected ${frequency(detail)}, and this application says otherwise.`;
+
+    case 'unrecognised_refusal':
+      // The detail is the code or codes themselves. They mean nothing to the
+      // person reading, but they are the only handle anybody has on it, and
+      // the person who can act on this will ask for exactly that word.
+      return detail === null
+        ? 'The lending rules refused this application for a reason this version of the system cannot put into words.'
+        : `The lending rules refused this application for a reason this version of the system cannot put into words (${detail}).`;
   }
 }
 
@@ -840,8 +866,9 @@ function savingsStatusSentence(detail: string | null): string {
  * can assert that `below_minimum` sends somebody to the terms without a
  * router, and the page can route without restating the lending rules.
  *
- * `none` is deliberate and is not a gap. Two of the thirty codes mean the
- * record has gone — there is nowhere to send anybody but back.
+ * `none` is deliberate and is not a gap. Two codes mean the record has gone,
+ * and one is a refusal this build cannot name — in both cases there is
+ * nowhere to send anybody but back.
  */
 export const LOAN_BLOCKER_TARGETS = [
   /** The loan's own commercial terms: amount, period, cadence, rate. */
@@ -890,7 +917,7 @@ export interface LoanBlockerResolution {
  * What to do about each failure code.
  *
  * The map is exhaustive over `LoanApprovalFailure` by the type system — a
- * thirty-first code added to the list above will not compile until it has an
+ * thirty-second code added to the list above will not compile until it has an
  * entry here — and a unit test asserts the same thing at runtime, because the
  * whole defect this corrects was a screen that stated a rule and stopped.
  */
@@ -1109,6 +1136,13 @@ export function resolveLoanApprovalFailure(
         'application_documents',
         true,
         "Attach one on the Documents tab — the borrower's National ID is the usual one. Do it while the application is still a draft: the documents on a submitted application are frozen, so one that has already been submitted has to be returned to draft before another can be taken. Submission is itself refused without the document, so in practice this is cleared long before an application reaches a decision.",
+      );
+
+    case 'unrecognised_refusal':
+      return of(
+        'none',
+        false,
+        'Nothing on this screen clears this one, and nothing here is known to be at fault: a rule exists in the database that this version of the application cannot explain. Anything listed with it is real and can be cleared meanwhile, but the approval stays blocked until somebody who maintains the system has looked at the code above — it is recorded in the application log under the same words.',
       );
   }
 }
@@ -1472,6 +1506,10 @@ const READINESS_OF: Readonly<Record<LoanApprovalFailure, LoanReadinessItem>> = {
   member_amount_above_ceiling: 'application',
   member_term_above_maximum: 'application',
   member_cadence_not_permitted: 'application',
+  // Not a rule of the database's, so not about any one part of the
+  // application: it stands against the application as a whole, which is what
+  // `application` means here and is enough to keep the approval blocked.
+  unrecognised_refusal: 'application',
 };
 
 export interface LoanReadinessCheck {

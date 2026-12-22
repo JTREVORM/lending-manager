@@ -656,37 +656,43 @@ export const loanApprovalFailures = cache(
       "told it was complete, then refused at the decision" failure the
       guarantor-count rule was written to end.
 
-      It is not hypothetical: the database emits eleven codes this list does
-      not name, all of them live. They are reported as a finding rather than
-      described here, because wording eleven refusals is a business decision
-      and several of them are member-lending rules. What is fixed here is the
-      mechanism — an unrecognised code now fails closed, exactly as an
-      unreadable validation does two statements above, so no future rule added
-      to the database can go missing from this screen without somebody
-      noticing.
+      Failing closed fixed that, but the first version of it over-corrected:
+      an unrecognised code replaced the whole list with `settings_unavailable`,
+      so an officer whose application was refused for three nameable reasons
+      and one unnameable one was shown none of the three. The approval was
+      blocked, correctly, and the screen had nothing to act on — and it said
+      "Business settings could not be read", which was not what had happened.
 
-      `settings_unavailable` is the carrier, because it is the one code whose
-      remedy is "nothing on this application is at fault; somebody needs to
-      look at the settings" — which is the honest thing to say about a refusal
-      this build cannot name. The real code is logged.
+      So both halves are kept. Every recognised refusal is returned, in the
+      order the validator asked them in, with its own detail and therefore its
+      own remedy; and one `unrecognised_refusal` is appended, carrying the
+      codes themselves as its detail, which keeps the approval blocked and says
+      so honestly. The real codes are logged either way.
     */
     const rows = data ?? [];
-    const unrecognised = rows.filter((row) => !isLoanApprovalFailure(row.failure_code));
+    const unrecognised = rows
+      .filter((row) => !isLoanApprovalFailure(row.failure_code))
+      .map((row) => String(row.failure_code));
 
     if (unrecognised.length > 0) {
       logger.error('Loan validation returned codes this build does not recognise.', {
         loanId,
-        codes: unrecognised.map((row) => String(row.failure_code)),
+        codes: unrecognised,
       });
-
-      return [{ code: 'settings_unavailable', detail: null }];
     }
 
-    return rows.flatMap((row) => {
+    const recognised = rows.flatMap((row) => {
       const code = row.failure_code;
       if (!isLoanApprovalFailure(code)) return [];
       return [{ code, detail: row.detail === null ? null : String(row.detail) }];
     });
+
+    if (unrecognised.length === 0) return recognised;
+
+    return [
+      ...recognised,
+      { code: 'unrecognised_refusal' as const, detail: unrecognised.join(', ') },
+    ];
   },
 );
 

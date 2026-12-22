@@ -607,10 +607,19 @@ describeDb('the document a product asks for', () => {
  *
  * What this test holds in place is the agreement itself, in both directions:
  * every code the database can return is one this build words, and every code
- * this build words is one the database can return. A twenty-ninth rule added
+ * this build words is one the database can return. A thirty-first rule added
  * to the validator breaks this test rather than reaching a screen unworded,
  * and a rule deleted from the database breaks it rather than leaving dead
  * wording behind.
+ *
+ * One name is on this build's list and is not a rule of the database's:
+ * `unrecognised_refusal`, which is what the application says about a refusal
+ * it meets and cannot word. It exists precisely so that the fail-closed
+ * answer can be *shown beside* the refusals the build does name rather than
+ * replacing them. It is exempted here by name, not by a rule of the shape
+ * "anything unmatched is fine" — and the exemption is asserted in both
+ * directions too, so that the day the database gains a code of this name the
+ * test says so rather than letting two different things wear one word.
  */
 describeDb('the failure codes the database can return', () => {
   afterAll(async () => {
@@ -619,7 +628,7 @@ describeDb('the failure codes the database can return', () => {
 
   it('names every one of them, and names nothing it cannot return', async () => {
     // Scraped from the validator's own body rather than provoked one rule at a
-    // time: provoking all twenty-eight would need twenty-eight scenarios, and
+    // time: provoking all thirty would need thirty scenarios, and
     // the pattern `return query select 'code'::text` is how every one of them
     // is emitted, so the scrape is exact rather than approximate.
     const rows = await query<{ code: string }>(
@@ -635,14 +644,26 @@ describeDb('the failure codes the database can return', () => {
     const emitted = rows.map((row) => row.code);
     const named = [...LOAN_APPROVAL_FAILURES] as string[];
 
+    // The one name that is the application's own, stated here rather than
+    // filtered for: if it ever became a rule of the validator's, the
+    // assertion below it would fail and somebody would have to decide which
+    // of the two things the word means.
+    const APPLICATION_ONLY = ['unrecognised_refusal'];
+
+    expect(named).toEqual(expect.arrayContaining(APPLICATION_ONLY));
+    expect(emitted).not.toEqual(expect.arrayContaining(APPLICATION_ONLY));
+
     // Nothing the database emits is unaccounted for. A new rule in the
     // validator fails here, at a name, rather than on a screen that tells a
     // loan officer every rule is satisfied.
     expect(emitted.filter((code) => !named.includes(code))).toEqual([]);
 
-    // Every code this build names is one the database can actually return, so
-    // a rule deleted from the database cannot leave dead wording behind.
-    expect(named.filter((code) => !emitted.includes(code))).toEqual([]);
+    // Every other code this build names is one the database can actually
+    // return, so a rule deleted from the database cannot leave dead wording
+    // behind.
+    expect(
+      named.filter((code) => !emitted.includes(code) && !APPLICATION_ONLY.includes(code)),
+    ).toEqual([]);
   });
 
   it('includes the document rule among them', async () => {

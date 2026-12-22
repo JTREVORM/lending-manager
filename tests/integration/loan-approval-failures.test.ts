@@ -14,10 +14,17 @@
  * LN260001, reached by a different route.
  *
  * What is asserted here is the mechanism, not the eleven codes. An unreadable
- * validation and an unnameable refusal now behave the same way — both are
- * reported as a blocker — because "I could not tell" and "I do not know what
- * this means" are the same answer from the approver's side, and neither of
- * them is "nothing is wrong".
+ * validation and an unnameable refusal are both reported as a blocker,
+ * because "I could not tell" and "I do not know what this means" are the same
+ * answer from the approver's side, and neither of them is "nothing is wrong".
+ *
+ * They are not, however, reported the same way, and the difference is the
+ * correction INT-3 makes. Failing closed was first written as "replace the
+ * whole list with `settings_unavailable`", which blocked the approval and
+ * threw away every refusal the officer could have acted on — and said the
+ * settings could not be read, which was not what had happened. Now every
+ * recognised refusal is kept, with its own detail and therefore its own
+ * remedy, and a single `unrecognised_refusal` is appended beside them.
  *
  * H2.1 named all eleven, so the stand-in for an unnameable code here is
  * `collateral_value_short`, which no build names and the database does not
@@ -120,12 +127,18 @@ describe('reading why a loan cannot be approved', () => {
       `member_savings_missing`, one of the eleven real refusals this build
       could not name — and now names, which is why this test had to stop using
       it. The mechanism is what is under test, not the gap: it has to hold for
-      the twenty-ninth rule somebody adds to the validator next, whatever it
+      the thirty-first rule somebody adds to the validator next, whatever it
       is called.
+
+      The code itself is the detail. It is the only handle anybody has on a
+      refusal nobody can word, and it is what the person who can act on it
+      will be asked for.
     */
     const failures = await loanApprovalFailures(LOAN_ID);
 
-    expect(failures).toEqual([{ code: 'settings_unavailable', detail: null }]);
+    expect(failures).toEqual([
+      { code: 'unrecognised_refusal', detail: 'collateral_value_short' },
+    ]);
     expect(failures).not.toEqual([]);
   });
 
@@ -145,7 +158,7 @@ describe('reading why a loan cannot be approved', () => {
     );
   });
 
-  it('does not let a recognised code carry an unrecognised one through', async () => {
+  it('keeps a recognised code when an unrecognised one arrives with it', async () => {
     mocks.rpc.mockResolvedValue({
       data: [
         { failure_code: 'insufficient_guarantors', detail: '2' },
@@ -154,12 +167,22 @@ describe('reading why a loan cannot be approved', () => {
       error: null,
     });
 
-    // The partial case is the dangerous one: a screen showing one real reason
-    // looks like it is showing all of them, and an approver who clears the
-    // guarantor would meet the second refusal at the decision. Reporting the
-    // whole read as unreliable is the honest answer.
+    /*
+      The mixed case, which is the one the first fix got wrong.
+
+      Both halves have to be true at once. The guarantor rule is real, it is
+      nameable, and the officer can clear it — so it must still be on the
+      screen, with its own number in it. And the refusal nobody can word is
+      also real, so the approval must stay blocked after the guarantor is
+      found: the list is not empty when the nameable part of it is cleared.
+
+      What it must NOT do is what it used to: answer this read with one
+      `settings_unavailable` and nothing else, leaving an officer with three
+      things to fix and no way to learn what any of them were.
+    */
     expect(await loanApprovalFailures(LOAN_ID)).toEqual([
-      { code: 'settings_unavailable', detail: null },
+      { code: 'insufficient_guarantors', detail: '2' },
+      { code: 'unrecognised_refusal', detail: 'collateral_value_short' },
     ]);
   });
 
@@ -169,5 +192,165 @@ describe('reading why a loan cannot be approved', () => {
     // PostgREST returns null for an empty set from some shapes of call. That
     // is not an error and must not be reported as one.
     expect(await loanApprovalFailures(LOAN_ID)).toEqual([]);
+  });
+});
+
+/*
+  Several things wrong at once, and then cleared one at a time.
+
+  Every test above puts one thing in front of the read. These put the shape a
+  real application arrives in: a draft that is short of guarantors, has no
+  document filed, and whose guarantor's age nobody has recorded — three
+  refusals from one validator call, which is how `validate_loan_for_approval`
+  answers. Nothing in the code under test imposes an order or a limit on them,
+  and that is exactly the kind of fact a regression quietly breaks: the first
+  version of failing closed collapsed a four-row answer to one row, and every
+  test then in the file still passed, because each of them asked about a
+  single row.
+
+  The clearance sequence is the other half. An officer does not fix three
+  things at once; they fix one, reload, and expect to see two. Each step here
+  is its own read, with its own answer, which is what the screen really does
+  between one reload and the next.
+*/
+describe('an application with several things outstanding', () => {
+  const GUARANTORS = { failure_code: 'insufficient_guarantors', detail: '2' };
+  const AGE = { failure_code: 'guarantor_age_unknown', detail: '1' };
+  const DOCUMENT = {
+    failure_code: 'supporting_documents_missing',
+    detail: 'Business Loans',
+  };
+  const CONSENT = { failure_code: 'guarantor_consent_missing', detail: '1' };
+
+  it('returns every one of them, in the order the validator asked them in', async () => {
+    mocks.rpc.mockResolvedValue({
+      data: [GUARANTORS, AGE, CONSENT, DOCUMENT],
+      error: null,
+    });
+
+    // Four rows in, four out, each with its own detail — the detail is what
+    // lets the screen say "two" and name the product rather than state the
+    // rule in the abstract.
+    expect(await loanApprovalFailures(LOAN_ID)).toEqual([
+      { code: 'insufficient_guarantors', detail: '2' },
+      { code: 'guarantor_age_unknown', detail: '1' },
+      { code: 'guarantor_consent_missing', detail: '1' },
+      { code: 'supporting_documents_missing', detail: 'Business Loans' },
+    ]);
+  });
+
+  it('keeps all of them when an unnameable refusal arrives among them', async () => {
+    mocks.rpc.mockResolvedValue({
+      data: [
+        GUARANTORS,
+        AGE,
+        { failure_code: 'collateral_value_short', detail: null },
+        DOCUMENT,
+      ],
+      error: null,
+    });
+
+    // The three nameable refusals keep their place and their detail; the
+    // fourth is appended as the warning, once, last, whatever position it
+    // arrived in. Appending it last is deliberate: the things a person can
+    // act on come first.
+    expect(await loanApprovalFailures(LOAN_ID)).toEqual([
+      { code: 'insufficient_guarantors', detail: '2' },
+      { code: 'guarantor_age_unknown', detail: '1' },
+      { code: 'supporting_documents_missing', detail: 'Business Loans' },
+      { code: 'unrecognised_refusal', detail: 'collateral_value_short' },
+    ]);
+  });
+
+  it('gathers several unnameable refusals into one warning, naming each', async () => {
+    mocks.rpc.mockResolvedValue({
+      data: [
+        DOCUMENT,
+        { failure_code: 'collateral_value_short', detail: null },
+        { failure_code: 'some_future_rule', detail: 'whatever it carries' },
+      ],
+      error: null,
+    });
+
+    // One warning rather than two identical ones, because the sentence it
+    // produces is the same either way and a screen repeating it twice says
+    // nothing more. Both codes are in the detail, so neither is lost.
+    const failures = await loanApprovalFailures(LOAN_ID);
+
+    expect(failures).toHaveLength(2);
+    expect(failures[1]).toEqual({
+      code: 'unrecognised_refusal',
+      detail: 'collateral_value_short, some_future_rule',
+    });
+    expect(mocks.error).toHaveBeenCalledWith(
+      expect.stringContaining('codes this build does not recognise'),
+      expect.objectContaining({
+        codes: ['collateral_value_short', 'some_future_rule'],
+      }),
+    );
+  });
+
+  it('shortens the list by exactly the requirement that was cleared', async () => {
+    // Four reads, as an officer would make them: find the guarantors, record
+    // the age, take the consent, file the document. Each step must remove its
+    // own refusal and leave the others standing — a read that cleared more
+    // than was done would put the Approve control in front of somebody too
+    // early, and one that cleared less would send them back to work already
+    // finished.
+    const steps: { rows: (typeof GUARANTORS)[]; left: string[] }[] = [
+      {
+        rows: [GUARANTORS, AGE, CONSENT, DOCUMENT],
+        left: [
+          'insufficient_guarantors',
+          'guarantor_age_unknown',
+          'guarantor_consent_missing',
+          'supporting_documents_missing',
+        ],
+      },
+      {
+        rows: [AGE, CONSENT, DOCUMENT],
+        left: [
+          'guarantor_age_unknown',
+          'guarantor_consent_missing',
+          'supporting_documents_missing',
+        ],
+      },
+      {
+        rows: [CONSENT, DOCUMENT],
+        left: ['guarantor_consent_missing', 'supporting_documents_missing'],
+      },
+      { rows: [DOCUMENT], left: ['supporting_documents_missing'] },
+      { rows: [], left: [] },
+    ];
+
+    for (const step of steps) {
+      mocks.rpc.mockResolvedValue({ data: step.rows, error: null });
+      const failures = await loanApprovalFailures(LOAN_ID);
+      expect(failures.map((failure) => failure.code)).toEqual(step.left);
+    }
+  });
+
+  it('does not clear the approval while the unnameable refusal remains', async () => {
+    // The same sequence, with one refusal nobody can word sitting underneath
+    // it. Clearing all three nameable requirements empties the actionable
+    // part of the list and must not empty the list: `blocked` is derived from
+    // whether this is empty, so an empty answer here would hand somebody an
+    // Approve control over a loan `approve_loan` will refuse.
+    const sequence = [
+      [GUARANTORS, AGE, { failure_code: 'collateral_value_short', detail: null }],
+      [AGE, { failure_code: 'collateral_value_short', detail: null }],
+      [{ failure_code: 'collateral_value_short', detail: null }],
+    ];
+
+    for (const rows of sequence) {
+      mocks.rpc.mockResolvedValue({ data: rows, error: null });
+      const failures = await loanApprovalFailures(LOAN_ID);
+
+      expect(failures.length).toBeGreaterThan(0);
+      expect(failures.at(-1)).toEqual({
+        code: 'unrecognised_refusal',
+        detail: 'collateral_value_short',
+      });
+    }
   });
 });

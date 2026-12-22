@@ -18,7 +18,7 @@ import {
  *
  * The defect this guards against is not a wrong sentence. It is a screen that
  * states a rule and stops — which is what `/loans/{id}/application` did for
- * every one of these thirty codes, and what a reviewer reading the code could
+ * every one of these thirty-one codes, and what a reviewer reading the code could
  * not see, because listing a failure *looks* like handling it.
  *
  * So these tests assert the property rather than the prose: every code the
@@ -28,12 +28,12 @@ import {
  * counter.
  */
 describe('every approval blocker carries a remedy', () => {
-  it('resolves all thirty failure codes', () => {
+  it('resolves all thirty-one failure codes', () => {
     // Belt and braces with the compiler: `resolveLoanApprovalFailure` is a
     // total switch, so a new code fails to compile. This catches the other
     // direction — a code deleted from the list but still returned by the
     // database, which would compile and silently stop being explained.
-    expect(LOAN_APPROVAL_FAILURES).toHaveLength(30);
+    expect(LOAN_APPROVAL_FAILURES).toHaveLength(31);
 
     for (const code of LOAN_APPROVAL_FAILURES) {
       const resolution = resolveLoanApprovalFailure(code, null);
@@ -99,6 +99,9 @@ describe('every approval blocker carries a remedy', () => {
       member_amount_above_ceiling: 'application_terms',
       member_term_above_maximum: 'application_terms',
       member_cadence_not_permitted: 'application_terms',
+      // Not the database's, and nowhere to send anybody: a refusal this build
+      // cannot name is not about any one part of the application.
+      unrecognised_refusal: 'none',
     };
 
     for (const code of LOAN_APPROVAL_FAILURES) {
@@ -279,7 +282,7 @@ describe('the approval readiness checklist', () => {
  * database would refuse arrived at the screen as an empty list, the checklist
  * said every rule was satisfied, and `approve_loan` refused it at the decision.
  *
- * The property tests above already hold all thirty to having an
+ * The property tests above already hold all thirty-one to having an
  * explanation, a remedy that differs from it, and a target the screen can
  * route to. What this block asserts is the thing a property cannot: that the
  * sentence says the right thing. Each case names the figure or the status the
@@ -478,5 +481,102 @@ describe('the eleven refusals, in words', () => {
     expect(membership?.state).toBe('optional');
     expect(membership?.summary).toMatch(/Asked only of a product lent against savings/);
     expect(membership?.summary).not.toMatch(/satisfied|in order|active membership/i);
+  });
+});
+
+/*
+  Several things wrong at once, and one of them unreadable.
+
+  The regression this guards against is specific and was real: when the
+  validator returned a code this build could not name, `loanApprovalFailures`
+  replaced the *whole* list with a single `settings_unavailable`. The approval
+  stayed blocked, which was right, and the officer lost every remedy they
+  could have acted on, which was not — and the sentence they were shown,
+  "Business settings could not be read", described something that had not
+  happened.
+
+  The read itself is tested in `tests/integration/loan-approval-failures.test.ts`.
+  What is asserted here is what the screen then does with the list: that a
+  mixed list stays mixed, that each recognised refusal keeps its own words and
+  its own destination, and that the unnameable one is carried as a warning of
+  its own rather than as a replacement for the rest.
+*/
+describe('a refusal this build cannot name, alongside ones it can', () => {
+  const MIXED = [
+    { code: 'insufficient_guarantors' as const, detail: '2' },
+    { code: 'supporting_documents_missing' as const, detail: 'Business Loans' },
+    { code: 'guarantor_age_unknown' as const, detail: '1' },
+    { code: 'unrecognised_refusal' as const, detail: 'collateral_value_short' },
+  ];
+
+  it('keeps every recognised remedy, and adds the warning rather than replacing them', () => {
+    const { actionable, referred } = partitionLoanBlockers(MIXED);
+
+    // The three a person can act on, each with its own words.
+    expect(actionable.map((entry) => entry.code)).toEqual([
+      'insufficient_guarantors',
+      'supporting_documents_missing',
+      'guarantor_age_unknown',
+    ]);
+    expect(actionable.every((entry) => entry.remedy.trim() !== '')).toBe(true);
+    expect(actionable.map((entry) => entry.target)).toEqual([
+      'application_guarantors',
+      'application_documents',
+      'application_guarantors',
+    ]);
+
+    // And the one nobody at this screen can act on, kept and not merged into
+    // them.
+    expect(referred.map((entry) => entry.code)).toEqual(['unrecognised_refusal']);
+  });
+
+  it('names the code it could not read, because that is the only handle on it', () => {
+    const resolution = resolveLoanApprovalFailure(
+      'unrecognised_refusal',
+      'collateral_value_short',
+    );
+
+    expect(resolution.explanation).toContain('collateral_value_short');
+    expect(resolution.selfService).toBe(false);
+    expect(resolution.target).toBe('none');
+    // It must not claim the settings are unreadable, which is what the
+    // previous carrier said and was not true.
+    expect(resolution.explanation).not.toMatch(/settings could not be read/i);
+  });
+
+  it('still says what is missing, item by item, with the warning among them', () => {
+    const readiness = loanApprovalReadiness(MIXED, {
+      security: { required: false, provided: false },
+      documents: { required: true },
+    });
+
+    const outstanding = readiness.filter((check) => check.state === 'outstanding');
+
+    // Guarantors and documents are each named as outstanding in their own
+    // right: the unreadable code has not swallowed them.
+    expect(outstanding.map((check) => check.item)).toEqual(
+      expect.arrayContaining(['guarantors', 'documents', 'application']),
+    );
+    expect(readiness.find((check) => check.item === 'documents')?.state).toBe(
+      'outstanding',
+    );
+  });
+
+  it('blocks the approval on the warning alone', () => {
+    // The case that matters most: nothing nameable is wrong, and the approval
+    // still may not proceed.
+    const { actionable, referred } = partitionLoanBlockers([
+      { code: 'unrecognised_refusal', detail: 'some_future_rule' },
+    ]);
+
+    expect(actionable).toHaveLength(0);
+    expect(referred).toHaveLength(1);
+
+    const readiness = loanApprovalReadiness(
+      [{ code: 'unrecognised_refusal', detail: 'some_future_rule' }],
+      { security: { required: false, provided: false }, documents: { required: true } },
+    );
+
+    expect(readiness.some((check) => check.state === 'outstanding')).toBe(true);
   });
 });
